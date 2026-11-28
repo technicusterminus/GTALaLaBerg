@@ -1262,6 +1262,16 @@ def main() -> int:
             continue
         shutil.copy(fbx, ZIEL / "modelle" / fbx.name)
     # Umrisse des neuen Autos (aus der Konstruktionszeichnung, Tools/baue_auto_profil.py).
+    # Mit OpenRouter erzeugter Ton (Sprache, Musik, Radio, Atmosphaere; Tools/erzeuge_*.py),
+    # im Repository unter Content/SourceData/Generiert, damit er nicht noch einmal bezahlt wird.
+    generiert = QUELLE / "Generiert"
+    if generiert.exists():
+        for ordner in sorted(p for p in generiert.iterdir() if p.is_dir()):
+            ziel_ordner = ZIEL / ordner.name
+            ziel_ordner.mkdir(parents=True, exist_ok=True)
+            for datei in ordner.iterdir():
+                if datei.is_file() and datei.stat().st_size > 1000:
+                    shutil.copy(datei, ziel_ordner / datei.name)
     # Dazu die weiteren Modelle (Tools/baue_auto_modelle.py): auto_profil_<modell>.json.
     for profil in sorted((WURZEL / "Tools" / "Modelle").glob("auto_profil*.json")):
         shutil.copy(profil, ZIEL / profil.name)
