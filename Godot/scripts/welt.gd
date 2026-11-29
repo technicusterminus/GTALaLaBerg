@@ -437,6 +437,7 @@ const FOTOS := {
 	"platz_rathaus": [Vector2(12, -24), 1.7, Vector2(-49.8, -30.6), 7.0],  # zum Historischen Rathaus
 	"gasse": [Vector2(-6.0, -106.3), 1.7, Vector2(7.4, -145.5), 5.0],       # auf der Strasse (Netzknoten) zur Stadtpfarrkirche
 	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
+	"brunnen": [Vector2(9.5, -13.0), 1.7, Vector2(0.3, -5.2), 2.8],         # Marienbrunnen aus der Naehe
 }
 
 

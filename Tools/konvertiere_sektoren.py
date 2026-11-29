@@ -184,7 +184,9 @@ def main() -> int:
     (ZIEL / "modelle").mkdir(parents=True, exist_ok=True)
     fehlend = []
     # Baeume aus Tools/baue_baeume.py (Blender): GLB mit eingebetteter Blatttextur.
-    for glb in sorted((WURZEL / "Tools" / "Modelle").glob("Baum_*.glb")):
+    # ... und Wahrzeichen wie der Marienbrunnen (Tools/baue_brunnen.py).
+    for glb in sorted(list((WURZEL / "Tools" / "Modelle").glob("Baum_*.glb"))
+                      + list((WURZEL / "Tools" / "Modelle").glob("Brunnen_*.glb"))):
         shutil.copy(glb, ZIEL / "modelle" / glb.name)
     for fbx in sorted((WURZEL / "Tools" / "Modelle").glob("*.fbx")):
         if fbx.stat().st_size < 1000:

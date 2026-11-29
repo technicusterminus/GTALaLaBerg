@@ -15,6 +15,7 @@ var fokus: Node3D
 ## Gesetzt von moebel.gd, wenn die Baummodelle geladen sind: dann zeichnet die
 ## Stadt ihre eigenen Kegelbaeume nicht mehr.
 var baeume_als_modell := false
+var brunnen_als_modell := false
 var sektorgroesse := 500.0
 var spawn := {}
 
@@ -181,6 +182,12 @@ func _baue_sektor(d: Dictionary) -> void:
 		# Die Kegelbaeume der Daten weichen den Modellen aus moebel.gd.
 		if baeume_als_modell and meta_art in ["Tree", "Trunk"]:
 			continue
+		# Der grobe Brunnen der Daten (Stein und Figur) weicht dem Modell aus
+		# moebel.gd; der Stein auf der Turmspitze des Schmalzturms bleibt.
+		if brunnen_als_modell and meta_art in ["Stone", "Figure"]:
+			var erste: Vector3 = (a["pos"] as PackedVector3Array)[0]
+			if Vector2(erste.x, erste.z).distance_to(Vector2(0.3, -5.2)) < 6.0:
+				continue
 		var felder := []
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]

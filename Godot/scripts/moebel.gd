@@ -34,6 +34,7 @@ func _ready() -> void:
 	_netz_linde = _lade_baum("res://daten/modelle/Baum_Linde.glb")
 	_netz_fichte = _lade_baum("res://daten/modelle/Baum_Fichte.glb")
 	stadt.baeume_als_modell = _netz_linde != null and _netz_fichte != null
+	_setze_brunnen()
 	_lese_netz()
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
@@ -101,6 +102,9 @@ func _sektor_bereit(id: String) -> void:
 		var punkt: Vector2 = c[0]
 		var seite: Vector2 = c[1]
 		var klasse: int = c[2]
+		# Am Marienbrunnen steht keine Laterne (sonst mitten im Becken).
+		if punkt.distance_to(Vector2(BRUNNEN.x, BRUNNEN.z)) < 6.0:
+			continue
 		var altstadt := punkt.distance_to(ALTSTADT_MITTE) < ALTSTADT_R
 		# Abstand zur Fahrbahnmitte: Altstadtgassen sind schmal, Hauptstrassen breit.
 		var versatz := 3.2 if altstadt else (5.5 if klasse <= 1 else 4.2)
@@ -151,6 +155,60 @@ func _mehrfach(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> void:
 	# Laternen sind schmal; jenseits von 350 m sind sie keinen Pixel breit.
 	inst.visibility_range_end = 350.0
 	wurzel.add_child(inst)
+
+
+# --- Marienbrunnen ---------------------------------------------------------------
+
+## Der Marienbrunnen in der Mitte des Hauptplatzes (Tools/baue_brunnen.py).
+## Standort und Hoehe aus den Stadtdaten: Mitte (0,3 | -5,2), Pflaster 9,1 m.
+const BRUNNEN := Vector3(0.3, 9.1, -5.2)
+
+
+func _setze_brunnen() -> void:
+	var pfad := "res://daten/modelle/Brunnen_Marienbrunnen.glb"
+	if not ResourceLoader.exists(pfad):
+		return
+	var szene := (load(pfad) as PackedScene).instantiate() as Node3D
+	szene.name = "Marienbrunnen"
+	szene.position = BRUNNEN
+	# Kalkstein mit Verwitterung statt glattem Weiss: eine Rauschtextur, ueber die
+	# Weltlage aufgezogen (triplanar), dunkelt Flecken ab und raut die Flaeche auf.
+	var rausch := FastNoiseLite.new()
+	rausch.frequency = 0.05
+	rausch.fractal_octaves = 5
+	var flecken := NoiseTexture2D.new()
+	flecken.noise = rausch
+	flecken.seamless = true
+	flecken.color_ramp = Gradient.new()
+	flecken.color_ramp.set_color(0, Color(0.30, 0.29, 0.26))
+	flecken.color_ramp.set_color(1, Color(0.62, 0.60, 0.55))
+	var relief := NoiseTexture2D.new()
+	relief.noise = rausch
+	relief.seamless = true
+	relief.as_normal_map = true
+	relief.bump_strength = 6.0
+	for mi: MeshInstance3D in szene.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var m := mi.mesh.surface_get_material(i)
+			if not m is BaseMaterial3D:
+				continue
+			var name := m.resource_name
+			if name.begins_with("Wasser"):
+				var w := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+				w.roughness = 0.03
+				w.metallic_specular = 1.0
+				mi.set_surface_override_material(i, w)
+			elif name.begins_with("Kalkstein"):
+				var k := StandardMaterial3D.new()
+				k.albedo_texture = flecken
+				k.normal_enabled = true
+				k.normal_texture = relief
+				k.uv1_triplanar = true
+				k.uv1_scale = Vector3(0.6, 0.6, 0.6)
+				k.roughness = 0.92
+				mi.set_surface_override_material(i, k)
+	stadt.add_child(szene)
+	stadt.brunnen_als_modell = true
 
 
 # --- Baeume --------------------------------------------------------------------
