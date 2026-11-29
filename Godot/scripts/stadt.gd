@@ -245,6 +245,11 @@ func _material(art: String, farbe: Array) -> ShaderMaterial:
 		"Roof":
 			m.set_shader_parameter("stil", 4)
 			m.set_shader_parameter("rauheit", 0.75)
+		"Echtdach":
+			m.set_shader_parameter("stil", 10)
+			m.set_shader_parameter("rauheit", 0.75)
+		"Kamin":
+			m.set_shader_parameter("stil", 7)
 		"Sockel":
 			m.set_shader_parameter("stil", 7)
 			m.set_shader_parameter("rauheit", 0.9)

@@ -26,6 +26,7 @@ var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
+var platz := Platz.new()
 var drehbuch := Drehbuch.new()
 var auto: Auto
 var aktuelles_auto: Auto
@@ -57,6 +58,8 @@ func _ready() -> void:
 	add_child(stadt)
 	moebel.stadt = stadt
 	add_child(moebel)
+	platz.stadt = stadt
+	add_child(platz)
 	add_child(kamera)
 	add_child(spieler)
 	add_child(hud)

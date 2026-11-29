@@ -1,0 +1,532 @@
+"""Echte Haeuser fuer die Innenstadt: amtliches LoD2 der Bayerischen
+Vermessungsverwaltung (CC BY 4.0) statt der Kastenhaeuser des Exporters.
+
+Quelle: Content/SourceData/Geodaten/Hauptplatz/ - 517 Gebaeude zwischen
+Hauptplatz und Karolinenbruecke mit ihren vermessenen Dach- und Wandflaechen
+(Satteldach, Walm, Mansarde, Zwerchgiebel, Brandmauer - so wie gebaut) und das
+Orthofoto DOP40, aus dem die Dachfarbe jedes Hauses stammt: rote Biberschwaenze,
+braune Altziegel, graues Blech, Kies auf Flachdaechern.
+
+Was LoD2 nicht kennt, kommt hier dazu - wie beim Exporter, nur auf dem echten
+Grundriss: Natursteinsockel, Ladenzone im Erdgeschoss der Altstadt, Traufgesims,
+der Dachueberstand an der Traufe und ein Kamin am First.
+
+Die Kastenhaeuser des Exporters fallen dort, wo ein LoD2-Haus steht, Dreieck fuer
+Dreieck heraus (Mittelpunkt im Grundriss plus Saum). Ihre Putzfarbe uebernimmt
+das echte Haus, damit die Strassenzuege ihr Bild behalten.
+
+Koordinaten: LoD2 liegt in Spielmetern (x Ost, y absolute Hoehe DHHN2016, z Sued)
+- Godot: x - 605, y - HOEHE_NULL, z + 100. HOEHE_NULL ist am Gelaende gemessen:
+der Median aus 1500 Punkten zwei Meter vor den Hauswaenden (Tools/..., Nov 2026).
+"""
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ORDNER = Path(__file__).resolve().parent.parent / "Content" / "SourceData" / "Geodaten" / "Hauptplatz"
+URSPRUNG = (605.0, -100.0)
+HOEHE_NULL = 579.75
+RASTER = 0.25                      # m je Pixel der Grundrissmaske
+SAUM_PX = 3                        # +-0,75 m: so weit duerfen Exporterhaeuser danebenliegen
+ARTEN_HAUS = {"Wall", "Roof", "Sockel", "Giebel", "Gesims", "Kamin", "Laden", "Tuer"}
+ALTSTADT_MITTE = (110.0, -40.0)
+ALTSTADT_R = 330.0
+UEBERSTAND = 0.45                  # Dachueberstand an der Traufe, in der Dachebene
+TIEFER = 2.0                       # Waende reichen so weit unter den LoD2-Fuss
+
+
+# ------------------------------------------------------------------ Geometrie
+def _newell(p: np.ndarray) -> np.ndarray:
+    n = np.zeros(3)
+    for i in range(len(p)):
+        a, b = p[i], p[(i + 1) % len(p)]
+        n += [(a[1] - b[1]) * (a[2] + b[2]), (a[2] - b[2]) * (a[0] + b[0]), (a[0] - b[0]) * (a[1] + b[1])]
+    return n
+
+
+def _flaeche2(q: np.ndarray) -> float:
+    return 0.5 * float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]))
+
+
+def _ohren(q: np.ndarray) -> list:
+    """Ohrenschneiden fuer ein einfaches Polygon (gegen den Uhrzeigersinn)."""
+    rest = list(range(len(q)))
+    tris = []
+    def kreuz(a, b, c):
+        return (q[b, 0] - q[a, 0]) * (q[c, 1] - q[a, 1]) - (q[b, 1] - q[a, 1]) * (q[c, 0] - q[a, 0])
+    schutz = 0
+    while len(rest) > 3 and schutz < 10000:
+        schutz += 1
+        n = len(rest)
+        gefunden = False
+        for k in range(n):
+            a, b, c = rest[(k - 1) % n], rest[k], rest[(k + 1) % n]
+            if kreuz(a, b, c) <= 1e-12:
+                continue
+            drin = False
+            for j in rest:
+                if j in (a, b, c):
+                    continue
+                if kreuz(a, b, j) >= -1e-12 and kreuz(b, c, j) >= -1e-12 and kreuz(c, a, j) >= -1e-12:
+                    if not (np.allclose(q[j], q[a]) or np.allclose(q[j], q[b]) or np.allclose(q[j], q[c])):
+                        drin = True
+                        break
+            if not drin:
+                tris.append((a, b, c))
+                rest.pop(k)
+                gefunden = True
+                break
+        if not gefunden:      # entartet: den spitzesten Rest einfach faechern
+            break
+    for k in range(1, len(rest) - 1):
+        tris.append((rest[0], rest[k], rest[k + 1]))
+    return tris
+
+
+def dreiecke(ringe: list) -> tuple:
+    """Ebenes 3D-Polygon (erster Ring aussen, weitere Loecher) -> (Ecken, Dreiecke),
+    jedes Dreieck mit der Polygonnormale gewickelt."""
+    aussen = np.asarray(ringe[0], float)
+    if np.allclose(aussen[0], aussen[-1]):
+        aussen = aussen[:-1]
+    n = _newell(aussen)
+    if np.linalg.norm(n) < 1e-9:
+        return aussen, []
+    n /= np.linalg.norm(n)
+    achse = int(np.argmax(np.abs(n)))
+    ij = [k for k in range(3) if k != achse]
+    pkt = aussen
+    # Loecher: an der naechstgelegenen Aussenecke anbinden (selten: 3 von 7350).
+    for loch in ringe[1:]:
+        loch = np.asarray(loch, float)
+        if np.allclose(loch[0], loch[-1]):
+            loch = loch[:-1]
+        d = np.linalg.norm(pkt[:, None, :] - loch[None, :, :], axis=2)
+        a, b = np.unravel_index(np.argmin(d), d.shape)
+        loch = np.roll(loch, -b, axis=0)
+        pkt = np.concatenate([pkt[:a + 1], loch, loch[:1], pkt[a:]])
+    q = pkt[:, ij]
+    umkehr = _flaeche2(q) < 0
+    if umkehr:
+        q = q[::-1]
+    tris = _ohren(q)
+    if umkehr:
+        m = len(q) - 1
+        tris = [(m - a, m - b, m - c) for a, b, c in tris]
+    aus = []
+    for a, b, c in tris:
+        t = np.cross(pkt[b] - pkt[a], pkt[c] - pkt[a])
+        if np.linalg.norm(t) < 1e-6:
+            continue
+        aus.append((a, b, c) if np.dot(t, n) > 0 else (a, c, b))
+    return pkt, aus
+
+
+# ------------------------------------------------------------------ Gelaende
+class Gelaende:
+    """Hoehenabfrage auf den Bodendreiecken der Sektoren (5-m-Faecher)."""
+
+    def __init__(self, dreiecke_xyz: np.ndarray):
+        t = dreiecke_xyz.astype(np.float64)
+        f2 = np.abs((t[:, 1, 0] - t[:, 0, 0]) * (t[:, 2, 2] - t[:, 0, 2])
+                    - (t[:, 2, 0] - t[:, 0, 0]) * (t[:, 1, 2] - t[:, 0, 2]))
+        self.t = t[f2 > 0.05]
+        self.fach = {}
+        lo = np.floor(self.t[:, :, [0, 2]].min(axis=1) / 5).astype(int)
+        hi = np.floor(self.t[:, :, [0, 2]].max(axis=1) / 5).astype(int)
+        for k in range(len(self.t)):
+            for i in range(lo[k, 0], hi[k, 0] + 1):
+                for j in range(lo[k, 1], hi[k, 1] + 1):
+                    self.fach.setdefault((i, j), []).append(k)
+
+    def hoehe(self, x: float, z: float):
+        ks = self.fach.get((math.floor(x / 5), math.floor(z / 5)))
+        if not ks:
+            return None
+        t = self.t[ks]
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]
+        den = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2])
+        den[den == 0] = 1e-12
+        w1 = ((b[:, 2] - c[:, 2]) * (x - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z - c[:, 2])) / den
+        w2 = ((c[:, 2] - a[:, 2]) * (x - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z - c[:, 2])) / den
+        w3 = 1 - w1 - w2
+        ok = (w1 >= -1e-6) & (w2 >= -1e-6) & (w3 >= -1e-6)
+        if not ok.any():
+            return None
+        return float(np.max(w1[ok] * a[ok, 1] + w2[ok] * b[ok, 1] + w3[ok] * c[ok, 1]))
+
+
+# ------------------------------------------------------------------ Haeuser
+def _godot(p) -> np.ndarray:
+    p = np.asarray(p, float)
+    return np.stack([p[..., 0] - URSPRUNG[0], p[..., 1] - HOEHE_NULL, p[..., 2] - URSPRUNG[1]], axis=-1)
+
+
+class Lod2:
+    def __init__(self):
+        self.daten = json.loads((ORDNER / "lod2-buildings-game.json").read_text())
+        self.haeuser = []
+        for b in self.daten["buildings"]:
+            fl = []
+            for s in b["surfaces"]:
+                fl.append({"typ": s["type"], "ringe": [_godot(r) for r in s["rings"]]})
+            grund = [f["ringe"][0] for f in fl if f["typ"] == "GroundSurface"]
+            fuss = min(float(r[:, 1].min()) for f in fl for r in f["ringe"])
+            self.haeuser.append({"id": b["id"], "flaechen": fl, "grund": grund, "fuss": fuss,
+                                 "dachart": b["properties"].get("roofType", "")})
+        # Maske und Hausnummern auf 25 cm: wo stehen echte Haeuser?
+        alle = np.concatenate([g[:, [0, 2]] for h in self.haeuser for g in h["grund"]])
+        self.x0, self.z0 = alle.min(axis=0) - 5
+        x1, z1 = alle.max(axis=0) + 5
+        self.b = int((x1 - self.x0) / RASTER) + 1
+        self.h = int((z1 - self.z0) / RASTER) + 1
+        nummer = Image.new("I", (self.b, self.h), 0)
+        zeichne = ImageDraw.Draw(nummer)
+        for k, haus in enumerate(self.haeuser):
+            for g in haus["grund"]:
+                zeichne.polygon([self._px(x, z) for x, z in g[:, [0, 2]]], fill=k + 1)
+        self.nummer = np.asarray(nummer, dtype=np.int32)
+        maske = Image.fromarray(((self.nummer > 0) * 255).astype(np.uint8))
+        self.maske = np.asarray(maske.filter(ImageFilter.MaxFilter(2 * SAUM_PX + 1))) > 0
+        # Hausnummern mit Saum: Exporterwaende liegen auf oder knapp vor der Kante.
+        breit = self.nummer.copy()
+        for _ in range(SAUM_PX):
+            for dj, di in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                nach = np.roll(np.roll(breit, dj, axis=0), di, axis=1)
+                breit = np.where(breit == 0, nach, breit)
+        self.nummer_breit = breit
+        self.wandfarben = [dict() for _ in self.haeuser]
+
+    def _px(self, x, z):
+        return ((x - self.x0) / RASTER, (z - self.z0) / RASTER)
+
+    def _ij(self, x: np.ndarray, z: np.ndarray):
+        i = np.floor((x - self.x0) / RASTER).astype(int)
+        j = np.floor((z - self.z0) / RASTER).astype(int)
+        drin = (i >= 0) & (j >= 0) & (i < self.b) & (j < self.h)
+        return np.clip(i, 0, self.b - 1), np.clip(j, 0, self.h - 1), drin
+
+    def haus_an(self, x: float, z: float) -> int:
+        i, j, drin = self._ij(np.array([x]), np.array([z]))
+        return int(self.nummer[j[0], i[0]]) - 1 if drin[0] else -1
+
+    # -------------------------------------------------------- Exporter raus
+    def filtere(self, art: str, farbe: list, pos: np.ndarray, idx: np.ndarray) -> np.ndarray:
+        """Entfernt Hausdreiecke des Exporters, die auf einem LoD2-Haus liegen,
+        und merkt sich dabei die Putzfarbe fuer das echte Haus."""
+        if art not in ARTEN_HAUS or len(idx) == 0:
+            return idx
+        d = pos[idx.reshape(-1, 3)].astype(np.float64)
+        m = d.mean(axis=1)
+        i, j, drin = self._ij(m[:, 0], m[:, 2])
+        weg = drin & self.maske[j, i]
+        if art == "Wall" and weg.any():
+            fl = 0.5 * np.linalg.norm(np.cross(d[:, 1] - d[:, 0], d[:, 2] - d[:, 0]), axis=1)
+            nr = self.nummer_breit[j, i] - 1
+            schluessel = tuple(farbe)
+            for k in np.nonzero(weg & (nr >= 0))[0]:
+                wf = self.wandfarben[nr[k]]
+                wf[schluessel] = wf.get(schluessel, 0.0) + fl[k]
+        return np.ascontiguousarray(idx.reshape(-1, 3)[~weg]).reshape(-1)
+
+    # -------------------------------------------------------- Dachfarben
+    def dachfarben(self) -> list:
+        """Je Haus die Dachfarbe aus dem Orthofoto: Mittel der Dachpixel ohne die
+        dunkelsten (Schatten der Nachbarn, Gauben) und hellsten (Glanz, Schnee)."""
+        meta = json.loads((ORDNER / "orthophoto-game.json").read_text())
+        foto = np.asarray(Image.open(ORDNER / "orthophoto-game.png").convert("RGB"), dtype=np.float64) / 255
+        gb = meta["gameBounds"]
+        s = meta["groundPixelMeters"]["x"]
+        nummer = Image.new("I", (meta["width"], meta["height"]), 0)
+        zeichne = ImageDraw.Draw(nummer)
+        for k, haus in enumerate(self.haeuser):
+            for f in haus["flaechen"]:
+                if f["typ"] != "RoofSurface":
+                    continue
+                r = f["ringe"][0]
+                pts = [((x + URSPRUNG[0] - gb["xMin"]) / s - 0.5, (z + URSPRUNG[1] - gb["zMin"]) / s - 0.5)
+                       for x, z in r[:, [0, 2]]]
+                zeichne.polygon(pts, fill=k + 1)
+        nr = np.asarray(nummer, dtype=np.int32)
+        # Den Rand jedes Dachs nicht mitnehmen: dort mischt sich Strasse hinein.
+        rand = np.asarray(Image.fromarray(nr).filter(ImageFilter.MinFilter(3)), dtype=np.int32)
+        nr = np.where(rand == nr, nr, 0)
+        farben = []
+        flach = np.ravel(nr)
+        pix = foto.reshape(-1, 3)
+        ordnung = np.argsort(flach, kind="stable")
+        grenzen = np.searchsorted(flach[ordnung], np.arange(len(self.haeuser) + 2))
+        for k in range(len(self.haeuser)):
+            sel = ordnung[grenzen[k + 1]:grenzen[k + 2]]
+            if len(sel) < 6:
+                farben.append(None)
+                continue
+            p = pix[sel]
+            hell = p @ np.array([0.299, 0.587, 0.114])
+            lo, hi = np.percentile(hell, [30, 95])
+            p = p[(hell >= lo) & (hell <= hi)]
+            if not len(p):
+                farben.append(None)
+                continue
+            # Das DOP40 ist aus der Luft durch Dunst aufgenommen: alles wird blass
+            # und rosa. Gegenrechnen - Kontrast und Saettigung zurueck, dann sind
+            # Biberschwaenze wieder orangerot und Blech grau.
+            c = p.mean(axis=0)
+            hell = float(c @ np.array([0.299, 0.587, 0.114]))
+            ziel = (hell - 0.5) * 1.1 + 0.42
+            farben.append(np.clip(ziel + (c - hell) * 1.75, 0.03, 0.95))
+        return farben
+
+
+def _kmeans(x: np.ndarray, k: int, runden: int = 30) -> tuple:
+    rng = np.random.default_rng(5)
+    mitten = x[rng.choice(len(x), k, replace=False)]
+    for _ in range(runden):
+        zu = np.argmin(((x[:, None] - mitten[None]) ** 2).sum(axis=2), axis=1)
+        for c in range(k):
+            if (zu == c).any():
+                mitten[c] = x[zu == c].mean(axis=0)
+    return mitten, zu
+
+
+PUTZ = [(0.93, 0.87, 0.74), (0.90, 0.80, 0.66), (0.86, 0.84, 0.78), (0.91, 0.76, 0.62),
+        (0.84, 0.80, 0.70), (0.80, 0.76, 0.68)]
+
+
+def _streuung(s: str) -> float:
+    h = 0
+    for ch in s:
+        h = (h * 131 + ord(ch)) & 0xFFFFFFFF
+    return (h % 10007) / 10007.0
+
+
+def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
+    """Alle LoD2-Haeuser als Abschnitte, nach Sektor: {(i, j): [(art, farbe, pos, idx), ...]}.
+    Abschnitte gleicher Art und Farbe eines Sektors werden zusammengelegt."""
+    roh = lod.dachfarben()
+    gueltig = [k for k, f in enumerate(roh) if f is not None]
+    mitten, zu = _kmeans(np.array([roh[k] for k in gueltig]), 12)
+    dachfarbe = {}
+    for n, k in enumerate(gueltig):
+        dachfarbe[k] = [round(float(v), 4) for v in mitten[zu[n]]]
+    ersatz = [round(float(v), 4) for v in np.median(mitten, axis=0)]
+
+    eimer = {}
+
+    def lege(sektor, art, farbe, pkt, tris):
+        if not tris:
+            return
+        e = eimer.setdefault(sektor, {}).setdefault((art, tuple(farbe)), {"pos": [], "idx": [], "n": 0})
+        e["pos"].append(np.asarray(pkt, np.float32))
+        # Godot-Vorderseite im Uhrzeigersinn: umdrehen (siehe konvertiere_sektoren).
+        e["idx"].append(np.asarray([(a, c, b) for a, b, c in tris], np.int32).reshape(-1) + e["n"])
+        e["n"] += len(pkt)
+
+    def quader_band(sektor, art, farbe, a, b, y0, y1, aussen, vor):
+        """Band vor einer Wand von a nach b (xz), y0..y1, 'vor' Meter nach aussen."""
+        if y1 - y0 < 0.05:
+            return
+        aus3 = np.array([aussen[0], 0.0, aussen[1]])
+        o = aus3 * vor
+        p = [np.array([a[0], y0, a[1]]) + o, np.array([b[0], y0, b[1]]) + o,
+             np.array([b[0], y1, b[1]]) + o, np.array([a[0], y1, a[1]]) + o]
+        q = [pp - o for pp in p]
+        # Front (nach aussen), Oberseite (nach oben), Unterseite (nach unten).
+        pkt = p + [q[3], q[2], q[0], q[1]]
+        roh = [((0, 1, 2), aus3), ((0, 2, 3), aus3), ((3, 2, 5), (0, 1, 0)), ((3, 5, 4), (0, 1, 0)),
+               ((6, 7, 1), (0, -1, 0)), ((6, 1, 0), (0, -1, 0))]
+        tris = []
+        for (i, j, l), soll in roh:
+            nrm = np.cross(pkt[j] - pkt[i], pkt[l] - pkt[i])
+            tris.append((i, j, l) if np.dot(nrm, soll) > 0 else (i, l, j))
+        lege(sektor, art, farbe, pkt, tris)
+
+    zaehler = {"haeuser": 0, "dach": 0, "wand": 0, "sockel": 0, "laden": 0, "gesims": 0,
+               "ueberstand": 0, "kamin": 0}
+    for k, haus in enumerate(lod.haeuser):
+        alle = np.concatenate([r for f in haus["flaechen"] for r in f["ringe"]])
+        mitte = alle[:, [0, 2]].mean(axis=0)
+        sektor = (math.floor(mitte[0] / sektorgroesse), math.floor(mitte[1] / sektorgroesse))
+        fuss = haus["fuss"]
+        oben = float(alle[:, 1].max())
+        in_altstadt = math.dist(mitte, ALTSTADT_MITTE) < ALTSTADT_R
+        wf = lod.wandfarben[k]
+        if wf:
+            putz = list(max(wf, key=wf.get))
+        else:
+            putz = list(PUTZ[int(_streuung(haus["id"]) * len(PUTZ)) % len(PUTZ)])
+        dach = dachfarbe.get(k, ersatz)
+        zaehler["haeuser"] += 1
+
+        for f in haus["flaechen"]:
+            if f["typ"] == "GroundSurface":
+                continue
+            ringe = [r.copy() for r in f["ringe"]]
+            if f["typ"] == "WallSurface":
+                for r in ringe:
+                    r[r[:, 1] <= fuss + 0.05, 1] -= TIEFER
+            pkt, tris = dreiecke(ringe)
+            if not tris:
+                continue
+            n = _newell(pkt)
+            n /= max(np.linalg.norm(n), 1e-9)
+            if f["typ"] == "RoofSurface":
+                if n[1] < 0:
+                    tris = [(a, c, b) for a, b, c in tris]
+                lege(sektor, "Echtdach", dach, pkt, tris)
+                zaehler["dach"] += 1
+                if n[1] < 0.97:
+                    zaehler["ueberstand"] += _ueberstand(lod, k, pkt, n if n[1] > 0 else -n, dach, sektor, lege)
+            else:
+                # Wandnormale vom Haus weg.
+                c = pkt.mean(axis=0)
+                if np.dot(n[[0, 2]], c[[0, 2]] - mitte) < 0:
+                    tris = [(a, c2, b) for a, b, c2 in tris]
+                lege(sektor, "Wall", putz, pkt, tris)
+                zaehler["wand"] += 1
+
+        # Sockel, Ladenzone und Gesims laufen nur an Aussenkanten: dort, wo vor
+        # der Wand kein Nachbarhaus anschliesst.
+        hoehe = oben - fuss
+        sockelfarbe = [round(putz[0] * 0.45 + 0.43 * 0.55, 4), round(putz[1] * 0.45 + 0.42 * 0.55, 4),
+                       round(putz[2] * 0.45 + 0.38 * 0.55, 4)]
+        gesimsfarbe = [round(min(1.0, v * 0.7 + 0.3), 4) for v in putz]
+        for g in haus["grund"]:
+            ring = g[:-1] if np.allclose(g[0], g[-1]) else g
+            flaeche = _flaeche2(ring[:, [0, 2]])
+            for e in range(len(ring)):
+                a3, b3 = ring[e], ring[(e + 1) % len(ring)]
+                a, b = a3[[0, 2]], b3[[0, 2]]
+                laenge = float(np.linalg.norm(b - a))
+                if laenge < 0.8:
+                    continue
+                d = (b - a) / laenge
+                # Aussen: bei gegen den Uhrzeigersinn umlaufendem Ring (x, z) rechts.
+                aussen = np.array([d[1], -d[0]]) if flaeche > 0 else np.array([-d[1], d[0]])
+                m = (a + b) / 2
+                nachbar = lod.haus_an(*(m + aussen * 0.6))
+                if nachbar >= 0 and nachbar != k:
+                    continue
+                y_g = gelaende.hoehe(*(m + aussen * 1.0))
+                y_g = fuss if y_g is None or abs(y_g - fuss) > 6 else y_g
+                quader_band(sektor, "Sockel", sockelfarbe, a, b, fuss - TIEFER, y_g + 0.52, aussen, 0.10)
+                zaehler["sockel"] += 1
+                if in_altstadt and hoehe >= 6.0 and laenge >= 2.5:
+                    quader_band(sektor, "Laden", [0.21, 0.2, 0.18], a, b, y_g + 0.55, y_g + 2.85, aussen, 0.03)
+                    zaehler["laden"] += 1
+                # Traufgesims: Oberkante der Wand an beiden Ecken.
+                ya = _wandoben(haus, a)
+                yb = _wandoben(haus, b)
+                if ya is not None and yb is not None and abs(ya - yb) < 0.05 and ya - fuss > 3.0:
+                    quader_band(sektor, "Gesims", gesimsfarbe, a, b, ya - 0.34, ya + 0.02, aussen, 0.22)
+                    zaehler["gesims"] += 1
+
+        # Kamin: knapp unter dem First der groessten Dachflaeche.
+        zaehler["kamin"] += _kamin(haus, sektor, dach, lege)
+
+    aus = {}
+    for sektor, gruppen in eimer.items():
+        liste = []
+        for (art, farbe), e in gruppen.items():
+            liste.append((art, list(farbe), np.concatenate(e["pos"]), np.concatenate(e["idx"])))
+        aus[sektor] = liste
+    print("LoD2: " + ", ".join(f"{k} {v}" for k, v in zaehler.items()))
+    return aus
+
+
+def _wandoben(haus, p) -> float:
+    """Hoechster Wandpunkt genau an dieser Grundrissecke (Traufe bzw. Giebelfuss)."""
+    best = None
+    for f in haus["flaechen"]:
+        if f["typ"] != "WallSurface":
+            continue
+        r = f["ringe"][0]
+        nah = np.linalg.norm(r[:, [0, 2]] - p, axis=1) < 0.05
+        if nah.any():
+            y = float(r[nah, 1].max())
+            best = y if best is None else max(best, y)
+    return best
+
+
+def _ueberstand(lod, k, pkt, n, farbe, sektor, lege) -> int:
+    """Traufe: die tiefste waagerechte Kante einer Dachflaeche um UEBERSTAND in
+    der Dachebene verlaengern - aber nur, wo kein Nachbardach anschliesst."""
+    y_min = float(pkt[:, 1].min())
+    abwaerts = np.array([0.0, -1.0, 0.0]) - n * (-n[1])
+    abwaerts /= max(np.linalg.norm(abwaerts), 1e-9)
+    gesetzt = 0
+    for i in range(len(pkt)):
+        a, b = pkt[i], pkt[(i + 1) % len(pkt)]
+        if abs(a[1] - y_min) > 0.05 or abs(b[1] - y_min) > 0.05:
+            continue
+        if np.linalg.norm(b - a) < 0.8:
+            continue
+        mitte = (a + b) / 2 + abwaerts * 0.8
+        nachbar = lod.haus_an(mitte[0], mitte[2])
+        if nachbar >= 0 and nachbar != k:
+            continue
+        if nachbar == k:          # Kante liegt innen (Kehle, Anbau)
+            continue
+        c, d = b + abwaerts * UEBERSTAND, a + abwaerts * UEBERSTAND
+        q = [a, b, c, d]
+        t = [(0, 1, 2), (0, 2, 3)]
+        if np.dot(np.cross(b - a, c - a), n) < 0:
+            t = [(0, 2, 1), (0, 3, 2)]
+        lege(sektor, "Echtdach", farbe, q, t)
+        gesetzt += 1
+    return gesetzt
+
+
+def _kamin(haus, sektor, farbe, lege) -> int:
+    daecher = [f for f in haus["flaechen"] if f["typ"] == "RoofSurface"]
+    if not daecher:
+        return 0
+    groesste, fl, nn = None, 0.0, None
+    for f in daecher:
+        r = f["ringe"][0]
+        n = _newell(r)
+        a = np.linalg.norm(n)
+        if a < 1e-9:
+            continue
+        n = n / a
+        if abs(n[1]) > 0.97 or abs(n[1]) < 0.3:
+            continue
+        if a / 2 > fl:
+            groesste, fl, nn = r, a / 2, (n if n[1] > 0 else -n)
+    if groesste is None or fl < 25:
+        return 0
+    r = groesste
+    oben = float(r[:, 1].max())
+    first = r[np.abs(r[:, 1] - oben) < 0.05]
+    if len(first) < 2:
+        return 0
+    t = 0.25 + 0.5 * _streuung(haus["id"])
+    p = first[0] + (first[-1] - first[0]) * t
+    abwaerts = np.array([0.0, -1.0, 0.0]) - nn * (-nn[1])
+    abwaerts /= max(np.linalg.norm(abwaerts), 1e-9)
+    p = p + abwaerts * 1.2
+    s = 0.27
+    y0, y1 = p[1] - 1.0, oben + 0.9
+    ecken = [(-s, -s), (s, -s), (s, s), (-s, s)]
+    pkt = [np.array([p[0] + dx, y, p[2] + dz]) for y in (y0, y1) for dx, dz in ecken]
+    # Kopfplatte etwas breiter.
+    w = s + 0.06
+    pkt += [np.array([p[0] + dx * w / s, y1 + 0.08, p[2] + dz * w / s]) for dx, dz in ecken]
+    tris = []
+    for i in range(4):
+        j = (i + 1) % 4
+        tris += [(i, j, 4 + j), (i, 4 + j, 4 + i)]          # Seiten
+        tris += [(4 + i, 4 + j, 8 + j), (4 + i, 8 + j, 8 + i)]
+    tris += [(8, 10, 9), (8, 11, 10)]
+    # Wicklung nach aussen pruefen (Mittelpunkt innen).
+    m = np.mean(pkt, axis=0)
+    fertig = []
+    for a, b, c in tris:
+        nrm = np.cross(pkt[b] - pkt[a], pkt[c] - pkt[a])
+        mitte = (pkt[a] + pkt[b] + pkt[c]) / 3
+        fertig.append((a, b, c) if np.dot(nrm, mitte - m) > 0 else (a, c, b))
+    lege(sektor, "Kamin", [0.55, 0.36, 0.28], pkt, fertig)
+    return 1

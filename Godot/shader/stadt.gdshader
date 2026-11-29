@@ -21,7 +21,7 @@ uniform float glanz : hint_range(0.0, 1.0) = 0.0;
 // der Normal-Bias der Schatten nicht (Shadow-Acne am Boden).
 uniform bool oben = false;
 // 0 flach, 1 Gelaende, 2 Wasser, 3 Wand, 4 Dach, 5 Pflaster, 6 Strasse, 7 Sockel,
-// 8 Ladenzone (Schaufenster), 9 Tuer (Holz)
+// 8 Ladenzone (Schaufenster), 9 Tuer (Holz), 10 echtes Dach (LoD2, Farbe aus dem Orthofoto)
 uniform int stil = 0;
 
 // Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
@@ -99,6 +99,27 @@ void segmentbogen(vec2 p, out float stein, out float fuge) {
 			* smoothstep(0.0, 0.14, fs) * smoothstep(1.0, 0.86, fs);
 }
 
+// Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
+// gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
+vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
+	float reihe = wp.y / 0.155;
+	float rn = floor(reihe);
+	float spalte = u / 0.18 + 0.5 * mod(rn, 2.0);
+	float sn = floor(spalte);
+	float fr = fract(reihe);
+	float fs = fract(spalte);
+	float stein = hash21(vec2(rn, sn));
+	float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
+	float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * smoothstep(1.0, 0.92, fs);
+	float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
+	vec3 z = ziegel * (0.78 + 0.34 * stein) * schatten * (0.68 + 0.32 * fuge);
+	float alt = rauschen(vec2(u, wp.y) * 0.3);
+	z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
+	z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
+	float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
+	return mix(ziegel * (0.88 + 0.18 * alt), z, nah);
+}
+
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (oben) {
@@ -140,7 +161,9 @@ void fragment() {
 		c = mix(c, vec3(0.30, 0.45, 0.65), rand * 0.65);
 		leuchten = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
 		rau = 0.06;
-	} else if (stil == 3 && abs(wn.y) < 0.35) {
+	} else if (stil == 3 && abs(wn.y) < 0.12) {
+		// Waende sind in den Daten exakt senkrecht; schon leicht geneigte Flaechen
+		// sind steile Dachschraegen (Zwerchgiebel) - siehe den Zweig darunter.
 		// === Wand ================================================================
 		// Graublau dampfen (aus dem blassen Landsberger Graublau wurde nach der
 		// Umrechnung Kobalt), die anderen Toene klar lassen.
@@ -303,6 +326,14 @@ void fragment() {
 			rau = mix(rau, mix(0.85, 0.4, blatt), turm);
 			spek = mix(spek, 0.3, turm);
 		}
+	} else if (stil == 3 && abs(wn.y) < 0.97) {
+		// Schraege Flaechen in Wand- und Giebelabschnitten sind Dachflaechen: der
+		// Exporter legt bei Reihenhaeusern mit Zwerchgiebeln einen Teil der
+		// Dachschraegen mit der Giebelfarbe an. Sie standen als graue Dreiecke
+		// zwischen den Ziegeldaechern. Jetzt Ziegel in der Dachfarbe der Palette.
+		vec3 ziegel = kraeftig(mix(vec3(0.25, 0.072, 0.035) * 1.3, vec3(0.40, 0.13, 0.06), 0.35), 0.85);
+		c = dachziegel(ziegel, u, welt, abstand, altstadt);
+		rau = 0.7;
 	} else if (stil == 3) {
 		// Waagerechte Teile (Gesimse, Simse): weiss abgesetzt wie auf den Fotos.
 		c = mix(kraeftig(c, 0.5) * 0.85, vec3(0.70, 0.68, 0.64), 0.4);
@@ -312,29 +343,16 @@ void fragment() {
 		// Umrechnung bei Braunrot. Deshalb Richtung Ziegelorange angehoben.
 		// Gealterter Ton: von weitem rot, aus der Naehe ein Gemisch aus Rot,
 		// Braun und verwittertem Grau.
+		// Graue Dachfarben der Daten (Schiefer, Blech) werden in der Altstadt zu
+		// Ziegel: dort sind praktisch alle Daecher gebrannter Ton. Sonst standen
+		// bei den Reihenhaeusern hellgraue Schraegen zwischen den roten.
+		float grau_dach = 1.0 - smoothstep(0.03, 0.10, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
+		c = mix(c, vec3(0.25, 0.075, 0.038), grau_dach * altstadt);
 		vec3 ziegel = kraeftig(mix(c * 1.3, vec3(0.40, 0.13, 0.06), 0.35), 0.85);
 		if (abs(wn.y) > 0.97) {
 			c = vec3(0.30, 0.29, 0.27) * (0.8 + 0.25 * rauschen(welt.xz * 3.0));  // Flachdach, Kies
 		} else {
-			float reihe = welt.y / 0.155;
-			float rn = floor(reihe);
-			float spalte = u / 0.18 + 0.5 * mod(rn, 2.0);
-			float sn = floor(spalte);
-			float fr = fract(reihe);
-			float fs = fract(spalte);
-			float stein = hash21(vec2(rn, sn));
-			float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
-			float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * smoothstep(1.0, 0.92, fs);
-			float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
-			// Einzelne Ziegel heller oder dunkler gebrannt - so sehen alte Daecher aus.
-			vec3 z = ziegel * (0.78 + 0.34 * stein) * schatten * (0.68 + 0.32 * fuge);
-			// Patina in grossen Flecken: in der Vorstadt Moos, in der Altstadt nur
-			// ein dunklerer Schleier aelterer Ziegel.
-			float alt = rauschen(vec2(u, welt.y) * 0.3);
-			z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
-			z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
-			float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
-			c = mix(ziegel * (0.88 + 0.18 * alt), z, nah);
+			c = dachziegel(ziegel, u, welt, abstand, altstadt);
 		}
 		rau = 0.7;
 	} else if (stil == 5 || (stil == 6 && altstadt > 0.5)) {
@@ -390,8 +408,8 @@ void fragment() {
 		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse, 0.0, 1.0));
 		c = mix(c, pfeilerfarbe, pfeiler);
 		float glas = (1.0 - pfeiler) * (1.0 - clamp(rahmen + sprosse, 0.0, 1.0));
-		rau = mix(0.85, 0.04, glas);
-		spek = mix(0.3, 0.95, glas);
+		rau = mix(0.85, 0.12, glas);
+		spek = mix(0.3, 0.5, glas);
 		leuchten += innen * glas * 0.15;
 	} else if (stil == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================
@@ -400,6 +418,28 @@ void fragment() {
 		float maser = wert(vec2(u * 30.0, welt.y * 2.0));
 		c = c * (0.75 + 0.25 * fuge) * (0.85 + 0.25 * maser);
 		rau = 0.7;
+	}
+	if (stil == 10) {
+		// === Echtes Dach ========================================================
+		// Form aus dem amtlichen LoD2, Farbe je Haus aus dem Orthofoto. Kraeftige
+		// Toene sind gebrannter Ton (Biberschwanz), graue sind Blech mit Stehfalz
+		// in Fallrichtung oder Kies auf dem Flachdach. Nichts wird umgefaerbt:
+		// das Dach hat die Farbe, die es in Landsberg hat.
+		float satt = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+		if (abs(wn.y) > 0.97) {
+			c *= 0.80 + 0.25 * rauschen(welt.xz * 3.0);
+			rau = 0.92;
+		} else {
+			float ton = smoothstep(0.035, 0.09, satt);
+			vec3 ziegel = dachziegel(c * 0.95, u, welt, abstand, altstadt);
+			float falz = fract(u / 0.55);
+			float kante = smoothstep(0.0, 0.04, falz) * smoothstep(1.0, 0.93, falz);
+			float nah = 1.0 - smoothstep(120.0, 360.0, abstand);
+			vec3 blech = c * mix(1.0, (0.80 + 0.20 * kante) * (0.94 + 0.10 * wert(vec2(u * 1.8, welt.y * 0.25))), nah);
+			c = mix(blech, ziegel, ton);
+			rau = mix(0.42, 0.72, ton);
+			spek = mix(0.45, 0.25, ton);
+		}
 	}
 	ALBEDO = c;
 	ROUGHNESS = rau;
