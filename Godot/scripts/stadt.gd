@@ -12,6 +12,9 @@ const SICHTWEITE := 1600.0
 const SHADER := preload("res://shader/stadt.gdshader")
 
 var fokus: Node3D
+## Gesetzt von moebel.gd, wenn die Baummodelle geladen sind: dann zeichnet die
+## Stadt ihre eigenen Kegelbaeume nicht mehr.
+var baeume_als_modell := false
 var sektorgroesse := 500.0
 var spawn := {}
 
@@ -63,6 +66,11 @@ func ist_geladen(id: String) -> bool:
 ## ihre Laternen an, damit sie mit dem Sektor wieder verschwinden.
 func wurzel_von(id: String) -> Node3D:
 	return _geladen.get(id, null)
+
+
+## Baumstandorte eines Sektors aus sektoren.json: [x, y, z, Groesse, Streuwert].
+func baeume_von(index: Vector2i) -> Array:
+	return _eintraege.get(index, {}).get("baeume", [])
 
 
 func eintrag_fuer(pos: Vector3) -> Dictionary:
@@ -169,6 +177,10 @@ func _baue_sektor(d: Dictionary) -> void:
 	var flaeche := 0
 	for i in d["abschnitte"].size():
 		var a: Dictionary = d["abschnitte"][i]
+		var meta_art: String = e["abschnitte"][i]["a"]
+		# Die Kegelbaeume der Daten weichen den Modellen aus moebel.gd.
+		if baeume_als_modell and meta_art in ["Tree", "Trunk"]:
+			continue
 		var felder := []
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]

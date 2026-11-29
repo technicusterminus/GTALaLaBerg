@@ -1,23 +1,37 @@
-// Die Stadt mit Oberflaechen statt Einheitsfarben. Die Daten haben weder
+// Die Stadt mit Oberflaechen statt Einheitsfarben, nach Fotos der Landsberger
+// Innenstadt (Wikimedia Commons, Hauptplatz 2007-2015). Die Daten haben weder
 // Normalen noch Texturkoordinaten - alles hier entsteht aus der Weltposition:
-// Fenster, Laeden und Putz an den Waenden, Ziegel auf den Daechern, Pflaster
-// auf Plaetzen und Gehwegen. Keine einzige Textur, kein zusaetzliches Dreieck;
-// das ist Absicht, denn die Stadt laeuft auch auf einer integrierten Grafik.
+// Fenster und Putz an den Waenden, Ziegel auf den Daechern, Pflaster auf Plaetzen
+// und Gassen. Keine Textur, kein zusaetzliches Dreieck; die Stadt soll auch auf
+// einer integrierten Grafik laufen.
 //
-// Die Flaechennormale kommt wie bisher aus den Bildschirmableitungen.
+// Was die Fotos zeigen und dieser Shader deshalb tut:
+// - Am Hauptplatz gibt es keine Fensterlaeden. Weisse Rahmen, weisse Faschen,
+//   schlanke zweifluegelige Fenster mit Oberlicht. Laeden nur in der Vorstadt.
+// - Klare Pastellputze, nicht ausgebleicht; leuchtend orangerote Biberschwanz-
+//   daecher; der Schmalzturm ist rotbraun mit Uhr; die Gassen sind gepflastert,
+//   der Platz im Segmentbogen.
 shader_type spatial;
 render_mode cull_disabled;
 
-// Grundfarbe der Flaeche, wie sie aus den Stadtdaten kommt.
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
 uniform float glanz : hint_range(0.0, 1.0) = 0.0;
 // Waagerechte Flaechen: feste Normale nach oben im Vertex-Shader, sonst greift
 // der Normal-Bias der Schatten nicht (Shadow-Acne am Boden).
 uniform bool oben = false;
-// 0 flach, 1 Gelaende, 2 Wasser, 3 Wand, 4 Dach, 5 Pflaster, 6 Asphalt, 7 Sockel,
+// 0 flach, 1 Gelaende, 2 Wasser, 3 Wand, 4 Dach, 5 Pflaster, 6 Strasse, 7 Sockel,
 // 8 Ladenzone (Schaufenster), 9 Tuer (Holz)
 uniform int stil = 0;
+
+// Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
+// (dieselben Zahlen wie in moebel.gd). Godot-Meter, (x, z).
+const vec2 ALTSTADT_MITTE = vec2(110.0, -40.0);
+const float ALTSTADT_R = 330.0;
+// Wahrzeichen mit eigener Fassade. Hoehen aus den Stadtdaten gemessen.
+const vec2 SCHMALZTURM = vec2(49.5, -18.5);
+const float SCHMALZTURM_UHR = 26.3;     // Mitte des Zifferblatts (Wand reicht bis 29,9 m)
+const vec2 RATHAUS = vec2(-49.8, -30.6);
 
 varying vec3 welt;
 
@@ -37,12 +51,52 @@ float rauschen(vec2 p) {
 	return wert(p) * 0.5 + wert(p * 2.07) * 0.3 + wert(p * 4.3) * 0.2;
 }
 
-// Die Farben der Stadtdaten sind fuer Unreal linear gedacht und wirkten in Godot
-// verwaschen, fast pastell. Etwas mehr Saettigung und Tiefe macht aus "blassblau"
-// wieder einen Altstadtputz.
 vec3 kraeftig(vec3 c, float s) {
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
 	return max(mix(vec3(g), c, s), vec3(0.0));
+}
+
+// Rechteck [a, b] in der Zelle, mit einem Hauch Kantenglaettung gegen Flimmern.
+float kasten(vec2 f, vec2 a, vec2 b, vec2 w) {
+	vec2 lo = smoothstep(a - w, a + w, f);
+	vec2 hi = 1.0 - smoothstep(b - w, b + w, f);
+	return lo.x * lo.y * hi.x * hi.y;
+}
+
+// --- Segmentbogenpflaster ------------------------------------------------------
+// Der Landsberger Hauptplatz ist im Segmentbogen gepflastert: Boegen aus kleinen
+// Granitwuerfeln, Reihe ueber Reihe versetzt, wie Fischschuppen. Je Punkt der
+// Bogen, zu dem er gehoert (die hoehere Reihe liegt oben), darin Ringe und
+// Steine entlang des Rings.
+void segmentbogen(vec2 p, out float stein, out float fuge) {
+	const float B = 1.5;       // Bogenbreite
+	const float R = 0.75;      // Bogenhalbmesser
+	float best_j = -1e9;
+	vec2 q_best = vec2(0.0);
+	vec2 id_best = vec2(0.0);
+	float j0 = floor(p.y / (R * 0.5));
+	for (float dj = -2.0; dj <= 1.0; dj += 1.0) {
+		float j = j0 + dj;
+		float versatz = mod(j, 2.0) * B * 0.5;
+		float i = floor((p.x - versatz) / B + 0.5);
+		vec2 mitte = vec2(i * B + versatz, j * R * 0.5);
+		vec2 q = p - mitte;
+		if (length(q) < R && q.y >= 0.0 && j > best_j) {
+			best_j = j;
+			q_best = q;
+			id_best = vec2(i, j);
+		}
+	}
+	float r = length(q_best);
+	float ring = r / 0.095;
+	float rn = floor(ring);
+	float winkel = atan(q_best.x, q_best.y);
+	float bogen = winkel * max(r, 0.05) / 0.095 + rn * 0.5;
+	float sn = floor(bogen);
+	stein = hash21(id_best * 13.1 + vec2(rn, sn));
+	float fr = fract(ring), fs = fract(bogen);
+	fuge = smoothstep(0.0, 0.16, fr) * smoothstep(1.0, 0.84, fr)
+			* smoothstep(0.0, 0.14, fs) * smoothstep(1.0, 0.86, fs);
 }
 
 void vertex() {
@@ -57,22 +111,19 @@ void fragment() {
 	if (dot(n, VIEW) < 0.0) {
 		n = -n;
 	}
-	// Dieselbe Normale in Weltkoordinaten - fuer die Muster, die an der Wand
-	// waagerecht und an der Schraege des Dachs entlang laufen muessen.
+	// Dieselbe Normale in Weltkoordinaten, fuer Muster entlang der Flaeche.
 	vec3 wn = normalize(cross(dFdx(welt), dFdy(welt)));
-	// Waagerechte Richtung entlang der Flaeche und die Koordinate darauf.
 	vec2 t = normalize(vec2(-wn.z, wn.x) + vec2(1e-5));
 	float u = dot(welt.xz, t);
 	float abstand = length(VERTEX);
+	float altstadt = 1.0 - smoothstep(ALTSTADT_R - 40.0, ALTSTADT_R + 40.0, distance(welt.xz, ALTSTADT_MITTE));
 
-	// Die Farben der Stadtdaten sind sRGB-Werte (Hex aus der Palette in
-	// prepare-stadt.cjs, durch 255 geteilt). Godot rechnet linear - ohne die
-	// Umrechnung wurde jeder Ton ausgebleicht, aus Ocker und Altrosa ein
-	// einheitliches Pastell-Lila.
+	// Die Farben der Stadtdaten sind sRGB-Werte aus der Palette in
+	// prepare-stadt.cjs. Godot rechnet linear - ohne Umrechnung wurde jeder Ton
+	// ausgebleicht.
 	vec3 c = pow(max(farbe, vec3(0.0)), vec3(2.2));
 	float rau = rauheit;
 	float spek = 0.2 + 0.6 * glanz;
-	float metall = 0.0;
 	vec3 leuchten = vec3(0.0);
 
 	if (stil == 1) {
@@ -90,152 +141,260 @@ void fragment() {
 		leuchten = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
 		rau = 0.06;
 	} else if (stil == 3 && abs(wn.y) < 0.35) {
-		// --- Wand: Putz, Fenster, Laeden ------------------------------------
-		// Die Palette ist im Exporter schon um 45 % gesaettigt worden. Nach der
-		// Umrechnung ins Lineare war das zu viel, vor allem beim Graublau: aus
-		// einem blassen Landsberger Graublau wurde ein Kobaltblau. Blau wird
-		// deshalb deutlich, alles andere nur wenig zurueckgenommen.
+		// === Wand ================================================================
+		// Graublau dampfen (aus dem blassen Landsberger Graublau wurde nach der
+		// Umrechnung Kobalt), die anderen Toene klar lassen.
+		// Echte Altstadtputze sind gedaempft: Ocker, Sandgelb, Altrosa, Salbei,
+		// Grauweiss - kalkig, gealtert, nie bonbonbunt. Die Palette der Daten ist
+		// im Exporter um 45 % gesaettigt; das hier nimmt es zurueck, waermt den
+		// Ton an (Kalkputz vergilbt) und dunkelt leicht ab. Blau wird zu Grau.
 		float blaustich = smoothstep(0.0, 0.08, c.b - max(c.r, c.g));
-		c = kraeftig(c, mix(0.9, 0.45, blaustich));
-		// Putz: grosse Flecken und feine Koernung, nach unten etwas schmutziger.
-		float putz = rauschen(vec2(u, welt.y) * 1.7);
-		c *= 0.88 + 0.16 * putz;
-		c *= 0.94 + 0.06 * wert(vec2(u, welt.y) * 23.0);
+		c = kraeftig(c, mix(0.55, 0.25, blaustich));
+		c *= vec3(1.0, 0.96, 0.89);
+		c *= 0.80;
 
-		// Raster: ein Geschoss 3,1 m, eine Fensterachse 2,7 m. Die Hoehe zaehlt
-		// ab einem festen Grund, damit Nachbarhaeuser ihre Fenster nicht alle auf
-		// derselben Linie haben, wird die Achse je Haus ein Stueck verschoben.
-		vec2 zelle = vec2(u / 2.7, (welt.y - 0.6) / 3.1);
+		float turm = 1.0 - smoothstep(6.0, 7.5, distance(welt.xz, SCHMALZTURM));
+		float rathaus = 1.0 - smoothstep(9.0, 11.0, distance(welt.xz, RATHAUS));
+		// Das Historische Rathaus: Dominikus Zimmermanns Stuckfassade, altrosa
+		// mit weissem Stuck.
+		c = mix(c, vec3(0.62, 0.44, 0.40), rathaus);
+
+		// Alterung: grosse Wasserflecken, feine Kalkkoernung, senkrechte
+		// Laufspuren vom Regen und nach oben hin unter der Traufe dunkler.
+		float putz = rauschen(vec2(u, welt.y) * 0.9);
+		c *= 0.86 + 0.18 * putz;
+		c *= 0.94 + 0.08 * wert(vec2(u, welt.y) * 31.0);
+		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
+		c *= 1.0 - 0.10 * smoothstep(0.55, 0.85, laeufe);
+
+		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
+		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
+		float achse = mix(2.7, 2.4, altstadt);
+		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
 		float h = hash21(nr + vec2(17.0, 3.0));
-		float h2 = hash21(nr.yx + vec2(5.0, 41.0));
+		float hs = hash21(vec2(floor(u / 14.0), 9.0));     // je Hausbreite gleich
+		float nah = 1.0 - smoothstep(220.0, 380.0, abs(abstand));
+		vec2 aa = fwidth(f) * 0.8;
 
-		// In der Ferne verschwimmt das Raster - dort lieber gar keine Fenster als
-		// flimmernde.
-		float nah = 1.0 - smoothstep(180.0, 320.0, abs(abstand));
-		// Fensteroeffnung mit Laibung: aussen der Rahmen, innen das Glas.
-		float fx0 = 0.33, fx1 = 0.67, fy0 = 0.26, fy1 = 0.80;
-		float im_fenster = step(fx0, f.x) * step(f.x, fx1) * step(fy0, f.y) * step(f.y, fy1);
-		float rahmen = im_fenster * (1.0 - step(fx0 + 0.035, f.x) * step(f.x, fx1 - 0.035)
-				* step(fy0 + 0.035, f.y) * step(f.y, fy1 - 0.03));
-		// Kreuzstock in der Mitte: das typische Altstadtfenster.
-		float kreuz = im_fenster * (step(abs(f.x - 0.5), 0.012) + step(abs(f.y - 0.60), 0.012));
-		float glas = im_fenster * (1.0 - rahmen) * (1.0 - clamp(kreuz, 0.0, 1.0));
-		// Fensterbank unter dem Fenster, einen Hauch breiter.
-		float bank = step(fx0 - 0.03, f.x) * step(f.x, fx1 + 0.03) * step(fy0 - 0.045, f.y) * step(f.y, fy0);
-		// Faschen: der hellere Putzrahmen ums Fenster, ganz Bayern hat ihn.
-		float fasche = step(fx0 - 0.07, f.x) * step(f.x, fx1 + 0.07) * step(fy0 - 0.06, f.y)
-				* step(f.y, fy1 + 0.06) * (1.0 - im_fenster);
-		// Fensterlaeden an gut der Haelfte der Haeuser, je Fenster gleich.
-		float laeden = step(0.45, h2) * (step(fx0 - 0.15, f.x) * step(f.x, fx0 - 0.01)
-				+ step(fx1 + 0.01, f.x) * step(f.x, fx1 + 0.15)) * step(fy0, f.y) * step(f.y, fy1);
-		vec3 ladenfarbe = mix(vec3(0.10, 0.22, 0.12), vec3(0.30, 0.16, 0.08), step(0.75, h2));
-		// Lamellen der Laeden.
-		float lamelle = 0.85 + 0.15 * step(0.5, fract(f.y * 38.0));
+		float bx = 0.475 / achse;           // halbe Fensterbreite in Zellenanteilen
+		vec2 fa = vec2(0.5 - bx, 0.27);
+		vec2 fb = vec2(0.5 + bx, 0.27 + 1.55 / 3.25);
+		vec2 rahmen_d = vec2(0.065 / achse, 0.065 / 3.25);
+		float oeffnung = kasten(f, fa, fb, aa);
+		float glasfeld = kasten(f, fa + rahmen_d, fb - rahmen_d, aa);
+		// Mittelpfosten und Kaempfer (Oberlicht im oberen Viertel).
+		float pfosten = step(abs(f.x - 0.5), 0.022 / achse);
+		float kaempfer = step(abs(f.y - (fa.y + (fb.y - fa.y) * 0.74)), 0.022 / 3.25);
+		float glas = glasfeld * (1.0 - clamp(pfosten + kaempfer, 0.0, 1.0));
+		// --- Laibung mit echter Tiefe (Parallax) ---------------------------------
+		// Die Wand ist flach, das Fenster nicht: das Glas sitzt 16 cm hinter der
+		// Fassade. Der Blickstrahl wird in die Fensteroeffnung verfolgt; er trifft
+		// entweder die Scheibe oder vorher eine der vier Laibungsflaechen. So
+		// verschieben sich Rahmen und Laibung beim Vorbeigehen wie in echt.
+		vec3 nach_aussen = vec3(wn.x, 0.0, wn.z);
+		if (dot(nach_aussen, CAMERA_POSITION_WORLD - welt) < 0.0) nach_aussen = -nach_aussen;
+		vec3 entlang = vec3(t.x, 0.0, t.y);
+		vec3 strahl = normalize(welt - CAMERA_POSITION_WORLD);
+		float rt = dot(strahl, entlang);
+		float ry = strahl.y;
+		float rn = min(dot(strahl, nach_aussen), -0.02);
+		float W = (fb.x - fa.x) * achse, H = (fb.y - fa.y) * 3.25;
+		float px = (f.x - fa.x) * achse, py = (f.y - fa.y) * 3.25;
+		const float TIEFE = 0.16;
+		float s_glas = TIEFE / -rn;
+		float s_seite = 1e6;
+		float seite = 0.0;  // 1 links/rechts, 2 unten, 3 oben
+		if (rt < 0.0) { float sl = -px / rt; if (sl < s_seite) { s_seite = sl; seite = 1.0; } }
+		if (rt > 0.0) { float sr = (W - px) / rt; if (sr < s_seite) { s_seite = sr; seite = 1.0; } }
+		if (ry < 0.0) { float sb = -py / ry; if (sb < s_seite) { s_seite = sb; seite = 2.0; } }
+		if (ry > 0.0) { float so = (H - py) / ry; if (so < s_seite) { s_seite = so; seite = 3.0; } }
+		bool trifft_laibung = s_seite < s_glas;
+		vec2 g = vec2(px + rt * s_glas, py + ry * s_glas) / vec2(W, H);   // Punkt auf der Scheibe, 0..1
+		// Rahmen, Pfosten und Kaempfer liegen in der Scheibenebene.
+		float r_rand = step(g.x, 0.07) + step(0.93, g.x) + step(g.y, 0.045) + step(0.955, g.y);
+		float r_pfosten = step(abs(g.x - 0.5), 0.025) * step(g.y, 0.74);
+		float r_kaempfer = step(abs(g.y - 0.74), 0.022);
+		float im_rahmen = clamp(r_rand + r_pfosten + r_kaempfer, 0.0, 1.0);
+		// Laibung: Putz, oben im Schatten des Sturzes, unten die Fensterbank innen.
+		vec3 laibung = mix(c, vec3(0.80, 0.78, 0.74), 0.5) * (seite == 3.0 ? 0.45 : (seite == 2.0 ? 0.95 : 0.70));
+		// Fasche: das helle Putzband ums Fenster, 13 cm.
+		vec2 fasche_d = vec2(0.13 / achse, 0.13 / 3.25);
+		float fasche = kasten(f, fa - fasche_d, fb + fasche_d, aa) * (1.0 - oeffnung);
+		// Fensterbank aus Blech oder Stein, etwas breiter.
+		float bank = kasten(f, vec2(fa.x - 0.07 / achse, fa.y - 0.055 / 3.25), vec2(fb.x + 0.07 / achse, fa.y), aa);
+		// Unter jeder Fensterbank laeuft im Lauf der Jahre ein Regenschatten herab.
+		float regen = step(fa.x, f.x) * step(f.x, fb.x) * smoothstep(fa.y - 0.30, fa.y - 0.02, f.y) * step(f.y, fa.y);
+		// Fensterlaeden gibt es nur ausserhalb der Altstadt.
+		float hat_laeden = step(0.5, hs) * (1.0 - altstadt);
+		float laeden = hat_laeden * clamp(kasten(f, vec2(fa.x - 0.50 / achse, fa.y), vec2(fa.x - 0.02 / achse, fb.y), aa)
+				+ kasten(f, vec2(fb.x + 0.02 / achse, fa.y), vec2(fb.x + 0.50 / achse, fb.y), aa), 0.0, 1.0);
+		vec3 ladenfarbe = mix(vec3(0.07, 0.18, 0.09), vec3(0.24, 0.12, 0.06), step(0.8, hs));
 
 		vec3 wand = c;
-		wand = mix(wand, wand * 1.12 + vec3(0.04), fasche * 0.9);
-		wand = mix(wand, ladenfarbe * lamelle, clamp(laeden, 0.0, 1.0));
-		wand = mix(wand, vec3(0.78, 0.76, 0.72), bank);
-		wand = mix(wand, vec3(0.86, 0.84, 0.80), clamp(rahmen + kreuz, 0.0, 1.0));
-		// Glas: dunkel, spiegelnd; hinter manchen Scheiben ein Vorhang.
-		vec3 scheibe = mix(vec3(0.04, 0.05, 0.06), vec3(0.42, 0.38, 0.30), step(0.82, h) * 0.6);
-		wand = mix(wand, scheibe, glas);
-		c = mix(c, wand, nah);
-		rau = mix(rau, 0.08, glas * nah);
-		spek = mix(spek, 0.9, glas * nah);
-		// Unten an der Wand: Spritzwasser und Strassenschmutz.
-		c *= 0.86 + 0.14 * smoothstep(0.0, 1.4, fract((welt.y - 0.6) / 3.1 + 0.0) + step(1.0, nr.y));
-	} else if (stil == 3) {
-		// Waagerechte Teile der Waende (Gesimse, Simse): einfach etwas heller.
-		c = kraeftig(c, 1.0) * 1.05;
-	} else if (stil == 4) {
-		// --- Dach: Biberschwanz-Ziegel ---------------------------------------
-		// Gebrannter Ton altert ins Braune: die Palette ist nach der Umrechnung
-		// zu leuchtend rot, deshalb etwas Saettigung raus und eine Spur Braun.
-		vec3 ziegel = kraeftig(c, 0.78) * vec3(1.0, 0.92, 0.85) * 1.1;
-		if (abs(wn.y) > 0.97) {
-			// Flachdach: Kies statt Ziegel.
-			c = kraeftig(c, 0.4) * (0.8 + 0.25 * rauschen(welt.xz * 3.0));
+		wand *= 1.0 - 0.07 * regen;
+		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
+		wand = mix(wand, ladenfarbe * (0.85 + 0.15 * step(0.5, fract(f.y * 40.0))), laeden);
+		wand = mix(wand, vec3(0.55, 0.55, 0.54), bank);
+		// Weisse Rahmen, Pfosten, Kaempfer.
+		// Die Oeffnung zeigt, was der Strahl in ihr trifft: Laibung, Rahmen oder Glas.
+		vec3 im_loch;
+		float loch_glas = 0.0;
+		// Glas: dunkel und spiegelnd; oben in der Laibung der Schatten des Sturzes,
+		// in einem Teil der Fenster ein heller Vorhang.
+		// Glas: dunkel, oben im Schatten des Sturzes; hinter manchen Scheiben ein
+		// heller Store, hinter anderen der Raum.
+		float sturz = smoothstep(0.75, 1.0, g.y);
+		vec3 scheibe = vec3(0.028, 0.034, 0.042) * (1.0 - 0.5 * sturz);
+		float vorhang = step(0.62, h) * smoothstep(0.05, 0.25, g.y) * 0.7;
+		scheibe = mix(scheibe, vec3(0.50, 0.48, 0.44), vorhang * (1.0 - sturz));
+		if (trifft_laibung) {
+			im_loch = laibung;
+		} else if (im_rahmen > 0.5) {
+			im_loch = vec3(0.70, 0.70, 0.68);
 		} else {
-			// Reihen laufen waagerecht, die Ziegel versetzt wie im Mauerverband.
-			float reihe = welt.y / 0.17;
+			im_loch = scheibe;
+			loch_glas = 1.0;
+		}
+		wand = mix(wand, im_loch, oeffnung);
+		glas = oeffnung * loch_glas;
+
+		// Rathaus: weisse Stuckpilaster zwischen den Achsen und geschwungene
+		// Fensterverdachungen ueber jedem Fenster.
+		if (rathaus > 0.0) {
+			float pilaster = 1.0 - kasten(f, vec2(0.10, -1.0), vec2(0.90, 2.0), aa);
+			float dach_y = fb.y + fasche_d.y + 0.015;
+			float verdachung = kasten(f, vec2(fa.x - 0.18 / achse, dach_y), vec2(fb.x + 0.18 / achse, dach_y + 0.05), aa);
+			float bogen = step(length(vec2((f.x - 0.5) * achse, (f.y - dach_y - 0.05) * 3.25) * vec2(1.0, 2.2)), 0.55)
+					* step(dach_y + 0.05, f.y);
+			float stuck = clamp(pilaster + verdachung + bogen, 0.0, 1.0) * (1.0 - oeffnung) * rathaus;
+			wand = mix(wand, vec3(0.93, 0.92, 0.88), stuck);
+		}
+		c = mix(c, wand, nah);
+		rau = mix(rau, 0.06, glas * nah);
+		spek = mix(spek, 0.95, glas * nah);
+
+		// Schmalzturm: rotbrauner Backstein in Laeufern, oben das Zifferblatt.
+		if (turm > 0.0) {
+			float lage = floor(welt.y / 0.085);
+			float z = u / 0.28 + 0.5 * mod(lage, 2.0);
+			float fuge = step(0.12, fract(welt.y / 0.085)) * step(0.06, fract(z));
+			vec3 ziegel = vec3(0.30, 0.10, 0.05) * (0.75 + 0.45 * hash21(vec2(floor(z), lage)));
+			vec3 turmfarbe = mix(vec3(0.42, 0.36, 0.30), ziegel, mix(1.0, fuge, nah));
+			// Zifferblatt: weisser Ring, dunkles Feld, goldene Zeiger und Ziffern.
+			// Die Mitte je Turmseite liegt in der Seitenmitte - genaehert ueber die
+			// Lage relativ zur Turmachse.
+			vec2 rel = welt.xz - SCHMALZTURM;
+			float seite_u = dot(rel, t);
+			vec2 q = vec2(seite_u, welt.y - SCHMALZTURM_UHR);
+			float r = length(q);
+			float blatt = step(r, 1.45);
+			float ring = step(1.25, r) * blatt;
+			float stunden = step(1.0, r) * step(r, 1.22) * step(0.92, cos(atan(q.x, q.y) * 12.0));
+			float a = TIME * 0.0;  // feste Zeit genuegt - Viertel nach zehn
+			float zeiger1 = step(abs(dot(q, vec2(cos(0.5), -sin(0.5)))), 0.06) * step(0.0, dot(q, vec2(sin(0.5), cos(0.5)))) * step(r, 0.75);
+			float zeiger2 = step(abs(dot(q, vec2(cos(-1.4), -sin(-1.4)))), 0.04) * step(0.0, dot(q, vec2(sin(-1.4), cos(-1.4)))) * step(r, 1.1);
+			vec3 uhr = vec3(0.04, 0.06, 0.10);
+			uhr = mix(uhr, vec3(0.85, 0.84, 0.80), ring);
+			uhr = mix(uhr, vec3(0.80, 0.60, 0.20), clamp(stunden + zeiger1 + zeiger2, 0.0, 1.0));
+			turmfarbe = mix(turmfarbe, uhr, blatt);
+			c = mix(c, turmfarbe, turm);
+			rau = mix(rau, mix(0.85, 0.4, blatt), turm);
+			spek = mix(spek, 0.3, turm);
+		}
+	} else if (stil == 3) {
+		// Waagerechte Teile (Gesimse, Simse): weiss abgesetzt wie auf den Fotos.
+		c = mix(kraeftig(c, 0.5) * 0.85, vec3(0.70, 0.68, 0.64), 0.4);
+	} else if (stil == 4) {
+		// === Dach: Biberschwanz =================================================
+		// Auf den Fotos leuchtend orangerot; die Palette der Daten liegt nach der
+		// Umrechnung bei Braunrot. Deshalb Richtung Ziegelorange angehoben.
+		// Gealterter Ton: von weitem rot, aus der Naehe ein Gemisch aus Rot,
+		// Braun und verwittertem Grau.
+		vec3 ziegel = kraeftig(mix(c * 1.3, vec3(0.40, 0.13, 0.06), 0.35), 0.85);
+		if (abs(wn.y) > 0.97) {
+			c = vec3(0.30, 0.29, 0.27) * (0.8 + 0.25 * rauschen(welt.xz * 3.0));  // Flachdach, Kies
+		} else {
+			float reihe = welt.y / 0.155;
 			float rn = floor(reihe);
-			float spalte = u / 0.19 + 0.5 * mod(rn, 2.0);
+			float spalte = u / 0.18 + 0.5 * mod(rn, 2.0);
 			float sn = floor(spalte);
 			float fr = fract(reihe);
 			float fs = fract(spalte);
 			float stein = hash21(vec2(rn, sn));
-			// Biberschwanz: unten gerundet, der Schatten der Reihe darueber.
 			float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
 			float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * smoothstep(1.0, 0.92, fs);
-			float schatten = 0.72 + 0.28 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
-			vec3 z = ziegel * (0.80 + 0.30 * stein) * schatten * (0.65 + 0.35 * fuge);
-			// Alte Daecher: Moos und Russ in grossen Flecken.
-			float alt = rauschen(vec2(u, welt.y) * 0.35);
-			z = mix(z, vec3(0.20, 0.22, 0.12), smoothstep(0.62, 0.85, alt) * 0.45);
-			float nah = 1.0 - smoothstep(150.0, 400.0, abs(abstand));
-			c = mix(ziegel * (0.85 + 0.2 * alt), z, nah);
+			float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
+			// Einzelne Ziegel heller oder dunkler gebrannt - so sehen alte Daecher aus.
+			vec3 z = ziegel * (0.78 + 0.34 * stein) * schatten * (0.68 + 0.32 * fuge);
+			// Patina in grossen Flecken: in der Vorstadt Moos, in der Altstadt nur
+			// ein dunklerer Schleier aelterer Ziegel.
+			float alt = rauschen(vec2(u, welt.y) * 0.3);
+			z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
+			z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
+			float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
+			c = mix(ziegel * (0.88 + 0.18 * alt), z, nah);
 		}
-		rau = 0.75;
-	} else if (stil == 5) {
-		// --- Pflaster: Kopfsteine im Reihenverband ---------------------------
-		vec2 p = welt.xz / vec2(0.22, 0.16);
-		float rn = floor(p.y);
-		p.x += 0.5 * mod(rn, 2.0) + (hash21(vec2(rn, 1.0)) - 0.5) * 0.3;
-		vec2 sn = floor(p);
-		vec2 fs = fract(p);
-		float stein = hash21(sn);
-		float kante = smoothstep(0.0, 0.14, fs.x) * smoothstep(1.0, 0.86, fs.x)
-				* smoothstep(0.0, 0.18, fs.y) * smoothstep(1.0, 0.82, fs.y);
-		// Heller Granit wie auf dem Hauptplatz, nicht das dunkle Grau der Daten.
-		vec3 grau = mix(vec3(0.40, 0.38, 0.34), kraeftig(c, 0.5), 0.3);
-		vec3 s = grau * (0.70 + 0.40 * stein) * (0.55 + 0.45 * kante);
-		s *= 0.85 + 0.25 * rauschen(welt.xz * 0.4);
-		float nah = 1.0 - smoothstep(60.0, 160.0, abs(abstand));
-		c = mix(grau * (0.75 + 0.25 * rauschen(welt.xz * 0.4)), s, nah);
-		rau = mix(0.95, 0.55, kante * stein * nah);
+		rau = 0.7;
+	} else if (stil == 5 || (stil == 6 && altstadt > 0.5)) {
+		// === Pflaster ==========================================================
+		// Plaetze im Segmentbogen, Gassen und Gehwege der Altstadt ebenso;
+		// draussen Gehwegplatten.
+		float nah = 1.0 - smoothstep(70.0, 170.0, abs(abstand));
+		vec3 granit = vec3(0.17, 0.165, 0.155);
+		if (altstadt > 0.5) {
+			float stein, fuge;
+			segmentbogen(welt.xz, stein, fuge);
+			vec3 s = granit * (0.62 + 0.55 * stein);
+			s = mix(s * 0.35, s, fuge);
+			s *= 0.88 + 0.22 * rauschen(welt.xz * 0.35);
+			c = mix(granit * (0.80 + 0.20 * rauschen(welt.xz * 0.35)), s, nah);
+			rau = mix(0.9, 0.55, fuge * stein * nah);
+		} else {
+			vec2 p = welt.xz / 0.30;
+			vec2 fs = fract(p);
+			float platte = hash21(floor(p));
+			float fuge = smoothstep(0.0, 0.04, fs.x) * smoothstep(0.0, 0.04, fs.y);
+			c = vec3(0.36, 0.35, 0.33) * (0.88 + 0.16 * platte) * mix(0.6, 1.0, mix(1.0, fuge, nah));
+			rau = 0.85;
+		}
 	} else if (stil == 6) {
-		// --- Asphalt: Koernung, ausgebesserte Flecken, Fahrspuren --------------
+		// === Asphalt: Koernung, ausgebesserte Flecken ============================
 		float k = rauschen(welt.xz * 0.9);
 		float flicken = smoothstep(0.66, 0.72, rauschen(welt.xz * 0.12));
-		c = vec3(0.16, 0.16, 0.17) * (0.85 + 0.3 * k);
-		c = mix(c, vec3(0.11, 0.11, 0.12), flicken * 0.7);
+		c = vec3(0.11, 0.11, 0.115) * (0.85 + 0.3 * k);
+		c = mix(c, vec3(0.075, 0.075, 0.08), flicken * 0.7);
 		c *= 0.92 + 0.12 * wert(welt.xz * 18.0);
 		rau = 0.8;
 	} else if (stil == 7) {
-		// --- Sockel: Naturstein, dunkler als der Putz darueber ----------------
+		// === Sockel: Naturstein in Quadern =======================================
 		float quader = step(0.04, fract(welt.y / 0.45)) * step(0.03, fract(u / 0.9 + 0.5 * floor(welt.y / 0.45)));
-		c = kraeftig(c, 0.7) * (0.70 + 0.20 * rauschen(vec2(u, welt.y) * 2.0)) * (0.75 + 0.25 * quader);
+		c = vec3(0.34, 0.32, 0.29) * (0.80 + 0.25 * rauschen(vec2(u, welt.y) * 2.0)) * (0.72 + 0.28 * quader);
 		rau = 0.9;
-	}
-	if (stil == 8) {
-		// --- Ladenzone: Schaufenster im Erdgeschoss der Altstadthaeuser -------
-		// Je Joch 3,4 m: ein Steinpfeiler, dann das Fenster mit schmalem Rahmen
-		// und einer Sprosse; jedes zweite oder dritte Joch ist eine Ladentuer.
+	} else if (stil == 8) {
+		// === Ladenzone: Schaufenster ============================================
+		// Je Joch 3,4 m: ein Pfeiler im Hausputz, dann das Schaufenster mit
+		// schmalem dunklem Rahmen.
 		float joch = u / 3.4;
 		float jn = floor(joch);
 		float fj = fract(joch);
 		float hj = hash21(vec2(jn, 7.0));
-		float pfeiler = step(fj, 0.13);
-		float rahmen = step(0.13, fj) * (step(fj, 0.16) + step(0.96, fj));
-		float sprosse = step(abs(fj - 0.56), 0.008) * step(hj, 0.6);
-		vec3 stein = vec3(0.62, 0.58, 0.52) * (0.85 + 0.2 * rauschen(vec2(u, welt.y) * 3.0));
-		// Glas: dunkel, im Innern ein warmer Schimmer von der Auslage.
-		// Glas: fast schwarz und spiegelnd; dahinter nur ein Hauch warmer Auslage,
-		// sonst liest es sich als Bretterwand.
-		vec3 innen = mix(vec3(0.020, 0.024, 0.030), vec3(0.16, 0.11, 0.06), hj * 0.35);
-		vec3 rahmenfarbe = mix(vec3(0.12, 0.10, 0.08), vec3(0.75, 0.72, 0.66), step(0.5, hj));
+		float pfeiler = step(fj, 0.12);
+		float rahmen = step(0.12, fj) * (step(fj, 0.145) + step(0.975, fj));
+		float sprosse = step(abs(fj - 0.56), 0.007) * step(hj, 0.5);
+		vec3 pfeilerfarbe = vec3(0.70, 0.66, 0.60) * (0.9 + 0.12 * rauschen(vec2(u, welt.y) * 3.0));
+		vec3 innen = mix(vec3(0.018, 0.022, 0.028), vec3(0.16, 0.11, 0.06), hj * 0.35);
+		vec3 rahmenfarbe = mix(vec3(0.08, 0.08, 0.08), vec3(0.80, 0.80, 0.78), step(0.55, hj));
 		c = innen;
 		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse, 0.0, 1.0));
-		c = mix(c, stein, pfeiler);
+		c = mix(c, pfeilerfarbe, pfeiler);
 		float glas = (1.0 - pfeiler) * (1.0 - clamp(rahmen + sprosse, 0.0, 1.0));
-		rau = mix(0.85, 0.05, glas);
-		spek = mix(0.3, 0.9, glas);
+		rau = mix(0.85, 0.04, glas);
+		spek = mix(0.3, 0.95, glas);
 		leuchten += innen * glas * 0.15;
 	} else if (stil == 9) {
-		// --- Tuer: senkrechte Bretter mit Fugen, dunkles Holz --------------------
+		// === Tuer: senkrechte Bretter, dunkles Holz ================================
 		float brett = fract(u / 0.13);
 		float fuge = smoothstep(0.0, 0.08, brett) * smoothstep(1.0, 0.92, brett);
 		float maser = wert(vec2(u * 30.0, welt.y * 2.0));
@@ -245,7 +404,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rau;
 	SPECULAR = spek;
-	METALLIC = metall;
+	METALLIC = 0.0;
 	EMISSION = leuchten;
 	NORMAL = n;
 }

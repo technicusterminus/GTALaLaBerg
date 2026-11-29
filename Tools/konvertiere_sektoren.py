@@ -60,6 +60,52 @@ def genaue_art(name: str, pos: np.ndarray, idx: np.ndarray) -> str:
     return a if waagerecht.any() else "Giebel"
 
 
+def _streuung(x: float, z: float) -> float:
+    """Wie streuung() im Exporter (prepare-stadt.cjs), bitgenau mit Int32-XOR:
+    gleiche Lage, gleicher Wert - so wird derselbe Baum wieder zur Fichte."""
+    def runde(v):
+        return int(np.floor(v + 0.5))
+
+    def int32(v):
+        v &= 0xFFFFFFFF
+        return v - (1 << 32) if v >= (1 << 31) else v
+    h = abs(int32(int32(runde(x * 7.3) * 73856093) ^ int32(runde(z * 7.3) * 19349663)))
+    return (h % 1000) / 1000
+
+
+def baeume_aus_staemmen(pos: np.ndarray, idx: np.ndarray) -> list:
+    """Die Baumstandorte stecken in den Staemmen der Daten: je Baum ein
+    fuenfseitiger Kegelstumpf (zehn Ecken, siehe prepare-stadt.cjs). Je
+    zusammenhaengendem Stamm: Fusspunkt, Groesse und der Streuwert, aus dem der
+    Exporter Laub- oder Nadelbaum gewaehlt hat. Liste aus [x, y, z, groesse, t]."""
+    eltern = np.arange(len(pos))
+
+    def wurzel(i):
+        while eltern[i] != i:
+            eltern[i] = eltern[eltern[i]]
+            i = eltern[i]
+        return i
+    for d in idx.reshape(-1, 3):
+        a, b, c = wurzel(d[0]), wurzel(d[1]), wurzel(d[2])
+        eltern[b] = a
+        eltern[wurzel(c)] = a
+    gruppen = {}
+    for i in range(len(pos)):
+        gruppen.setdefault(wurzel(i), []).append(i)
+    liste = []
+    for ecken in gruppen.values():
+        p = pos[ecken]
+        unten_y = p[:, 1].min()
+        unten = p[p[:, 1] < unten_y + 0.05]
+        oben = p[p[:, 1] > p[:, 1].max() - 0.05]
+        mx, mz = float(unten[:, 0].mean()), float(unten[:, 2].mean())
+        r_oben = float(np.hypot(oben[:, 0] - oben[:, 0].mean(), oben[:, 2] - oben[:, 2].mean()).mean())
+        groesse = max(0.4, r_oben / 0.16)
+        t = _streuung(mx + 605.0, mz - 100.0)
+        liste.append([round(mx, 2), round(float(unten_y) + 0.2, 2), round(mz, 2), round(groesse, 2), round(t, 3)])
+    return liste
+
+
 def nach_godot(p: np.ndarray) -> np.ndarray:
     """(n*3) Zentimeter in Unreal-Achsen -> (n,3) Meter in Godot-Achsen."""
     v = p.reshape(-1, 3).astype(np.float64) / 100.0
@@ -80,6 +126,7 @@ def main() -> int:
         daten = json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())
         abschnitte = []
         kollision = []
+        baeume = []
         with open(ZIEL / "sektoren" / f"{eintrag['id']}.msh", "wb") as msh:
             for a in daten["sections"]:
                 pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
@@ -93,6 +140,8 @@ def main() -> int:
                                    "c": [round(float(x), 4) for x in a["color"][:3]],
                                    "v": len(pos), "i": len(idx)})
                 dreiecke += len(idx) // 3
+                if art(a["name"]) == "Trunk":
+                    baeume += baeume_aus_staemmen(pos, idx.reshape(-1, 3)[:, [0, 2, 1]].reshape(-1))
                 if art(a["name"]) in KOLLISION:  # Giebel stecken im Sockel-Namen
                     kollision.append(pos[idx])
         flaechen = np.concatenate(kollision) if kollision else np.zeros((0, 3), np.float32)
@@ -102,7 +151,8 @@ def main() -> int:
         b = eintrag["boundsCm"]
         verzeichnis.append({"id": eintrag["id"], "index": eintrag["index"],
                             "grenzen": [b[0] / 100, b[1] / 100, b[2] / 100, b[3] / 100],
-                            "kollision_ecken": int(len(flaechen)), "abschnitte": abschnitte})
+                            "kollision_ecken": int(len(flaechen)), "abschnitte": abschnitte,
+                            "baeume": baeume})
 
     spawn = manifest["spawn"]
     (ZIEL / "sektoren.json").write_text(json.dumps({
@@ -133,6 +183,9 @@ def main() -> int:
     # der LFS-Platzhalter da (git lfs pull fehlt), wird die Datei uebersprungen.
     (ZIEL / "modelle").mkdir(parents=True, exist_ok=True)
     fehlend = []
+    # Baeume aus Tools/baue_baeume.py (Blender): GLB mit eingebetteter Blatttextur.
+    for glb in sorted((WURZEL / "Tools" / "Modelle").glob("Baum_*.glb")):
+        shutil.copy(glb, ZIEL / "modelle" / glb.name)
     for fbx in sorted((WURZEL / "Tools" / "Modelle").glob("*.fbx")):
         if fbx.stat().st_size < 1000:
             fehlend.append(fbx.name)

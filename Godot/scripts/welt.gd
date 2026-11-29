@@ -497,6 +497,7 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("steht", steht) and ok
 	# Laternen: am Start muessen um den Spieler herum welche stehen.
 	ok = _pruefe("laternen=%d" % moebel.gesetzt, moebel.gesetzt > 20) and ok
+	ok = _pruefe("baeume=%d" % moebel.baeume, moebel.baeume > 50) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.
 	var geld0 := Konto.geld()
@@ -951,46 +952,46 @@ func _pruefe_fahndung() -> bool:
 # --- Aufbau -----------------------------------------------------------------
 
 func _umgebung() -> void:
-	# Licht wie an einem klaren Spaetsommernachmittag am Lech: kraeftiger blauer
-	# Himmel, warme Sonne, Dunst nur in der Ferne. Vorher war das Himmelslicht so
-	# stark und so blau, dass die ganze Stadt pastell-lila aussah.
-	var himmel := ProceduralSkyMaterial.new()
-	himmel.sky_top_color = Color(0.10, 0.30, 0.72)
-	himmel.sky_horizon_color = Color(0.58, 0.70, 0.86)
-	himmel.sky_energy_multiplier = 1.15
-	himmel.ground_horizon_color = Color(0.52, 0.50, 0.46)
-	himmel.ground_bottom_color = Color(0.22, 0.20, 0.18)
-	himmel.sun_angle_max = 20.0
+	# Natuerliches Licht eines bayerischen Spaetsommertags: klar, aber nicht die
+	# Postkartensonne Kaliforniens. Kein Grauschleier, keine Uebersaettigung.
+	var himmel := ShaderMaterial.new()
+	himmel.shader = preload("res://shader/himmel.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = himmel
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	# Das Himmelslicht allein faerbt jeden Schatten blau. Zur Haelfte ein warmes
-	# Grau dazu: so sieht der Schatten in einer Gasse aus, in die die Hauswaende
-	# gegenueber Licht zurueckwerfen.
+	# Umgebungslicht zur Haelfte warmes Grau statt nur Himmelsblau: so sieht
+	# ein Schatten aus, in den die Hauswaende gegenueber Licht zurueckwerfen.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color(0.62, 0.56, 0.48)
-	env.ambient_light_energy = 0.6
-	env.ambient_light_sky_contribution = 0.5
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
-	# Umgebungsverdeckung: dunkle Ecken in Gassen, unter Traufen, an Fensterlaibungen
-	# vorbei - das, was eine Stadt aus Kloetzen von einer gebauten unterscheidet.
-	env.ssao_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.4
+	env.ambient_light_color = Color(0.60, 0.55, 0.48)
+	env.ambient_light_energy = 0.55
+	env.ambient_light_sky_contribution = 0.55
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.9
+	env.tonemap_white = 6.0
+	# Umgebungsverdeckung: dunkle Ecken in Gassen, unter Traufen, an Laibungen.
+	var ohne_schatten := "--ohneschatten" in OS.get_cmdline_user_args()
+	env.ssao_enabled = not ohne_schatten
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.5
+	env.ssao_detail = 0.6
 	env.glow_enabled = true
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
+	env.glow_intensity = 0.25
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.2
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.0
+	# Dunst nur ganz in der Ferne, damit die Altstadt klar bleibt.
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.76, 0.86)
-	env.fog_density = 0.00025
-	env.fog_aerial_perspective = 0.4
+	env.fog_light_color = Color(0.66, 0.76, 0.90)
+	env.fog_density = 0.00009
+	env.fog_aerial_perspective = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -1001,8 +1002,11 @@ func _umgebung() -> void:
 	sonne.rotation_degrees = Vector3(-38, 140, 0)
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
 	sonne.directional_shadow_max_distance = 250.0
-	sonne.light_color = Color(1.0, 0.93, 0.82)
-	sonne.light_energy = 1.6
+	sonne.light_color = Color(1.0, 0.96, 0.90)
+	sonne.light_energy = 1.75
+	# Harte, klare Schatten mit vier Kaskaden: scharf in der Naehe, bis 250 m.
+	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sonne.shadow_blur = 0.6
 	add_child(sonne)
 
 

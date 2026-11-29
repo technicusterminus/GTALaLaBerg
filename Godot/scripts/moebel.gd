@@ -23,9 +23,17 @@ var _netz_modern: Mesh
 var gesetzt := 0               ## fuer den Rauchtest
 
 
+var _netz_linde: Mesh
+var _netz_fichte: Mesh
+var baeume := 0                ## gesetzte Baeume, fuer den Rauchtest
+
+
 func _ready() -> void:
 	_netz_historisch = _baue_historisch()
 	_netz_modern = _baue_modern()
+	_netz_linde = _lade_baum("res://daten/modelle/Baum_Linde.glb")
+	_netz_fichte = _lade_baum("res://daten/modelle/Baum_Fichte.glb")
+	stadt.baeume_als_modell = _netz_linde != null and _netz_fichte != null
 	_lese_netz()
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
@@ -78,6 +86,7 @@ func _sektor_bereit(id: String) -> void:
 	if wurzel == null:
 		return
 	var k: Vector2i = wurzel.get_meta("index")
+	_setze_baeume(wurzel, k)
 	if not _kandidaten.has(k):
 		return
 	# Die Kollisionsform steht erst nach Physikschritten im Raum.
@@ -142,6 +151,75 @@ func _mehrfach(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> void:
 	# Laternen sind schmal; jenseits von 350 m sind sie keinen Pixel breit.
 	inst.visibility_range_end = 350.0
 	wurzel.add_child(inst)
+
+
+# --- Baeume --------------------------------------------------------------------
+
+## Linde und Fichte aus Tools/baue_baeume.py statt der Kegel der Daten. Groesse
+## und Art wie im Exporter: Streuwert ueber 0,62 heisst Fichte, die Hoehe waechst
+## mit Groesse und Streuwert.
+func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
+	if not stadt.baeume_als_modell:
+		return
+	var laub: Array[Transform3D] = []
+	var nadel: Array[Transform3D] = []
+	for b: Array in stadt.baeume_von(k):
+		var t: float = b[4]
+		var groesse: float = b[3] * (0.85 + t * 0.3)
+		var basis := Basis(Vector3.UP, t * 37.0).scaled(Vector3.ONE * groesse)
+		var lage := Transform3D(basis, Vector3(b[0], b[1] - 0.15, b[2]))
+		if t > 0.62:
+			nadel.append(lage)
+		else:
+			laub.append(lage)
+	_baum_menge(wurzel, _netz_linde, laub, "Linden")
+	_baum_menge(wurzel, _netz_fichte, nadel, "Fichten")
+	baeume += laub.size() + nadel.size()
+
+
+func _baum_menge(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], name: String) -> void:
+	if lagen.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = netz
+	mm.instance_count = lagen.size()
+	for i in lagen.size():
+		mm.set_instance_transform(i, lagen[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.name = name
+	inst.visibility_range_end = 900.0
+	wurzel.add_child(inst)
+
+
+## Das Netz aus dem GLB; das Laub bekommt Alpha-Schnitt und beidseitige Flaechen,
+## sonst stehen die Blattkarten als Quadrate da oder verschwinden von hinten.
+func _lade_baum(pfad: String) -> Mesh:
+	if not ResourceLoader.exists(pfad):
+		push_warning("Baummodell fehlt: %s (Tools/baue_baeume.py, dann konvertiere_sektoren.py)" % pfad)
+		return null
+	var szene: Node = (load(pfad) as PackedScene).instantiate()
+	var mi: MeshInstance3D = szene.find_children("*", "MeshInstance3D", true, false)[0] if szene.find_children("*", "MeshInstance3D", true, false).size() > 0 else null
+	if mi == null:
+		szene.free()
+		return null
+	var netz: Mesh = mi.mesh.duplicate()
+	for i in netz.get_surface_count():
+		var m := netz.surface_get_material(i)
+		if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture != null:
+			var laub := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+			laub.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			laub.alpha_scissor_threshold = 0.45
+			laub.cull_mode = BaseMaterial3D.CULL_DISABLED
+			laub.roughness = 0.85
+			# Licht scheint durch das Laub: von hinten beleuchtete Blaetter gruen
+			# aufhellen statt schwarz.
+			laub.backlight_enabled = true
+			laub.backlight = Color(0.25, 0.35, 0.10)
+			netz.surface_set_material(i, laub)
+	szene.free()
+	return netz
 
 
 # --- Modelle ------------------------------------------------------------------
