@@ -9,7 +9,7 @@ signal sektor_bereit(id: String)
 const RADIUS := 2       ## Sektoren (Chebyshev) um den Fokus, die geladen werden
 const ENTLADEN := 3     ## Weiter entfernte Sektoren werden freigegeben
 const SICHTWEITE := 1600.0
-const SHADER := preload("res://shader/flach.gdshader")
+const SHADER := preload("res://shader/stadt.gdshader")
 
 var fokus: Node3D
 var sektorgroesse := 500.0
@@ -200,15 +200,33 @@ func _material(art: String, farbe: Array) -> ShaderMaterial:
 	m.set_shader_parameter("farbe", Vector3(farbe[0], farbe[1], farbe[2]))
 	if art in ["Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Rail", "Water", "Roof"]:
 		m.set_shader_parameter("oben", true)
+	# Welche Oberflaeche der Shader daraus macht (siehe shader/stadt.gdshader):
+	# Fenster und Putz an den Waenden, Ziegel auf den Daechern, Pflaster auf Plaetzen
+	# und Gehwegen, Asphalt auf den Strassen, Naturstein am Sockel.
 	match art:
 		"Water":
 			m.set_shader_parameter("stil", 2)
 			m.set_shader_parameter("rauheit", 0.1)
 			m.set_shader_parameter("glanz", 1.0)
 		"Road", "Rail":
+			m.set_shader_parameter("stil", 6)
 			m.set_shader_parameter("rauheit", 0.85)
-		"Roof", "Wall", "Sockel", "Gesims":
-			m.set_shader_parameter("rauheit", 0.8)
+		"Plaza", "Sidewalk", "Gehweg":
+			m.set_shader_parameter("stil", 5)
+			m.set_shader_parameter("rauheit", 0.9)
+		"Wall", "Gesims", "Giebel":
+			m.set_shader_parameter("stil", 3)
+			m.set_shader_parameter("rauheit", 0.85)
+		"Roof":
+			m.set_shader_parameter("stil", 4)
+			m.set_shader_parameter("rauheit", 0.75)
+		"Sockel":
+			m.set_shader_parameter("stil", 7)
+			m.set_shader_parameter("rauheit", 0.9)
+		"Laden":
+			m.set_shader_parameter("stil", 8)
+		"Tuer":
+			m.set_shader_parameter("stil", 9)
 		"Tree", "Trunk", "Ground":
 			if art == "Ground":
 				m.set_shader_parameter("stil", 1)

@@ -6,6 +6,7 @@ extends Node3D
 ## Rauchtest ohne Fenster:  godot --path Godot --headless -- --rauchtest
 ## Mit Screenshot:          ... -- --rauchtest --bild=/pfad/bild.png
 ## Ohne Schatten:           ... -- --rauchtest --ohneschatten
+## Fotos der Altstadt:      ... -- --foto --bild=/pfad/foto.png (vier feste Blicke)
 
 const EINSTEIGEN_M := 4.0
 const STEHLEN_M := 8.0
@@ -39,6 +40,7 @@ var _spielbild := false
 var _boden_y := 0.0
 var _bildpfad := ""
 var _rauch_zeit := 0.0
+var _fotomodus := false
 
 
 func _ready() -> void:
@@ -76,7 +78,8 @@ func _ready() -> void:
 	drehbuch.revier = revier
 	drehbuch.stadt = stadt
 	drehbuch.welt = self
-	drehbuch.automatisch = not _rauchtest
+	_fotomodus = "--foto" in OS.get_cmdline_user_args()
+	drehbuch.automatisch = not _rauchtest and not _fotomodus
 	add_child(drehbuch)
 	spieler.kamera = kamera
 	spieler.aktiv(false)  # bis unter dem Spawn der Boden steht
@@ -93,6 +96,8 @@ func _ready() -> void:
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
 		_rauchtest_ablauf()
+	elif _fotomodus:
+		_foto_ablauf()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -417,6 +422,46 @@ func _auftrag_text() -> String:
 	return "%s → %s   %s %d m   %d:%02d   %d €" % [
 			art_text, auftraege.hole_zielname(), pfeil, roundi(d.length()),
 			floori(rest / 60.0), floori(rest) % 60, auftraege.lohn]
+
+
+# --- Fotomodus ----------------------------------------------------------------
+
+## Feste Blicke in die Altstadt, um Aenderungen an Haeusern, Daechern und Pflaster
+## immer am selben Bild zu vergleichen. Auge und Ziel in Godot-Metern (x, z), Hoehe
+## ueber dem Boden; ohne HUD und ohne Film. Je Blick ein Bild neben --bild=...
+const FOTOS := {
+	"platz_turm": [Vector2(-30, -5), 1.7, Vector2(49.5, -18.5), 9.0],      # Hauptplatz zum Schmalzturm
+	"platz_rathaus": [Vector2(12, -24), 1.7, Vector2(-49.8, -30.6), 7.0],  # zum Historischen Rathaus
+	"gasse": [Vector2(4, -62), 1.7, Vector2(7.4, -145.5), 12.0],            # Richtung Stadtpfarrkirche
+	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
+}
+
+
+func _foto_ablauf() -> void:
+	hud.visible = false
+	karte.visible = false
+	var blick := Node3D.new()
+	add_child(blick)
+	var kam := Camera3D.new()
+	kam.fov = 70.0
+	add_child(kam)
+	for name: String in FOTOS:
+		var f: Array = FOTOS[name]
+		var auge2: Vector2 = f[0]
+		var ziel2: Vector2 = f[2]
+		blick.global_position = Vector3(auge2.x, 0, auge2.y)
+		stadt.fokus = blick
+		# Sektoren laden lassen; die Kollision steht erst nach Physikschritten.
+		await get_tree().create_timer(7.0).timeout
+		await get_tree().physics_frame
+		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
+		var ziel := _boden(Vector3(ziel2.x, 0, ziel2.y)) + Vector3(0, float(f[3]), 0)
+		kam.global_position = auge
+		kam.look_at(ziel, Vector3.UP)
+		kam.make_current()
+		await get_tree().create_timer(1.5).timeout
+		_bild(name)
+	get_tree().quit(0)
 
 
 # --- Rauchtest ----------------------------------------------------------------
@@ -901,29 +946,58 @@ func _pruefe_fahndung() -> bool:
 # --- Aufbau -----------------------------------------------------------------
 
 func _umgebung() -> void:
+	# Licht wie an einem klaren Spaetsommernachmittag am Lech: kraeftiger blauer
+	# Himmel, warme Sonne, Dunst nur in der Ferne. Vorher war das Himmelslicht so
+	# stark und so blau, dass die ganze Stadt pastell-lila aussah.
 	var himmel := ProceduralSkyMaterial.new()
-	himmel.sky_top_color = Color(0.25, 0.45, 0.78)
-	himmel.sky_horizon_color = Color(0.65, 0.76, 0.88)
-	himmel.ground_horizon_color = Color(0.6, 0.64, 0.68)
+	himmel.sky_top_color = Color(0.10, 0.30, 0.72)
+	himmel.sky_horizon_color = Color(0.58, 0.70, 0.86)
+	himmel.sky_energy_multiplier = 1.15
+	himmel.ground_horizon_color = Color(0.52, 0.50, 0.46)
+	himmel.ground_bottom_color = Color(0.22, 0.20, 0.18)
+	himmel.sun_angle_max = 20.0
 	var sky := Sky.new()
 	sky.sky_material = himmel
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+	# Das Himmelslicht allein faerbt jeden Schatten blau. Zur Haelfte ein warmes
+	# Grau dazu: so sieht der Schatten in einer Gasse aus, in die die Hauswaende
+	# gegenueber Licht zurueckwerfen.
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ambient_light_color = Color(0.62, 0.56, 0.48)
+	env.ambient_light_energy = 0.6
+	env.ambient_light_sky_contribution = 0.5
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.05
+	# Umgebungsverdeckung: dunkle Ecken in Gassen, unter Traufen, an Fensterlaibungen
+	# vorbei - das, was eine Stadt aus Kloetzen von einer gebauten unterscheidet.
+	env.ssao_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.4
+	env.glow_enabled = true
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.04
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.12
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.7, 0.78, 0.88)
-	env.fog_density = 0.0004
+	env.fog_light_color = Color(0.68, 0.76, 0.86)
+	env.fog_density = 0.00025
+	env.fog_aerial_perspective = 0.4
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var sonne := DirectionalLight3D.new()
-	sonne.rotation_degrees = Vector3(-50, 152, 0)
+	# Tiefer und waermer als vorher: lange Schatten in den Gassen, warmes Licht auf
+	# den Fassaden der Westseite des Hauptplatzes.
+	sonne.rotation_degrees = Vector3(-38, 140, 0)
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
 	sonne.directional_shadow_max_distance = 250.0
-	sonne.light_energy = 1.2
+	sonne.light_color = Color(1.0, 0.93, 0.82)
+	sonne.light_energy = 1.6
 	add_child(sonne)
 
 
