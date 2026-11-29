@@ -1,0 +1,228 @@
+class_name Moebel
+extends Node
+## Stadtmoeblierung: Strassenlaternen entlang des Strassennetzes. In der Altstadt
+## die historische Laterne auf dem gusseisernen Mast, draussen der schlichte
+## Mast mit Leuchtenkopf - wie in Landsberg auch.
+##
+## Gesetzt wird erst, wenn ein Sektor samt Kollision steht: nur ein Strahl auf den
+## echten Boden sagt, wie hoch die Laterne steht, und ob dort ueberhaupt Boden ist
+## und nicht ein Dach oder eine Hauswand. Die Laternen haengen am Knoten des
+## Sektors und verschwinden mit ihm, wenn er entladen wird.
+
+const ABSTAND_M := 30.0        ## Laternenabstand entlang einer Strasse
+## Die Altstadt als Kreis um den Hauptplatz: vom Lechufer bis zum Bayertor.
+const ALTSTADT_MITTE := Vector2(110.0, -40.0)
+const ALTSTADT_R := 330.0
+
+var stadt: Stadt
+
+## Kandidaten je Sektor: Sektorindex -> Array von [Strassenpunkt, Seitenrichtung, Klasse]
+var _kandidaten := {}
+var _netz_historisch: Mesh
+var _netz_modern: Mesh
+var gesetzt := 0               ## fuer den Rauchtest
+
+
+func _ready() -> void:
+	_netz_historisch = _baue_historisch()
+	_netz_modern = _baue_modern()
+	_lese_netz()
+	stadt.sektor_bereit.connect(_sektor_bereit)
+
+
+## Aus dem Strassengraphen alle 30 m einen Punkt, je Kante nur einmal (die Kanten
+## sind gerichtet, Gegenrichtung ueberspringen). Die Seite wechselt nicht entlang
+## einer Strasse - Laternen stehen auf einer Strassenseite.
+func _lese_netz() -> void:
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://daten/netz.json"))
+	if d == null:
+		return
+	var p: Array = d["p"]
+	var e: Array = d["e"]
+	var knoten: Array[Vector2] = []
+	for i in range(0, p.size() - 2, 3):
+		knoten.append(Vector2(p[i], p[i + 1]) / 100.0)
+	var gesehen := {}
+	var rest := {}  # Laufweite seit der letzten Laterne, je Kante
+	for i in range(0, e.size() - 2, 3):
+		var a := int(e[i])
+		var b := int(e[i + 1])
+		var klasse := int(e[i + 2])
+		var schluessel := Vector2i(mini(a, b), maxi(a, b))
+		if gesehen.has(schluessel):
+			continue
+		gesehen[schluessel] = true
+		var va := knoten[a]
+		var vb := knoten[b]
+		var laenge := va.distance_to(vb)
+		if laenge < 1.0:
+			continue
+		var richtung := (vb - va) / laenge
+		var seite := Vector2(-richtung.y, richtung.x)
+		var s := fmod(float(hash(schluessel)) * 0.37, ABSTAND_M)  # nicht alle im Gleichschritt
+		while s < laenge:
+			var punkt := va + richtung * s
+			var k := Vector2i(floori(punkt.x / stadt.sektorgroesse), floori(punkt.y / stadt.sektorgroesse))
+			if not _kandidaten.has(k):
+				_kandidaten[k] = []
+			_kandidaten[k].append([punkt, seite, klasse])
+			s += ABSTAND_M
+	var summe := 0
+	for k in _kandidaten:
+		summe += _kandidaten[k].size()
+	print("LALABERG_MOEBEL kandidaten=%d sektoren=%d" % [summe, _kandidaten.size()])
+
+
+func _sektor_bereit(id: String) -> void:
+	var wurzel := stadt.wurzel_von(id)
+	if wurzel == null:
+		return
+	var k: Vector2i = wurzel.get_meta("index")
+	if not _kandidaten.has(k):
+		return
+	# Die Kollisionsform steht erst nach Physikschritten im Raum.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(wurzel):
+		return
+	var raum := wurzel.get_world_3d().direct_space_state
+	var alt: Array[Transform3D] = []
+	var neu: Array[Transform3D] = []
+	for c: Array in _kandidaten[k]:
+		var punkt: Vector2 = c[0]
+		var seite: Vector2 = c[1]
+		var klasse: int = c[2]
+		var altstadt := punkt.distance_to(ALTSTADT_MITTE) < ALTSTADT_R
+		# Abstand zur Fahrbahnmitte: Altstadtgassen sind schmal, Hauptstrassen breit.
+		var versatz := 3.2 if altstadt else (5.5 if klasse <= 1 else 4.2)
+		var mitte := _boden(raum, punkt)
+		var ort := _boden(raum, punkt + seite * versatz)
+		if is_nan(mitte) or is_nan(ort):
+			continue
+		# Mehr als ein Meter hoeher als die Fahrbahn: das ist eine Mauer oder ein
+		# Dach, kein Gehweg. Dann lieber die andere Strassenseite.
+		if absf(ort - mitte) > 1.0:
+			ort = _boden(raum, punkt - seite * versatz)
+			seite = -seite
+			if is_nan(ort) or absf(ort - mitte) > 1.0:
+				continue
+		var pos := punkt + seite * versatz
+		var basis := Basis(Vector3.UP, atan2(seite.x, seite.y))  # Leuchte zur Strasse (lokal -Z)
+		var t := Transform3D(basis, Vector3(pos.x, ort, pos.y))
+		if altstadt:
+			alt.append(t)
+		else:
+			neu.append(t)
+	_mehrfach(wurzel, _netz_historisch, alt)
+	_mehrfach(wurzel, _netz_modern, neu)
+	gesetzt += alt.size() + neu.size()
+
+
+func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
+	var abfrage := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -200, p.y))
+	abfrage.collision_mask = 1
+	var treffer := raum.intersect_ray(abfrage)
+	if treffer.is_empty() or treffer["normal"].y < 0.8:
+		return NAN
+	return treffer["position"].y
+
+
+func _mehrfach(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> void:
+	if lagen.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = netz
+	mm.instance_count = lagen.size()
+	for i in lagen.size():
+		mm.set_instance_transform(i, lagen[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.name = "Laternen"
+	# Laternen sind schmal; jenseits von 350 m sind sie keinen Pixel breit.
+	inst.visibility_range_end = 350.0
+	wurzel.add_child(inst)
+
+
+# --- Modelle ------------------------------------------------------------------
+
+## Historische Laterne: Sockel, kannelierter Gussmast, Kranz, sechseckige
+## Glaslaterne mit Dach und Spitze. Rund 4 m hoch, wie am Hauptplatz.
+func _baue_historisch() -> Mesh:
+	var guss := _metall(Color(0.06, 0.08, 0.07))
+	var netz := ArrayMesh.new()
+	_zylinder(netz, guss, 0.0, 0.55, 0.16, 0.13, 8)       # Sockel
+	_zylinder(netz, guss, 0.55, 3.25, 0.065, 0.05, 8)     # Mast
+	_zylinder(netz, guss, 3.25, 3.35, 0.13, 0.13, 8)      # Kranz unter der Laterne
+	_zylinder(netz, _glas(), 3.35, 3.85, 0.17, 0.22, 6)   # Glaslaterne, nach oben weiter
+	_zylinder(netz, guss, 3.85, 3.95, 0.27, 0.27, 6)      # Dachkante
+	_zylinder(netz, guss, 3.95, 4.20, 0.25, 0.02, 6)      # Dach mit Spitze
+	return netz
+
+
+## Moderner Mast: schlanker Stahlmast, oben ein Ausleger mit flachem Leuchtenkopf
+## ueber der Fahrbahn.
+func _baue_modern() -> Mesh:
+	var stahl := _metall(Color(0.42, 0.44, 0.45))
+	var netz := ArrayMesh.new()
+	_zylinder(netz, stahl, 0.0, 7.6, 0.08, 0.05, 8)
+	_kasten(netz, stahl, Vector3(0, 7.55, -0.7), Vector3(0.08, 0.06, 1.4))      # Ausleger
+	_kasten(netz, stahl, Vector3(0, 7.5, -1.45), Vector3(0.28, 0.10, 0.55))     # Leuchtenkopf
+	_kasten(netz, _glas(), Vector3(0, 7.44, -1.45), Vector3(0.24, 0.02, 0.48))  # Abdeckung
+	return netz
+
+
+func _metall(farbe: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = farbe
+	m.metallic = 0.6
+	m.roughness = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED  # die Zylinder sind von Hand gewickelt
+	return m
+
+
+## Glas der Leuchte: leicht warm, am Tag nur ein Schimmer. Bei Nacht wuerde hier
+## das Leuchten aufgedreht.
+func _glas() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.9, 0.86, 0.72)
+	m.roughness = 0.15
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.82, 0.55)
+	m.emission_energy_multiplier = 0.25
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## Ein Kegelstumpf als eigene Flaeche im Netz (mit Deckeln), Achse senkrecht.
+func _zylinder(netz: ArrayMesh, mat: Material, y0: float, y1: float, r0: float, r1: float, seiten: int) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in seiten:
+		var w0 := TAU * i / seiten
+		var w1 := TAU * (i + 1) / seiten
+		var a0 := Vector3(cos(w0) * r0, y0, sin(w0) * r0)
+		var a1 := Vector3(cos(w1) * r0, y0, sin(w1) * r0)
+		var b0 := Vector3(cos(w0) * r1, y1, sin(w0) * r1)
+		var b1 := Vector3(cos(w1) * r1, y1, sin(w1) * r1)
+		for v: Vector3 in [a0, b0, b1, a0, b1, a1]:
+			st.add_vertex(v)
+		for v: Vector3 in [Vector3(0, y1, 0), b1, b0, Vector3(0, y0, 0), a0, a1]:
+			st.add_vertex(v)
+	st.generate_normals()
+	st.set_material(mat)
+	st.commit(netz)
+
+
+func _kasten(netz: ArrayMesh, mat: Material, mitte: Vector3, groesse: Vector3) -> void:
+	var box := BoxMesh.new()
+	box.size = groesse
+	var st := SurfaceTool.new()
+	st.create_from(box, 0)
+	var arr := st.commit_to_arrays()
+	var ecken: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in ecken.size():
+		ecken[i] += mitte
+	arr[Mesh.ARRAY_VERTEX] = ecken
+	netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	netz.surface_set_material(netz.get_surface_count() - 1, mat)

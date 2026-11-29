@@ -25,6 +25,7 @@ var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var revier := Revier.new()
+var moebel := Moebel.new()
 var drehbuch := Drehbuch.new()
 var auto: Auto
 var aktuelles_auto: Auto
@@ -54,6 +55,8 @@ func _ready() -> void:
 			_bildpfad = arg.substr(7)
 
 	add_child(stadt)
+	moebel.stadt = stadt
+	add_child(moebel)
 	add_child(kamera)
 	add_child(spieler)
 	add_child(hud)
@@ -432,7 +435,7 @@ func _auftrag_text() -> String:
 const FOTOS := {
 	"platz_turm": [Vector2(-30, -5), 1.7, Vector2(49.5, -18.5), 9.0],      # Hauptplatz zum Schmalzturm
 	"platz_rathaus": [Vector2(12, -24), 1.7, Vector2(-49.8, -30.6), 7.0],  # zum Historischen Rathaus
-	"gasse": [Vector2(4, -62), 1.7, Vector2(7.4, -145.5), 12.0],            # Richtung Stadtpfarrkirche
+	"gasse": [Vector2(-6.0, -106.3), 1.7, Vector2(7.4, -145.5), 5.0],       # auf der Strasse (Netzknoten) zur Stadtpfarrkirche
 	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
 }
 
@@ -492,6 +495,8 @@ func _rauchtest_ablauf() -> void:
 	var p := spieler.global_position
 	var steht := absf(p.y - _boden_y) < 15.0 and auto.global_position.y > _boden_y - 15.0
 	ok = _pruefe("steht", steht) and ok
+	# Laternen: am Start muessen um den Spieler herum welche stehen.
+	ok = _pruefe("laternen=%d" % moebel.gesetzt, moebel.gesetzt > 20) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.
 	var geld0 := Konto.geld()

@@ -59,6 +59,12 @@ func ist_geladen(id: String) -> bool:
 	return _geladen.has(id)
 
 
+## Der Knoten eines geladenen Sektors - dort haengt die Moeblierung (moebel.gd)
+## ihre Laternen an, damit sie mit dem Sektor wieder verschwinden.
+func wurzel_von(id: String) -> Node3D:
+	return _geladen.get(id, null)
+
+
 func eintrag_fuer(pos: Vector3) -> Dictionary:
 	return _eintraege.get(sektor_an(pos), {})
 
