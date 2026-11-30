@@ -11,3 +11,4 @@ __pycache__/
 
 # Die heruntergeladene und gewandelte Radiomusik - siehe Content/SourceData/Audio/LIZENZ.md
 Tools/Musik/
+Tools/Modelle/Menschen/_texturen/

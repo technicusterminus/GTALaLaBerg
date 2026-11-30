@@ -36,10 +36,10 @@ MENSCHEN = {
                       brauen="eyebrow001", kleidung=["male_casualsuit01"], schuhe="shoes01"),
     "Mann_mittel": dict(m=dict(gender=1.0, age=0.62, weight=0.65, muscle=0.5, height=0.5),
                         proxy="male_generic", haut="middleage_caucasian_male", haar="short04",
-                        brauen="eyebrow003", kleidung=["male_casualsuit04"], schuhe="shoes02"),
+                        brauen="eyebrow003", kleidung=["male_casualsuit04"], schuhe="shoes02", shirt=(0.12, 0.20, 0.42)),
     "Mann_kraeftig": dict(m=dict(gender=1.0, age=0.58, weight=0.95, muscle=0.4, height=0.48),
                           proxy="male_generic", haut="middleage_caucasian_male", haar="short01",
-                          brauen="eyebrow005", kleidung=["male_casualsuit02"], schuhe="shoes03"),
+                          brauen="eyebrow005", kleidung=["male_casualsuit02"], schuhe="shoes03", shirt=(0.22, 0.23, 0.25)),
     "Mann_anzug": dict(m=dict(gender=1.0, age=0.55, weight=0.45, muscle=0.5, height=0.62),
                        proxy="male_generic", haut="young_caucasian_male2", haar="short03",
                        brauen="eyebrow002", kleidung=["male_elegantsuit01"], schuhe="shoes04"),
@@ -55,10 +55,10 @@ MENSCHEN = {
                              brauen="eyebrow006", kleidung=["male_casualsuit03"], schuhe="shoes01"),
     "Frau_jung": dict(m=dict(gender=0.0, age=0.42, weight=0.45, muscle=0.45, height=0.5, cupsize=0.55),
                       proxy="female_generic", haut="young_caucasian_female", haar="ponytail01",
-                      brauen="eyebrow010", kleidung=["female_casualsuit01"], schuhe="shoes05"),
+                      brauen="eyebrow010", kleidung=["female_casualsuit01"], schuhe="shoes05", shirt=(0.12, 0.42, 0.30)),
     "Frau_mittel": dict(m=dict(gender=0.0, age=0.6, weight=0.6, muscle=0.4, height=0.45, cupsize=0.6),
                         proxy="female_generic", haut="middleage_caucasian_female", haar="bob02",
-                        brauen="eyebrow011", kleidung=["female_casualsuit02"], schuhe="shoes06"),
+                        brauen="eyebrow011", kleidung=["female_casualsuit02"], schuhe="shoes06", shirt=(0.45, 0.10, 0.14)),
     "Frau_elegant": dict(m=dict(gender=0.0, age=0.5, weight=0.4, muscle=0.45, height=0.58, cupsize=0.5),
                          proxy="female_generic", haut="young_caucasian_female2", haar="long01",
                          brauen="eyebrow009", kleidung=["female_elegantsuit01"], schuhe="shoes05"),
@@ -67,7 +67,22 @@ MENSCHEN = {
                        brauen="eyebrow012", kleidung=["female_sportsuit01"], schuhe="shoes01"),
     "Seniorin": dict(m=dict(gender=0.0, age=0.9, weight=0.68, muscle=0.3, height=0.38, cupsize=0.6),
                      proxy="female_generic", haut="old_caucasian_female", haar="bob01",
-                     brauen="eyebrow008", kleidung=["female_casualsuit02"], schuhe="shoes06"),
+                     brauen="eyebrow008", kleidung=["female_casualsuit02"], schuhe="shoes06", shirt=(0.55, 0.50, 0.68)),
+    "Punk": dict(m=dict(gender=1.0, age=0.4, weight=0.4, muscle=0.5, height=0.55),
+                 proxy="male_generic", haut="young_caucasian_male2", haar=None, iro=(0.15, 0.85, 0.2),
+                 brauen="eyebrow006", kleidung=["male_casualsuit05"], schuhe="shoes03", leder=True),
+    "Punkerin": dict(m=dict(gender=0.0, age=0.38, weight=0.4, muscle=0.45, height=0.5, cupsize=0.45),
+                     proxy="female_generic", haut="young_caucasian_female", haar=None, iro=(0.95, 0.15, 0.6),
+                     brauen="eyebrow012", kleidung=["female_casualsuit01"], schuhe="shoes03", shirt=(0.06, 0.06, 0.07)),
+    "Frau_strasse": dict(m=dict(gender=0.0, age=0.42, weight=0.42, muscle=0.4, height=0.56, cupsize=0.75),
+                         proxy="female_generic", haut="young_caucasian_female2", haar="long01",
+                         brauen="eyebrow009", kleidung=["female_casualsuit02"], schuhe="shoes03", shirt=(0.45, 0.02, 0.06)),
+    "Frau_strasse2": dict(m=dict(gender=0.0, age=0.48, weight=0.5, muscle=0.4, height=0.5, cupsize=0.7),
+                          proxy="female_generic", haut="middleage_caucasian_female", haar="bob01",
+                          brauen="eyebrow011", kleidung=["female_sportsuit01"], schuhe="shoes03"),
+    "Rollstuhlfahrer": dict(m=dict(gender=1.0, age=0.6, weight=0.6, muscle=0.4, height=0.5),
+                            proxy="male_generic", haut="middleage_caucasian_male", haar="short03",
+                            brauen="eyebrow003", kleidung=["male_casualsuit03"], schuhe="shoes04"),
     "Kind": dict(m=dict(gender=0.5, age=0.12, weight=0.45, muscle=0.4, height=0.5),
                  proxy="proxy741", haut="young_caucasian_male", haar="short02",
                  brauen="eyebrow001", kleidung=["male_casualsuit05"], schuhe="shoes01"),
@@ -92,16 +107,101 @@ def baue(name, d):
     HumanService.add_mhclo_asset(asset("proxymeshes", d["proxy"], d["proxy"] + ".proxy"), mensch,
                                  asset_type="Proxymeshes", subdiv_levels=0, material_type="GAMEENGINE")
     HumanService.set_character_skin(mhmat("skins", d["haut"]), mensch, skin_type="GAMEENGINE")
-    for art, datei in (("eyes", asset("eyes", "low-poly", "low-poly.mhclo")),
-                       ("Eyebrows", mhclo("eyebrows", d["brauen"])),
-                       ("Eyelashes", mhclo("eyelashes", "eyelashes01")),
-                       ("Hair", mhclo("hair", d["haar"]))):
+    teile = [("eyes", asset("eyes", "low-poly", "low-poly.mhclo")),
+             ("Eyebrows", mhclo("eyebrows", d["brauen"])),
+             ("Eyelashes", mhclo("eyelashes", "eyelashes01"))]
+    if d.get("haar"):
+        teile.append(("Hair", mhclo("hair", d["haar"])))
+    for art, datei in teile:
         HumanService.add_mhclo_asset(datei, mensch, asset_type=art.capitalize() if art == "eyes" else art,
                                      subdiv_levels=0, material_type="GAMEENGINE")
     for k in d["kleidung"] + [d["schuhe"]] + ([d["hut"]] if d.get("hut") else []):
         HumanService.add_mhclo_asset(mhclo("clothes", k), mensch, asset_type="Clothes",
                                      subdiv_levels=0, material_type="GAMEENGINE")
+    kleidung_bearbeiten(name, d)
+    if d.get("iro"):
+        iro(mensch, d["iro"])
     return mensch
+
+
+LOGO_KLEIDUNG = {"male_casualsuit02", "male_casualsuit04", "female_casualsuit01", "female_casualsuit02"}
+
+
+def kleidung_bearbeiten(name, d):
+    """MakeHuman-Logo vom Shirt, Shirt umfaerben, Jacke zu Leder (Tools/kleidertexturen.py)."""
+    import subprocess
+    werkzeug = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kleidertexturen.py")
+    ordner = os.path.join(ZIEL, "_texturen")
+    os.makedirs(ordner, exist_ok=True)
+    for bild in list(bpy.data.images):
+        pfad = bpy.path.abspath(bild.filepath)
+        for k in d["kleidung"]:
+            if not os.path.basename(pfad).startswith(k + "_diffuse"):
+                continue
+            if not (k in LOGO_KLEIDUNG or d.get("leder") or d.get("shirt")):
+                continue
+            neu = os.path.join(ordner, "%s_%s.png" % (name, k))
+            # Bildbearbeitung im System-Python (Blender bringt kein PIL mit).
+            befehl = [os.environ.get("LALABERG_PYTHON", "python"), werkzeug, pfad, neu]
+            if k in LOGO_KLEIDUNG:
+                befehl.append("--logo")
+            if d.get("shirt"):
+                befehl += ["--shirt", ",".join(str(x) for x in d["shirt"])]
+            if d.get("leder"):
+                befehl.append("--leder")
+            subprocess.run(befehl, check=True)
+            bild.filepath = neu
+            bild.reload()
+            print("LALABERG_MENSCH Textur", name, k)
+
+
+def iro(mensch, farbe):
+    """Irokese: eine Reihe flacher Stacheln vom Stirnansatz bis in den Nacken, am Kopfknochen."""
+    import bmesh
+    from mathutils import Vector
+    rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    kb = rig.data.bones["head"]
+    a = rig.matrix_world @ kb.head_local
+    b = rig.matrix_world @ kb.tail_local
+    oben = (b - a).normalized()
+    laenge = (b - a).length
+    vorn = Vector((0, -1, 0))
+    vorn = (vorn - oben * vorn.dot(oben)).normalized()
+    seite = oben.cross(vorn).normalized()
+    mitte = a + oben * laenge * 0.55
+    r = laenge * 0.56
+    bm = bmesh.new()
+    zahl = 11
+    for k in range(zahl):
+        t = k / (zahl - 1)
+        w = math.radians(-55 + t * 165)          # von vorn-oben ueber den Scheitel nach hinten-unten
+        richtung = (oben * math.cos(w) + (-vorn) * math.sin(w)).normalized()
+        quer = richtung.cross(seite).normalized()
+        fuss = mitte + richtung * r * 0.92
+        hoch = laenge * (0.85 + 0.45 * math.sin(math.pi * min(1.0, t * 1.15)))
+        spitze = fuss + richtung * hoch + quer * laenge * 0.06
+        br, di = laenge * 0.22, laenge * 0.06
+        v = [bm.verts.new(fuss + quer * br + seite * di), bm.verts.new(fuss - quer * br + seite * di),
+             bm.verts.new(fuss - quer * br - seite * di), bm.verts.new(fuss + quer * br - seite * di),
+             bm.verts.new(spitze)]
+        for f in ((0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)):
+            bm.faces.new([v[i] for i in f])
+    me = bpy.data.meshes.new("Iro")
+    bm.to_mesh(me)
+    bm.free()
+    mat = bpy.data.materials.new("Iro")
+    mat.use_nodes = True
+    bsdf = mat.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Base Color"].default_value = (*farbe, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.55
+    me.materials.append(mat)
+    ob = bpy.data.objects.new("Human.iro", me)
+    bpy.context.collection.objects.link(ob)
+    gruppe = ob.vertex_groups.new(name="head")
+    gruppe.add(list(range(len(me.vertices))), 1.0, "REPLACE")
+    ob.parent = rig
+    mod = ob.modifiers.new("Armature", "ARMATURE")
+    mod.object = rig
 
 
 def exportiere(name, mensch):

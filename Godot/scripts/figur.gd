@@ -622,7 +622,8 @@ static func _forme_netz(mi: MeshInstance3D, sk: Skeleton3D, g: Dictionary) -> Ar
 ## Gebaut mit Tools/baue_menschen.py (MakeHuman-Assets, CC0), bewegt mit der Quaternius
 ## Universal Animation Library (CC0), uebertragen von Tools/uebertrage_animationen.py.
 const MENSCHEN := ["Mann_jung", "Frau_jung", "Mann_mittel", "Frau_mittel", "Senior", "Seniorin",
-		"Mann_kraeftig", "Frau_elegant", "Mann_anzug", "Frau_sport", "Kind", "Arbeiter", "Mann_afrikanisch"]
+		"Mann_kraeftig", "Frau_elegant", "Mann_anzug", "Frau_sport", "Kind", "Arbeiter", "Mann_afrikanisch",
+		"Punk", "Punkerin", "Frau_strasse", "Frau_strasse2"]
 ## Clipnamen der alten Figuren -> Bibliothek (Godot nimmt das "_Loop" ab und setzt Schleife).
 const CLIPS := {
 	"Idle": "Idle", "Idle_Neutral": "Idle_Talking", "Idle_Gun": "Pistol_Idle", "Walk": "Walk",
