@@ -300,7 +300,7 @@ func _baue_figuren(sch: Dictionary, zeilen: Array, ziel: Dictionary, db: Drehbuc
 
 
 func _baue_gestalt(wurzel: Node3D, f: Dictionary) -> void:
-	var figur: Figur = Figur.neu(hash(String(f.get("name", "")))) if Figur.verfuegbar() else null
+	var figur: Figur = Figur.mensch(hash(String(f.get("name", "")))) if Figur.verfuegbar() else null
 	if figur != null:
 		wurzel.add_child(figur)
 		figur.spiele("Idle_Neutral")

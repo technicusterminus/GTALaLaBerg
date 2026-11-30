@@ -247,7 +247,7 @@ func _baum_menge(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], name: St
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.name = name
-	inst.visibility_range_end = 900.0
+	inst.visibility_range_end = 600.0
 	wurzel.add_child(inst)
 
 

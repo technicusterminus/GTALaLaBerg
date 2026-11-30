@@ -34,6 +34,10 @@ var _panik_bis := 0.0       ## bis dahin rennt die Figur vor Schuessen davon
 var _pause_bis := 0.0       ## bis dahin bleibt sie stehen (schaut, telefoniert ...)
 var _naechste_pause := randf_range(15.0, 50.0)
 var _versatz := Vector3.ZERO   ## seitliches Ausweichen vor Autos
+var _takt_versatz := 0
+var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
+static var _autos: Array = []
+static var _autos_schritt := -1
 var _versatz_ziel := Vector3.ZERO
 var _stolpert_bis := 0.0
 var _liegt_bis := 0.0
@@ -44,6 +48,7 @@ var _lod_takt := randf() * 0.6
 
 func _ready() -> void:
 	sync_to_physics = true
+	_takt_versatz = int(get_instance_id() % 6)
 	add_to_group("verletzbar")
 	add_to_group("passanten")
 	if _mesh == null:
@@ -106,12 +111,13 @@ func _pruefe_figur(delta: float) -> void:
 	var abstand := global_position.distance_to(kam.global_position)
 	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX:
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
-		_figur = Figur.neu(MISCHUNG[posmod(farbe * 7 + 3, MISCHUNG.size())])
+		_figur = Figur.mensch(farbe * 7 + 3)
 		if _figur == null:
 			return
 		add_child(_figur)
 		_figur.passe_an()
-		_figur.scale = Vector3.ONE * (0.92 + float(farbe * 13 % 17) * 0.011)
+		if not _figur.echt:
+			_figur.scale = Vector3.ONE * (0.92 + float(farbe * 13 % 17) * 0.011)
 		_figur.einkleiden(get_instance_id() % 100003)
 		_figuren_zahl += 1
 		_instanz.visible = false
@@ -163,16 +169,27 @@ func in_panik() -> bool:
 
 ## Naht ein Auto schnell, tritt die Figur zur Seite (weg von seiner Fahrlinie).
 func _weiche_aus() -> void:
+	# Nur alle vier Physikschritte, je Passant versetzt; die Wagenliste holt nur der erste
+	# Passant eines Schritts (sonst fragten 200 Passanten je Schritt alle 70 Autos ab).
+	if (Engine.get_physics_frames() + _takt_versatz) % 4 != 0:
+		return
+	if Engine.get_physics_frames() != _autos_schritt:
+		_autos_schritt = Engine.get_physics_frames()
+		_autos = get_tree().get_nodes_in_group("verkehrsauto") + get_tree().get_nodes_in_group("auto")
 	_versatz_ziel = Vector3.ZERO
-	for gruppe in ["verkehrsauto", "auto"]:
-		for a: Node3D in get_tree().get_nodes_in_group(gruppe):
-			var v: Vector3 = a.geschwindigkeit_ms()
-			if v.length() < 3.0:
-				continue
-			var zu_mir := global_position - a.global_position
-			var flach := Vector3(zu_mir.x, 0, zu_mir.z)
-			if flach.length() > 9.0 or absf(zu_mir.y) > 3.0:
-				continue
+	var hier := global_position
+	for a: Node3D in _autos:
+		if not is_instance_valid(a):
+			continue
+		var zu_mir := hier - a.global_position
+		if absf(zu_mir.x) > 9.0 or absf(zu_mir.z) > 9.0 or absf(zu_mir.y) > 3.0:
+			continue
+		var flach := Vector3(zu_mir.x, 0, zu_mir.z)
+		if flach.length() > 9.0:
+			continue
+		var v: Vector3 = a.geschwindigkeit_ms()
+		if v.length() < 3.0:
+			continue
 			var fahrt := Vector3(v.x, 0, v.z).normalized()
 			if fahrt.dot(flach.normalized()) < 0.3:
 				continue   # faehrt nicht auf mich zu
@@ -229,7 +246,15 @@ func _jetzt() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(delta_ein: float) -> void:
+	# Weit weg von der Kamera (ohne Figur, nur Platzhalter) reicht jeder sechste Schritt.
+	var delta := delta_ein
+	if _figur == null and _kamera_fern():
+		_fern_rest += delta_ein
+		if (Engine.get_physics_frames() + _takt_versatz) % 6 != 0:
+			return
+		delta = _fern_rest
+		_fern_rest = 0.0
 	var jetzt := _jetzt()
 	_pruefe_figur(delta)
 	_animiere(jetzt)
@@ -264,6 +289,19 @@ func _physics_process(delta: float) -> void:
 ## Angefahren: der Spieler sitzt in einem Wagen und ist schneller als Schritttempo
 ## bis auf Stossstangenbreite heran. Schaden nach Tempo: ab 30 km/h wird es
 ## ernst, ab 70 legt es jeden um.
+static var _kam_ort := Vector3.ZERO
+static var _kam_schritt := -1
+
+
+func _kamera_fern() -> bool:
+	if Engine.get_physics_frames() != _kam_schritt:
+		_kam_schritt = Engine.get_physics_frames()
+		var kam := get_viewport().get_camera_3d()
+		if kam != null:
+			_kam_ort = kam.global_position
+	return global_position.distance_squared_to(_kam_ort) > 120.0 * 120.0
+
+
 func _pruefe_anprall(jetzt: float) -> void:
 	if jetzt < _stolpert_bis:
 		return

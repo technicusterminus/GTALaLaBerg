@@ -8,7 +8,7 @@ signal sektor_bereit(id: String)
 
 const RADIUS := 2       ## Sektoren (Chebyshev) um den Fokus, die geladen werden
 const ENTLADEN := 3     ## Weiter entfernte Sektoren werden freigegeben
-const SICHTWEITE := 1600.0
+const SICHTWEITE := 1100.0   ## dahinter Dunst (welt.gd); wie GTA nur zeichnen, was man sieht
 const SHADER := preload("res://shader/stadt.gdshader")
 const SHADER_RAND := preload("res://shader/stadtrand.gdshader")
 const RAND_BIS := -2    ## Sektorspalten bis hierher (x < -500 m) im Stadtrand-Shader

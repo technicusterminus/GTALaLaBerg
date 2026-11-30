@@ -19,6 +19,7 @@ var _innen := Node3D.new()
 var _skelett: Skeleton3D   ## gesetzt von fahrhaltung (fuer tritt)
 var statur := Vector3.ONE   ## Breite, Hoehe, Tiefe je Person (ausstatten)
 var frau := false
+var echt := false   ## MPFB-Mensch (mensch()) statt Quaternius-Modell
 var grundmodell := 0   ## Index in GRUNDMODELLE
 static var _stoffe := {}
 ## Lage am Kopf in Kopflaengen und die Blickrichtung im Skelettraum (aus dem Rig ermittelt).
@@ -69,10 +70,12 @@ func spiele(clip: String, tempo := 1.0) -> void:
 	if clip == _aktuell:
 		return
 	var voll := "CharacterArmature|" + clip
+	if echt:
+		voll = String(CLIPS.get(clip, clip))
 	if not _anim.has_animation(voll):
 		return
 	_aktuell = clip
-	_anim.play(voll, 0.18)
+	_anim.play(voll, 0.25)
 
 
 ## Sitzhaltung auf einem Zweirad: Animation aus, Oberschenkel nach vorn, Knie gebeugt, Arme
@@ -175,6 +178,9 @@ func clip() -> String:
 ## Stellt das Modell so, dass die Figur HOEHE Meter hoch ist und mit den Fuessen auf y = 0
 ## steht. Wird einmal nach dem Einhaengen gerufen, wenn die Groesse bekannt ist.
 func passe_an() -> void:
+	if echt:
+		_innen.scale = statur   # MPFB-Menschen sind in echter Groesse gebaut (Kind 1,2 m)
+		return
 	if not is_inside_tree():
 		return   # noch nicht im Baum: ohne Weltlage laesst sich nichts messen
 	_innen.scale = Vector3.ONE
@@ -230,6 +236,8 @@ func faerbe(farben: Dictionary) -> void:
 ## Abwechslungsreiche Kleidung fuer Passanten (Oberteil, Hose, Schuhe, Haare) je nach samen;
 ## greift ueber die Materialnamen der Quaternius-Modelle.
 func einkleiden(samen: int) -> void:
+	if echt:
+		return   # Kleidung, Haare und Haut kommen fertig aus MPFB (baue_menschen.py)
 	var oben := [Color(0.80, 0.20, 0.18), Color(0.18, 0.32, 0.62), Color(0.92, 0.90, 0.84),
 			Color(0.24, 0.48, 0.30), Color(0.86, 0.68, 0.22), Color(0.50, 0.30, 0.56),
 			Color(0.20, 0.20, 0.22), Color(0.88, 0.58, 0.62)]
@@ -608,3 +616,122 @@ static func _forme_netz(mi: MeshInstance3D, sk: Skeleton3D, g: Dictionary) -> Ar
 		neu.surface_set_material(s, alt.surface_get_material(s))
 		neu.surface_set_name(s, alt.surface_get_name(s))
 	return neu
+
+
+# --- Echte Menschen (MPFB) ---------------------------------------------------------
+## Gebaut mit Tools/baue_menschen.py (MakeHuman-Assets, CC0), bewegt mit der Quaternius
+## Universal Animation Library (CC0), uebertragen von Tools/uebertrage_animationen.py.
+const MENSCHEN := ["Mann_jung", "Frau_jung", "Mann_mittel", "Frau_mittel", "Senior", "Seniorin",
+		"Mann_kraeftig", "Frau_elegant", "Mann_anzug", "Frau_sport", "Kind", "Arbeiter", "Mann_afrikanisch"]
+## Clipnamen der alten Figuren -> Bibliothek (Godot nimmt das "_Loop" ab und setzt Schleife).
+const CLIPS := {
+	"Idle": "Idle", "Idle_Neutral": "Idle_Talking", "Idle_Gun": "Pistol_Idle", "Walk": "Walk",
+	"Run": "Jog_Fwd", "Sprint": "Sprint", "Death": "Death01", "HitRecieve": "Hit_Chest",
+	"HitRecieve_2": "Hit_Head", "Roll": "Roll", "Wave": "Interact", "Gun_Shoot": "Pistol_Shoot",
+	"Punch": "Punch_Jab", "Sitzen": "Sitting_Idle", "Reden": "Idle_Talking", "Tanzen": "Dance",
+}
+static var _bibliothek: AnimationLibrary
+static var _menschen_szenen := {}
+
+
+static func mensch_verfuegbar() -> bool:
+	if "--altfiguren" in OS.get_cmdline_user_args():   # Vergleich (Bildrate), alte Figuren
+		return false
+	return ResourceLoader.exists("res://daten/modelle/Menschen/Menschen_Animationen.glb")
+
+
+## Ein echter Mensch: nummer waehlt umlaufend aus MENSCHEN.
+static func mensch(nummer: int) -> Figur:
+	if not mensch_verfuegbar():
+		return neu(nummer)
+	var name: String = MENSCHEN[posmod(nummer, MENSCHEN.size())]
+	if not _menschen_szenen.has(name):
+		var pfad := "res://daten/modelle/Menschen/%s.glb" % name
+		_menschen_szenen[name] = load(pfad) if ResourceLoader.exists(pfad) else null
+	var szene: PackedScene = _menschen_szenen[name]
+	if szene == null:
+		return neu(nummer)
+	var f := Figur.new()
+	f.name = "Mensch"
+	f.echt = true
+	f.frau = name.begins_with("Frau") or name == "Seniorin"
+	f._innen.rotation.y = PI
+	f.add_child(f._innen)
+	var modell := szene.instantiate()
+	f._innen.add_child(modell)
+	_haare_schneiden(modell)
+	var ap := AnimationPlayer.new()
+	ap.name = "AnimationPlayer"
+	modell.add_child(ap)
+	ap.root_node = NodePath("..")
+	ap.add_animation_library("", _hole_bibliothek())
+	f._anim = ap
+	var rng := RandomNumberGenerator.new()
+	rng.seed = nummer * 7919 + 17
+	var b := rng.randf_range(0.97, 1.04)
+	f.statur = Vector3(b, rng.randf_range(0.97, 1.03), b)
+	f._innen.scale = f.statur
+	f.spiele("Idle")
+	return f
+
+
+## Die gemeinsame Bibliothek: nur Drehungen und die Beckenhoehe. Die Laengen der Knochen sind
+## je Mensch verschieden (Kind!) - Positionsspuren der uebrigen Knochen wuerden sie verbiegen.
+static func _hole_bibliothek() -> AnimationLibrary:
+	if _bibliothek != null:
+		return _bibliothek
+	_bibliothek = AnimationLibrary.new()
+	var quelle := (load("res://daten/modelle/Menschen/Menschen_Animationen.glb") as PackedScene).instantiate()
+	var ap := quelle.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap != null:
+		for n in ap.get_animation_list():
+			var a := ap.get_animation(n).duplicate() as Animation
+			for t in range(a.get_track_count() - 1, -1, -1):
+				var art := a.track_get_type(t)
+				var pfad := String(a.track_get_path(t))
+				if art == Animation.TYPE_SCALE_3D or (art == Animation.TYPE_POSITION_3D and not pfad.ends_with(":pelvis")):
+					a.remove_track(t)
+			if not String(n) in ["Death01", "Hit_Chest", "Hit_Head", "Roll", "Interact", "Pistol_Shoot",
+					"Punch_Jab", "Jump_Start", "Jump_Land", "Sitting_Enter", "Sitting_Exit", "PickUp_Table"]:
+				a.loop_mode = Animation.LOOP_LINEAR
+			_bibliothek.add_animation(n, a)
+	quelle.free()
+	return _bibliothek
+
+
+## Haare, Brauen und Wimpern sind Karten mit Alpha: als Alpha-Schnitt zeichnen (sortiert nicht,
+## wirft Schatten), beidseitig.
+static func _haare_schneiden(modell: Node) -> void:
+	for mi: MeshInstance3D in modell.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat == null:
+				continue
+			if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				var neu := mat.duplicate() as BaseMaterial3D
+				neu.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				neu.alpha_scissor_threshold = 0.42
+				neu.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mi.set_surface_override_material(i, neu)
+
+
+var _hand_sk: Skeleton3D
+var _hand_i := -2
+
+
+## Weltlage der rechten Handflaeche (fuer die Waffe), oder NAN-Vektor ohne Skelett.
+func hand_ort() -> Vector3:
+	if _hand_i == -2:
+		_hand_i = -1
+		for k in _innen.find_children("*", "Skeleton3D", true, false):
+			_hand_sk = k
+		if _hand_sk != null:
+			for n in ["hand_r", "Wrist.R"]:
+				_hand_i = _hand_sk.find_bone(n)
+				if _hand_i >= 0:
+					break
+	if _hand_sk == null or _hand_i < 0:
+		return Vector3(NAN, NAN, NAN)
+	var t := _hand_sk.global_transform * _hand_sk.get_bone_global_pose(_hand_i)
+	# Vom Handgelenk ein Stueck in die Handflaeche (der Knochen zeigt zu den Fingern).
+	return t.origin + t.basis.y.normalized() * 0.07

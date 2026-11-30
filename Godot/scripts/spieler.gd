@@ -60,8 +60,9 @@ func _ready() -> void:
 	waffe.position = Vector3(0.32, 1.2, -0.3)
 	_koerper.add_child(waffe)
 	add_child(_koerper)
-	if Figur.verfuegbar():
-		_figur = Figur.neu(0)
+	if Figur.verfuegbar() or Figur.mensch_verfuegbar():
+		# Die Spielfigur ist ein echter Mensch (MPFB, siehe Figur.mensch), nicht mehr die Puppe.
+		_figur = Figur.mensch(0)
 		_koerper.add_child(_figur)
 		_figur.passe_an()
 		mesh.visible = false
@@ -261,6 +262,11 @@ func _ziele_und_feuere() -> void:
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	waffe.global_basis = Basis.looking_at(dir)
+	# Die Waffe liegt in der rechten Hand und laeuft mit der Animation mit.
+	if _figur != null:
+		var hand := _figur.hand_ort()
+		if not is_nan(hand.x):
+			waffe.global_position = hand
 	if Input.is_action_pressed("feuer") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and not gesperrt:
 		_koerper.rotation.y = atan2(-dir.x, -dir.z)

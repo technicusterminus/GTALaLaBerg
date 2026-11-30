@@ -119,6 +119,8 @@ func _ready() -> void:
 		call("_rauchtest_ablauf")   # in welt_rauchtest.gd
 	elif _fotomodus:
 		_foto_ablauf()
+	elif "--fpsmessung" in OS.get_cmdline_user_args():
+		_fps_messung()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -497,6 +499,7 @@ func _bild(name: String) -> void:
 	var pfad := _bildpfad.replace(".png", "_%s.png" % name)
 	get_viewport().get_texture().get_image().save_png(pfad)
 	print("LALABERG_BILD %s" % pfad)
+	_lastverteilung()
 	print("LALABERG_LAST %s aufrufe=%d dreiecke=%d objekte=%d fps=%d" % [name,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
@@ -562,7 +565,7 @@ func _umgebung() -> void:
 	# Dunst nur ganz in der Ferne, damit die Altstadt klar bleibt.
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.66, 0.76, 0.90)
-	env.fog_density = 0.00009
+	env.fog_density = 0.0002
 	env.fog_aerial_perspective = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -573,7 +576,7 @@ func _umgebung() -> void:
 	# den Fassaden der Westseite des Hauptplatzes.
 	sonne.rotation_degrees = Vector3(-38, 140, 0)
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
-	sonne.directional_shadow_max_distance = 250.0
+	sonne.directional_shadow_max_distance = 140.0
 	sonne.directional_shadow_blend_splits = true
 	sonne.light_color = Color(1.0, 0.96, 0.90)
 	sonne.light_energy = 1.75
@@ -602,3 +605,58 @@ func _eingaben() -> void:
 	var maus := InputEventMouseButton.new()
 	maus.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("feuer", maus)
+
+
+## Wer zeichnet wie viele Dreiecke? Summiert sichtbare Netze und MultiMeshes nach ihrem Knoten
+## unter der Welt (Stadt, Sektor, Moebel ...), fuer die Bildratenarbeit.
+func _lastverteilung() -> void:
+	var summe := {}
+	var kam := get_viewport().get_camera_3d()
+	for n in find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.is_visible_in_tree():
+			continue
+		if kam != null and g.visibility_range_end > 0.0 and g.global_position.distance_to(kam.global_position) > g.visibility_range_end:
+			continue
+		var tri := 0
+		if g is MeshInstance3D and (g as MeshInstance3D).mesh != null:
+			tri = _dreiecke((g as MeshInstance3D).mesh)
+		elif g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh != null:
+			var mm := (g as MultiMeshInstance3D).multimesh
+			if mm.mesh != null:
+				tri = _dreiecke(mm.mesh) * (mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count)
+		var weg := String(get_path_to(g)).split("/")
+		var gruppe := weg[0] if weg.size() > 0 else "?"
+		if gruppe == "Stadt" and weg.size() > 2:
+			gruppe = "Stadt/" + String(weg[2]).rstrip("0123456789@_")
+		summe[gruppe] = int(summe.get(gruppe, 0)) + tri
+	var liste := summe.keys()
+	liste.sort_custom(func(a, b): return summe[a] > summe[b])
+	var text := ""
+	for k in liste.slice(0, 14):
+		text += " %s=%dk" % [k, int(summe[k]) / 1000]
+	print("LALABERG_VERTEILUNG" + text)
+
+
+static func _dreiecke(m: Mesh) -> int:
+	var t := 0
+	for i in m.get_surface_count():
+		var a := m.surface_get_arrays(i)
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		t += (idx.size() if idx.size() > 0 else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+	return t
+
+
+## --fpsmessung: 25 s laden lassen, dann 12 s lang je Sekunde Bildrate, Prozess- und
+## Physikzeit und Zeichenaufrufe ausgeben - der ruhige Zustand nach dem Laden.
+func _fps_messung() -> void:
+	drehbuch.automatisch = false
+	await get_tree().create_timer(25.0).timeout
+	for i in 12:
+		await get_tree().create_timer(1.0).timeout
+		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk" % [25 + i,
+				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	get_tree().quit(0)

@@ -391,13 +391,39 @@ func hoere_schuss(ort: Vector3) -> void:
 		_flucht_bis = Time.get_ticks_msec() / 1000.0 + 7.0
 
 
+static var _blau: Array = []
+static var _kam_ort := Vector3.ZERO
+static var _kam_schritt := -1
+var _fern_zeit := 0.0
+var _fern_takt := -1
+
+
+func _weit_weg() -> bool:
+	if _fern_takt < 0:
+		_fern_takt = int(get_instance_id() % 4)
+	if Engine.get_physics_frames() != _kam_schritt:
+		_kam_schritt = Engine.get_physics_frames()
+		var kam := get_viewport().get_camera_3d()
+		if kam != null:
+			_kam_ort = kam.global_position
+	return _lage.distance_squared_to(_kam_ort) > 150.0 * 150.0
+static var _blau_schritt := -1
+
+
 ## Rettungsgasse: naht eine Streife mit Blaulicht von hinten, faehrt der Wagen rechts ran.
 func _pruefe_gasse() -> void:
 	_gasse = 0.0
 	if polizei:
 		return
-	for s: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
-		if s == self or not s.blaulicht_an():
+	# Die Streifen mit Blaulicht sucht nur der erste Wagen eines Physikschritts; meist keine.
+	if Engine.get_physics_frames() != _blau_schritt:
+		_blau_schritt = Engine.get_physics_frames()
+		_blau.clear()
+		for w: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
+			if w.polizei and w.blaulicht_an():
+				_blau.append(w)
+	for s: Verkehrsauto in _blau:
+		if s == self or not is_instance_valid(s):
 			continue
 		var hinter := _lage - s.position_jetzt()
 		if hinter.length() < 45.0 and hinter.dot(_blick) > 0.0 and s.vorwaerts().dot(_blick) > 0.3:
@@ -634,11 +660,20 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	print("LALABERG_AUTO ausgeschaltet art=%d bei %s" % [art, global_position])
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(delta_ein: float) -> void:
 	if polizei:
 		_blinke()
 	if geparkt:
 		return
+	# Weit weg von der Kamera genuegt jeder vierte Schritt mit der gesammelten Zeit:
+	# dort sieht niemand Federung, Blinker und Lenkung im Einzelbild.
+	var delta := delta_ein
+	if not polizei and _weit_weg():
+		_fern_zeit += delta_ein
+		if (Engine.get_physics_frames() + _fern_takt) % 4 != 0:
+			return
+		delta = _fern_zeit
+		_fern_zeit = 0.0
 	# Ohne Route (ausgeschaltet oder geparkt) bleibt der Wagen stehen, wo er ist.
 	if ist_ausgeschaltet() or not weg.gueltig():
 		_geschwindigkeit = Vector3.ZERO
