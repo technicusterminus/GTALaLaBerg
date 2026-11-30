@@ -19,6 +19,7 @@ var _innen := Node3D.new()
 var _skelett: Skeleton3D   ## gesetzt von fahrhaltung (fuer tritt)
 var statur := Vector3.ONE   ## Breite, Hoehe, Tiefe je Person (ausstatten)
 var frau := false
+var grundmodell := 0   ## Index in GRUNDMODELLE
 static var _stoffe := {}
 ## Lage am Kopf in Kopflaengen und die Blickrichtung im Skelettraum (aus dem Rig ermittelt).
 const KOPF_MITTE := 0.5
@@ -30,9 +31,11 @@ static func verfuegbar() -> bool:
 	return FileAccess.file_exists("res://daten/modelle/Casual.fbx.import")
 
 
-## art: Index in ARTEN (wird umlaufend gewaehlt).
+## art: eines der zehn Grundmodelle (GRUNDMODELLE, umlaufend): 0 Mann, 1 Arbeiter, 2 Frau,
+## 3 Frau kraeftig, 4 Mann kraeftig, 5 Mann schlank, 6 Seniorin, 7 Senior, 8 Kind, 9 Jugendliche.
 static func neu(art: int) -> Figur:
-	var name: String = ARTEN[posmod(art, ARTEN.size())]
+	var nummer := posmod(art, GRUNDMODELLE.size())
+	var name: String = ARTEN[int(GRUNDMODELLE[nummer]["basis"])]
 	if not _szenen.has(name):
 		var pfad := "res://daten/modelle/%s.fbx" % name
 		_szenen[name] = load(pfad) if ResourceLoader.exists(pfad) else null
@@ -44,6 +47,8 @@ static func neu(art: int) -> Figur:
 	f._innen.rotation.y = PI
 	f.add_child(f._innen)
 	var modell := szene.instantiate()
+	f.grundmodell = nummer
+	_forme(modell, nummer)
 	f._innen.add_child(modell)
 	f._anim = modell.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if f._anim != null:
@@ -172,12 +177,14 @@ func clip() -> String:
 func passe_an() -> void:
 	if not is_inside_tree():
 		return   # noch nicht im Baum: ohne Weltlage laesst sich nichts messen
-	var vorher := _innen.scale
 	_innen.scale = Vector3.ONE
 	_innen.position = Vector3.ZERO
 	var box := _huelle(_innen)
 	if box.size.y < 0.01:
-		_innen.scale = vorher
+		# Skinned: die Netze liegen in Rohmass vor, erst die Bindungen des Skeletts bringen sie
+		# auf Lebensgroesse (die Quaternius-Figuren sind schon 1,8 m). Dann zaehlt nur die Statur,
+		# um den Fusspunkt.
+		_innen.scale = statur
 		return
 	var s := HOEHE / box.size.y
 	_innen.scale = statur * s
@@ -249,11 +256,12 @@ func einkleiden(samen: int) -> void:
 			Color(0.98, 0.84, 0.75), Color(0.76, 0.55, 0.40), Color(0.55, 0.38, 0.26),
 			Color(0.90, 0.71, 0.58), Color(0.38, 0.25, 0.17)][rng.randi() % 8]
 	wahl["Skin"] = haut
-	if rng.randf() < 0.18:   # aeltere Leute: grau
+	var gm: Dictionary = GRUNDMODELLE[grundmodell]
+	if gm.get("grau", false) or (grundmodell < 6 and rng.randf() < 0.08):   # aeltere Leute: grau
 		wahl["Hair"] = Color(0.66, 0.66, 0.64)
 		wahl["Moustache"] = Color(0.66, 0.66, 0.64)
 	wahl["Skin_Darker"] = haut.darkened(0.12)
-	frau = String(_innen.get_child(0).name).begins_with("Casual") and rng.randf() < 0.55
+	frau = rng.randf() < 0.5 if typeof(gm["frau"]) == TYPE_STRING else bool(gm["frau"])
 	if frau:
 		wahl.erase("Moustache")
 		# Unter dem Rock: Beine in Strumpfhose oder Haut statt Hosenstoff.
@@ -294,18 +302,17 @@ func ausstatten(rng: RandomNumberGenerator, haarfarbe: Color) -> void:
 	var vorne := VORNE_IM_SKELETT
 	vorne = (vorne - oben * vorne.dot(oben)).normalized()
 	var rechts := oben.cross(vorne).normalized()
-	# Statur: schlank bis kraeftig, klein bis gross; Frauen im Mittel etwas kleiner und schmaler.
-	var breite := rng.randf_range(0.90, 1.14)
-	var hoehe := rng.randf_range(0.93, 1.07)
-	if frau:
-		breite *= 0.87
-		hoehe *= 0.95
-	statur = Vector3(breite, hoehe, breite * rng.randf_range(0.95, 1.08))
+	# Statur: die Form steckt im Grundmodell, hier nur noch die Groesse und ein wenig Streuung.
+	var gm: Dictionary = GRUNDMODELLE[grundmodell]
+	var groesse := float(gm["groesse"]) * rng.randf_range(0.96, 1.04)
+	var breite := rng.randf_range(0.96, 1.05)
+	statur = Vector3(breite, 1.0, breite) * groesse
 	passe_an()
+	var kopf_f := float(gm["kopf"])
 
 	var am_kopf := _halter(sk, "Head", kopf)
 	var mitte := k0 + oben * L * KOPF_MITTE          # Kopfmitte
-	var r := L * KOPF_RADIUS                          # Kopfhalbmesser
+	var r := L * KOPF_RADIUS * kopf_f                 # Kopfhalbmesser
 	var grau := haarfarbe.s < 0.1 and haarfarbe.v > 0.5
 	var haar := haarfarbe
 	if frau:
@@ -450,3 +457,154 @@ static func _zylinder(oben_r: float, unten_r: float, h: float) -> CylinderMesh:
 	m.radial_segments = 14
 	m.rings = 1
 	return m
+
+
+# --- Zehn Grundmodelle ------------------------------------------------------------
+## Aus den zwei Quaternius-Modellen werden zehn Koerper: das Netz wird in der Ruhelage am
+## Skelett umgeformt - Umfang je Knochen (Hueften, Taille, Bauch, Schultern, Arme, Beine),
+## eine Brust, ein groesserer oder kleinerer Kopf. Rig und Animationen bleiben unberuehrt,
+## jede Form wird einmal gerechnet und von allen Figuren dieses Modells geteilt.
+##   basis: Index in ARTEN; frau: Frisur, Rock (siehe ausstatten), "zufall" = halb und halb
+##   groesse: Koerperhoehe (1 = HOEHE); umfang: Knochen -> Faktor quer zur Knochenachse
+##   kopf: Kopf rundum (um die Kopfmitte); brust: Brust nach vorn in Kopflaengen
+const GRUNDMODELLE := [
+	{"name": "Mann", "basis": 0, "frau": false, "groesse": 1.0, "kopf": 1.0, "brust": 0.0, "umfang": {}},
+	{"name": "Arbeiter", "basis": 1, "frau": false, "groesse": 1.0, "kopf": 1.0, "brust": 0.0, "umfang": {}},
+	{"name": "Frau", "basis": 0, "frau": true, "groesse": 0.94, "kopf": 0.92, "brust": 0.30,
+		"umfang": {"Hips": 1.45, "UpperLeg": 1.22, "Abdomen": 0.78, "Torso": 0.84, "Chest": 0.86,
+			"Neck": 0.72, "Shoulder": 0.62, "UpperArm": 0.70, "LowerArm": 0.72, "LowerLeg": 0.88}},
+	{"name": "Frau kraeftig", "basis": 0, "frau": true, "groesse": 0.93, "kopf": 0.95, "brust": 0.42,
+		"umfang": {"Hips": 1.75, "UpperLeg": 1.50, "Abdomen": 1.55, "Torso": 1.30, "Chest": 1.10,
+			"Neck": 1.0, "Shoulder": 0.85, "UpperArm": 1.20, "LowerArm": 1.0, "LowerLeg": 1.15}},
+	{"name": "Mann kraeftig", "basis": 0, "frau": false, "groesse": 1.0, "kopf": 1.02, "brust": 0.0,
+		"umfang": {"Hips": 1.45, "UpperLeg": 1.35, "Abdomen": 2.10, "Torso": 1.75, "Chest": 1.30,
+			"Neck": 1.40, "Shoulder": 1.20, "UpperArm": 1.35, "LowerArm": 1.20, "LowerLeg": 1.15}},
+	{"name": "Mann schlank", "basis": 0, "frau": false, "groesse": 1.06, "kopf": 0.97, "brust": 0.0,
+		"umfang": {"Hips": 0.80, "UpperLeg": 0.76, "Abdomen": 0.70, "Torso": 0.76, "Chest": 0.84,
+			"Neck": 0.80, "Shoulder": 0.88, "UpperArm": 0.72, "LowerArm": 0.76, "LowerLeg": 0.78}},
+	{"name": "Seniorin", "basis": 0, "frau": true, "groesse": 0.91, "kopf": 0.95, "brust": 0.18, "grau": true,
+		"umfang": {"Hips": 1.50, "UpperLeg": 1.20, "Abdomen": 1.45, "Torso": 1.15, "Chest": 0.95,
+			"Neck": 0.85, "Shoulder": 0.70, "UpperArm": 0.85, "LowerArm": 0.80, "LowerLeg": 0.90}},
+	{"name": "Senior", "basis": 0, "frau": false, "groesse": 0.96, "kopf": 1.0, "brust": 0.0, "grau": true,
+		"umfang": {"Hips": 1.15, "UpperLeg": 0.90, "Abdomen": 1.70, "Torso": 1.35, "Chest": 0.95,
+			"Neck": 1.05, "Shoulder": 0.85, "UpperArm": 0.85, "LowerArm": 0.85, "LowerLeg": 0.82}},
+	{"name": "Kind", "basis": 0, "frau": "zufall", "groesse": 0.64, "kopf": 1.35, "brust": 0.0,
+		"umfang": {"Hips": 0.95, "UpperLeg": 0.85, "Abdomen": 1.05, "Torso": 0.85, "Chest": 0.80,
+			"Neck": 0.70, "Shoulder": 0.70, "UpperArm": 0.72, "LowerArm": 0.75, "LowerLeg": 0.80}},
+	{"name": "Jugendliche", "basis": 0, "frau": "zufall", "groesse": 0.88, "kopf": 1.06, "brust": 0.0,
+		"umfang": {"Hips": 0.92, "UpperLeg": 0.88, "Abdomen": 0.84, "Torso": 0.86, "Chest": 0.88,
+			"Neck": 0.84, "Shoulder": 0.86, "UpperArm": 0.82, "LowerArm": 0.84, "LowerLeg": 0.88}},
+]
+static var _formen := {}   ## "modell|netz" -> umgeformtes ArrayMesh
+
+
+## Formt die Netze unter modell nach dem Grundmodell um (Ergebnis je Modell zwischengespeichert).
+static func _forme(modell: Node, nummer: int) -> void:
+	var g: Dictionary = GRUNDMODELLE[nummer]
+	var umfang: Dictionary = g["umfang"]
+	if umfang.is_empty() and float(g["kopf"]) == 1.0 and float(g["brust"]) == 0.0:
+		return
+	var sk: Skeleton3D = null
+	for k in modell.find_children("*", "Skeleton3D", true, false):
+		sk = k
+	if sk == null:
+		return
+	for mi: MeshInstance3D in modell.find_children("*", "MeshInstance3D", true, false):
+		var schluessel := "%d|%s" % [nummer, mi.name]
+		if not _formen.has(schluessel):
+			_formen[schluessel] = _forme_netz(mi, sk, g)
+		if _formen[schluessel] != null:
+			mi.mesh = _formen[schluessel]
+
+
+static func _forme_netz(mi: MeshInstance3D, sk: Skeleton3D, g: Dictionary) -> ArrayMesh:
+	var alt := mi.mesh as ArrayMesh
+	if alt == null or mi.skin == null:
+		return null
+	var umfang: Dictionary = g["umfang"]
+	var kopf_f := float(g["kopf"])
+	var brust := float(g["brust"])
+	# Knochen der Bindungen: Name ohne .L/.R -> Faktor; Achse vom Knochen zum ersten Kind.
+	var skin := mi.skin
+	var faktor := PackedFloat32Array()
+	var achse_a := PackedVector3Array()
+	var achse_b := PackedVector3Array()
+	var ist_kopf := PackedByteArray()
+	var ist_brust := PackedByteArray()
+	for i in skin.get_bind_count():
+		var b := skin.get_bind_bone(i)
+		if b < 0:
+			b = sk.find_bone(skin.get_bind_name(i))
+		var name := sk.get_bone_name(b) if b >= 0 else ""
+		var kurz := name.trim_suffix(".L").trim_suffix(".R")
+		faktor.append(float(umfang.get(kurz, 1.0)))
+		var a := sk.get_bone_global_rest(b).origin if b >= 0 else Vector3.ZERO
+		var e := a
+		if b >= 0:
+			var kinder := sk.get_bone_children(b)
+			if kinder.size() > 0:
+				e = sk.get_bone_global_rest(kinder[0]).origin
+		achse_a.append(a)
+		achse_b.append(e)
+		ist_kopf.append(1 if name == "Head" else 0)
+		ist_brust.append(1 if name == "Chest" else 0)
+	var k0 := sk.get_bone_global_rest(sk.find_bone("Head")).origin
+	var k1 := sk.get_bone_global_rest(sk.find_bone("Head_end")).origin
+	var oben := (k1 - k0).normalized()
+	var L := k0.distance_to(k1)
+	var kopfmitte := k0 + oben * L * KOPF_MITTE
+	var vorne := (VORNE_IM_SKELETT - oben * VORNE_IM_SKELETT.dot(oben)).normalized()
+	var brust_mitte := sk.get_bone_global_rest(sk.find_bone("Chest")).origin + oben * L * 0.35 + vorne * L * 0.3
+
+	var neu := ArrayMesh.new()
+	for s in alt.get_surface_count():
+		var felder := alt.surface_get_arrays(s)
+		var ecken: PackedVector3Array = felder[Mesh.ARRAY_VERTEX]
+		var knochen: PackedInt32Array = felder[Mesh.ARRAY_BONES]
+		var gewichte: PackedFloat32Array = felder[Mesh.ARRAY_WEIGHTS]
+		var je := knochen.size() / maxi(1, ecken.size())
+		for v in ecken.size():
+			var p := ecken[v]
+			var d := Vector3.ZERO
+			var kopfanteil := 0.0
+			var brustanteil := 0.0
+			for j in je:
+				var w := gewichte[v * je + j]
+				if w <= 0.0:
+					continue
+				var bi := knochen[v * je + j]
+				if bi < 0 or bi >= faktor.size():
+					continue
+				if ist_kopf[bi] == 1:
+					kopfanteil += w
+					continue
+				if ist_brust[bi] == 1:
+					brustanteil += w
+				var f := faktor[bi]
+				if f == 1.0:
+					continue
+				var a := achse_a[bi]
+				var ab := achse_b[bi] - a
+				var t := 0.0
+				if ab.length_squared() > 1e-12:
+					t = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+				d += (p - (a + ab * t)) * (f - 1.0) * w
+			# Kopf rundum um seine Mitte (Kind: grosser Kopf).
+			if kopfanteil > 0.0 and kopf_f != 1.0:
+				d += (p - kopfmitte) * (kopf_f - 1.0) * kopfanteil
+			# Brust: vorn auf Brusthoehe sanft nach vorn gewoelbt, links und rechts je ein Bogen.
+			if brust > 0.0 and brustanteil > 0.0:
+				var q := p - brust_mitte
+				var vor := q.dot(vorne)
+				if vor > -L * 0.4:
+					var hoch := q.dot(oben)
+					var quer := absf(q.dot(oben.cross(vorne)))
+					var glocke := exp(-pow(hoch / (L * 0.42), 2.0)) * exp(-pow((quer - L * 0.32) / (L * 0.34), 2.0))
+					d += vorne * brust * L * glocke * brustanteil * clampf((vor + L * 0.4) / (L * 0.5), 0.0, 1.0)
+			ecken[v] = p + d
+		felder[Mesh.ARRAY_VERTEX] = ecken
+		var flaggen := alt.surface_get_format(s) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
+		neu.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder, [], {}, flaggen)
+		neu.surface_set_material(s, alt.surface_get_material(s))
+		neu.surface_set_name(s, alt.surface_get_name(s))
+	return neu

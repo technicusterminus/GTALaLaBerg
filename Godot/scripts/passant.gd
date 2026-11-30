@@ -25,6 +25,8 @@ static var _materialien: Array[StandardMaterial3D] = []
 var weg := Wegfolger.new()
 var tempo_ms := 1.3
 var farbe := 0
+## Grundmodelle (Figur.GRUNDMODELLE) nach Haeufigkeit: Mann, Frau, Kind ... Arbeiter selten.
+const MISCHUNG := [0, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 2, 0, 9, 8, 1, 2, 4, 6, 5]
 var leben := 100.0
 
 var _gier := 0.0
@@ -103,7 +105,8 @@ func _pruefe_figur(delta: float) -> void:
 		return
 	var abstand := global_position.distance_to(kam.global_position)
 	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX:
-		_figur = Figur.neu(1 if farbe % 7 == 5 else 0)
+		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
+		_figur = Figur.neu(MISCHUNG[posmod(farbe * 7 + 3, MISCHUNG.size())])
 		if _figur == null:
 			return
 		add_child(_figur)
