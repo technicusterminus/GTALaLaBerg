@@ -460,6 +460,11 @@ const FOTOS := {
 	"gasse": [Vector2(-6.0, -106.3), 1.7, Vector2(7.4, -145.5), 5.0],       # auf der Strasse (Netzknoten) zur Stadtpfarrkirche
 	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
 	"brunnen": [Vector2(9.5, -13.0), 1.7, Vector2(0.3, -5.2), 2.8],         # Marienbrunnen aus der Naehe
+	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
+	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
+	"west_hartmann": [Vector2(-1640, 60), 1.7, Vector2(-1500, -40), 3.0],
+	"west_breslauer": [Vector2(-1300, 30), 1.7, Vector2(-1150, -60), 3.0],
+	"west_jva": [Vector2(-760, -330), 1.7, Vector2(-651, -454), 8.0],
 }
 
 
@@ -471,7 +476,13 @@ func _foto_ablauf() -> void:
 	var kam := Camera3D.new()
 	kam.fov = 70.0
 	add_child(kam)
+	var nur := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--nur="):
+			nur = arg.substr(6)
 	for name: String in FOTOS:
+		if nur != "" and not name.begins_with(nur):
+			continue
 		var f: Array = FOTOS[name]
 		var auge2: Vector2 = f[0]
 		var ziel2: Vector2 = f[2]

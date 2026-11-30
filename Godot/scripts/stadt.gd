@@ -307,6 +307,8 @@ func _baue_sektor(d: Dictionary) -> void:
 func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := false) -> ShaderMaterial:
 	# Echte Haeuser (LoD2) tragen ueberall den Innenstadt-Shader: Fenster, Ziegel, Sockel.
 	if echt:
+		if "--lod2rot" in OS.get_cmdline_user_args():   # Pruefbild: echte Haeuser rot
+			return _material_stadt("Pruef", [0.9, 0.05, 0.05])
 		return _material_stadt(art, farbe)
 	if k.x <= RAND_BIS or art in ["Brueckenradweg", "Stegdeck", "Holzsteg", "Markierung"]:
 		return _material_rand(art, farbe, hat_uv)

@@ -34,6 +34,8 @@ const float SCHMALZTURM_UHR = 26.3;     // Mitte des Zifferblatts (Wand reicht b
 const vec2 RATHAUS = vec2(-49.8, -30.6);
 
 varying vec3 welt;
+// Dieselbe Lage relativ zur Kamera: kleine Zahlen, genaue Ableitungen (siehe fragment).
+varying vec3 relativ;
 
 float hash21(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -122,6 +124,7 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	relativ = welt - CAMERA_POSITION_WORLD;
 	if (oben) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 	}
@@ -133,8 +136,15 @@ void fragment() {
 		n = -n;
 	}
 	// Dieselbe Normale in Weltkoordinaten, fuer Muster entlang der Flaeche.
-	vec3 wn = normalize(cross(dFdx(welt), dFdy(welt)));
-	vec2 t = normalize(vec2(-wn.z, wn.x) + vec2(1e-5));
+	// Normale aus der kamerarelativen Lage: 1,3 km vom Nullpunkt sind die Weltkoordinaten
+	// fuer Ableitungen zu grob (32 Bit), die Wandrichtung zitterte um Bruchteile eines Grads
+	// und das Fensterraster (ueber die absolute Lage) wurde zu Rauschen.
+	vec3 wn = normalize(cross(dFdx(relativ), dFdy(relativ)));
+	// Die Laufrichtung der Wand rastet auf 0,5-Grad-Schritte ein: so ist sie fuer jeden
+	// Bildpunkt einer Wand exakt gleich.
+	float wand_winkel = atan(wn.x, -wn.z);
+	wand_winkel = round(wand_winkel / 0.0087266) * 0.0087266;
+	vec2 t = vec2(cos(wand_winkel), sin(wand_winkel));
 	float u = dot(welt.xz, t);
 	float abstand = length(VERTEX);
 	float altstadt = 1.0 - smoothstep(ALTSTADT_R - 40.0, ALTSTADT_R + 40.0, distance(welt.xz, ALTSTADT_MITTE));
@@ -199,7 +209,14 @@ void fragment() {
 		float h = hash21(nr + vec2(17.0, 3.0));
 		float hs = hash21(vec2(floor(u / 14.0), 9.0));     // je Hausbreite gleich
 		float nah = 1.0 - smoothstep(220.0, 380.0, abs(abstand));
-		vec2 aa = fwidth(f) * 0.8;
+		// Kantenglaettung aus der Ableitung der Zelle selbst (fract springt an der
+		// Zellgrenze, seine Ableitung waere dort riesig). Faellt mehr als gut ein
+		// Drittel Zelle auf einen Bildpunkt - schraeger Blick, Ferne -, wird das Raster
+		// zu Rauschen: dann blendet das Muster in seinen Mittelwert (wie Mipmapping).
+		vec2 fwz = fwidth(zelle);
+		vec2 aa = fwz * 0.8;
+		float zu_fein = smoothstep(0.18, 0.5, max(fwz.x, fwz.y));
+		nah *= 1.0 - zu_fein;
 
 		float bx = 0.475 / achse;           // halbe Fensterbreite in Zellenanteilen
 		vec2 fa = vec2(0.5 - bx, 0.27);
@@ -223,9 +240,11 @@ void fragment() {
 		float rt = dot(strahl, entlang);
 		float ry = strahl.y;
 		float rn = min(dot(strahl, nach_aussen), -0.02);
+		// Im flachen Winkel liefe die Laibung ins Unendliche: Tiefe dort auslaufen lassen.
+		float steil = smoothstep(0.12, 0.35, -rn);
 		float W = (fb.x - fa.x) * achse, H = (fb.y - fa.y) * 3.25;
 		float px = (f.x - fa.x) * achse, py = (f.y - fa.y) * 3.25;
-		const float TIEFE = 0.16;
+		float TIEFE = 0.16 * steil;
 		float s_glas = TIEFE / -rn;
 		float s_seite = 1e6;
 		float seite = 0.0;  // 1 links/rechts, 2 unten, 3 oben
@@ -258,7 +277,7 @@ void fragment() {
 		vec3 wand = c;
 		wand *= 1.0 - 0.07 * regen;
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
-		wand = mix(wand, ladenfarbe * (0.85 + 0.15 * step(0.5, fract(f.y * 40.0))), laeden);
+		wand = mix(wand, ladenfarbe * (0.85 + 0.15 * step(0.5, fract(f.y * 40.0)) * (1.0 - smoothstep(0.02, 0.08, fwz.y))), laeden);
 		wand = mix(wand, vec3(0.55, 0.55, 0.54), bank);
 		// Weisse Rahmen, Pfosten, Kaempfer.
 		// Die Oeffnung zeigt, was der Strahl in ihr trifft: Laibung, Rahmen oder Glas.
@@ -294,7 +313,10 @@ void fragment() {
 			float stuck = clamp(pilaster + verdachung + bogen, 0.0, 1.0) * (1.0 - oeffnung) * rathaus;
 			wand = mix(wand, vec3(0.93, 0.92, 0.88), stuck);
 		}
-		c = mix(c, wand, nah);
+		// Mittelwert des Rasters fuer die Ferne: Putz, Faschen und dunkle Scheiben anteilig.
+		float anteil_fenster = (fb.x - fa.x) * (fb.y - fa.y);
+		vec3 mittel = mix(mix(c, vec3(0.74, 0.72, 0.68), 0.12), vec3(0.08, 0.085, 0.09), anteil_fenster * 0.8);
+		c = mix(mix(c, mittel, zu_fein), wand, nah);
 		rau = mix(rau, 0.06, glas * nah);
 		spek = mix(spek, 0.95, glas * nah);
 
