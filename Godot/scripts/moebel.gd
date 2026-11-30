@@ -221,6 +221,8 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 		return
 	var laub: Array[Transform3D] = []
 	var nadel: Array[Transform3D] = []
+	var ahorne: Array[Transform3D] = []
+	var birken: Array[Transform3D] = []
 	for b: Array in stadt.baeume_von(k):
 		var t: float = b[4]
 		var groesse: float = b[3] * (0.85 + t * 0.3)
@@ -228,11 +230,16 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 		var lage := Transform3D(basis, Vector3(b[0], b[1] - 0.15, b[2]))
 		if t > 0.62:
 			nadel.append(lage)
+		elif t > 0.5:
+			birken.append(lage)
+		elif t > 0.28:
+			ahorne.append(lage)
 		else:
 			laub.append(lage)
 	_baum_menge(wurzel, _netz_linde, laub, "Linden")
 	_baum_menge(wurzel, _netz_fichte, nadel, "Fichten")
 	baeume += laub.size() + nadel.size()
+	baeume += stelle_modelle(wurzel, {"Baum_Ahorn": ahorne, "Baum_Birke": birken})
 
 
 func _baum_menge(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], name: String) -> void:
@@ -253,7 +260,7 @@ func _baum_menge(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], name: St
 
 ## Das Netz aus dem GLB; das Laub bekommt Alpha-Schnitt und beidseitige Flaechen,
 ## sonst stehen die Blattkarten als Quadrate da oder verschwinden von hinten.
-func _lade_baum(pfad: String) -> Mesh:
+static func _lade_baum(pfad: String) -> Mesh:
 	if not ResourceLoader.exists(pfad):
 		push_warning("Baummodell fehlt: %s (Tools/baue_baeume.py, dann konvertiere_sektoren.py)" % pfad)
 		return null
@@ -362,3 +369,36 @@ func _kasten(netz: ArrayMesh, mat: Material, mitte: Vector3, groesse: Vector3) -
 	arr[Mesh.ARRAY_VERTEX] = ecken
 	netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	netz.surface_set_material(netz.get_surface_count() - 1, mat)
+
+
+## Baummodelle fuer alle (auch strassenmoebel.gd): einmal geladen, dann geteilt.
+static var _modelle := {}
+
+
+static func modell(name: String) -> Mesh:
+	if not _modelle.has(name):
+		_modelle[name] = _lade_baum("res://daten/modelle/%s.glb" % name)
+	return _modelle[name]
+
+
+## Stellt Modellbaeume als MultiMesh unter wurzel: lagen je Modellname.
+static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) -> int:
+	var n := 0
+	for name: String in lagen:
+		var liste: Array = lagen[name]
+		var netz := modell(name)
+		if liste.is_empty() or netz == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = netz
+		mm.instance_count = liste.size()
+		for i in liste.size():
+			mm.set_instance_transform(i, liste[i])
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.name = name
+		inst.visibility_range_end = sicht
+		wurzel.add_child(inst)
+		n += liste.size()
+	return n

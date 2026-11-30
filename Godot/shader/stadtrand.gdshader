@@ -34,6 +34,8 @@ float wert(vec2 p) {
 			mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+#include "res://shader/rasen.gdshaderinc"
+
 float rechteck(vec2 p, vec2 halb, float aa) {
 	vec2 d = abs(p) - halb;
 	return 1.0 - smoothstep(-aa, aa, max(d.x, d.y));
@@ -374,7 +376,11 @@ void fragment() {
 		float ufer = (1.0 - smoothstep(12.0, 23.0, abs(welt.x - ufer_x)))
 				* smoothstep(121.0, 150.0, welt.z) * (1.0 - smoothstep(214.0, 245.0, welt.z));
 		c = mix(c, vec3(0.113, 0.158, 0.067), ufer * 0.91);
-		c *= mix(0.72, 1.23, variation);
+		if (c.g > c.r * 1.05 && c.g > c.b) {
+			c = rasen(c, welt.xz, length(blickposition));
+		} else {
+			c *= mix(0.72, 1.23, variation);
+		}
 		float hang = 1.0 - smoothstep(0.73, 0.94, abs(wn.y));
 		c = mix(c, vec3(0.16, 0.115, 0.071) * mix(0.85, 1.25, variation), hang * 0.8);
 		if (platanenschule && welt.x > -1192.0) {

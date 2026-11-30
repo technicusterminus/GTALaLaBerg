@@ -1,0 +1,50 @@
+// Rasen und Wiese, gemeinsam fuer shader/stadt.gdshader und shader/stadtrand.gdshader.
+// Alles aus der Weltlage, keine Textur: Ein echter Rasen ist nie eine Farbe. Grossflaechig
+// sattere und trockenere Partien, in gepflegten Flaechen Maehstreifen (Richtung je Flaeche),
+// Klee- und Moosflecken, ausgetretene Stellen, nah am Auge Gaensebluemchen und Loewenzahn.
+// Benoetigt hash21() und wert() aus dem einbindenden Shader.
+
+float rasen_flecken(vec2 p, float groesse) {
+	return wert(p / groesse) * 0.6 + wert(p / (groesse * 0.43) + vec2(3.7, 1.9)) * 0.4;
+}
+
+vec3 rasen(vec3 c, vec2 p, float abstand) {
+	// Grossflaechig: satt-blaugruen bis trocken-gelblich.
+	float gross = rasen_flecken(p, 38.0);
+	vec3 satt = c * vec3(0.86, 1.02, 0.92);
+	vec3 trocken = mix(c, vec3(0.34, 0.31, 0.15), 0.45);
+	c = mix(satt, trocken, smoothstep(0.55, 0.85, gross));
+	c *= 0.84 + 0.30 * rasen_flecken(p + vec2(11.0, 5.0), 9.0);
+
+	// Maehstreifen: je 60-m-Feld gemaeht oder nicht, Richtung zufaellig.
+	vec2 feld = floor(p / 60.0);
+	float gemaeht = step(0.45, hash21(feld + vec2(4.0, 9.0)));
+	float w = hash21(feld + vec2(1.0, 2.0)) * 3.14159;
+	float entlang = dot(p, vec2(cos(w), sin(w)));
+	float streifen = step(0.5, fract(entlang / 2.8));
+	float nah_streifen = 1.0 - smoothstep(60.0, 140.0, abstand);
+	c *= 1.0 + (streifen - 0.5) * 0.10 * gemaeht * nah_streifen;
+
+	// Klee und Moos: dunklere, rundliche Flecken.
+	float klee = smoothstep(0.68, 0.80, wert(p / 1.7 + vec2(7.0, 2.0)));
+	c = mix(c, c * vec3(0.72, 0.86, 0.70), klee * 0.6);
+
+	// Ausgetretene Stellen und Trampelpfade: erdig.
+	float erde = smoothstep(0.86, 0.95, rasen_flecken(p + vec2(41.0, 17.0), 6.0));
+	c = mix(c, vec3(0.20, 0.15, 0.09), erde * 0.75);
+
+	// Feines Halmrauschen, in der Ferne geglaettet.
+	float nah = 1.0 - smoothstep(25.0, 70.0, abstand);
+	c *= 1.0 + (wert(p * 9.0) - 0.5) * 0.22 * nah;
+
+	// Bluemchen: in manchen Flaechen dicht, sonst vereinzelt. Nur in der Naehe (sonst flimmert es).
+	float bluehen = smoothstep(0.35, 0.75, wert(p / 14.0 + vec2(2.0, 8.0))) * (1.0 - erde);
+	vec2 zelle = floor(p / 0.22);
+	vec2 in_zelle = fract(p / 0.22) - 0.5;
+	float h = hash21(zelle);
+	float punkt = 1.0 - smoothstep(0.10, 0.18, length(in_zelle - (vec2(hash21(zelle + 3.1), hash21(zelle + 7.3)) - 0.5) * 0.5));
+	float bluete = punkt * step(1.0 - 0.05 * bluehen, h) * (1.0 - smoothstep(8.0, 22.0, abstand));
+	vec3 farbe_bluete = h > 0.985 ? vec3(0.95, 0.80, 0.10) : vec3(0.95, 0.94, 0.90);
+	c = mix(c, farbe_bluete, bluete);
+	return c;
+}

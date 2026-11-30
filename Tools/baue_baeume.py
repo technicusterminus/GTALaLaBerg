@@ -187,6 +187,66 @@ def baue_fichte(rinde, nadeln):
     return fertig(bm, "Baum_Fichte", rinde, nadeln, rinde_flaechen, normalen)
 
 
+def baue_ahorn(rinde, laub):
+    """Spitzahorn: kurzer Stamm, breite runde Krone, dichter als die Linde."""
+    rng = np.random.default_rng(31)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    stamm_h = 2.0
+    ast(bm, Vector((0, 0, -0.2)), Vector((0.0, 0.03, stamm_h)), 0.22, 0.16, 8)
+    kronenmitte = Vector((0, 0, 4.0))
+    enden = []
+    for i in range(9):
+        w = 2 * math.pi * i / 9 + rng.uniform(-0.25, 0.25)
+        von = Vector((0, 0.03, stamm_h - rng.uniform(0.0, 0.3)))
+        nach = von + Vector((math.cos(w) * 2.1, math.sin(w) * 2.1, rng.uniform(1.0, 2.2)))
+        ast(bm, von, nach, 0.09, 0.035, 5)
+        enden.append(nach)
+    rinde_flaechen = len(bm.faces)
+    normalen = []
+    for e in enden:
+        normalen += blattkarten(bm, uv, e, 1.25, 60, 0.40, rng, kronenmitte=kronenmitte)
+    normalen += blattkarten(bm, uv, kronenmitte, 2.6, 300, 0.44, rng, flach=0.25, kronenmitte=kronenmitte)
+    return fertig(bm, "Baum_Ahorn", rinde, laub, rinde_flaechen, normalen)
+
+
+def baue_birke(rinde, laub):
+    """Birke: schlanker weisser Stamm, lichte, ueberhaengende Krone."""
+    rng = np.random.default_rng(47)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    ast(bm, Vector((0, 0, -0.2)), Vector((0.1, 0.05, 7.5)), 0.14, 0.04, 8)
+    kronenmitte = Vector((0.05, 0.02, 5.2))
+    enden = []
+    for i in range(10):
+        z = 2.6 + i * 0.45
+        w = rng.uniform(0, 2 * math.pi)
+        von = Vector((0.03 * z / 7.5, 0.02, z))
+        nach = von + Vector((math.cos(w) * 1.2, math.sin(w) * 1.2, rng.uniform(-0.2, 0.6)))
+        ast(bm, von, nach, 0.04, 0.015, 4)
+        enden.append(nach)
+    rinde_flaechen = len(bm.faces)
+    normalen = []
+    for e in enden:
+        normalen += blattkarten(bm, uv, e + Vector((0, 0, -0.4)), 0.9, 34, 0.30, rng, flach=-0.3, kronenmitte=kronenmitte)
+    normalen += blattkarten(bm, uv, kronenmitte, 1.7, 140, 0.32, rng, flach=-0.2, kronenmitte=kronenmitte)
+    return fertig(bm, "Baum_Birke", rinde, laub, rinde_flaechen, normalen)
+
+
+def baue_strauch(rinde, laub):
+    """Strauch (Hartriegel, Liguster): viele Triebe aus dem Boden, dichtes Laub bis unten."""
+    rng = np.random.default_rng(59)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    for i in range(7):
+        w = 2 * math.pi * i / 7 + rng.uniform(-0.3, 0.3)
+        ast(bm, Vector((0, 0, -0.05)), Vector((math.cos(w) * 0.5, math.sin(w) * 0.5, rng.uniform(0.9, 1.3))), 0.025, 0.01, 4)
+    rinde_flaechen = len(bm.faces)
+    mitte = Vector((0, 0, 0.65))
+    normalen = blattkarten(bm, uv, mitte, 0.85, 260, 0.20, rng, flach=0.25, kronenmitte=mitte)
+    return fertig(bm, "Strauch", rinde, laub, rinde_flaechen, normalen)
+
+
 def fertig(bm, name, rinde, laub, rinde_flaechen, normalen):
     for i, f in enumerate(bm.faces):
         f.material_index = 0 if i < rinde_flaechen else 1
@@ -226,3 +286,9 @@ if __name__ == "__main__":
     nadeln = material_laub("Nadeln", blatt_textur("laub_fichte", 512, (0.15, 0.27, 0.12), True))
     exportiere(baue_linde(rinde, laub))
     exportiere(baue_fichte(rinde, nadeln))
+    ahornlaub = material_laub("Ahornlaub", blatt_textur("laub_ahorn", 512, (0.24, 0.40, 0.10), False))
+    birkenlaub = material_laub("Birkenlaub", blatt_textur("laub_birke", 512, (0.40, 0.52, 0.16), False))
+    strauchlaub = material_laub("Strauchlaub", blatt_textur("laub_strauch", 512, (0.20, 0.33, 0.09), False))
+    exportiere(baue_ahorn(rinde, ahornlaub))
+    exportiere(baue_birke(material_rinde("Birkenrinde", (0.78, 0.76, 0.72)), birkenlaub))
+    exportiere(baue_strauch(rinde, strauchlaub))

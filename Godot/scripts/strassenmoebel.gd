@@ -360,6 +360,19 @@ func _lampen(wurzel: Node3D, liste: Array) -> void:
 func _baeume(wurzel: Node3D, liste: Array, busch: bool) -> void:
 	if liste.is_empty():
 		return
+	# Modellbaeume (moebel.gd) statt Kugelkronen: Strassenbaeume Linde, Ahorn, Birke,
+	# Strauecher aus Blattkarten.
+	if Moebel.modell("Strauch") != null:
+		var lagen := {"Strauch": [], "Baum_Linde": [], "Baum_Ahorn": [], "Baum_Birke": []}
+		for p: Dictionary in liste:
+			var o: Vector3 = p["ort"]
+			var w := _hash(o.x * 0.31, o.z * 0.77)
+			var g := (0.75 + 0.6 * w) if busch else (0.75 + 0.45 * w)
+			var lage := Transform3D(Basis(Vector3.UP, w * 41.0).scaled(Vector3.ONE * g), Vector3(o.x, p["boden"] - 0.1, o.z))
+			var art: String = "Strauch" if busch else ["Baum_Linde", "Baum_Ahorn", "Baum_Ahorn", "Baum_Birke"][int(w * 3.99)]
+			lagen[art].append(lage)
+		gestellt["buesche" if busch else "baeume"] += Moebel.stelle_modelle(wurzel, lagen, 220.0 if busch else 500.0)
+		return
 	var zeilen := PackedFloat32Array()
 	for p: Dictionary in liste:
 		var o: Vector3 = p["ort"]

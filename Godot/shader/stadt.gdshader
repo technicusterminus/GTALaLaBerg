@@ -49,6 +49,8 @@ float wert(vec2 p) {
 			mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+#include "res://shader/rasen.gdshaderinc"
+
 float rauschen(vec2 p) {
 	return wert(p) * 0.5 + wert(p * 2.07) * 0.3 + wert(p * 4.3) * 0.2;
 }
@@ -160,7 +162,12 @@ void fragment() {
 	if (stil == 1) {
 		float g = wert(welt.xz / 41.0) * 0.55 + wert(welt.xz / 8.0) * 0.3
 				+ wert(welt.xz / 1.9) * 0.15;
-		c *= 0.80 + 0.40 * g;
+		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
+		if (c.g > c.r * 1.05 && c.g > c.b) {
+			c = rasen(c, welt.xz, abstand);
+		} else {
+			c *= 0.80 + 0.40 * g;
+		}
 		float steil = smoothstep(0.93, 0.72, abs(wn.y));
 		c = mix(c, vec3(0.20, 0.13, 0.07) * (0.8 + 0.4 * g), steil);
 	} else if (stil == 2) {
