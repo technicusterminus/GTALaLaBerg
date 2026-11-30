@@ -735,3 +735,100 @@ func hand_ort() -> Vector3:
 	var t := _hand_sk.global_transform * _hand_sk.get_bone_global_pose(_hand_i)
 	# Vom Handgelenk ein Stueck in die Handflaeche (der Knochen zeigt zu den Fingern).
 	return t.origin + t.basis.y.normalized() * 0.07
+
+
+# --- Ragdoll -----------------------------------------------------------------------
+## Angefahren, umgeworfen, von einer Explosion getroffen: die Physik uebernimmt den Koerper.
+## Elf Teile mit Massen wie bei einem Erwachsenen (zusammen gut 70 kg), Kegelgelenke.
+## Knochen: MPFB-Spiel-Rig. impuls: Geschwindigkeit in m/s, die der Koerper mitbekommt.
+const RAGDOLL := {
+	# Knochen: [Kind fuer die Laenge, Halbmesser m, Masse kg]
+	"pelvis": ["spine_01", 0.13, 11.0], "spine_02": ["neck_01", 0.15, 16.0], "head": ["", 0.11, 5.0],
+	"upperarm_l": ["lowerarm_l", 0.05, 2.2], "upperarm_r": ["lowerarm_r", 0.05, 2.2],
+	"lowerarm_l": ["hand_l", 0.04, 1.6], "lowerarm_r": ["hand_r", 0.04, 1.6],
+	"thigh_l": ["calf_l", 0.08, 8.5], "thigh_r": ["calf_r", 0.08, 8.5],
+	"calf_l": ["foot_l", 0.055, 4.0], "calf_r": ["foot_r", 0.055, 4.0],
+}
+var _sim: PhysicalBoneSimulator3D
+var _becken: PhysicalBone3D
+
+
+func liegt() -> bool:
+	return _sim != null
+
+
+func ragdoll(impuls: Vector3) -> void:
+	if not echt or _sim != null or not is_inside_tree():
+		return
+	var sk: Skeleton3D = null
+	for k in _innen.find_children("*", "Skeleton3D", true, false):
+		sk = k
+	if sk == null:
+		return
+	if _anim != null:
+		_anim.stop()
+	_aktuell = ""
+	var eigner: PhysicsBody3D = null
+	var n := get_parent()
+	while n != null and eigner == null:
+		eigner = n as PhysicsBody3D
+		n = n.get_parent()
+	_sim = PhysicalBoneSimulator3D.new()
+	sk.add_child(_sim)
+	var teile: Array[PhysicalBone3D] = []
+	for name: String in RAGDOLL:
+		var i := sk.find_bone(name)
+		if i < 0:
+			continue
+		var d: Array = RAGDOLL[name]
+		var laenge := 0.24
+		var kind := sk.find_bone(String(d[0])) if String(d[0]) != "" else -1
+		if kind >= 0:
+			laenge = sk.get_bone_global_rest(i).origin.distance_to(sk.get_bone_global_rest(kind).origin) * statur.y
+		var pb := PhysicalBone3D.new()
+		pb.name = "Phys_" + name
+		pb.bone_name = name
+		pb.mass = float(d[2])
+		pb.friction = 0.9
+		pb.bounce = 0.05
+		pb.linear_damp = 0.15
+		pb.angular_damp = 0.8
+		pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+		pb.collision_layer = 8
+		pb.collision_mask = 1
+		var form := CapsuleShape3D.new()
+		form.radius = float(d[1]) * statur.x
+		form.height = maxf(laenge, form.radius * 2.0 + 0.01)
+		var cs := CollisionShape3D.new()
+		cs.shape = form
+		cs.position = Vector3(0, laenge * 0.5, 0)   # Knochen zeigen entlang +Y
+		pb.add_child(cs)
+		_sim.add_child(pb)
+		pb.global_transform = sk.global_transform * sk.get_bone_global_pose(i)
+		if eigner != null:
+			pb.add_collision_exception_with(eigner)
+		teile.append(pb)
+		if name == "pelvis":
+			_becken = pb
+	for a in teile:
+		for b in teile:
+			if a != b:
+				a.add_collision_exception_with(b)
+	_sim.physical_bones_start_simulation()
+	for pb in teile:
+		pb.linear_velocity = impuls
+		pb.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
+
+
+## Steht wieder auf: Physik aus, Animation an. Liefert die Weltlage des Beckens auf dem
+## Boden (dort soll der Halter hin) oder NAN, wenn nichts lag.
+func aufstehen() -> Vector3:
+	if _sim == null:
+		return Vector3(NAN, NAN, NAN)
+	var ort := _becken.global_position if _becken != null else global_position
+	_sim.physical_bones_stop_simulation()
+	_sim.queue_free()
+	_sim = null
+	_becken = null
+	spiele("Idle")
+	return ort

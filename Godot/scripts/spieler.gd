@@ -21,6 +21,7 @@ var krankenhausbesuche := 0
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _koerper := Node3D.new()
 var _figur: Figur
+var _liegt_bis := 0.0   ## umgeworfen (Ragdoll) bis zu diesem Zeitpunkt
 var _schritt_uhr := 0.0
 var _aktiv := true
 var _letzter_anprall := -10.0
@@ -88,6 +89,11 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	if art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG:
 		var r := Vector3(richtung.x, 0.0, richtung.z).normalized()
 		velocity = r * 4.2 + Vector3(0, 2.6, 0)
+		# Mit echtem Koerper: umgeworfen werden, liegen, wieder aufstehen.
+		if _figur != null and _figur.echt and leben > 0.0:
+			var tempo := remap(clampf(schaden, 8.0, 95.0), 8.0, 95.0, 3.0, 10.0)
+			_figur.ragdoll(r * tempo + Vector3.UP * tempo * 0.35)
+			_liegt_bis = Time.get_ticks_msec() / 1000.0 + 2.8
 	var text := ""
 	if leben <= 0.0:
 		text = "Umgehauen – ab ins Klinikum"
@@ -178,6 +184,17 @@ func _physics_process(delta: float) -> void:
 			return
 		global_position = boden["position"] + Vector3(0, 0.1, 0)
 		_warte_boden = false
+		return
+	# Umgeworfen: der Koerper liegt in der Physik, der Spieler wartet und steht dann dort
+	# auf, wo er gelandet ist.
+	if _figur != null and _figur.liegt():
+		velocity = Vector3.ZERO
+		if Time.get_ticks_msec() / 1000.0 >= _liegt_bis:
+			var wo := _figur.aufstehen()
+			if not is_nan(wo.x) and Vector2(wo.x - global_position.x, wo.z - global_position.z).length() < 15.0:
+				var boden := _boden_unter(Vector3(wo.x, wo.y + 1.0, wo.z))
+				if not boden.is_empty():
+					global_position = boden["position"] + Vector3(0, 0.05, 0)
 		return
 	var faktor := 1.0 + 0.33 * Konto.anteil(Konto.Wert.AUSDAUER)
 	var eingabe := Vector2.ZERO

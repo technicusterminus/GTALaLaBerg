@@ -219,6 +219,14 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	leben -= schaden
 	var dauer := 2.5 if art == Schaden.Art.ANPRALL else 1.6
+	# Angefahren oder umgeworfen: mit echtem Koerper fliegt, faellt und rollt die Figur.
+	var wucht := art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG or leben <= 0.0
+	if wucht and _figur != null and _figur.echt:
+		var r := Vector3(richtung.x, 0.0, richtung.z)
+		r = r.normalized() if r.length_squared() > 0.0001 else Vector3.FORWARD
+		var tempo := remap(clampf(schaden, 10.0, 110.0), 10.0, 110.0, 2.5, 11.0)
+		_figur.ragdoll(r * tempo + Vector3.UP * tempo * 0.35)
+		dauer = maxf(dauer, 4.0)
 	_stolpert_bis = maxf(_stolpert_bis, _jetzt() + dauer)
 	if leben > 0.0:
 		return
@@ -226,6 +234,9 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	# Weile liegen bleiben. Kein Ragdoll, die Figur haengt an einer Route.
 	leben = 0.0
 	_liegt_bis = _jetzt() + 14.0
+	if _figur != null and _figur.liegt():
+		print("LALABERG_PASSANT ragdoll art=%d" % art)
+		return
 	var stoss := Vector3(richtung.x, 0.0, richtung.z)
 	stoss = stoss.normalized() if stoss.length_squared() > 0.0001 else Vector3.FORWARD
 	_gier = atan2(-stoss.x, -stoss.z)
@@ -259,6 +270,10 @@ func _physics_process(delta_ein: float) -> void:
 	_pruefe_figur(delta)
 	_animiere(jetzt)
 	_pruefe_anprall(jetzt)
+	if _figur != null and _figur.liegt() and jetzt >= _stolpert_bis and (not ist_ausgeschaltet() or jetzt >= _liegt_bis):
+		var wo := _figur.aufstehen()
+		if not is_nan(wo.x):
+			weg.ort = Vector3(wo.x, weg.ort.y, wo.z) if Vector2(wo.x - weg.ort.x, wo.z - weg.ort.z).length() < 12.0 else weg.ort
 	if ist_ausgeschaltet():
 		if jetzt < _liegt_bis:
 			return
