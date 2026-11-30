@@ -49,6 +49,8 @@ func _ready() -> void:
 	add_to_group("welt")
 	_eingaben()
 	_umgebung()
+	if DisplayServer.get_name() != "headless":
+		add_child(Himmelsverkehr.new())
 	_rauchtest = "--rauchtest" in OS.get_cmdline_user_args()
 	_filmtest = "--filmtest" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
@@ -1006,6 +1008,7 @@ func _umgebung() -> void:
 	sonne.rotation_degrees = Vector3(-38, 140, 0)
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
 	sonne.directional_shadow_max_distance = 250.0
+	sonne.directional_shadow_blend_splits = true
 	sonne.light_color = Color(1.0, 0.96, 0.90)
 	sonne.light_energy = 1.75
 	# Harte, klare Schatten mit vier Kaskaden: scharf in der Naehe, bis 250 m.
