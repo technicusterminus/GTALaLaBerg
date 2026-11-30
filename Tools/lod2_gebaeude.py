@@ -209,6 +209,11 @@ class Lod2:
         drin = (i >= 0) & (j >= 0) & (i < self.b) & (j < self.h)
         return np.clip(i, 0, self.b - 1), np.clip(j, 0, self.h - 1), drin
 
+    def deckt(self, x: float, z: float) -> bool:
+        """Steht hier (mit Saum) ein LoD2-Haus?"""
+        i, j, drin = self._ij(np.array([x]), np.array([z]))
+        return bool(drin[0] and self.maske[j[0], i[0]])
+
     def haus_an(self, x: float, z: float) -> int:
         i, j, drin = self._ij(np.array([x]), np.array([z]))
         return int(self.nummer[j[0], i[0]]) - 1 if drin[0] else -1

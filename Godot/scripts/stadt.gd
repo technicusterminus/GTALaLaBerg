@@ -20,6 +20,9 @@ var baeume_als_modell := false
 var brunnen_als_modell := false
 var sektorgroesse := 500.0
 var spawn := {}
+var baeume := 0   ## wie viele Baum-Instanzen bisher gestellt wurden
+var gauben := 0   ## ... und Dachgauben
+var giebel_zahl := 0   ## ... und Barockgiebel
 
 var _eintraege := {}    # Vector2i -> Verzeichniseintrag
 var _geladen := {}      # id -> Node3D
@@ -36,6 +39,7 @@ var _bepflanzung := Bepflanzung.new()
 var _hartmannviertel := Hartmannviertel.new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
 var _takt := 0.0
+var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
 
 
 func _ready() -> void:
@@ -61,6 +65,11 @@ func _ready() -> void:
 	for e in verz["sektoren"]:
 		_eintraege[Vector2i(int(e["index"][0]), int(e["index"][1]))] = e
 	_kopf_typ = _pruefe_schnellen_weg()
+	var orte = JSON.parse_string(FileAccess.get_file_as_string("res://daten/orte.json"))
+	if orte is Dictionary and orte.has("altstadt"):
+		var a: Array = orte["altstadt"]   # Zentimeter: x0, y0, x1, y1 -> Meter: x0, z0, x1, z1
+		_altstadt_m = Vector4(minf(a[0], a[2]), minf(a[1], a[3]), maxf(a[0], a[2]),
+				maxf(a[1], a[3])) / 100.0
 	print("LALABERG_STADT sektoren=%d schneller_weg=%s" % [_eintraege.size(), _kopf_typ >= 0])
 
 
@@ -146,8 +155,21 @@ func _lese(e: Dictionary) -> void:
 	var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
 	if c != null and int(e["kollision_ecken"]) > 0:
 		flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
+	var giebel := PackedFloat32Array()
+	var gb := FileAccess.open("res://daten/sektoren/%s.giebel" % e["id"], FileAccess.READ)
+	if gb != null and int(e.get("giebel", 0)) > 0:
+		giebel = gb.get_buffer(int(e["giebel"]) * Giebel.SPALTEN * 4).to_float32_array()
+	var gauben := PackedFloat32Array()
+	var gf := FileAccess.open("res://daten/sektoren/%s.gauben" % e["id"], FileAccess.READ)
+	if gf != null and int(e.get("gauben", 0)) > 0:
+		gauben = gf.get_buffer(int(e["gauben"]) * Gauben.SPALTEN * 4).to_float32_array()
+	var baeume := PackedFloat32Array()
+	var bf := FileAccess.open("res://daten/sektoren/%s.baeume" % e["id"], FileAccess.READ)
+	if bf != null and int(e.get("baumreihen", 0)) > 0:
+		baeume = bf.get_buffer(int(e["baumreihen"]) * Baeume.SPALTEN * 4).to_float32_array()
 	_sperre.lock()
-	_fertig.append({"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen})
+	_fertig.append({"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
+			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
 
 
@@ -238,6 +260,10 @@ func _baue_sektor(d: Dictionary) -> void:
 	instanz.visibility_range_end = SICHTWEITE
 	wurzel.add_child(instanz)
 
+	baeume += Baeume.stelle(wurzel, d["baeume"])
+	gauben += Gauben.stelle(wurzel, d["gauben"])
+	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
+
 	var flaechen: PackedVector3Array = d["flaechen"]
 	if flaechen.size() > 0:
 		var form := ConcavePolygonShape3D.new()
@@ -290,6 +316,16 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	m.set_shader_parameter("farbe", Vector3(farbe[0], farbe[1], farbe[2]))
+	if _altstadt_m != Vector4.ZERO:
+		m.set_shader_parameter("altstadt", _altstadt_m)
+	for t in ["a", "b", "c", "d"]:
+		var fpfad := "res://texturen/fachwerk_%s.jpg" % t
+		if ResourceLoader.exists(fpfad):
+			m.set_shader_parameter("fachwerk_" + t, load(fpfad))
+	for t in ["dach", "putz", "pflaster", "wiese"]:
+		var pfad := "res://texturen/%s.jpg" % t
+		if ResourceLoader.exists(pfad):
+			m.set_shader_parameter("detail_" + t, load(pfad))
 	if art in ["Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Rail", "Water", "Roof"]:
 		m.set_shader_parameter("oben", true)
 	# Welche Oberflaeche der Shader daraus macht (siehe shader/stadt.gdshader):
@@ -327,6 +363,8 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		"Tree", "Trunk", "Ground":
 			if art == "Ground":
 				m.set_shader_parameter("stil", 1)
+			elif art == "Tree":
+				m.set_shader_parameter("stil", 6)
 			m.set_shader_parameter("rauheit", 1.0)
 	_materialien[schluessel] = m
 	return m
