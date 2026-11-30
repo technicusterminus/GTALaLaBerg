@@ -17,6 +17,13 @@ var _anim: AnimationPlayer
 var _aktuell := ""
 var _innen := Node3D.new()
 var _skelett: Skeleton3D   ## gesetzt von fahrhaltung (fuer tritt)
+var statur := Vector3.ONE   ## Breite, Hoehe, Tiefe je Person (ausstatten)
+var frau := false
+static var _stoffe := {}
+## Lage am Kopf in Kopflaengen und die Blickrichtung im Skelettraum (aus dem Rig ermittelt).
+const KOPF_MITTE := 0.5
+const KOPF_RADIUS := 0.52
+const VORNE_IM_SKELETT := Vector3(0, 0, -1)
 
 
 static func verfuegbar() -> bool:
@@ -165,12 +172,16 @@ func clip() -> String:
 func passe_an() -> void:
 	if not is_inside_tree():
 		return   # noch nicht im Baum: ohne Weltlage laesst sich nichts messen
+	var vorher := _innen.scale
+	_innen.scale = Vector3.ONE
+	_innen.position = Vector3.ZERO
 	var box := _huelle(_innen)
 	if box.size.y < 0.01:
+		_innen.scale = vorher
 		return
 	var s := HOEHE / box.size.y
-	_innen.scale = Vector3.ONE * s
-	_innen.position.y = -box.position.y * s
+	_innen.scale = statur * s
+	_innen.position.y = -box.position.y * s * statur.y
 
 
 func _huelle(wurzel: Node) -> AABB:
@@ -233,6 +244,20 @@ func einkleiden(samen: int) -> void:
 		"Hair": haare[rng.randi() % haare.size()],
 		"Moustache": haare[rng.randi() % haare.size()],
 	}
+	# Hautton: von hell bis dunkel, die meisten mitteleuropaeisch.
+	var haut: Color = [Color(0.96, 0.80, 0.69), Color(0.92, 0.74, 0.62), Color(0.86, 0.66, 0.52),
+			Color(0.98, 0.84, 0.75), Color(0.76, 0.55, 0.40), Color(0.55, 0.38, 0.26),
+			Color(0.90, 0.71, 0.58), Color(0.38, 0.25, 0.17)][rng.randi() % 8]
+	wahl["Skin"] = haut
+	if rng.randf() < 0.18:   # aeltere Leute: grau
+		wahl["Hair"] = Color(0.66, 0.66, 0.64)
+		wahl["Moustache"] = Color(0.66, 0.66, 0.64)
+	wahl["Skin_Darker"] = haut.darkened(0.12)
+	frau = String(_innen.get_child(0).name).begins_with("Casual") and rng.randf() < 0.55
+	if frau:
+		wahl.erase("Moustache")
+		# Unter dem Rock: Beine in Strumpfhose oder Haut statt Hosenstoff.
+		wahl["LightBlue"] = [haut.darkened(0.05), Color(0.10, 0.10, 0.11), Color(0.25, 0.20, 0.18)][rng.randi() % 3]
 	for m: MeshInstance3D in _innen.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var mat := m.mesh.surface_get_material(i)
@@ -240,3 +265,188 @@ func einkleiden(samen: int) -> void:
 				var neu := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
 				neu.albedo_color = wahl[mat.resource_name]
 				m.set_surface_override_material(i, neu)
+	ausstatten(rng, wahl["Hair"])
+
+
+# --- Ausstattung ----------------------------------------------------------------
+## Die zwei Grundmodelle sind beide Maenner gleicher Statur. Damit nicht jeder Passant gleich
+## aussieht, bekommt jede Person ihre eigene Statur und Dinge am Skelett: Frauen lange Haare,
+## Zopf oder Dutt und einen Rock; Kopfbedeckungen (Trachtenhut mit Gamsbart, Kappe, Muetze,
+## Sonnenhut), Brille, Rucksack oder Handtasche. Alles haengt an Knochen (BoneAttachment3D)
+## und bewegt sich mit. Masse in Kopflaengen (Knochen Head bis Head_end), im Skelettraum der
+## Ruhelage - so passt es zu jeder Modellgroesse.
+func ausstatten(rng: RandomNumberGenerator, haarfarbe: Color) -> void:
+	var sk: Skeleton3D = null
+	for k in _innen.find_children("*", "Skeleton3D", true, false):
+		sk = k
+	if sk == null:
+		return
+	var kopf := sk.find_bone("Head")
+	var kopf_ende := sk.find_bone("Head_end")
+	var huefte := sk.find_bone("Hips")
+	var brust := sk.find_bone("Chest")
+	if kopf < 0 or kopf_ende < 0 or huefte < 0 or brust < 0:
+		return
+	var k0 := sk.get_bone_global_rest(kopf).origin
+	var k1 := sk.get_bone_global_rest(kopf_ende).origin
+	var oben := (k1 - k0).normalized()
+	var L := k0.distance_to(k1)
+	var vorne := VORNE_IM_SKELETT
+	vorne = (vorne - oben * vorne.dot(oben)).normalized()
+	var rechts := oben.cross(vorne).normalized()
+	# Statur: schlank bis kraeftig, klein bis gross; Frauen im Mittel etwas kleiner und schmaler.
+	var breite := rng.randf_range(0.90, 1.14)
+	var hoehe := rng.randf_range(0.93, 1.07)
+	if frau:
+		breite *= 0.87
+		hoehe *= 0.95
+	statur = Vector3(breite, hoehe, breite * rng.randf_range(0.95, 1.08))
+	passe_an()
+
+	var am_kopf := _halter(sk, "Head", kopf)
+	var mitte := k0 + oben * L * KOPF_MITTE          # Kopfmitte
+	var r := L * KOPF_RADIUS                          # Kopfhalbmesser
+	var grau := haarfarbe.s < 0.1 and haarfarbe.v > 0.5
+	var haar := haarfarbe
+	if frau:
+		var frisur := rng.randi() % 4
+		# Haarschale ueber Hinterkopf und Seiten
+		_teil(am_kopf, _kugel(r * 1.0), mitte - vorne * r * 0.16 + oben * r * 0.2, Vector3(1.06, 0.98, 0.96), haar, oben, vorne)
+		match frisur:
+			0:   # lang offen bis auf die Schultern, Straehnen seitlich am Gesicht
+				_teil(am_kopf, _kapsel(r * 0.95, L * 1.6), mitte - vorne * r * 0.55 - oben * L * 0.45,
+						Vector3(1.05, 1.0, 0.55), haar, oben, vorne)
+				for seite: float in [-1.0, 1.0]:
+					_teil(am_kopf, _kapsel(r * 0.26, L * 1.25), mitte + rechts * seite * r * 0.92 - vorne * r * 0.05 - oben * L * 0.38,
+							Vector3(1.0, 1.0, 1.4), haar, oben, vorne)
+			1:   # Pferdeschwanz
+				_teil(am_kopf, _kapsel(r * 0.28, L * 1.0), mitte - vorne * r * 1.05 - oben * L * 0.25,
+						Vector3.ONE, haar, oben, vorne)
+			2:   # Dutt
+				_teil(am_kopf, _kugel(r * 0.42), mitte - vorne * r * 0.95 + oben * r * 0.45,
+						Vector3.ONE, haar, oben, vorne)
+			3:   # Bob, kinnlang, mit Pony
+				_teil(am_kopf, _kapsel(r * 1.08, L * 0.9), mitte - vorne * r * 0.18 - oben * L * 0.22,
+						Vector3(1.0, 1.0, 0.92), haar, oben, vorne)
+				_teil(am_kopf, _kugel(r * 0.6), mitte + vorne * r * 0.62 + oben * r * 0.55,
+						Vector3(1.5, 0.45, 0.6), haar, oben, vorne)
+		# Rock an der Huefte, ausgestellt bis zum Knie
+		var am_becken := _halter(sk, "Hips", huefte)
+		var b0 := sk.get_bone_global_rest(huefte).origin
+		var knie_i := sk.find_bone("LowerLeg.L")
+		var knie := sk.get_bone_global_rest(knie_i).origin if knie_i >= 0 else b0 - oben * L * 2.0
+		var lang := absf((b0 - knie).dot(oben)) * rng.randf_range(0.95, 1.25) + L * 0.3
+		var bein_l := sk.find_bone("UpperLeg.L")
+		var weite := L * 0.75
+		if bein_l >= 0:
+			weite = sk.get_bone_global_rest(bein_l).origin.distance_to(b0) * 1.9
+		var rock := _zylinder(weite * 0.80, weite * rng.randf_range(1.05, 1.25), lang)
+		var rockfarbe: Color = [Color(0.12, 0.14, 0.25), Color(0.45, 0.10, 0.12), Color(0.15, 0.15, 0.16),
+				Color(0.62, 0.55, 0.42), Color(0.18, 0.32, 0.25), Color(0.70, 0.42, 0.50)][rng.randi() % 6]
+		_teil(am_becken, rock, b0 + oben * L * 0.45 - oben * lang * 0.5, Vector3(1.0, 1.0, 0.78), rockfarbe, oben, vorne)
+		if rng.randf() < 0.45:   # Handtasche an der Seite
+			var tasche := BoxMesh.new()
+			tasche.size = Vector3(L * 0.75, L * 0.6, L * 0.25)
+			_teil(am_becken, tasche, b0 + rechts * weite * 1.75 - oben * L * 0.2, Vector3.ONE,
+					[Color(0.30, 0.17, 0.09), Color(0.08, 0.08, 0.08), Color(0.60, 0.48, 0.36)][rng.randi() % 3], oben, vorne)
+	else:
+		var hut := rng.randf()
+		if hut < 0.12:
+			# Trachtenhut: Filz, schmale Krempe, Kordel, Gamsbart hinten.
+			var filz: Color = [Color(0.18, 0.24, 0.16), Color(0.24, 0.24, 0.22), Color(0.12, 0.12, 0.12)][rng.randi() % 3]
+			_teil(am_kopf, _zylinder(r * 1.38, r * 1.38, r * 0.06), mitte + oben * r * 0.62, Vector3.ONE, filz, oben, vorne)
+			_teil(am_kopf, _zylinder(r * 0.78, r * 0.95, r * 0.75), mitte + oben * r * 0.98, Vector3(1.0, 1.0, 0.9), filz, oben, vorne)
+			_teil(am_kopf, _zylinder(r * 0.96, r * 0.97, r * 0.12), mitte + oben * r * 0.7, Vector3(1.0, 1.0, 0.9), Color(0.08, 0.06, 0.04), oben, vorne)
+			_teil(am_kopf, _kapsel(r * 0.12, r * 0.7), mitte + oben * r * 1.15 - vorne * r * 0.85, Vector3.ONE, Color(0.35, 0.30, 0.25), oben, vorne)
+		elif hut < 0.30:
+			# Schirmkappe
+			var stoff: Color = [Color(0.10, 0.12, 0.25), Color(0.75, 0.10, 0.10), Color(0.10, 0.10, 0.10), Color(0.85, 0.85, 0.82)][rng.randi() % 4]
+			_teil(am_kopf, _kugel(r * 1.04), mitte + oben * r * 0.32, Vector3(1.0, 0.62, 1.0), stoff, oben, vorne)
+			var schirm := BoxMesh.new()
+			schirm.size = Vector3(r * 1.3, r * 0.05, r * 0.85)
+			_teil(am_kopf, schirm, mitte + oben * r * 0.38 + vorne * r * 1.15, Vector3.ONE, stoff, oben, vorne)
+		elif hut < 0.40:
+			# Strickmuetze
+			_teil(am_kopf, _kugel(r * 1.06), mitte + oben * r * 0.3, Vector3(1.0, 0.85, 1.0),
+					[Color(0.55, 0.12, 0.10), Color(0.15, 0.20, 0.35), Color(0.35, 0.35, 0.33)][rng.randi() % 3], oben, vorne)
+		elif hut < 0.46:
+			# Sonnenhut, Stroh
+			_teil(am_kopf, _zylinder(r * 1.75, r * 1.75, r * 0.05), mitte + oben * r * 0.6, Vector3.ONE, Color(0.82, 0.72, 0.50), oben, vorne)
+			_teil(am_kopf, _zylinder(r * 0.85, r * 0.98, r * 0.6), mitte + oben * r * 0.9, Vector3.ONE, Color(0.82, 0.72, 0.50), oben, vorne)
+		elif grau or rng.randf() < 0.25:
+			# Eigene Frisur in der Haarfarbe (grau, blond, schwarz ...) statt der Modellfrisur.
+			_teil(am_kopf, _kugel(r * 1.02), mitte - vorne * r * 0.2 + oben * r * 0.1, Vector3(1.0, 0.9, 0.9), haar, oben, vorne)
+		if rng.randf() < 0.16:   # Rucksack
+			var am_ruecken := _halter(sk, "Chest", brust)
+			var c0 := sk.get_bone_global_rest(brust).origin
+			var sack := BoxMesh.new()
+			sack.size = Vector3(L * 1.5, L * 1.7, L * 0.7)
+			_teil(am_ruecken, sack, c0 - vorne * L * 0.85 - oben * L * 0.3, Vector3.ONE,
+					[Color(0.12, 0.25, 0.40), Color(0.20, 0.20, 0.20), Color(0.55, 0.20, 0.10), Color(0.25, 0.35, 0.20)][rng.randi() % 4], oben, vorne)
+	if rng.randf() < 0.22:   # Brille: zwei Glaeser vor den Augen
+		var glas := BoxMesh.new()
+		glas.size = Vector3(r * 0.42, r * 0.28, r * 0.04)
+		for seite: float in [-1.0, 1.0]:
+			_teil(am_kopf, glas, mitte + rechts * seite * r * 0.33 + vorne * r * 0.98 - oben * r * 0.02,
+					Vector3.ONE, Color(0.05, 0.05, 0.06), oben, vorne)
+
+
+## Ein Knotenpaar am Knochen: BoneAttachment3D folgt dem Knochen, der Halter darunter
+## setzt den Skelettraum der Ruhelage zurueck - die Teile liegen in Skelettkoordinaten.
+func _halter(sk: Skeleton3D, knochen: String, i: int) -> Node3D:
+	var b := BoneAttachment3D.new()
+	b.bone_name = knochen
+	sk.add_child(b)
+	var h := Node3D.new()
+	h.transform = sk.get_bone_global_rest(i).affine_inverse()
+	b.add_child(h)
+	return h
+
+
+func _teil(halter: Node3D, mesh: Mesh, ort: Vector3, dehnung: Vector3, farbe: Color,
+		oben: Vector3, vorne: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	var x := oben.cross(vorne).normalized()
+	m.transform = Transform3D(Basis(x * dehnung.x, oben * dehnung.y, vorne * dehnung.z), ort)
+	m.material_override = _stoff(farbe)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	halter.add_child(m)
+
+
+static func _stoff(farbe: Color) -> StandardMaterial3D:
+	var schluessel := farbe.to_html()
+	if not _stoffe.has(schluessel):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = farbe
+		m.roughness = 0.85
+		_stoffe[schluessel] = m
+	return _stoffe[schluessel]
+
+
+static func _kugel(r: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = r
+	m.height = r * 2.0
+	m.radial_segments = 12
+	m.rings = 6
+	return m
+
+
+static func _kapsel(r: float, h: float) -> CapsuleMesh:
+	var m := CapsuleMesh.new()
+	m.radius = r
+	m.height = maxf(h, r * 2.0)
+	m.radial_segments = 10
+	m.rings = 3
+	return m
+
+
+static func _zylinder(oben_r: float, unten_r: float, h: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = oben_r
+	m.bottom_radius = unten_r
+	m.height = h
+	m.radial_segments = 14
+	m.rings = 1
+	return m
