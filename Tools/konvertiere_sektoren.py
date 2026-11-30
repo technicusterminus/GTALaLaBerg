@@ -1254,7 +1254,8 @@ def main() -> int:
     # ... und Wahrzeichen wie der Marienbrunnen (Tools/baue_brunnen.py).
     for glb in sorted(list((WURZEL / "Tools" / "Modelle").glob("Baum_*.glb"))
                       + list((WURZEL / "Tools" / "Modelle").glob("Brunnen_*.glb"))
-                      + list((WURZEL / "Tools" / "Modelle").glob("Platz_*.glb"))):
+                      + list((WURZEL / "Tools" / "Modelle").glob("Platz_*.glb"))
+                      + list((WURZEL / "Tools" / "Modelle").glob("Rollstuhl*.glb"))):
         shutil.copy(glb, ZIEL / "modelle" / glb.name)
     # Menschen aus Tools/baue_menschen.py (MPFB) und ihre Bewegungen (uebertrage_animationen.py).
     (ZIEL / "modelle" / "Menschen").mkdir(parents=True, exist_ok=True)

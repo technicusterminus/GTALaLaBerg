@@ -20,6 +20,9 @@ var _skelett: Skeleton3D   ## gesetzt von fahrhaltung (fuer tritt)
 var statur := Vector3.ONE   ## Breite, Hoehe, Tiefe je Person (ausstatten)
 var frau := false
 var echt := false   ## MPFB-Mensch (mensch()) statt Quaternius-Modell
+var mensch_name := ""
+var _rollstuhl: Node3D
+var _raeder: Array[Node3D] = []
 var grundmodell := 0   ## Index in GRUNDMODELLE
 static var _stoffe := {}
 ## Lage am Kopf in Kopflaengen und die Blickrichtung im Skelettraum (aus dem Rig ermittelt).
@@ -623,13 +626,13 @@ static func _forme_netz(mi: MeshInstance3D, sk: Skeleton3D, g: Dictionary) -> Ar
 ## Universal Animation Library (CC0), uebertragen von Tools/uebertrage_animationen.py.
 const MENSCHEN := ["Mann_jung", "Frau_jung", "Mann_mittel", "Frau_mittel", "Senior", "Seniorin",
 		"Mann_kraeftig", "Frau_elegant", "Mann_anzug", "Frau_sport", "Kind", "Arbeiter", "Mann_afrikanisch",
-		"Punk", "Punkerin", "Frau_strasse", "Frau_strasse2"]
+		"Punk", "Punkerin", "Frau_strasse", "Frau_strasse2", "Rollstuhlfahrer"]
 ## Clipnamen der alten Figuren -> Bibliothek (Godot nimmt das "_Loop" ab und setzt Schleife).
 const CLIPS := {
 	"Idle": "Idle", "Idle_Neutral": "Idle_Talking", "Idle_Gun": "Pistol_Idle", "Walk": "Walk",
 	"Run": "Jog_Fwd", "Sprint": "Sprint", "Death": "Death01", "HitRecieve": "Hit_Chest",
 	"HitRecieve_2": "Hit_Head", "Roll": "Roll", "Wave": "Interact", "Gun_Shoot": "Pistol_Shoot",
-	"Punch": "Punch_Jab", "Sitzen": "Sitting_Idle", "Reden": "Idle_Talking", "Tanzen": "Dance",
+	"Punch": "Punch_Jab", "Sitzen": "Sitting_Idle", "Sitzen_Reden": "Sitting_Talking", "Reden": "Idle_Talking", "Tanzen": "Dance",
 }
 static var _bibliothek: AnimationLibrary
 static var _menschen_szenen := {}
@@ -655,6 +658,7 @@ static func mensch(nummer: int) -> Figur:
 	var f := Figur.new()
 	f.name = "Mensch"
 	f.echt = true
+	f.mensch_name = name
 	f.frau = name.begins_with("Frau") or name == "Seniorin"
 	f._innen.rotation.y = PI
 	f.add_child(f._innen)
@@ -833,3 +837,45 @@ func aufstehen() -> Vector3:
 	_becken = null
 	spiele("Idle")
 	return ort
+
+
+# --- Rollstuhl -----------------------------------------------------------------
+## Setzt die Figur in einen Rollstuhl (Tools/baue_rollstuhl.py): Sitzanimation, das Becken
+## auf die Sitzflaeche. rolle(strecke) dreht die Raeder nach der gefahrenen Strecke.
+const SITZHOEHE := 0.52
+
+
+func setze_in_rollstuhl() -> void:
+	if _rollstuhl != null or not ResourceLoader.exists("res://daten/modelle/Rollstuhl.glb"):
+		return
+	_rollstuhl = (load("res://daten/modelle/Rollstuhl.glb") as PackedScene).instantiate()
+	# Modell vorn +Y in Blender = -Z in Godot, wie die Figur.
+	add_child(_rollstuhl)
+	for n in ["Rad_L", "Rad_R", "Rolle_L", "Rolle_R"]:
+		var r := _rollstuhl.find_child(n, true, false) as Node3D
+		if r != null:
+			_raeder.append(r)
+	spiele("Sitzen")
+	if _anim != null:
+		_anim.advance(0.0)
+	_sitz_ausrichten.call_deferred()
+
+
+func _sitz_ausrichten() -> void:
+	var sk: Skeleton3D = null
+	for k in _innen.find_children("*", "Skeleton3D", true, false):
+		sk = k
+	if sk == null:
+		return
+	var i := sk.find_bone("pelvis")
+	if i < 0:
+		return
+	var becken := (sk.global_transform * sk.get_bone_global_pose(i)).origin
+	var ziel := global_transform * Vector3(0, SITZHOEHE + 0.08, 0.02)
+	_innen.global_position += ziel - becken
+
+
+func rolle(strecke: float) -> void:
+	for r in _raeder:
+		var halbmesser := 0.3 if String(r.name).begins_with("Rad") else 0.075
+		r.rotate_object_local(Vector3.RIGHT, strecke / halbmesser)

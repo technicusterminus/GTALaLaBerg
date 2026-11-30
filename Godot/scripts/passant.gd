@@ -119,6 +119,9 @@ func _pruefe_figur(delta: float) -> void:
 		if not _figur.echt:
 			_figur.scale = Vector3.ONE * (0.92 + float(farbe * 13 % 17) * 0.011)
 		_figur.einkleiden(get_instance_id() % 100003)
+		if _figur.mensch_name == "Rollstuhlfahrer":
+			_figur.setze_in_rollstuhl()
+			tempo_ms = 0.9
 		_figuren_zahl += 1
 		_instanz.visible = false
 	elif _figur != null and abstand > FIGUR_FERN:
@@ -144,7 +147,9 @@ func _animiere(jetzt: float) -> void:
 	elif in_panik():
 		_figur.spiele("Run", 1.1)
 	elif jetzt < _pause_bis:
-		_figur.spiele("Idle")
+		_figur.spiele("Reden" if _figur.mensch_name.begins_with("Frau_strasse") else "Idle")
+	elif _figur.mensch_name == "Rollstuhlfahrer":
+		_figur.spiele("Sitzen_Reden" if jetzt < _pause_bis else "Sitzen")
 	else:
 		_figur.spiele("Walk", clampf(tempo_ms / 1.3, 0.6, 1.3))
 
@@ -290,11 +295,18 @@ func _physics_process(delta_ein: float) -> void:
 	else:
 		_naechste_pause -= delta
 		if _naechste_pause <= 0.0:
-			_naechste_pause = randf_range(20.0, 60.0)
-			_pause_bis = jetzt + randf_range(2.5, 7.0)
+			if _figur != null and _figur.mensch_name.begins_with("Frau_strasse"):
+				# Steht am Strassenrand, geht nur ein paar Schritte auf und ab.
+				_naechste_pause = randf_range(4.0, 9.0)
+				_pause_bis = jetzt + randf_range(25.0, 70.0)
+			else:
+				_naechste_pause = randf_range(20.0, 60.0)
+				_pause_bis = jetzt + randf_range(2.5, 7.0)
 	_weiche_aus()
 	_versatz = _versatz.lerp(_versatz_ziel, minf(4.0 * delta, 1.0))
 	weg.bewege(tempo_ms * faktor * delta)
+	if _figur != null and _figur.mensch_name == "Rollstuhlfahrer":
+		_figur.rolle(tempo_ms * faktor * delta)
 	if weg.blick.length_squared() > 0.0:
 		var richtung := atan2(-weg.blick.x, -weg.blick.z)
 		_gier = lerp_angle(_gier, richtung, 1.0 - exp(-9.0 * delta))
