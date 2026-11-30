@@ -14,6 +14,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+global uniform float naesse;   // tageszeit.gd
+
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
 uniform float glanz : hint_range(0.0, 1.0) = 0.0;
@@ -440,6 +442,15 @@ void fragment() {
 			rau = mix(0.42, 0.72, ton);
 			spek = mix(0.45, 0.25, ton);
 		}
+	}
+	// Naesse (tageszeit.gd, nach Regen): waagerechte Flaechen dunkler und glatt, in Senken
+	// stehen Pfuetzen, die den Himmel spiegeln.
+	float nass = naesse * smoothstep(0.75, 0.95, wn.y) * step(0.2, rau);
+	if (nass > 0.001) {
+		float pfuetze = smoothstep(0.56, 0.74, wert(welt.xz * 0.35) * 0.7 + wert(welt.xz * 1.3) * 0.3);
+		c *= mix(1.0, 0.6 - 0.15 * pfuetze, nass);
+		rau = mix(rau, mix(0.26, 0.03, pfuetze), nass);
+		spek = mix(spek, 0.8, nass);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rau;

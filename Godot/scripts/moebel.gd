@@ -21,6 +21,10 @@ var _kandidaten := {}
 var _netz_historisch: Mesh
 var _netz_modern: Mesh
 var gesetzt := 0               ## fuer den Rauchtest
+## Leuchtpunkte je Sektor (Weltkoordinaten): tageszeit.gd setzt nachts echte Lichter an die
+## naechsten. Wird ein Sektor neu gesetzt, ersetzt er seine Eintraege.
+var _lichter_je_sektor := {}
+var _glaeser: Array[StandardMaterial3D] = []
 
 
 var _netz_linde: Mesh
@@ -129,6 +133,26 @@ func _sektor_bereit(id: String) -> void:
 	_mehrfach(wurzel, _netz_historisch, alt)
 	_mehrfach(wurzel, _netz_modern, neu)
 	gesetzt += alt.size() + neu.size()
+	var punkte := PackedVector3Array()
+	for t in alt:
+		punkte.append(wurzel.transform * (t * Vector3(0.0, 3.6, 0.0)))
+	for t in neu:
+		punkte.append(wurzel.transform * (t * Vector3(0.0, 7.3, -1.45)))
+	_lichter_je_sektor[k] = punkte
+
+
+## Alle Leuchtpunkte der geladenen Sektoren.
+func lichtpunkte() -> PackedVector3Array:
+	var alle := PackedVector3Array()
+	for k in _lichter_je_sektor:
+		alle.append_array(_lichter_je_sektor[k])
+	return alle
+
+
+## Nacht 0..1 (tageszeit.gd): die Leuchten gehen in der Daemmerung an.
+func setze_nacht(nacht: float) -> void:
+	for m in _glaeser:
+		m.emission_energy_multiplier = 0.25 + 5.0 * nacht
 
 
 func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
@@ -327,6 +351,7 @@ func _glas() -> StandardMaterial3D:
 	m.emission = Color(1.0, 0.82, 0.55)
 	m.emission_energy_multiplier = 0.25
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_glaeser.append(m)
 	return m
 
 

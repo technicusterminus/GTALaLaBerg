@@ -8,6 +8,11 @@ uniform vec3 zenit : source_color = vec3(0.12, 0.33, 0.78);
 uniform vec3 horizont : source_color = vec3(0.60, 0.75, 0.93);
 uniform vec3 boden : source_color = vec3(0.32, 0.30, 0.27);
 uniform float wolken_menge : hint_range(0.0, 1.0) = 0.45;
+// Tageszeit und Wetter (tageszeit.gd): grauere, dichtere Wolken bei Regen; nachts Sterne und
+// der Mond (zweites gerichtetes Licht).
+uniform float bedeckt : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 wolken_licht : source_color = vec3(1.0, 0.98, 0.95);
+global uniform float nacht;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -51,9 +56,21 @@ void sky() {
 		float dichte = smoothstep(0.62 - wolken_menge * 0.25, 0.82, w);
 		// Oberseite hell (Sonne), Unterseite grauer: zweimal versetzt abgetastet.
 		float licht = clamp((w - fbm(uv * 1.6 + LIGHT0_DIRECTION.xz * 0.06)) * 6.0 + 0.6, 0.0, 1.0);
-		vec3 wolke = mix(vec3(0.62, 0.66, 0.72), vec3(1.0, 0.98, 0.95), licht) * 1.15;
+		vec3 wolke = mix(vec3(0.62, 0.66, 0.72), wolken_licht, licht) * 1.15;
+		wolke = mix(wolke, vec3(0.42, 0.44, 0.47) * (0.6 + 0.4 * licht), bedeckt);
+		dichte = mix(dichte, smoothstep(0.3, 0.6, w), bedeckt);
 		dichte *= smoothstep(0.0, 0.22, d.y);
 		c = mix(c, wolke, dichte * 0.95);
+	}
+	if (nacht > 0.01 && d.y > 0.0) {
+		// Sterne: feste Punkte auf der Himmelskugel, hinter den Wolken verborgen.
+		vec2 zelle = floor(d.xz / (d.y + 0.35) * 260.0);
+		float stern = step(0.9975, hash(zelle)) * (0.4 + 0.6 * hash(zelle + 3.1));
+		float frei = 1.0 - clamp(bedeckt + wolken_menge * 0.3, 0.0, 1.0);
+		c += vec3(0.85, 0.9, 1.0) * stern * nacht * smoothstep(0.05, 0.3, d.y) * frei;
+		// Mond
+		float m = max(dot(d, LIGHT1_DIRECTION), 0.0);
+		c += vec3(0.9, 0.92, 1.0) * (smoothstep(0.9996, 0.9998, m) * 2.0 + pow(m, 60.0) * 0.08) * nacht;
 	}
 	COLOR = c;
 }

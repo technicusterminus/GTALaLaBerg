@@ -110,6 +110,37 @@ func _rauchtest_ablauf() -> void:
 	get_tree().quit(0 if ok else 1)
 
 
+## Tageszeit und Wetter: Mitternacht ist dunkel mit Licht an Lampen und Autos, Mittag hell;
+## Regen laesst Tropfen fallen und macht die Strassen nass.
+func _pruefe_tageszeit() -> bool:
+	var tz := tageszeit
+	var vorher := tz.stunde
+	var vorher_wetter := tz.wetter
+	var vorher_nass := tz.naesse
+	tz.setze(0.0, "klar")
+	await get_tree().create_timer(0.6).timeout
+	var nachts := tz.nacht > 0.9 and Verkehrsauto.licht > 0.9
+	var lampen := 0
+	for l in tz._lichter:
+		lampen += 1 if l.visible else 0
+	tz.setze(13.0, "regen")
+	tz.naesse = 1.0
+	await get_tree().create_timer(0.3).timeout
+	var mittags := tz.nacht < 0.05
+	var nass := tz.naesse > 0.9 and tz._tropfen.emitting
+	var naechste := INF
+	var kam := get_viewport().get_camera_3d()
+	var alle := moebel.lichtpunkte()
+	alle.append_array(strassenmoebel.lichtpunkte())
+	for q in alle:
+		naechste = minf(naechste, kam.global_position.distance_to(q))
+	print("LALABERG_TAGESZEIT nacht_licht=%s lampen=%d mittag=%s regen=%s punkte=%d naechste=%.0f" % [
+			nachts, lampen, mittags, nass, alle.size(), naechste])
+	tz.setze(vorher, vorher_wetter)
+	tz.naesse = vorher_nass
+	return _pruefe("tageszeit", nachts and mittags and nass and lampen > 0)
+
+
 func _pruefe_dosen() -> bool:
 	var vor_dosen := Konto.dosen()
 	var vor_geld := Konto.geld()
@@ -543,6 +574,7 @@ func _pruefe_fahndung() -> bool:
 	polizei.setze_sterne(0)
 	await get_tree().create_timer(0.5).timeout
 	ok = _pruefe("sperre_weg", not polizei.sperre_steht) and ok
+	ok = (await _pruefe_tageszeit()) and ok
 	polizei.einsatz_min_m = 250.0
 	polizei.einsatz_max_m = 450.0
 	return ok

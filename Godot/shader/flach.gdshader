@@ -4,6 +4,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+global uniform float naesse;   // tageszeit.gd
+
 // Linear gelesen wie in der Unreal-Version, daher ohne source_color.
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
@@ -466,8 +468,16 @@ void fragment() {
 		EMISSION = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
 		rau = 0.06;
 	}
+	// Naesse (tageszeit.gd, nach Regen): waagerechte Flaechen dunkler und glatt, in Senken
+	// stehen Pfuetzen, die den Himmel spiegeln.
+	float nass = naesse * smoothstep(0.75, 0.95, wn.y) * step(0.2, rau);
+	if (nass > 0.001) {
+		float pfuetze = smoothstep(0.56, 0.74, wert(welt.xz * 0.35) * 0.7 + wert(welt.xz * 1.3) * 0.3);
+		c *= mix(1.0, 0.6 - 0.15 * pfuetze, nass);
+		rau = mix(rau, mix(0.26, 0.03, pfuetze), nass);
+	}
 	ALBEDO = c;
 	ROUGHNESS = rau;
-	SPECULAR = 0.2 + 0.6 * glanz;
+	SPECULAR = 0.2 + 0.6 * max(glanz, nass);
 	METALLIC = 0.0;
 }

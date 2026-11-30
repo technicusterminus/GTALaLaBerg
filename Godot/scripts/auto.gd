@@ -49,7 +49,8 @@ var _bremse_an := -1.0
 var _bremsen: Array = []
 var _huelle: Node3D
 var _zweirad_fahrer: Zweiradfahrer   ## nur bei Zweiraedern: sichtbar, solange jemand faehrt
-var _schraeg := 0.0   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht mit dem Rad
+var _schraeg := 0.0
+var _scheinwerfer: Array[SpotLight3D] = []   ## nachts mit Fahrer: zwei echte Lichtkegel   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht mit dem Rad
 
 
 func _ready() -> void:
@@ -227,6 +228,7 @@ func _physics_process(delta: float) -> void:
 	_pruefe_zusammenstoss()
 	var vorwaerts_ms := -global_basis.z.dot(linear_velocity)
 	_zweirad(delta, vorwaerts_ms)
+	_licht()
 	if fahrer == null:
 		engine_force = 0.0
 		brake = BREMSE * 0.2
@@ -268,6 +270,30 @@ func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 	var soll := clampf(atan(vorwaerts_ms * angular_velocity.y / 9.81), -0.45, 0.45)
 	_schraeg = lerpf(_schraeg, soll, minf(4.0 * delta, 1.0))
 	_huelle.transform.basis = Basis(Vector3.BACK, _schraeg) * Basis(Vector3.UP, PI / 2.0)
+
+
+## Abblendlicht wie im Verkehr; mit Fahrer werfen zwei Scheinwerfer echtes Licht nach vorn.
+func _licht() -> void:
+	var stufe := Verkehrsauto.licht
+	if _karosserie != null:
+		_karosserie.set_instance_shader_parameter("licht", stufe)
+	var an := stufe > 0.3 and fahrer != null and modell != "fahrrad"
+	if an and _scheinwerfer.is_empty():
+		var seiten := [0.0] if Wagenmesh.ist_einspurig(modell) else [-0.6, 0.6]
+		var vorn := Wagenmesh.masse(modell).x * 0.5
+		for x in seiten:
+			var l := SpotLight3D.new()
+			l.position = Vector3(x, 0.35, -vorn)
+			l.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
+			l.spot_range = 45.0
+			l.spot_angle = 32.0
+			l.light_energy = 3.0
+			l.light_color = Color(1.0, 0.96, 0.88)
+			l.shadow_enabled = false
+			add_child(l)
+			_scheinwerfer.append(l)
+	for l in _scheinwerfer:
+		l.visible = an
 
 
 func _bremslicht(an: float) -> void:

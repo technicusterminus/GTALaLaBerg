@@ -20,6 +20,8 @@ static var kreuzung_breiten := PackedFloat32Array()
 static var kreuzung_autos := {}
 ## Wer gesteuert wird (Figur oder Wagen): davor bremsen die KI-Autos.
 static var fokus: Node3D
+## Abblendlicht 0..1 fuer alle Wagen (tageszeit.gd: Daemmerung, Nacht, Regen).
+static var licht := 0.0
 
 var weg := Wegfolger.new()
 var tempo_ms := 10.0
@@ -176,11 +178,12 @@ func _bewege_teile(delta: float) -> void:
 	_beschl = lerpf(_beschl, clampf(a, -9.0, 6.0), minf(4.0 * delta, 1.0))
 	_federung(delta, clampf(a, -10.0, 7.0), tempo)
 	var bremst := 1.0 if (_beschl < -0.8 or (absf(tempo) < 0.3 and _bremse < 0.95)) else 0.0
-	var stand := Vector3(bremst, _blinker, 0.0)
+	var stand := Vector3(bremst, _blinker, snappedf(licht, 0.05))
 	if stand != _licht_stand:
 		_licht_stand = stand
 		_netz.set_instance_shader_parameter("bremse", bremst)
 		_netz.set_instance_shader_parameter("blinker", _blinker)
+		_netz.set_instance_shader_parameter("licht", stand.z)
 
 
 ## Aufbau auf Federn: Ziele aus Bremsen/Beschleunigen (Nicken), Kurve (Wanken) und Boden

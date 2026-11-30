@@ -19,6 +19,12 @@ var gestellt := {"lampen": 0, "baeume": 0, "buesche": 0, "baenke": 0, "zaeune": 
 
 var _plaetze := {}   # Vector2i -> {"lampen": Array, "baeume": Array, "buesche": Array}
 var _lampe: ArrayMesh
+## Weltpunkte unter den Lampenkoepfen: tageszeit.gd setzt nachts echte Lichter an die naechsten.
+var _lichtpunkte := PackedVector3Array()
+
+
+func lichtpunkte() -> PackedVector3Array:
+	return _lichtpunkte
 var _bank: ArrayMesh
 var _zaun: ArrayMesh
 var _huette: ArrayMesh
@@ -347,8 +353,9 @@ func _lampen(wurzel: Node3D, liste: Array) -> void:
 		var p: Dictionary = liste[i]
 		var x: Vector3 = (p["zur_strasse"] as Vector3).normalized()
 		var basis := Basis(x, Vector3.UP, x.cross(Vector3.UP))
-		mm.set_instance_transform(i, Transform3D(basis, Vector3((p["ort"] as Vector3).x,
-				p["boden"], (p["ort"] as Vector3).z)))
+		var t := Transform3D(basis, Vector3((p["ort"] as Vector3).x, p["boden"], (p["ort"] as Vector3).z))
+		mm.set_instance_transform(i, t)
+		_lichtpunkte.append(wurzel.transform * (t * Vector3(1.15, 4.8, 0.0)))
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.visibility_range_end = 300.0
@@ -402,6 +409,12 @@ func _vorbereiten() -> void:
 	_flaeche(mast, Vector3(0, 2.5, 0), _mat_metall)
 	_flaeche(arm, Vector3(0.6, 5.0, 0), _mat_metall)
 	_flaeche(kopf, Vector3(1.15, 4.93, 0), _mat_licht)
+
+
+## Nacht 0..1 (tageszeit.gd): die Lampenkoepfe leuchten in der Daemmerung auf.
+func setze_nacht(nacht: float) -> void:
+	_vorbereiten()
+	_mat_licht.emission_energy_multiplier = 0.15 + 5.0 * nacht
 
 
 ## Haengt ein Grundkoerper (Zylinder oder Quader) verschoben als eigene Flaeche an.

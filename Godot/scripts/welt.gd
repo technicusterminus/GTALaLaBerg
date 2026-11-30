@@ -25,6 +25,7 @@ var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
+var tageszeit := Tageszeit.new()
 var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
@@ -567,6 +568,8 @@ func _umgebung() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	tageszeit.env = env
+	tageszeit.himmel = himmel
 
 	var sonne := DirectionalLight3D.new()
 	# Tiefer und waermer als vorher: lange Schatten in den Gassen, warmes Licht auf
@@ -581,6 +584,9 @@ func _umgebung() -> void:
 	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sonne.shadow_blur = 0.6
 	add_child(sonne)
+	tageszeit.sonne = sonne
+	tageszeit.lampen = [moebel, strassenmoebel]
+	add_child(tageszeit)
 
 
 func _eingaben() -> void:

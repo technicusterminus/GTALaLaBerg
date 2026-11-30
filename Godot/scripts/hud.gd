@@ -33,6 +33,7 @@ var _ort_seit := 0.0
 var _takt := 0.0
 
 var _l_ort := Label.new()
+var _l_uhr := Label.new()
 var _l_zusatz := Label.new()
 var _l_fps := Label.new()
 var _l_hinweis := Label.new()
@@ -131,6 +132,13 @@ func _baue_leiste() -> void:
 		paar.add_child(l)
 		reihe.add_child(paar)
 		_werte.append(l)
+	# Uhrzeit und Wetter (tageszeit.gd) vorn in der Leiste.
+	_l_uhr.add_theme_font_size_override("font_size", 18)
+	_l_uhr.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_l_uhr.add_theme_constant_override("outline_size", 4)
+	reihe.add_child(_l_uhr)
+	reihe.move_child(_l_uhr, 0)
+	_leiste.offset_left = -600
 	add_child(_leiste)
 
 
@@ -229,6 +237,9 @@ func _process(delta: float) -> void:
 	_l_laden.text = laden_text
 	_l_bude.text = bude_text
 	_l_drehbuch.text = drehbuch_text
+	var tz := get_tree().get_first_node_in_group("tageszeit") as Tageszeit
+	if tz != null:
+		_l_uhr.text = "%s  %s" % [tz.uhr(), {"klar": "☀", "wolkig": "☁", "regen": "☂"}[tz.wetter]]
 	_l_rueck.modulate.a = clampf(_rueck_bis - Time.get_ticks_msec() / 1000.0, 0.0, 1.0)
 	_takt -= delta
 	if _takt <= 0.0 and ziel != null:
