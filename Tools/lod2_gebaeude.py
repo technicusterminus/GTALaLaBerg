@@ -26,11 +26,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-ORDNER = Path(__file__).resolve().parent.parent / "Content" / "SourceData" / "Geodaten" / "Hauptplatz"
+GEODATEN = Path(__file__).resolve().parent.parent / "Content" / "SourceData" / "Geodaten"
+ORDNER = GEODATEN / "Hauptplatz"                       # Orthofoto (Dachfarben) am Hauptplatz
+STADT = GEODATEN / "Stadt" / "lod2-stadt-game.json"     # LoD2 der ganzen Stadt (Tools/lod2_stadt.py)
 URSPRUNG = (605.0, -100.0)
 HOEHE_NULL = 579.75
-RASTER = 0.25                      # m je Pixel der Grundrissmaske
-SAUM_PX = 3                        # +-0,75 m: so weit duerfen Exporterhaeuser danebenliegen
+RASTER = 0.5                       # m je Pixel der Grundrissmaske (ganze Stadt: 11 x 13 km Pixel)
+SAUM_PX = 2                        # +-1 m: so weit duerfen Exporterhaeuser danebenliegen
 ARTEN_HAUS = {"Wall", "Roof", "Sockel", "Giebel", "Gesims", "Kamin", "Laden", "Tuer"}
 ALTSTADT_MITTE = (110.0, -40.0)
 ALTSTADT_R = 330.0
@@ -167,7 +169,8 @@ def _godot(p) -> np.ndarray:
 
 class Lod2:
     def __init__(self):
-        self.daten = json.loads((ORDNER / "lod2-buildings-game.json").read_text())
+        quelle = STADT if STADT.exists() else ORDNER / "lod2-buildings-game.json"
+        self.daten = json.loads(quelle.read_text())
         self.haeuser = []
         for b in self.daten["buildings"]:
             fl = []
@@ -188,9 +191,11 @@ class Lod2:
         for k, haus in enumerate(self.haeuser):
             for g in haus["grund"]:
                 zeichne.polygon([self._px(x, z) for x, z in g[:, [0, 2]]], fill=k + 1)
-        self.nummer = np.asarray(nummer, dtype=np.int32)
+        self.nummer = np.asarray(nummer, dtype=np.int32).astype(np.uint16 if len(self.haeuser) < 65000 else np.int32)
+        del nummer, zeichne
         maske = Image.fromarray(((self.nummer > 0) * 255).astype(np.uint8))
         self.maske = np.asarray(maske.filter(ImageFilter.MaxFilter(2 * SAUM_PX + 1))) > 0
+        del maske
         # Hausnummern mit Saum: Exporterwaende liegen auf oder knapp vor der Kante.
         breit = self.nummer.copy()
         for _ in range(SAUM_PX):
@@ -230,7 +235,7 @@ class Lod2:
         weg = drin & self.maske[j, i]
         if art == "Wall" and weg.any():
             fl = 0.5 * np.linalg.norm(np.cross(d[:, 1] - d[:, 0], d[:, 2] - d[:, 0]), axis=1)
-            nr = self.nummer_breit[j, i] - 1
+            nr = self.nummer_breit[j, i].astype(np.int64) - 1
             schluessel = tuple(farbe)
             for k in np.nonzero(weg & (nr >= 0))[0]:
                 wf = self.wandfarben[nr[k]]
@@ -252,6 +257,9 @@ class Lod2:
                 if f["typ"] != "RoofSurface":
                     continue
                 r = f["ringe"][0]
+                gx, gz = r[:, 0].mean() + URSPRUNG[0], r[:, 2].mean() + URSPRUNG[1]
+                if not (gb["xMin"] < gx < gb["xMax"] and gb["zMin"] < gz < gb["zMax"]):
+                    continue
                 pts = [((x + URSPRUNG[0] - gb["xMin"]) / s - 0.5, (z + URSPRUNG[1] - gb["zMin"]) / s - 0.5)
                        for x, z in r[:, [0, 2]]]
                 zeichne.polygon(pts, fill=k + 1)
@@ -317,6 +325,16 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
     dachfarbe = {}
     for n, k in enumerate(gueltig):
         dachfarbe[k] = [round(float(v), 4) for v in mitten[zu[n]]]
+    # Ausserhalb des Orthofotos: die Farben, die das Foto am Hauptplatz zeigt, in ihrer
+    # gemessenen Haeufigkeit - Ziegelrot, Altziegel, Braun, Anthrazit, Blechgrau.
+    haeufig = np.bincount(zu, minlength=len(mitten)).astype(float)
+    haeufig /= haeufig.sum()
+    stufen = np.cumsum(haeufig)
+    for k, haus in enumerate(lod.haeuser):
+        if k in dachfarbe:
+            continue
+        t = _streuung(haus["id"] or str(k))
+        dachfarbe[k] = [round(float(v), 4) for v in mitten[int(np.searchsorted(stufen, t))]]
     ersatz = [round(float(v), 4) for v in np.median(mitten, axis=0)]
 
     eimer = {}
@@ -356,6 +374,19 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         mitte = alle[:, [0, 2]].mean(axis=0)
         sektor = (math.floor(mitte[0] / sektorgroesse), math.floor(mitte[1] / sektorgroesse))
         fuss = haus["fuss"]
+        # Am Hang und bei Abweichungen zwischen Gelaendemodell und LoD2: das Haus auf die
+        # tiefste Gelaendehoehe seiner Ecken setzen (LoD2-Fuss = tiefster Gelaendepunkt).
+        boden = [gelaende.hoehe(x, z) for g in haus["grund"] for x, z in g[:, [0, 2]][::max(1, len(g) // 8)]]
+        boden = [b for b in boden if b is not None]
+        schub = (min(boden) - fuss) if boden else 0.0
+        if abs(schub) > 4.0:
+            schub = 0.0
+        if schub != 0.0:
+            for f in haus["flaechen"]:
+                f["ringe"] = [r + np.array([0.0, schub, 0.0]) for r in f["ringe"]]
+            haus["grund"] = [g + np.array([0.0, schub, 0.0]) for g in haus["grund"]]
+            fuss += schub
+            alle = alle + np.array([0.0, schub, 0.0])
         oben = float(alle[:, 1].max())
         in_altstadt = math.dist(mitte, ALTSTADT_MITTE) < ALTSTADT_R
         wf = lod.wandfarben[k]

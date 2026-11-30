@@ -253,7 +253,8 @@ func _baue_sektor(d: Dictionary) -> void:
 			felder[Mesh.ARRAY_TEX_UV] = a["uv"]
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var meta: Dictionary = e["abschnitte"][i]
-		netz.surface_set_material(flaeche, _material(meta["a"], meta["c"], a.has("uv"), k))
+		netz.surface_set_material(flaeche, _material(meta["a"], meta["c"], a.has("uv"), k,
+				String(meta.get("n", "")).begins_with("LoD2_")))
 		flaeche += 1
 	var instanz := MeshInstance3D.new()
 	instanz.mesh = netz
@@ -303,7 +304,10 @@ func _baue_sektor(d: Dictionary) -> void:
 ## Fototexturen und Belagkarten fuer Klinikum, Hartmannstrasse, Katharinen- und
 ## Platanenschule, Breslauer Strasse). Bruecken- und Markierungsflaechen gibt es
 ## nur im Stadtrand-Shader.
-func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i) -> ShaderMaterial:
+func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := false) -> ShaderMaterial:
+	# Echte Haeuser (LoD2) tragen ueberall den Innenstadt-Shader: Fenster, Ziegel, Sockel.
+	if echt:
+		return _material_stadt(art, farbe)
 	if k.x <= RAND_BIS or art in ["Brueckenradweg", "Stegdeck", "Holzsteg", "Markierung"]:
 		return _material_rand(art, farbe, hat_uv)
 	return _material_stadt(art, farbe)
