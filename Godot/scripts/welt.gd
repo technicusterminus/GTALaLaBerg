@@ -30,6 +30,7 @@ var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
 var platz := Platz.new()
+var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
 var auto: Auto
@@ -76,6 +77,11 @@ func _ready() -> void:
 	karte.kamera = kamera
 	karte.auftraege = auftraege
 	add_child(verkehr)
+	hauptplatz_leben.spieler = spieler
+	hauptplatz_leben.platz = platz
+	hauptplatz_leben.karte = karte
+	hauptplatz_leben.laeden = laeden
+	add_child(hauptplatz_leben)
 	add_child(polizei)
 	# Aufträge und Reviere brauchen das Strassennetz der Polizei (Hoehe der Ziele).
 	auftraege.polizei = polizei
@@ -93,8 +99,7 @@ func _ready() -> void:
 	musik.polizei = polizei
 	musik.radio = radio
 	add_child(musik)
-	# Wahrzeichen (wahrzeichen.gd) bleiben aus: Marienbrunnen steht als Modell (moebel.gd),
-	# Schmalzturm und Rathaus kommen echt aus dem LoD2, die Cafes aus platz.gd.
+	# Brunnen und Platzfronten entstehen in moebel.gd und platz.gd.
 	add_child(revier)
 	drehbuch.spieler = spieler
 	drehbuch.polizei = polizei
@@ -132,6 +137,7 @@ func _ready() -> void:
 ## Verkehr, Auftraege, Laeden, Reviere und HUD.
 func _fokus_auf(wer: Node3D) -> void:
 	stadt.fokus = wer
+	hauptplatz_leben.fokus = wer
 	polizei.fokus = wer
 	Verkehrsauto.fokus = wer
 	auftraege.fokus = wer
@@ -244,7 +250,9 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("einsteigen") and auto != null:
+	if event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("einsteigen") and auto != null:
 		if aktuelles_auto == null and aktuelles_sonder == null:
 			_einsteigen()
 		elif aktuelles_sonder != null:
@@ -615,7 +623,7 @@ func _eingaben() -> void:
 		"vorwaerts": [KEY_W, KEY_UP], "rueckwaerts": [KEY_S, KEY_DOWN],
 		"links": [KEY_A, KEY_LEFT], "rechts": [KEY_D, KEY_RIGHT],
 		"rennen": [KEY_SHIFT], "springen": [KEY_SPACE], "handbremse": [KEY_SPACE],
-		"einsteigen": [KEY_F], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R],
+		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R],
 		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4],
 	}
 	for aktion: String in tasten:

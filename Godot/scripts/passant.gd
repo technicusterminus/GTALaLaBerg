@@ -24,6 +24,7 @@ static var _materialien: Array[StandardMaterial3D] = []
 
 var weg := Wegfolger.new()
 var tempo_ms := 1.3
+var halt_am_ziel := Vector2.ZERO
 var farbe := 0
 ## Grundmodelle (Figur.GRUNDMODELLE) nach Haeufigkeit: Mann, Frau, Kind ... Arbeiter selten.
 const MISCHUNG := [0, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 2, 0, 9, 8, 1, 2, 4, 6, 5]
@@ -45,6 +46,11 @@ var _liegt_bis := 0.0
 var _instanz := MeshInstance3D.new()
 var _figur: Figur
 var _lod_takt := randf() * 0.6
+var _gespraechspartner: Node3D
+var _gespraech_bis := 0.0
+var _naechstes_gespraech := 0.0
+var _gespraech_geste := "Idle"
+var _gespraech_text: Label3D
 
 
 func _ready() -> void:
@@ -76,6 +82,45 @@ func _ready() -> void:
 
 func hat_figur() -> bool:
 	return _figur != null
+
+
+func ist_gespraechsbereit() -> bool:
+	var jetzt := _jetzt()
+	return weg.gueltig() and not ist_ausgeschaltet() and not in_panik() and jetzt >= _stolpert_bis \
+			and jetzt >= _naechstes_gespraech and _versatz_ziel.length_squared() < 0.05
+
+
+func im_gespraech() -> bool:
+	return is_instance_valid(_gespraechspartner) and _jetzt() < _gespraech_bis
+
+
+func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void:
+	_gespraechspartner = partner
+	_gespraech_bis = _jetzt() + dauer
+	_naechstes_gespraech = _gespraech_bis + 13.0 + farbe % 9
+	_gespraech_geste = geste
+	if _gespraech_text == null:
+		_gespraech_text = Label3D.new()
+		_gespraech_text.name = "Untertitel"
+		_gespraech_text.position.y = 2.12
+		_gespraech_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_gespraech_text.font_size = 43
+		_gespraech_text.pixel_size = 0.0037
+		_gespraech_text.outline_size = 11
+		_gespraech_text.modulate = Color("#fff4d9")
+		_gespraech_text.width = 620
+		_gespraech_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_gespraech_text.visibility_range_end = 13.0
+		add_child(_gespraech_text)
+	_gespraech_text.text = text
+	_gespraech_text.visible = not text.is_empty()
+
+
+func gespraech_beenden() -> void:
+	_gespraechspartner = null
+	_gespraech_bis = 0.0
+	if _gespraech_text != null:
+		_gespraech_text.hide()
 
 
 func _baue_silhouette() -> ArrayMesh:
@@ -141,6 +186,17 @@ func _exit_tree() -> void:
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	if im_gespraech():
+		var spricht := _gespraech_geste != "Idle"
+		_figur.augen_zu(false)
+		_figur.setze_gefuehl("Laecheln", 0.56 if spricht else 0.24)
+		var clip_name := _gespraech_geste
+		if _figur.mensch_name == "Rollstuhlfahrer":
+			clip_name = "Sitzen_Reden" if spricht else "Sitzen"
+		_figur.spiele(clip_name)
+		if spricht:
+			_figur.spreche(0.18)
+		return
 	# Mimik: bewusstlos die Augen zu, nach einem Treffer Schmerz, in Panik Angst; im Stehen
 	# laechelt manch einer, die Frauen am Strassenrand und Rollstuhlfahrer im Gespraech reden.
 	_figur.augen_zu(ist_ausgeschaltet())
@@ -176,6 +232,7 @@ func hoere_schuss(ort: Vector3) -> void:
 	if weg_vom_knall.length() > 32.0:
 		return
 	_panik_bis = _jetzt() + randf_range(6.0, 10.0)
+	gespraech_beenden()
 	_pause_bis = 0.0
 	# Auf der Route in die Richtung laufen, die vom Knall wegfuehrt.
 	if weg.blick != Vector3.ZERO and weg.blick.dot(weg_vom_knall) < 0.0:
@@ -236,6 +293,7 @@ func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
 func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	if ist_ausgeschaltet():
 		return
+	gespraech_beenden()
 	leben -= schaden
 	var dauer := 2.5 if art == Schaden.Art.ANPRALL else 1.6
 	# Angefahren oder umgeworfen: mit echtem Koerper fliegt, faellt und rollt die Figur.
@@ -301,6 +359,19 @@ func _physics_process(delta_ein: float) -> void:
 		_instanz.position.y = 0.875
 	if not weg.gueltig():
 		return
+	_weiche_aus()
+	if _gespraechspartner != null:
+		if not im_gespraech() or _versatz_ziel.length_squared() > 0.08 \
+				or global_position.distance_squared_to(_gespraechspartner.global_position) > 22.0:
+			gespraech_beenden()
+		elif _gespraechspartner is Passant and not (_gespraechspartner as Passant).im_gespraech():
+			gespraech_beenden()
+		else:
+			var blick := _gespraechspartner.global_position - global_position
+			_gier = lerp_angle(_gier, atan2(-blick.x, -blick.z), 1.0 - exp(-10.0 * delta))
+			_tempo_jetzt = 0.0
+			_setze_lage(weg.ort + _versatz)
+			return
 	var faktor := 0.15 if jetzt < _stolpert_bis else 1.0
 	if in_panik():
 		faktor = 3.2   # rennen
@@ -316,9 +387,11 @@ func _physics_process(delta_ein: float) -> void:
 			else:
 				_naechste_pause = randf_range(20.0, 60.0)
 				_pause_bis = jetzt + randf_range(2.5, 7.0)
-	_weiche_aus()
 	_versatz = _versatz.lerp(_versatz_ziel, minf(4.0 * delta, 1.0))
+	var wenden := weg.wenden
 	weg.bewege(tempo_ms * faktor * delta)
+	if weg.wenden != wenden and not in_panik():
+		_pause_bis = maxf(_pause_bis, jetzt + (halt_am_ziel.x if weg.richtung > 0 else halt_am_ziel.y))
 	_tempo_jetzt = tempo_ms * faktor if _figur == null or _figur.mensch_name != "Rollstuhlfahrer" else 0.0
 	if _figur != null and _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.rolle(tempo_ms * faktor * delta)

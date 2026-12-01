@@ -27,6 +27,7 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 | Shift, Leertaste | rennen, springen (im Auto: Handbremse) |
 | 1 bis 4 | Waffe wählen (Pistole, MP, Schrotflinte, Werfer; Letztere zu kaufen) |
 | F | ein- und aussteigen; ein KI-Auto zu nehmen ist Diebstahl |
+| E | am Hauptplatz einen Passanten in Blickrichtung ansprechen |
 | ↑ ↓ Enter | im Laden wählen und kaufen |
 | Enter, Leertaste, Klick | im Film zur nächsten Zeile |
 | 1 bis 3 | im Film eine Entscheidung treffen |
@@ -38,6 +39,20 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 Fassaden mit Fensterläden, Schaufenstern und gemauerten Sockeln. Am Hauptplatz, am Klinikum
 und am Lech stehen eigene Pflanzungen. Die Wiesen und Baumkronen folgen den
 Stadtsektoren. Über der Stadt fliegen Vogelschwärme und ein Passagierflugzeug.
+
+**Hauptplatz.** Die Fassadenachsen folgen den amtlichen LoD2-Gebäuden. Rathaus 152,
+die Nachbarhäuser und ausgewählte Ladenfronten orientieren sich an den Ortsfotos.
+Der Giebel, der Stuck, die Fensterrahmen und die Portale des Rathauses sind modelliert.
+Bei weniger gut dokumentierten Läden sind Name und Auslage frei gestaltet.
+Die Fotos dienten als Vorlage für die Geometrie. [Stadt Landsberg](https://www.landsberg.de/tourismus/erlebnisse/sehenswuerdigkeiten/historisches-rathaus-hauptplatz/)
+· [Schmalzturm und Platz von Uli Köhler](https://commons.wikimedia.org/wiki/File:Hauptplatz_mit_Schmalzturm_Landsberg_am_Lech.jpg)
+· [Nordwestecke](https://commons.wikimedia.org/wiki/File:Hauptplatz_Landsberg_am_Lech_NW-Eck.jpg)
+
+Am Hauptplatz führen eigene Wege zwischen Läden, Brunnen und Gassen. Wenn sich
+Passanten begegnen, halten sie kurz an, drehen sich einander zu und antworten mit
+Gesten, Mimik und Untertiteln. Nach Konvertierung und Import prüft
+`godot --headless --path Godot -s res://pruefung/hauptplatz.gd` den Platzaufbau,
+die E-Taste, Sichtschutz und den Ablauf des Dialogs.
 
 **Verkehr.** 70 KI-Autos auf Rundkursen, 214 Passanten, 1078 geparkte Autos
 je Sektor als MultiMesh, 44 Ampeln mit Rot-Gelb und Räumzeit. KI-Autos bremsen vor Autos,

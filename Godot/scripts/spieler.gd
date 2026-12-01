@@ -31,6 +31,10 @@ var _warte_boden := false
 var _warte_ziel := Vector3.ZERO
 
 
+func kann_interagieren() -> bool:
+	return _aktiv and not gesperrt and not ist_ausgeschaltet() and _liegt_bis <= Time.get_ticks_msec() / 1000.0
+
+
 func _ready() -> void:
 	add_to_group("verletzbar")
 	var kapsel := CollisionShape3D.new()
