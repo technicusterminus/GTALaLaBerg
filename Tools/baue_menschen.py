@@ -119,6 +119,7 @@ def baue(name, d):
         HumanService.add_mhclo_asset(mhclo("clothes", k), mensch, asset_type="Clothes",
                                      subdiv_levels=0, material_type="GAMEENGINE")
     kleidung_bearbeiten(name, d)
+    mimik(mensch, d)
     if d.get("iro"):
         iro(mensch, d["iro"])
     return mensch
@@ -207,6 +208,7 @@ def iro(mensch, farbe):
 def exportiere(name, mensch):
     ExportService.bake_modifiers_remove_helpers(mensch, bake_masks=True, bake_subdiv=False,
                                                 remove_helpers=True, also_proxy=True)
+    mimik_setzen()
     # Mit Proxy ist das Basismesh nur Vorlage: der Low-Poly-Koerper traegt Haut und Gewichte.
     hat_proxy = any(o.type == "MESH" and o != mensch and o.name.lower().find("proxy") >= 0 or
                     (o.type == "MESH" and "generic" in o.name.lower()) for o in bpy.data.objects)
@@ -226,11 +228,132 @@ def exportiere(name, mensch):
     ziel = os.path.join(ZIEL, name + ".glb")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ziel, export_format="GLB", use_selection=False,
-                              export_animations=False, export_skins=True, export_morph=False,
+                              export_animations=False, export_skins=True, export_morph=True, export_morph_normal=False,
                               export_image_format="JPEG", export_jpeg_quality=88)
     zahl = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
     print("LALABERG_MENSCH %s %d Flaechen %s" % (name, zahl,
           [(o.name, len(o.data.polygons)) for o in bpy.data.objects if o.type == "MESH"]))
+
+
+# --- Mimik ------------------------------------------------------------------------
+# Gesichtsformen aus den 34 MakeHuman-Ausdruckseinheiten (in MPFB enthalten, CC0), je Person
+# gemischt und auf Koerper-Proxy, Brauen und Wimpern uebertragen (MHCLO-Zuordnung wie
+# FaceService.interpolate_targets, aber mit eigenen Namen). Godot steuert sie ueber
+# figur.gd (blinzeln, Gefuehle, Mundbewegung beim Sprechen).
+MIMIK = {
+    "Mimik_Blinzeln": {"eye-left-closure": 1.0, "eye-right-closure": 1.0},
+    "Mimik_MundAuf": {"mouth-open": 1.0},
+    "Mimik_Laecheln": {"mouth-corner-puller": 0.65},
+    "Mimik_Lachen": {"mouth-corner-puller": 1.0, "eye-left-slit": 0.35, "eye-right-slit": 0.35, "mouth-open": 0.25},
+    "Mimik_Angst": {"eyebrows-left-inner-up": 1.0, "eyebrows-right-inner-up": 1.0, "eye-left-opened-up": 0.8,
+                    "eye-right-opened-up": 0.8, "mouth-open": 0.35, "mouth-retraction": 0.45},
+    "Mimik_Wut": {"eyebrows-left-down": 1.0, "eyebrows-right-down": 1.0, "mouth-compression": 0.6,
+                  "nose-left-elevation": 0.35, "nose-right-elevation": 0.35},
+    "Mimik_Traurig": {"eyebrows-left-inner-up": 0.75, "eyebrows-right-inner-up": 0.75, "mouth-depression": 0.85},
+    "Mimik_Staunen": {"eyebrows-left-up": 1.0, "eyebrows-right-up": 1.0, "eye-left-opened-up": 1.0,
+                      "eye-right-opened-up": 1.0, "mouth-open": 0.55},
+    "Mimik_LippenO": {"mouth-pursing": 0.8, "mouth-open": 0.3, "mouth-protusion": 0.4},
+    "Mimik_LippenE": {"mouth-retraction": 0.65, "mouth-open": 0.3},
+    "Mimik_LippenM": {"mouth-compression": 0.75},
+}
+
+
+MIMIK_VERSATZ = {}   # Objektname -> Form -> {Eckennummer vor dem Export: Verschiebung}
+
+
+def mimik(mensch, d):
+    from bl_ext.user_default.mpfb.services.targetservice import TargetService
+    from bl_ext.user_default.mpfb.services.clothesservice import ClothesService
+    from bl_ext.user_default.mpfb.services.objectservice import ObjectService
+    from bl_ext.user_default.mpfb.entities.clothes.mhclo import Mhclo
+    herkunft = "african" if "african" in d.get("haut", "") else ("asian" if "asian" in d.get("haut", "") else "caucasian")
+    ordner = os.path.join(LocationService.get_mpfb_data("targets"), "expression", "units", herkunft)
+    if not mensch.data.shape_keys:
+        mensch.shape_key_add(name="Basis", from_mix=False)
+    einheiten = sorted({e for m in MIMIK.values() for e in m})
+    for e in einheiten:
+        pfad = os.path.join(ordner, e + ".target.gz")
+        if os.path.exists(pfad):
+            TargetService.load_target(mensch, pfad, weight=0.0, name="einheit_" + e)
+    bloecke = mensch.data.shape_keys.key_blocks
+    for name, mischung in MIMIK.items():
+        for b in bloecke:
+            b.value = 0.0
+        for e, w in mischung.items():
+            if "einheit_" + e in bloecke:
+                bloecke["einheit_" + e].value = w
+        neu = mensch.shape_key_add(name=name, from_mix=True)
+        neu.value = 0.0
+    for b in bloecke:
+        b.value = 0.0
+    for b in list(bloecke):
+        if b.name.startswith("einheit_"):
+            mensch.shape_key_remove(b)
+    # Verschiebungen je Kind und Ecke ausrechnen (Proxy, Brauen, Wimpern, Augen, Frisur) und die
+    # Ecken nummerieren: MPFB wendet beim Export Masken an (Koerper unter der Kleidung), dabei
+    # fallen Ecken weg - die Formen werden erst danach anhand der Nummer gesetzt (mimik_setzen).
+    basis = [v.co.copy() for v in mensch.data.vertices]
+    wurzel = mensch.parent if mensch.parent else mensch
+    MIMIK_VERSATZ.clear()
+    for kind in ObjectService.get_list_of_children(wurzel):
+        if kind == mensch or kind.type != "MESH":
+            continue
+        pfad = ClothesService.find_clothes_absolute_path(kind)
+        if not pfad:
+            continue
+        mh = Mhclo()
+        mh.load(pfad)
+        nummer = kind.data.attributes.new("lalaberg_index", "INT", "POINT")
+        nummer.data.foreach_set("value", list(range(len(kind.data.vertices))))
+        je_form = {}
+        for name in MIMIK:
+            quelle = mensch.data.shape_keys.key_blocks[name]
+            aenderungen = {}
+            for vi in mh.verts:
+                if vi >= len(kind.data.vertices):
+                    break
+                z = mh.verts[vi]
+                v0, v1, v2 = z["verts"]
+                w0, w1, w2 = z["weights"]
+                if max(v0, v1, v2) >= len(quelle.data):
+                    continue
+                off = ((quelle.data[v0].co - basis[v0]) * w0 + (quelle.data[v1].co - basis[v1]) * w1
+                       + (quelle.data[v2].co - basis[v2]) * w2)
+                if off.length > 0.0005:
+                    aenderungen[vi] = off.copy()
+            if aenderungen:
+                je_form[name] = aenderungen
+        if je_form:
+            MIMIK_VERSATZ[kind.name] = je_form
+    # Die eigenen Formen vom Basismesh wieder nehmen (es wird beim Export ohnehin entfernt).
+    for name in MIMIK:
+        b = mensch.data.shape_keys.key_blocks.get(name)
+        if b is not None:
+            mensch.shape_key_remove(b)
+    print("LALABERG_MIMIK", d.get("haut"), len(MIMIK), "Formen")
+
+
+def mimik_setzen():
+    """Nach dem Export-Backen: die Mimik-Formen auf die verbliebenen Ecken setzen."""
+    zahl = 0
+    for ob in bpy.data.objects:
+        je_form = MIMIK_VERSATZ.get(ob.name)
+        if ob.type != "MESH" or not je_form or "lalaberg_index" not in ob.data.attributes:
+            continue
+        nummern = [0] * len(ob.data.vertices)
+        ob.data.attributes["lalaberg_index"].data.foreach_get("value", nummern)
+        if not ob.data.shape_keys:
+            ob.shape_key_add(name="Basis", from_mix=False)
+        for name, versatz in je_form.items():
+            k = ob.shape_key_add(name=name, from_mix=False)
+            for vi, alt in enumerate(nummern):
+                off = versatz.get(alt)
+                if off is not None:
+                    k.data[vi].co = ob.data.vertices[vi].co + off
+            k.value = 0.0
+            zahl += 1
+        ob.data.attributes.remove(ob.data.attributes["lalaberg_index"])
+    print("LALABERG_MIMIK gesetzt", zahl, "Formen")
 
 
 if __name__ == "__main__":

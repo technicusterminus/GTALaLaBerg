@@ -141,6 +141,19 @@ func _exit_tree() -> void:
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	# Mimik: bewusstlos die Augen zu, nach einem Treffer Schmerz, in Panik Angst; im Stehen
+	# laechelt manch einer, die Frauen am Strassenrand und Rollstuhlfahrer im Gespraech reden.
+	_figur.augen_zu(ist_ausgeschaltet())
+	if jetzt < _stolpert_bis:
+		_figur.setze_gefuehl("Wut", 0.8)
+	elif in_panik():
+		_figur.setze_gefuehl("Angst")
+	elif jetzt < _pause_bis and farbe % 3 == 0:
+		_figur.setze_gefuehl("Laecheln", 0.7)
+	else:
+		_figur.setze_gefuehl("")
+	if jetzt < _pause_bis and (_figur.mensch_name.begins_with("Frau_strasse") or _figur.mensch_name == "Rollstuhlfahrer"):
+		_figur.spreche(0.3)
 	if ist_ausgeschaltet():
 		_figur.spiele("Death")
 	elif jetzt < _stolpert_bis:

@@ -665,6 +665,7 @@ static func mensch(nummer: int) -> Figur:
 	var modell := szene.instantiate()
 	f._innen.add_child(modell)
 	_haare_schneiden(modell)
+	f._mimik_einrichten.call_deferred()
 	var ap := AnimationPlayer.new()
 	ap.name = "AnimationPlayer"
 	modell.add_child(ap)
@@ -879,3 +880,103 @@ func rolle(strecke: float) -> void:
 	for r in _raeder:
 		var halbmesser := 0.3 if String(r.name).begins_with("Rad") else 0.075
 		r.rotate_object_local(Vector3.RIGHT, strecke / halbmesser)
+
+
+# --- Mimik ---------------------------------------------------------------------------
+## Gesichtsformen aus Tools/baue_menschen.py (Morph-Targets "Mimik_*" auf Koerper, Brauen,
+## Wimpern): Blinzeln von selbst, Gefuehle weich ueberblendet, beim Sprechen Silben.
+const MIMIK_FORMEN := ["Blinzeln", "MundAuf", "Laecheln", "Lachen", "Angst", "Wut", "Traurig",
+		"Staunen", "LippenO", "LippenE", "LippenM"]
+const MIMIK_NAH := 30.0          ## weiter weg sieht niemand ein Gesicht: dann nicht rechnen
+var _mimik: Array = []           ## [MeshInstance3D, {Form: Index}]
+var _gefuehl_ziel := {}
+var _gefuehl_jetzt := {}
+var _blinzel_uhr := 2.0
+var _blinzel := 0.0
+var _sprechen_bis := 0.0
+var _silbe_uhr := 0.0
+var _mund_ziel := {}
+var _mund_jetzt := {}
+var _augen_zu := false
+
+
+func _mimik_einrichten() -> void:
+	_mimik.clear()
+	for mi: MeshInstance3D in _innen.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		var d := {}
+		for f: String in MIMIK_FORMEN:
+			var i: int = mi.mesh.find_blend_shape_by_name("Mimik_" + f)
+			if i >= 0:
+				d[f] = i
+		if not d.is_empty():
+			_mimik.append([mi, d])
+	_blinzel_uhr = randf_range(0.5, 4.0)
+
+
+## Gefuehl: "Angst", "Wut", "Traurig", "Staunen", "Laecheln", "Lachen" oder "" (neutral).
+func setze_gefuehl(name: String, staerke := 1.0) -> void:
+	_gefuehl_ziel.clear()
+	if name != "":
+		_gefuehl_ziel[name] = staerke
+
+
+## Spricht dauer Sekunden: der Mund bewegt sich in Silben.
+func spreche(dauer: float) -> void:
+	_sprechen_bis = maxf(_sprechen_bis, Time.get_ticks_msec() / 1000.0 + dauer)
+
+
+func augen_zu(zu: bool) -> void:
+	_augen_zu = zu
+
+
+func _process(delta: float) -> void:
+	if _mimik.is_empty():
+		return
+	var kam := get_viewport().get_camera_3d()
+	if kam == null or kam.global_position.distance_squared_to(global_position) > MIMIK_NAH * MIMIK_NAH:
+		return
+	var jetzt := Time.get_ticks_msec() / 1000.0
+	# Blinzeln: alle 2 bis 6 Sekunden, ein Lidschlag dauert gut eine Zehntelsekunde.
+	_blinzel_uhr -= delta
+	if _blinzel_uhr <= 0.0:
+		_blinzel_uhr = randf_range(2.0, 6.0)
+		_blinzel = 0.14
+	_blinzel = maxf(0.0, _blinzel - delta)
+	var lid := 1.0 if _augen_zu else (1.0 - absf(_blinzel - 0.07) / 0.07 if _blinzel > 0.0 else 0.0)
+	# Sprechen: je Silbe eine Mundstellung, weich verbunden.
+	if jetzt < _sprechen_bis:
+		_silbe_uhr -= delta
+		if _silbe_uhr <= 0.0:
+			_silbe_uhr = randf_range(0.08, 0.17)
+			_mund_ziel.clear()
+			match randi() % 5:
+				0, 1:
+					_mund_ziel["MundAuf"] = randf_range(0.25, 0.7)
+				2:
+					_mund_ziel["LippenO"] = randf_range(0.5, 1.0)
+				3:
+					_mund_ziel["LippenE"] = randf_range(0.5, 1.0)
+				4:
+					_mund_ziel["LippenM"] = randf_range(0.6, 1.0)
+	else:
+		_mund_ziel.clear()
+	var k := minf(1.0, delta * 18.0)
+	for f in ["MundAuf", "LippenO", "LippenE", "LippenM"]:
+		_mund_jetzt[f] = lerpf(_mund_jetzt.get(f, 0.0), _mund_ziel.get(f, 0.0), k)
+	var g := minf(1.0, delta * 4.0)
+	for f in ["Laecheln", "Lachen", "Angst", "Wut", "Traurig", "Staunen"]:
+		_gefuehl_jetzt[f] = lerpf(_gefuehl_jetzt.get(f, 0.0), _gefuehl_ziel.get(f, 0.0), g)
+	for paar: Array in _mimik:
+		var mi: MeshInstance3D = paar[0]
+		var d: Dictionary = paar[1]
+		for f: String in d:
+			var w := 0.0
+			if f == "Blinzeln":
+				w = lid
+			elif _mund_jetzt.has(f):
+				w = _mund_jetzt[f]
+			else:
+				w = _gefuehl_jetzt.get(f, 0.0)
+			mi.set_blend_shape_value(d[f], w)

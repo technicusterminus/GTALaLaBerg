@@ -33,6 +33,7 @@ var _ziel := Vector3.ZERO
 var _cam := {}
 var _cam_t := 0.0
 var _figuren: Array[Node3D] = []
+var _sprecher_figur := {}   ## Figurenkennung -> Gestalt, fuer die Mundbewegung
 
 
 func _ready() -> void:
@@ -200,6 +201,12 @@ func _spiele_schnitt(sch: Dictionary, db: Drehbuch) -> void:
 		_untertitel.text = "[color=%s][b]%s[/b][/color]   %s" % [farbe, name, z["text"]]
 		_untertitel.visible = true
 		var dauer := maxf(_zeilen_dauer(z["text"]), _spreche(z.get("id", "")) + 0.35)
+		# Wer spricht, bewegt den Mund, solange die Zeile laeuft; die anderen schauen hin.
+		var g: Node3D = _sprecher_figur.get(z["wer"])
+		if g != null and is_instance_valid(g):
+			for kind in g.get_children():
+				if kind is Figur:
+					(kind as Figur).spreche(dauer - 0.3)
 		await _warte(dauer)
 		verstrichen += dauer
 	_untertitel.visible = false
@@ -297,6 +304,7 @@ func _baue_figuren(sch: Dictionary, zeilen: Array, ziel: Dictionary, db: Drehbuc
 		gestalt.global_position = pos
 		gestalt.look_at(Vector3(_ziel.x, pos.y, _ziel.z))
 		_figuren.append(gestalt)
+		_sprecher_figur[ids[i]] = gestalt
 
 
 func _baue_gestalt(wurzel: Node3D, f: Dictionary) -> void:
@@ -344,6 +352,7 @@ func _raeume_figuren() -> void:
 		if is_instance_valid(f):
 			f.queue_free()
 	_figuren.clear()
+	_sprecher_figur.clear()
 
 
 # --- Titel, Wahl, Funk --------------------------------------------------------
