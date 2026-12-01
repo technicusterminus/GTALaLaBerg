@@ -34,8 +34,9 @@ void nass(inout vec3 c, inout float rau, inout float spek, vec3 wp, vec3 wn) {
 	rau = mix(rau, 0.22, w);
 	spek = mix(spek, 0.5, w);
 	// Pfuetzen: grosse flache Mulden, mit unruhigem Rand.
-	float mulde = _n_wert(wp.xz * 0.16) * 0.7 + _n_wert(wp.xz * 0.9) * 0.3;
-	float schwelle = 0.84 - 0.11 * smoothstep(0.35, 1.0, naesse);
+	// Kleine Mulden (2-4 m), wie zwischen ausgefahrenen Pflastersteinen, nicht ganze Seen.
+	float mulde = _n_wert(wp.xz * 0.34) * 0.65 + _n_wert(wp.xz * 1.3) * 0.35;
+	float schwelle = 0.82 - 0.08 * smoothstep(0.35, 1.0, naesse);
 	float pf = smoothstep(schwelle, schwelle + 0.025, mulde) * waag * smoothstep(0.3, 0.6, naesse);
 	c = mix(c, c * 0.22, pf);
 	rau = mix(rau, 0.02, pf);

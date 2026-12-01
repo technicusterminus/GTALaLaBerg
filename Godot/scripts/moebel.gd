@@ -27,6 +27,15 @@ var _netz_linde: Mesh
 var _netz_fichte: Mesh
 var baeume := 0                ## gesetzte Baeume, fuer den Rauchtest
 
+## Nachtlicht: das Glas aller Leuchten teilt ein Material (Wetter dreht es auf), und die
+## naechsten Laternen um die Kamera bekommen echte Lichtkegel auf Pflaster und Fassaden.
+const LICHTER := 28
+const LICHT_WEIT := 130.0
+static var _glas_material: StandardMaterial3D
+var _lichtorte := {}           ## Sektorwurzel -> Array[Vector3] (Leuchtenkoepfe)
+var _lichter: Array[OmniLight3D] = []
+var _licht_uhr := 0.0
+
 
 func _ready() -> void:
 	_netz_historisch = _baue_historisch()
@@ -129,6 +138,64 @@ func _sektor_bereit(id: String) -> void:
 	_mehrfach(wurzel, _netz_historisch, alt)
 	_mehrfach(wurzel, _netz_modern, neu)
 	gesetzt += alt.size() + neu.size()
+	var koepfe: Array[Vector3] = []
+	for t in alt:
+		koepfe.append(t * Vector3(0, 3.45, 0))
+	for t in neu:
+		koepfe.append(t * Vector3(0, 7.2, -1.45))
+	_lichtorte[wurzel] = koepfe
+
+
+## Nachts: die LICHTER naechsten Leuchten um die Kamera leuchten wirklich (ohne Schatten,
+## das waere zu teuer). Alle halbe Sekunde neu verteilt, weich ein- und ausgeblendet.
+func _process(delta: float) -> void:
+	var nacht := Wetter.nachtwert
+	if _glas_material != null:
+		_glas_material.emission_energy_multiplier = lerpf(0.25, 5.0, nacht)
+	_licht_uhr -= delta
+	for l in _lichter:
+		l.light_energy = move_toward(l.light_energy, float(l.get_meta("ziel", 0.0)), delta * 4.0)
+		l.visible = l.light_energy > 0.01
+	if _licht_uhr > 0.0:
+		return
+	_licht_uhr = 0.5
+	if _lichter.is_empty():
+		for i in LICHTER:
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.78, 0.50)
+			l.omni_range = 15.0
+			l.omni_attenuation = 1.4
+			l.shadow_enabled = false
+			l.light_energy = 0.0
+			l.visible = false
+			add_child(l)
+			_lichter.append(l)
+	var kam := get_viewport().get_camera_3d()
+	if kam == null or nacht < 0.05:
+		for l in _lichter:
+			l.set_meta("ziel", 0.0)
+		return
+	var hier := kam.global_position
+	var naechste: Array = []
+	for w in _lichtorte.keys():
+		if not is_instance_valid(w):
+			_lichtorte.erase(w)
+			continue
+		for p: Vector3 in _lichtorte[w]:
+			var d := p.distance_squared_to(hier)
+			if d < LICHT_WEIT * LICHT_WEIT:
+				naechste.append([d, p])
+	naechste.sort_custom(func(a, b): return a[0] < b[0])
+	for i in LICHTER:
+		var l := _lichter[i]
+		if i < naechste.size():
+			var p: Vector3 = naechste[i][1]
+			if l.global_position.distance_squared_to(p) > 0.01:
+				l.light_energy = 0.0           # an neuer Stelle von dunkel an einblenden
+				l.global_position = p
+			l.set_meta("ziel", 2.6 * nacht)
+		else:
+			l.set_meta("ziel", 0.0)
 
 
 func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
@@ -327,7 +394,10 @@ func _metall(farbe: Color) -> StandardMaterial3D:
 ## Glas der Leuchte: leicht warm, am Tag nur ein Schimmer. Bei Nacht wuerde hier
 ## das Leuchten aufgedreht.
 func _glas() -> StandardMaterial3D:
+	if _glas_material != null:
+		return _glas_material
 	var m := StandardMaterial3D.new()
+	_glas_material = m
 	m.albedo_color = Color(0.9, 0.86, 0.72)
 	m.roughness = 0.15
 	m.emission_enabled = true

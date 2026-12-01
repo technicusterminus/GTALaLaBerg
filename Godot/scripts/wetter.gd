@@ -19,6 +19,8 @@ const MOND := Vector3(0.35, 0.62, 0.45)
 
 ## Uhrzeit 0..24 und wie schnell sie laeuft: eine Spielminute je Sekunde, ein Tag in 24 min.
 var stunde := 16.0
+## Wie dunkel es ist (0 Tag .. 1 Nacht), fuer Laternen und Scheinwerfer.
+static var nachtwert := 0.0
 var minuten_je_sekunde := 1.0
 var regen := 0.0                ## Regenstaerke jetzt 0..1
 var naesse := 0.0               ## wie nass die Stadt ist 0..1
@@ -173,6 +175,7 @@ func _stelle() -> void:
 	RenderingServer.global_shader_parameter_set("naesse", naesse)
 	# Fenster gehen in der Daemmerung an, bei dunklem Regenwetter auch tagsueber ein paar.
 	var licht := maxf(smoothstep(4.0, -4.0, hoehe), grau * 0.3)
+	nachtwert = smoothstep(3.0, -5.0, hoehe)
 	RenderingServer.global_shader_parameter_set("nacht", licht)
 
 
