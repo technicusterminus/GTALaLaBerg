@@ -295,6 +295,11 @@ func feuere_auf(ziel: Vector3) -> bool:
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	var muendung := brust + dir * (0.45 + waffe.muendung_abstand())
+	# Mit Figur kommt die Kugel aus der Muendung der Waffe in der rechten Hand.
+	if _figur != null and not is_nan(_figur.hand_ort().x):
+		waffe.global_basis = Basis.looking_at(dir)
+		waffe.global_position = _figur.hand_ort()
+		muendung = waffe.muendung()
 	return waffe.feuern(muendung, (ziel - muendung).normalized(), self)
 
 

@@ -43,6 +43,7 @@ const SCHUSSKLANG := {
 	Art.SCHROTFLINTE: "SFX_Schuss_Schrot", Art.RAKETENWERFER: "SFX_Schuss_Rakete",
 }
 
+static var _blitz_mat: StandardMaterial3D
 var art := Art.PISTOLE
 var schuesse := 0
 
@@ -75,6 +76,7 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 		return false
 	_letzter_schuss = jetzt
 	Ton.einmal(get_tree(), SCHUSSKLANG[art], ort, -3.0, randf_range(0.96, 1.04))
+	_blitz(ort, richtung.normalized())
 	get_tree().call_group("passanten", "hoere_schuss", ort)
 	get_tree().call_group("verkehrsauto", "hoere_schuss", ort)
 	for i in int(k["kugeln"]):
@@ -95,6 +97,46 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 
 func muendung_abstand() -> float:
 	return KENNZAHLEN[art]["muendung"]
+
+
+## Die Muendung in Weltlage: das Modell zeigt nach -Z, der Ursprung liegt am Griff.
+func muendung() -> Vector3:
+	return global_position - global_basis.z.normalized() * muendung_abstand()
+
+
+## Muendungsblitz: kurzes Licht und ein heller Stern an der Muendung, ein Bild lang.
+func _blitz(ort: Vector3, richtung: Vector3) -> void:
+	var licht := OmniLight3D.new()
+	licht.light_color = Color(1.0, 0.78, 0.45)
+	licht.light_energy = 2.5
+	licht.omni_range = 4.0
+	licht.shadow_enabled = false
+	var stern := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.18, 0.18)
+	if _blitz_mat == null:
+		_blitz_mat = StandardMaterial3D.new()
+		_blitz_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_blitz_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_blitz_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_blitz_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		var bild := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+		for y in 32:
+			for x in 32:
+				var v := Vector2(x - 15.5, y - 15.5) / 16.0
+				var a := clampf(1.0 - v.length() * 1.6, 0.0, 1.0) + clampf(1.0 - absf(v.x) * 12.0, 0.0, 1.0) * clampf(1.0 - absf(v.y), 0, 1) * 0.6 						+ clampf(1.0 - absf(v.y) * 12.0, 0.0, 1.0) * clampf(1.0 - absf(v.x), 0, 1) * 0.6
+				bild.set_pixel(x, y, Color(1.0, 0.85, 0.5, clampf(a, 0.0, 1.0)))
+		_blitz_mat.albedo_texture = ImageTexture.create_from_image(bild)
+	q.material = _blitz_mat
+	stern.mesh = q
+	var baum := get_tree()
+	baum.current_scene.add_child(licht)
+	baum.current_scene.add_child(stern)
+	licht.global_position = ort + richtung * 0.1
+	stern.global_position = ort + richtung * 0.06
+	baum.create_timer(0.05).timeout.connect(func():
+		licht.queue_free()
+		stern.queue_free())
 
 
 ## Zufaellige Richtung in einem Kegel um "richtung".
