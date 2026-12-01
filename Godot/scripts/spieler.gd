@@ -217,7 +217,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if is_on_floor() and not war_am_boden:
 		_gelandet(fallgeschwindigkeit)
-	if richtung.length_squared() > 0.01:
+	# Im Anschlag schaut der Koerper dorthin, wohin gezielt wird (die Beine gehen trotzdem in
+	# Laufrichtung: vor-, rueck- oder seitwaerts), sonst dreht er sich in die Laufrichtung.
+	if _zielt() and kamera != null:
+		var v := kamera.vorwaerts()
+		_koerper.rotation.y = lerp_angle(_koerper.rotation.y, atan2(-v.x, -v.z), minf(16.0 * delta, 1.0))
+	elif richtung.length_squared() > 0.01:
 		var ziel := atan2(-richtung.x, -richtung.z)
 		_koerper.rotation.y = lerp_angle(_koerper.rotation.y, ziel, minf(12.0 * delta, 1.0))
 	# Ausdauer waechst vom Laufen am Boden.
@@ -246,14 +251,23 @@ func _animiere(lauf: float) -> void:
 	_schritte(lauf)
 	if _figur == null or not is_on_floor():
 		return
-	if Time.get_ticks_msec() / 1000.0 < _zielt_bis and lauf < 4.0:
+	var zielt := _zielt()
+	_figur.ziele_im_gehen(zielt and lauf >= 0.4)
+	# Rueckwaerts gehen (im Anschlag): der Gehclip laeuft rueckwaerts.
+	var vor := Vector3(-sin(_koerper.rotation.y), 0, -cos(_koerper.rotation.y))
+	var rueck := zielt and Vector3(velocity.x, 0, velocity.z).dot(vor) < -0.35 * lauf
+	if zielt and lauf < 0.4:
 		_figur.spiele("Zielen")
 	elif lauf < 0.4:
 		_figur.spiele("Idle_Gun")
 	elif lauf < 6.0:
-		_figur.spiele("Walk", clampf(lauf / GEHEN, 0.5, 1.4))
+		_figur.spiele("Walk", clampf(lauf / GEHEN, 0.5, 1.4) * (-1.0 if rueck else 1.0))
 	else:
-		_figur.spiele("Run", clampf(lauf / RENNEN, 0.7, 1.3))
+		_figur.spiele("Run", clampf(lauf / RENNEN, 0.7, 1.3) * (-1.0 if rueck else 1.0))
+
+
+func _zielt() -> bool:
+	return Time.get_ticks_msec() / 1000.0 < _zielt_bis
 
 
 ## Aus der Hoehe gefallen. Gemessen wird die Geschwindigkeit beim Aufsetzen: bis

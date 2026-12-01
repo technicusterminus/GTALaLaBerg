@@ -81,6 +81,29 @@ func spiele(clip: String, tempo := 1.0) -> void:
 	_anim.play(voll, 0.25)
 
 
+var _oberkoerper: Oberkoerper
+
+
+## Zielen im Gehen: Oberkoerper im Anschlag, die Beine laufen mit dem gespielten Clip weiter.
+func ziele_im_gehen(an: bool) -> void:
+	if not echt:
+		return
+	if _oberkoerper == null:
+		if not an:
+			return
+		var sk: Skeleton3D = null
+		for k in _innen.find_children("*", "Skeleton3D", true, false):
+			sk = k
+		var lib := _hole_bibliothek()
+		if sk == null or not lib.has_animation("Pistol_Aim_Neutral"):
+			return
+		_oberkoerper = Oberkoerper.new()
+		_oberkoerper.name = "Oberkoerper"
+		sk.add_child(_oberkoerper)
+		_oberkoerper.richte_ein(sk, lib.get_animation("Pistol_Aim_Neutral"), 0.3)
+	_oberkoerper.ziel = 1.0 if an else 0.0
+
+
 ## Sitzhaltung auf einem Zweirad: Animation aus, Oberschenkel nach vorn, Knie gebeugt, Arme
 ## nach vorn und unten zum Lenker, Oberkoerper vorgebeugt. Winkel in Grad (siehe HALTUNG).
 ## Die Achsen sind aus dem Rig ermittelt: Oberschenkel und Arme drehen um ihre lokale Z-Achse
