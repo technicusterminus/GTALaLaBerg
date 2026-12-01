@@ -109,7 +109,10 @@ def baue(name, d):
     HumanService.set_character_skin(mhmat("skins", d["haut"]), mensch, skin_type="GAMEENGINE")
     teile = [("eyes", asset("eyes", "low-poly", "low-poly.mhclo")),
              ("Eyebrows", mhclo("eyebrows", d["brauen"])),
-             ("Eyelashes", mhclo("eyelashes", "eyelashes01"))]
+             ("Eyelashes", mhclo("eyelashes", "eyelashes01")),
+             # Zaehne und Zunge: ohne sie sieht man beim Sprechen in einen leeren Mund.
+             ("Teeth", mhclo("teeth", "teeth_base")),
+             ("Tongue", mhclo("tongue", "tongue01"))]
     if d.get("haar"):
         teile.append(("Hair", mhclo("hair", d["haar"])))
     for art, datei in teile:
@@ -119,13 +122,17 @@ def baue(name, d):
         HumanService.add_mhclo_asset(mhclo("clothes", k), mensch, asset_type="Clothes",
                                      subdiv_levels=0, material_type="GAMEENGINE")
     kleidung_bearbeiten(name, d)
+    augenfarbe(name, d)
     mimik(mensch, d)
+    if d.get("hut"):
+        unter_hut()
     if d.get("iro"):
         iro(mensch, d["iro"])
     return mensch
 
 
-LOGO_KLEIDUNG = {"male_casualsuit02", "male_casualsuit04", "female_casualsuit01", "female_casualsuit02"}
+LOGO_KLEIDUNG = {"male_casualsuit02", "male_casualsuit04", "male_casualsuit06", "female_casualsuit01",
+                 "female_casualsuit02"}
 
 
 def kleidung_bearbeiten(name, d):
@@ -154,6 +161,59 @@ def kleidung_bearbeiten(name, d):
             bild.filepath = neu
             bild.reload()
             print("LALABERG_MENSCH Textur", name, k)
+
+
+# Augenfarben wie in Oberbayern: viel Blau und Grau, dazu Gruen, Hell- und Dunkelbraun.
+# Fest je Name (gleicher Bau, gleiches Gesicht); dunkle Haut bekommt braune Augen.
+AUGEN = ["blue"] * 6 + ["grey"] * 3 + ["bluegreen"] * 2 + ["green"] * 2 + ["brownlight"] * 3 + ["brown"] * 4
+
+
+def augenfarbe(name, d):
+    import zlib
+    farbe = d.get("augen")
+    if not farbe:
+        teile = d.get("haut", "").split("_")          # "caucasian" enthaelt "asian"!
+        dunkel = "african" in teile or "asian" in teile
+        farbe = "brown" if dunkel else AUGEN[zlib.crc32(name.encode()) % len(AUGEN)]
+    pfad = asset("eyes", "materials", farbe + "_eye.png")
+    if not os.path.exists(pfad):
+        return
+    bild = bpy.data.images.load(pfad, check_existing=True)
+    getauscht = []
+    for ob in bpy.data.objects:
+        if ob.type != "MESH" or "low-poly" not in ob.name:
+            continue
+        for slot in ob.material_slots:
+            if slot.material and slot.material.use_nodes:
+                for n in slot.material.node_tree.nodes:
+                    if n.type == "TEX_IMAGE" and n.image and "_eye" in n.image.name.lower():
+                        alt = n.image.name
+                        n.image = bild
+                        getauscht.append(alt)
+    print("LALABERG_MENSCH Augen", name, farbe, getauscht)
+
+
+def unter_hut():
+    """Haar unter dem Hut wegnehmen: was hoeher als die Krempe liegt und innerhalb des Huts,
+    stuende sonst durch den Filz. Nach mimik(), dort sind die Ecken schon nummeriert."""
+    import bmesh
+    from mathutils import Vector
+    hut = next((o for o in bpy.data.objects if o.type == "MESH" and "fedora" in o.name.lower()), None)
+    haar = [o for o in bpy.data.objects if o.type == "MESH" and any(
+        h in o.name.lower() for h in ("short", "bob", "long", "afro", "braid", "ponytail"))]
+    if hut is None:
+        return
+    pts = [hut.matrix_world @ v.co for v in hut.data.vertices]
+    krempe = min(p.z for p in pts)
+    mitte = sum(pts, Vector()) / len(pts)
+    for ob in haar:
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        weg = [v for v in bm.verts if (ob.matrix_world @ v.co).z > krempe + 0.012]
+        bmesh.ops.delete(bm, geom=weg, context="VERTS")
+        bm.to_mesh(ob.data)
+        bm.free()
+        print("LALABERG_MENSCH Haar unter Hut", ob.name, len(weg), "Ecken weg")
 
 
 def iro(mensch, farbe):
