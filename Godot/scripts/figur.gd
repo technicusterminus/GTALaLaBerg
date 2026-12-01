@@ -907,7 +907,7 @@ func _mimik_einrichten() -> void:
 			continue
 		var d := {}
 		for f: String in MIMIK_FORMEN:
-			var i: int = mi.mesh.find_blend_shape_by_name("Mimik_" + f)
+			var i: int = mi.find_blend_shape_by_name("Mimik_" + f)
 			if i >= 0:
 				d[f] = i
 		if not d.is_empty():
