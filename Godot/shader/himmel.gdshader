@@ -46,7 +46,7 @@ void sky() {
 	// Der Hof gehoert zur Sonne; der Mond (schwaches Licht) bleibt eine kleine Scheibe.
 	float sonnig = smoothstep(0.3, 1.2, LIGHT0_ENERGY);
 	// Die Sonne als grosse, ueberstrahlte Scheibe; der Mond klein (ein halbes Grad) und klar.
-	c += sonne * (pow(s, mix(25000.0, 1800.0, sonnig)) * mix(9.0, 25.0, sonnig) + pow(s, 12.0) * 0.18 * sonnig);
+	c += sonne * (pow(s, mix(25000.0, 7000.0, sonnig)) * mix(9.0, 40.0, sonnig) + pow(s, 12.0) * 0.18 * sonnig);
 
 	// Wolken auf einer gedachten Ebene ueber der Stadt; zum Horizont hin
 	// gedraengt und blasser, wie in echt.

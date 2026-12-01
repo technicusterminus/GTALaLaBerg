@@ -24,6 +24,7 @@ const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixe
 var stadt: Stadt
 var gesetzt := 0                    ## Fensterbaenke, fuer den Rauchtest
 var _teile := {}                    ## Name -> Mesh
+var _zaehler := {}                  ## Ausschlussgruende, fuer die Fehlersuche
 
 
 func _ready() -> void:
@@ -51,7 +52,12 @@ func _sektor_bereit(id: String) -> void:
 	var netz := inst.mesh as ArrayMesh
 	for s in netz.get_surface_count():
 		var m := netz.surface_get_material(s) as ShaderMaterial
-		if m == null or int(m.get_shader_parameter("stil")) != 3 or int(m.get_shader_parameter("fassade")) != 0:
+		if m == null:
+			continue
+		# Nicht gesetzte Parameter kommen als null (Standard: stil 0, fassade 0 = Buergerhaus).
+		var stil = m.get_shader_parameter("stil")
+		var fassade = m.get_shader_parameter("fassade")
+		if stil == null or int(stil) != 3 or (fassade != null and int(fassade) != 0):
 			continue
 		var a := netz.surface_get_arrays(s)
 		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -61,6 +67,7 @@ func _sektor_bereit(id: String) -> void:
 			dreiecke.append(pos[idx[i + 1]])
 			dreiecke.append(pos[idx[i + 2]])
 	if dreiecke.is_empty():
+		_zaehle("sektor_ohne_wand")
 		return
 	# Die Kollision des Sektors steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
@@ -103,6 +110,8 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array) -> void:
 	var lagen := {}   # Teilname -> Array[Transform3D]
 	for f: Dictionary in flaechen.values():
 		_flaeche(f, raum, lagen)
+	if "--fassadenzahl" in OS.get_cmdline_user_args():
+		print("LALABERG_FASSADE ", wurzel.name, " flaechen=", flaechen.size(), " baenke=", gesetzt, " ", _zaehler)
 	for name: String in lagen:
 		_mehrfach(wurzel, name, lagen[name])
 
@@ -124,6 +133,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			y0 = minf(y0, p.y)
 			y1 = maxf(y1, p.y)
 	if u1 - u0 < 2.0 or y1 - y0 < 4.0:
+		_zaehle("klein")
 		return
 	var welt := func(u: float, y: float, raus: float) -> Vector3:
 		var xz := t * u + nn * (ebene + raus)
@@ -134,6 +144,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var plus := _frei_nach_oben(raum, welt.call(mu, my, 0.8))
 	var minus := _frei_nach_oben(raum, welt.call(mu, my, -0.8))
 	if plus == minus:
+		_zaehle("seite_unklar_%s" % plus)
 		return
 	var aussen := 1.0 if plus else -1.0
 	var mitte_xz: Vector2 = t * mu + nn * ebene
@@ -153,6 +164,11 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		basis = Basis(-lang3, Vector3.UP, raus3)
 	var haus := _hash(Vector2(roundf(mu), roundf(ebene)))
 	var laeden := not altstadt and haus > 0.5
+	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
+	# dem Laden - nicht jedes Haus hat alles.
+	var zweit := _hash(Vector2(roundf(ebene), roundf(mu)) + Vector2(3.1, 7.7))
+	var verdachung := zweit < 0.38
+	var gurt := zweit > 0.55
 	var bankname := "bank_alt" if altstadt else "bank"
 	# --- Fenster -------------------------------------------------------------------
 	var n0 := int(ceil((y0 + 2.2 - 0.4) / GESCHOSS))
@@ -170,10 +186,19 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 				continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
 			gesetzt += 1
+			if verdachung and _innen(tri, Vector2(um, oben + 0.45)):
+				_lege(lagen, "verdachung", Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
 			if laeden:
 				var farbe := "laden_gruen" if haus < 0.85 else "laden_braun"
 				_lege(lagen, farbe, Transform3D(basis, welt.call(um - 0.475 - 0.25, unten, 0.0)))
 				_lege(lagen, farbe, Transform3D(basis, welt.call(um + 0.475 + 0.25, unten, 0.0)))
+	# --- Gurtgesims ueber dem Erdgeschoss --------------------------------------------
+	if gurt:
+		var gy := 0.4 + n0 * GESCHOSS - 0.25
+		var a := u0 + 0.05
+		var b := u1 - 0.05
+		if gy > y0 + 2.6 and _innen(tri, Vector2(a + 0.1, gy)) and _innen(tri, Vector2(b - 0.1, gy)):
+			_lege(lagen, "gurt", Transform3D(basis * Basis.from_scale(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, gy, 0.0)))
 	# --- Regenrinne und Fallrohr -----------------------------------------------------
 	# Waagerechte Oberkanten: Traufe. Daran die Rinne, an einem Ende das Fallrohr.
 	var traufen: Array = []
@@ -188,34 +213,41 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		var a: float = tr[0]
 		var b: float = tr[1]
 		var y: float = tr[2]
-		var s := Transform3D(basis.scaled(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, y - 0.06, 0.0))
+		var s := Transform3D(basis * Basis.from_scale(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, y - 0.06, 0.0))
 		_lege(lagen, "rinne_kupfer" if haus > 0.8 else "rinne", s)
+		# Traufgesims: profiliertes Putzband unter der Rinne.
+		_lege(lagen, "traufgesims", Transform3D(basis * Basis.from_scale(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, y - 0.12, 0.0)))
 		if not rohr_gesetzt:
 			rohr_gesetzt = true
 			var ru := a + 0.18 if haus < 0.5 else b - 0.18
 			var hoehe := y - 0.1 - y0
 			_lege(lagen, "rohr_kupfer" if haus > 0.8 else "rohr",
-					Transform3D(basis.scaled(Vector3(1, hoehe, 1)), welt.call(ru, y0, 0.0)))
+					Transform3D(basis * Basis.from_scale(Vector3(1, hoehe, 1)), welt.call(ru, y0, 0.0)))
 	# Giebelseite ohne Traufe: das Fallrohr an der Ecke, wo die Dachkante am tiefsten ist.
 	if not rohr_gesetzt and y1 - y0 > 7.0:
 		var ecke := u0 + 0.15 if haus < 0.5 else u1 - 0.15
 		var ecke_oben := _oberkante(tri, ecke)
 		if ecke_oben - y0 > 4.0:
 			_lege(lagen, "rohr_kupfer" if haus > 0.8 else "rohr",
-					Transform3D(basis.scaled(Vector3(1, ecke_oben - 0.1 - y0, 1)), welt.call(ecke, y0, 0.0)))
+					Transform3D(basis * Basis.from_scale(Vector3(1, ecke_oben - 0.1 - y0, 1)), welt.call(ecke, y0, 0.0)))
 	# --- Nasenschild -----------------------------------------------------------------
 	if altstadt and haus > 0.55 and haus < 0.8 and u1 - u0 > 5.0:
 		var su := mu + (haus - 0.67) * 8.0
 		var sy := y0 + 3.3
 		if _innen(tri, Vector2(su, sy + 0.6)) and _innen(tri, Vector2(su, sy - 0.5)):
-			var quer := Basis(raus3, Vector3.UP, -lang3) if basis.determinant() > 0.0 else Basis(-raus3, Vector3.UP, -lang3)
-			_lege(lagen, "schild_arm", Transform3D(quer, welt.call(su, sy, 0.0)))
+			_lege(lagen, "schild_arm", Transform3D(basis, welt.call(su, sy, 0.0)))
 			var farben := ["schild_gruen", "schild_rot", "schild_blau", "schild_gold"]
-			_lege(lagen, farben[int(haus * 97.0) % farben.size()], Transform3D(quer, welt.call(su, sy, 0.0)))
+			_lege(lagen, farben[int(haus * 97.0) % farben.size()], Transform3D(basis, welt.call(su, sy, 0.0)))
+
+
+func _zaehle(was: String) -> void:
+	_zaehler[was] = int(_zaehler.get(was, 0)) + 1
 
 
 func _frei_nach_oben(raum: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(p, p + Vector3(0, 80, 0))
+	# Von oben herab: die Kollision zaehlt nur Vorderseiten, ein Strahl von innen nach oben
+	# ginge durchs Dach.
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 80, 0), p)
 	q.collision_mask = 1
 	return raum.intersect_ray(q).is_empty()
 
@@ -276,6 +308,21 @@ func _baue_teile() -> void:
 	# Fensterbank: Steinplatte 1,19 m breit, 6 cm hoch, 12 cm vor der Wand, leicht abgeschraegt.
 	_teile["bank_alt"] = _kasten_netz(stein, Vector3(1.19, 0.06, 0.13), Vector3(0, -0.03, 0.055))
 	_teile["bank"] = _kasten_netz(blech, Vector3(1.15, 0.035, 0.11), Vector3(0, -0.02, 0.05))
+	# Gesimse aus Putz (hell, wie die Faschen im Shader): gestufte Profile, die Schatten werfen.
+	var putz := _mat(Color(0.80, 0.78, 0.73), 0.9)
+	var traufe := ArrayMesh.new()
+	_kasten(traufe, putz, Vector3(1.0, 0.10, 0.10), Vector3(0, -0.20, 0.05))
+	_kasten(traufe, putz, Vector3(1.0, 0.08, 0.18), Vector3(0, -0.11, 0.09))
+	_kasten(traufe, putz, Vector3(1.0, 0.10, 0.27), Vector3(0, -0.02, 0.135))
+	_teile["traufgesims"] = traufe
+	var gurtnetz := ArrayMesh.new()
+	_kasten(gurtnetz, putz, Vector3(1.0, 0.16, 0.06), Vector3(0, 0.0, 0.03))
+	_kasten(gurtnetz, putz, Vector3(1.0, 0.06, 0.11), Vector3(0, 0.05, 0.055))
+	_teile["gurt"] = gurtnetz
+	var verd := ArrayMesh.new()
+	_kasten(verd, putz, Vector3(1.30, 0.07, 0.14), Vector3(0, 0.035, 0.07))
+	_kasten(verd, putz, Vector3(1.20, 0.10, 0.07), Vector3(0, -0.05, 0.035))
+	_teile["verdachung"] = verd
 	# Fensterladen: Holz mit Lamellen (Rillen in der Farbe), 48 cm breit, Fensterhoehe.
 	_teile["laden_gruen"] = _laden_netz(Color(0.10, 0.24, 0.13))
 	_teile["laden_braun"] = _laden_netz(Color(0.28, 0.15, 0.08))
@@ -285,25 +332,25 @@ func _baue_teile() -> void:
 	_teile["rohr"] = _rohr_netz(zink)
 	_teile["rohr_kupfer"] = _rohr_netz(kupfer)
 	# Nasenschild: schmiedeeiserner Arm 0,9 m, darunter die Tafel.
+	# Lokal Z ist "raus": der Arm steht 0,95 m von der Wand ab, die Tafel haengt quer zur
+	# Wand darunter (man liest sie, wenn man die Gasse entlanggeht).
 	var arm := ArrayMesh.new()
-	_kasten(arm, eisen, Vector3(0.95, 0.035, 0.035), Vector3(0, 0.55, 0.47))      # Ausleger (lokal Z = raus)
-	_kasten(arm, eisen, Vector3(0.03, 0.03, 0.62), Vector3(0, 0.33, 0.30))
-	_kasten(arm, eisen, Vector3(0.10, 0.14, 0.02), Vector3(0, 0.55, 0.015))       # Wandplatte
-	# Der Arm liegt quer zur Wand: lokal X ist hier "raus" (siehe quer-Basis beim Setzen).
-	_teile["schild_arm"] = _quer(arm)
+	_kasten(arm, eisen, Vector3(0.035, 0.035, 0.95), Vector3(0, 0.55, 0.475))     # Ausleger
+	_kasten(arm, eisen, Vector3(0.03, 0.30, 0.03), Vector3(0, 0.40, 0.12))        # Strebe
+	_kasten(arm, eisen, Vector3(0.14, 0.18, 0.02), Vector3(0, 0.50, 0.01))        # Wandplatte
+	_kasten(arm, eisen, Vector3(0.015, 0.08, 0.015), Vector3(0, 0.50, 0.30))      # Ketten
+	_kasten(arm, eisen, Vector3(0.015, 0.08, 0.015), Vector3(0, 0.50, 0.86))
+	_teile["schild_arm"] = arm
+	var gold := _mat(Color(0.62, 0.48, 0.18), 0.35, 0.8)
 	for f in [["schild_gruen", Color(0.08, 0.22, 0.14)], ["schild_rot", Color(0.38, 0.06, 0.06)],
 			["schild_blau", Color(0.07, 0.12, 0.28)], ["schild_gold", Color(0.55, 0.42, 0.15)]]:
 		var netz := ArrayMesh.new()
-		_kasten(netz, _mat(f[1], 0.6), Vector3(0.62, 0.48, 0.03), Vector3(0, 0.22, 0.58))
-		_kasten(netz, _mat(Color(0.62, 0.48, 0.18), 0.35, 0.8), Vector3(0.66, 0.03, 0.035), Vector3(0, 0.47, 0.58))
-		_kasten(netz, _mat(Color(0.62, 0.48, 0.18), 0.35, 0.8), Vector3(0.66, 0.03, 0.035), Vector3(0, -0.03, 0.58))
-		_teile[f[0]] = _quer(netz)
-
-
-## Dreht ein Teil, dessen Tiefe in lokal Z liegt, so dass sie in lokal X liegt (fuer die
-## quer zur Wand gesetzten Schilder werden Basis und Netz zusammen richtig).
-func _quer(netz: ArrayMesh) -> ArrayMesh:
-	return netz
+		_kasten(netz, _mat(f[1], 0.6), Vector3(0.03, 0.46, 0.62), Vector3(0, 0.22, 0.58))
+		_kasten(netz, gold, Vector3(0.035, 0.03, 0.66), Vector3(0, 0.46, 0.58))
+		_kasten(netz, gold, Vector3(0.035, 0.03, 0.66), Vector3(0, -0.02, 0.58))
+		_kasten(netz, gold, Vector3(0.035, 0.46, 0.03), Vector3(0, 0.22, 0.26))
+		_kasten(netz, gold, Vector3(0.035, 0.46, 0.03), Vector3(0, 0.22, 0.90))
+		_teile[f[0]] = netz
 
 
 func _mat(farbe: Color, rau: float, metall := 0.0) -> StandardMaterial3D:

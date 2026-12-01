@@ -29,6 +29,7 @@ var strassenmoebel := Strassenmoebel.new()
 var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
+var fassaden := Fassadendetail.new()
 var platz := Platz.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -65,6 +66,8 @@ func _ready() -> void:
 	add_child(stadt)
 	moebel.stadt = stadt
 	add_child(moebel)
+	fassaden.stadt = stadt
+	add_child(fassaden)
 	platz.stadt = stadt
 	add_child(platz)
 	add_child(stadtklang)
@@ -463,6 +466,8 @@ const FOTOS := {
 	"gasse": [Vector2(-6.0, -106.3), 1.7, Vector2(7.4, -145.5), 5.0],       # auf der Strasse (Netzknoten) zur Stadtpfarrkirche
 	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
 	"brunnen": [Vector2(9.5, -13.0), 1.7, Vector2(0.3, -5.2), 2.8],         # Marienbrunnen aus der Naehe
+	"fassade_nah": [Vector2(-8, -26), 1.7, Vector2(-30, -16), 6.0],         # Westseite des Platzes von nah (Fassadendetails)
+	"fassade_ganz_nah": [Vector2(-22, -31), 1.7, Vector2(-33, -25), 7.0],  # wenige Meter vor einer Fassade
 	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
