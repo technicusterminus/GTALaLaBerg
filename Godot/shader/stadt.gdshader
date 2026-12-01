@@ -363,7 +363,8 @@ void fragment() {
 		// Unter jeder Fensterbank laeuft im Lauf der Jahre ein Regenschatten herab.
 		float regen = step(fa.x, f.x) * step(f.x, fb.x) * smoothstep(fa.y - 0.30, fa.y - 0.02, f.y) * step(f.y, fa.y);
 		// Fensterlaeden gibt es nur ausserhalb der Altstadt.
-		float hat_laeden = step(0.5, hs) * (1.0 - altstadt);
+		// Fensterlaeden sind echte Geometrie (scripts/fassadendetail.gd), hier nicht mehr gemalt.
+		float hat_laeden = 0.0 * step(0.5, hs) * (1.0 - altstadt);
 		float laeden = hat_laeden * clamp(kasten(f, vec2(fa.x - 0.50 / achse, fa.y), vec2(fa.x - 0.02 / achse, fb.y), aa)
 				+ kasten(f, vec2(fb.x + 0.02 / achse, fa.y), vec2(fb.x + 0.50 / achse, fb.y), aa), 0.0, 1.0);
 		vec3 ladenfarbe = mix(vec3(0.07, 0.18, 0.09), vec3(0.24, 0.12, 0.06), step(0.8, hs));
