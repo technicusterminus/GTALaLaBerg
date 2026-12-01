@@ -25,7 +25,8 @@ func baue(sektor: Node3D) -> void:
 	sektor.add_child(detail)
 	_verbindung(detail)
 	_eingang(detail)
-	_dach(detail)
+	# _dach(detail): das Atriumdach sass auf den alten Gebaeudehoehen und schwebte ueber dem
+	# echten (LoD2-)Klinikum; das echte Dach kommt jetzt aus den amtlichen Daten.
 	_schriftzug(detail)
 	_vorplatz(sektor)
 
@@ -99,17 +100,18 @@ func _dach(eltern: Node3D) -> void:
 	_quader(eltern, Vector3(5.40, 17.66, 9.3), Vector3(1.85, 0.62, 1.13), _aluminium)
 
 
+## Auf der Dachkante des echten (LoD2-)Klinikums: Eingangsbau rund 5,1 m hoch, Flachdach.
 func _schriftzug(eltern: Node3D) -> void:
 	var platte := _material(Color("#9baab6"), 0.75)
-	_quader(eltern, Vector3(0, 11.48, -0.08), Vector3(8.2, 3.16, 0.20), platte)
-	_text(eltern, "Klinikum", Vector3(0.64, 11.78, -0.20), 66, 0.024)
-	_text(eltern, "Landsberg am Lech", Vector3(0.66, 10.66, -0.205), 44, 0.016)
+	_quader(eltern, Vector3(0, 6.66, -0.08), Vector3(8.2, 3.16, 0.20), platte)
+	_text(eltern, "Klinikum", Vector3(0.64, 6.96, -0.20), 66, 0.024)
+	_text(eltern, "Landsberg am Lech", Vector3(0.66, 5.84, -0.205), 44, 0.016)
 	var emblem := CylinderMesh.new()
 	emblem.top_radius = 0.34
 	emblem.bottom_radius = 0.34
 	emblem.height = 0.080
 	emblem.radial_segments = 20
-	var punkt := _modell(eltern, emblem, Vector3(-3.31, 11.61, -0.22), _gelb)
+	var punkt := _modell(eltern, emblem, Vector3(-3.31, 6.79, -0.22), _gelb)
 	punkt.rotation.x = PI * 0.5
 
 

@@ -23,6 +23,8 @@ uniform bool oben = false;
 // 0 flach, 1 Gelaende, 2 Wasser, 3 Wand, 4 Dach, 5 Pflaster, 6 Strasse, 7 Sockel,
 // 8 Ladenzone (Schaufenster), 9 Tuer (Holz), 10 echtes Dach (LoD2, Farbe aus dem Orthofoto)
 uniform int stil = 0;
+// Fassadenart der Waende (stil 3): 0 Buergerhaus, 1 modern, 2 Halle, 3 Garage/Schuppen, 4 Sichtbeton
+uniform int fassade = 0;
 
 // Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
 // (dieselben Zahlen wie in moebel.gd). Godot-Meter, (x, z).
@@ -178,6 +180,67 @@ void fragment() {
 		c = mix(c, vec3(0.30, 0.45, 0.65), rand * 0.65);
 		leuchten = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
 		rau = 0.06;
+	} else if (stil == 3 && fassade > 0 && abs(wn.y) < 0.12) {
+		// === Fassaden nach Gebaeudeart ============================================
+		if (fassade == 1) {
+			// Modern (Klinik, Schule, Buero): Fensterbaender mit Aluprofilen, Paneele.
+			float geschoss = 3.6;
+			vec2 zg = vec2(u / 1.35, (welt.y - 0.2) / geschoss);
+			vec2 fwz = fwidth(zg);
+			float aa = max(fwz.x, fwz.y);
+			float fy = fract(zg.y);
+			float fx = fract(zg.x);
+			float fn = floor(zg.y);
+			float band = smoothstep(0.30 - fwz.y, 0.30 + fwz.y, fy) * (1.0 - smoothstep(0.78 - fwz.y, 0.78 + fwz.y, fy));
+			float pfosten = 1.0 - smoothstep(0.025, 0.025 + fwz.x * 1.5, min(fx, 1.0 - fx));
+			float riegel = 1.0 - smoothstep(0.012, 0.012 + fwz.y * 1.5, min(abs(fy - 0.30), abs(fy - 0.78)));
+			float pfeld = fract(u / 2.7);
+			float fuge = 1.0 - smoothstep(0.003, 0.003 + fwidth(u / 2.7), min(pfeld, 1.0 - pfeld));
+			vec3 paneel = c * (0.93 + 0.08 * hash21(vec2(floor(u / 2.7), fn))) * (1.0 - 0.22 * fuge * (1.0 - band));
+			float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+			vec3 scheibe = mix(vec3(0.05, 0.075, 0.09), vec3(0.42, 0.52, 0.62), 0.12 + fres * 0.7);
+			float jalousie = step(0.68, hash21(vec2(floor(zg.x), fn)));
+			scheibe = mix(scheibe, vec3(0.62, 0.62, 0.58), jalousie * 0.7 * smoothstep(0.45, 0.6, fy));
+			vec3 wand = mix(paneel, scheibe, band);
+			wand = mix(wand, vec3(0.64, 0.66, 0.68), clamp(pfosten * band + riegel, 0.0, 1.0));
+			float zu_fein = smoothstep(0.18, 0.5, aa);
+			c = mix(wand, mix(paneel, vec3(0.16, 0.2, 0.24), 0.48), zu_fein);
+			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
+			rau = mix(0.55, 0.06, glas);
+			spek = mix(0.35, 0.95, glas);
+		} else if (fassade == 2) {
+			// Halle: Trapezblech mit senkrechten Rippen alle 25 cm, Schmutz- und Rostspuren.
+			float r = u / 0.25;
+			float fr = fract(r);
+			float profil = smoothstep(0.0, 0.1, fr) * (1.0 - smoothstep(0.38, 0.5, fr));
+			float zu_fein = smoothstep(0.25, 0.6, fwidth(r));
+			c *= mix(0.80 + 0.28 * profil, 0.92, zu_fein);
+			c *= 0.94 + 0.08 * rauschen(vec2(u * 0.2, welt.y * 0.3));
+			c = mix(c, c * vec3(0.85, 0.8, 0.74), 0.25 * smoothstep(0.6, 0.85, rauschen(vec2(u * 0.6, welt.y * 0.12))));
+			rau = 0.45;
+			spek = 0.5;
+		} else if (fassade == 3) {
+			// Garage, Schuppen: senkrechte Holzbretter (braune Toene) oder glatter Putz.
+			float brett = fract(u / 0.14);
+			float fuge = smoothstep(0.0, 0.07, brett) * smoothstep(1.0, 0.93, brett);
+			float holz = step(0.12, c.r - c.b);
+			c *= mix(0.92 + 0.1 * rauschen(vec2(u, welt.y) * 2.0),
+					(0.75 + 0.25 * fuge) * (0.85 + 0.25 * wert(vec2(u * 30.0, welt.y * 1.5))), holz);
+			rau = 0.85;
+		} else {
+			// Sichtbeton: Schalungstafeln 2,5 x 1,25 m, Ankerloecher, Wasserflecken.
+			vec2 tafel = vec2(u / 2.5, welt.y / 1.25);
+			vec2 ft = fract(tafel);
+			vec2 fwt = fwidth(tafel);
+			float fein = max(fwt.x, fwt.y);
+			float fuge = 1.0 - smoothstep(0.004, 0.004 + fein * 1.5, min(min(ft.x, 1.0 - ft.x), min(ft.y, 1.0 - ft.y)));
+			vec2 loch = abs(fract(tafel * 2.0) - 0.5);
+			float anker = 1.0 - smoothstep(0.03, 0.05, length(loch * vec2(2.5, 1.25)));
+			c = vec3(0.56, 0.55, 0.52) * (0.86 + 0.18 * rauschen(vec2(u, welt.y) * 0.8)) * (1.0 - 0.25 * fuge)
+					* (1.0 - 0.4 * anker * (1.0 - smoothstep(0.1, 0.3, fein)));
+			c *= 1.0 - 0.12 * smoothstep(0.55, 0.85, rauschen(vec2(u * 2.0, welt.y * 0.3)));
+			rau = 0.9;
+		}
 	} else if (stil == 3 && abs(wn.y) < 0.12) {
 		// Waende sind in den Daten exakt senkrecht; schon leicht geneigte Flaechen
 		// sind steile Dachschraegen (Zwerchgiebel) - siehe den Zweig darunter.
@@ -447,6 +510,37 @@ void fragment() {
 		float maser = wert(vec2(u * 30.0, welt.y * 2.0));
 		c = c * (0.75 + 0.25 * fuge) * (0.85 + 0.25 * maser);
 		rau = 0.7;
+	}
+	if (stil == 11) {
+		// === Flachdach: Kies (hell), Bitumenbahnen (dunkel) oder Gruendach (gruen) ==========
+		float k = rauschen(welt.xz * 4.0);
+		if (c.g > c.r * 1.15) {
+			c *= 0.72 + 0.5 * rauschen(welt.xz * 1.3);
+			c = mix(c, vec3(0.42, 0.20, 0.12), smoothstep(0.62, 0.8, rauschen(welt.xz * 0.7 + 3.0)) * 0.6);
+		} else if (dot(c, vec3(0.33)) < 0.25) {
+			float bahn = fract(dot(welt.xz, vec2(0.7071)) / 1.0);
+			c *= (0.9 + 0.1 * k) * (1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.03, min(bahn, 1.0 - bahn))));
+		} else {
+			c *= 0.78 + 0.35 * k * (0.7 + 0.3 * wert(welt.xz * 25.0));
+		}
+		c *= 1.0 - 0.15 * smoothstep(0.6, 0.9, rauschen(welt.xz * 0.12));
+		rau = 0.95;
+	}
+	if (stil == 12) {
+		// Lichtband: Stegplatten, milchig, senkrechte Stege.
+		float steg = fract(u / 0.04);
+		c = vec3(0.78, 0.80, 0.80) * (0.9 + 0.1 * smoothstep(0.2, 0.5, abs(steg - 0.5)));
+		rau = 0.35;
+		spek = 0.6;
+	}
+	if (stil == 13) {
+		// Sektional- und Garagentor: waagerechte Paneele mit Sicken.
+		float paneel = fract(welt.y / 0.5);
+		float sicke = 1.0 - smoothstep(0.0, 0.06, min(paneel, 1.0 - paneel));
+		float rille = fract(welt.y / 0.125);
+		c *= (1.0 - 0.3 * sicke) * (0.95 + 0.05 * smoothstep(0.3, 0.5, abs(rille - 0.5)));
+		rau = 0.45;
+		spek = 0.5;
 	}
 	if (stil == 10) {
 		// === Echtes Dach ========================================================

@@ -46,7 +46,7 @@ ZIEL = WURZEL / "Godot" / "daten"
 
 # Diese Abschnittsarten tragen: man steht darauf oder stoesst dagegen.
 KOLLISION = {"Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Wall", "Sockel", "Roof", "Rail", "Stone",
-             "Echtdach", "Kamin"}
+             "Echtdach", "Kamin", "WandModern", "WandHalle", "WandSchuppen", "WandBeton", "Flachdach"}
 # "Giebel" entsteht erst hier (siehe genaue_art) und traegt wie die Wand.
 KOLLISION_GENAU = KOLLISION | {"Giebel"}
 STADTTEXTUREN = ("Fassade", "Ziegel", "Pflaster", "Asphalt_Real", "Gehweg", "Wiese")
@@ -1256,7 +1256,8 @@ def main() -> int:
                       + list((WURZEL / "Tools" / "Modelle").glob("Brunnen_*.glb"))
                       + list((WURZEL / "Tools" / "Modelle").glob("Platz_*.glb"))
                       + list((WURZEL / "Tools" / "Modelle").glob("Rollstuhl*.glb"))
-                      + list((WURZEL / "Tools" / "Modelle").glob("Strauch*.glb"))):
+                      + list((WURZEL / "Tools" / "Modelle").glob("Strauch*.glb"))
+                      + list((WURZEL / "Tools" / "Modelle").glob("Heli_*.glb"))):
         shutil.copy(glb, ZIEL / "modelle" / glb.name)
     # Menschen aus Tools/baue_menschen.py (MPFB) und ihre Bewegungen (uebertrage_animationen.py).
     (ZIEL / "modelle" / "Menschen").mkdir(parents=True, exist_ok=True)

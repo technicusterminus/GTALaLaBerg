@@ -22,6 +22,7 @@ var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravit
 var _koerper := Node3D.new()
 var _figur: Figur
 var _liegt_bis := 0.0   ## umgeworfen (Ragdoll) bis zu diesem Zeitpunkt
+var _zielt_bis := 0.0   ## Waffe im Anschlag bis zu diesem Zeitpunkt
 var _schritt_uhr := 0.0
 var _aktiv := true
 var _letzter_anprall := -10.0
@@ -245,7 +246,9 @@ func _animiere(lauf: float) -> void:
 	_schritte(lauf)
 	if _figur == null or not is_on_floor():
 		return
-	if lauf < 0.4:
+	if Time.get_ticks_msec() / 1000.0 < _zielt_bis and lauf < 4.0:
+		_figur.spiele("Zielen")
+	elif lauf < 0.4:
 		_figur.spiele("Idle_Gun")
 	elif lauf < 6.0:
 		_figur.spiele("Walk", clampf(lauf / GEHEN, 0.5, 1.4))
@@ -279,11 +282,15 @@ func _ziele_und_feuere() -> void:
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	waffe.global_basis = Basis.looking_at(dir)
-	# Die Waffe liegt in der rechten Hand und laeuft mit der Animation mit.
+	# Die Waffe liegt in der rechten Hand und laeuft mit der Animation mit; im Anschlag sitzt
+	# sie vor der rechten Schulter.
 	if _figur != null:
-		var hand := _figur.hand_ort()
-		if not is_nan(hand.x):
-			waffe.global_position = hand
+		if Time.get_ticks_msec() / 1000.0 < _zielt_bis:
+			waffe.global_position = _anschlag(dir) - dir * waffe.muendung_abstand()
+		else:
+			var hand := _figur.hand_ort()
+			if not is_nan(hand.x):
+				waffe.global_position = hand
 	if Input.is_action_pressed("feuer") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 			and not gesperrt:
 		_koerper.rotation.y = atan2(-dir.x, -dir.z)
@@ -295,11 +302,13 @@ func feuere_auf(ziel: Vector3) -> bool:
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	var muendung := brust + dir * (0.45 + waffe.muendung_abstand())
-	# Mit Figur kommt die Kugel aus der Muendung der Waffe in der rechten Hand.
-	if _figur != null and not is_nan(_figur.hand_ort().x):
+	# Mit Figur: die Waffe geht in den Anschlag, die Kugel kommt aus der Muendung vor der
+	# rechten Schulter (Zielanimation Pistol_Aim_Neutral).
+	if _figur != null:
+		_zielt_bis = Time.get_ticks_msec() / 1000.0 + 0.9
 		waffe.global_basis = Basis.looking_at(dir)
-		waffe.global_position = _figur.hand_ort()
-		muendung = waffe.muendung()
+		muendung = _anschlag(dir)
+		waffe.global_position = muendung - dir * waffe.muendung_abstand()
 	return waffe.feuern(muendung, (ziel - muendung).normalized(), self)
 
 
@@ -329,3 +338,10 @@ func _pruefe_anprall() -> void:
 			_letzter_anprall = jetzt
 			verletze(remap(clampf(kmh, 12.0, 80.0), 12.0, 80.0, 8.0, 95.0), f2, Schaden.Art.ANPRALL)
 			return
+
+
+## Wo die Muendung im Anschlag sitzt: Schulterhoehe, etwas rechts, Arm ausgestreckt.
+func _anschlag(dir: Vector3) -> Vector3:
+	var rechts := dir.cross(Vector3.UP)
+	rechts = rechts.normalized() if rechts.length_squared() > 0.001 else Vector3.RIGHT
+	return global_position + Vector3(0, 1.42, 0) + rechts * 0.16 + dir * 0.62

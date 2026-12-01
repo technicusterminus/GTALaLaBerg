@@ -90,6 +90,9 @@ func _rauchtest_ablauf() -> void:
 	# Drehbuch: die ganze Hauptgeschichte im Zeitraffer, alle drei Enden.
 	ok = await _pruefe_drehbuch() and ok
 
+	# Steuerung: die Tasten wirken in die richtige Richtung (zu Fuss und im Wagen).
+	ok = await _pruefe_steuerung() and ok
+
 	await get_tree().create_timer(maxf(0.0, 22.0 - _rauch_zeit)).timeout
 	ok = _pruefe("giebel=%d" % stadt.giebel_zahl, stadt.giebel_zahl >= 0) and ok
 	# Die Datenbaeume stellt moebel.gd (Pruefung "baeume=" oben), nicht mehr baeume.gd.
@@ -549,3 +552,48 @@ func _pruefe_fahndung() -> bool:
 
 
 # --- Aufbau -----------------------------------------------------------------
+
+
+## Drueckt "links" zu Fuss und "vorwaerts + links" im Wagen und misst, wohin es geht.
+func _pruefe_steuerung() -> bool:
+	var ok := true
+	var start := spieler.global_position
+	Input.action_press("links")
+	await get_tree().create_timer(0.6).timeout
+	Input.action_release("links")
+	var weg := spieler.global_position - start
+	var nach_links := -weg.dot(kamera.rechts())
+	print("LALABERG_STEUERUNG fuss links=%.2f vor=%.2f" % [nach_links, weg.dot(kamera.vorwaerts())])
+	ok = _pruefe("steuerung_fuss_links", nach_links > 0.5) and ok
+	start = spieler.global_position
+	Input.action_press("vorwaerts")
+	await get_tree().create_timer(0.6).timeout
+	Input.action_release("vorwaerts")
+	weg = spieler.global_position - start
+	ok = _pruefe("steuerung_fuss_vor", weg.dot(kamera.vorwaerts()) > 0.5) and ok
+
+	# Wagen: geradeaus anfahren, dann links lenken; die Fahrtrichtung muss nach links drehen.
+	auto.linear_velocity = Vector3.ZERO
+	auto.angular_velocity = Vector3.ZERO
+	_steige_ein(auto)
+	await get_tree().create_timer(0.3).timeout
+	var vorn0 := -auto.global_basis.z
+	Input.action_press("vorwaerts")
+	await get_tree().create_timer(1.0).timeout
+	var nach_gas := vorn0.dot(auto.linear_velocity)
+	print("LALABERG_STEUERUNG auto nach 1 s Gas: %.1f m/s vorwaerts" % nach_gas)
+	ok = _pruefe("steuerung_auto_faehrt_vor", nach_gas > 2.0) and ok
+	Input.action_press("links")
+	await get_tree().create_timer(1.2).timeout
+	Input.action_release("links")
+	Input.action_release("vorwaerts")
+	var vorn1 := -auto.global_basis.z
+	var dreh := vorn0.cross(vorn1).y        # > 0: gegen den Uhrzeigersinn von oben = links
+	var gefahren := auto.linear_velocity.length()
+	print("LALABERG_STEUERUNG auto dreh=%.3f tempo=%.1f vorwaerts=%.2f" % [dreh, gefahren,
+			vorn0.dot(auto.linear_velocity)])
+	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
+	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
+	_aussteigen()
+	await get_tree().create_timer(0.5).timeout
+	return ok

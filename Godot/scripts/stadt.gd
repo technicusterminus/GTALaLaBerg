@@ -357,6 +357,19 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		"Echtdach":
 			m.set_shader_parameter("stil", 10)
 			m.set_shader_parameter("rauheit", 0.75)
+		"WandModern", "WandHalle", "WandSchuppen", "WandBeton":
+			# Fassaden nach Gebaeudeart (lod2_gebaeude.hausart): Buero/Klinik, Halle, Garage, Beton.
+			m.set_shader_parameter("stil", 3)
+			m.set_shader_parameter("fassade", ["WandModern", "WandHalle", "WandSchuppen", "WandBeton"].find(art) + 1)
+			m.set_shader_parameter("rauheit", 0.8)
+		"Flachdach":
+			m.set_shader_parameter("stil", 11)
+			m.set_shader_parameter("rauheit", 0.95)
+		"Lichtband":
+			m.set_shader_parameter("stil", 12)
+		"Tor", "Garagentor":
+			m.set_shader_parameter("stil", 13)
+			m.set_shader_parameter("rauheit", 0.5)
 		"Kamin":
 			m.set_shader_parameter("stil", 7)
 		"Sockel":

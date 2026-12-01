@@ -33,6 +33,7 @@ const OLIV := Color(0.10, 0.13, 0.07)
 const HELI_LACK := Color(0.80, 0.82, 0.84)
 const AUSGEBRANNT := Color(0.05, 0.045, 0.04)
 const HELI_SHADER := preload("res://shader/heli.gdshader")
+var _heli_glb := false
 
 var art := Art.PANZER
 var fahrer: Node3D
@@ -93,13 +94,31 @@ func _ready() -> void:
 		_feuer.light_energy = 0.0
 		_feuer.shadow_enabled = false
 		_dreher.add_child(_feuer)
+	elif ResourceLoader.exists("res://daten/modelle/Heli_Rettung.glb"):
+		# Rettungshubschrauber aus Tools/baue_hubschrauber.py: Rumpf, Rotor und Heckrotor als
+		# eigene Teile; die Drehpunkte stehen in der Datei.
+		_heli_glb = true
+		var szene := (load("res://daten/modelle/Heli_Rettung.glb") as PackedScene).instantiate()
+		for paar in [["Rumpf", _koerper], ["Rotor", _dreher], ["Heckrotor", _heck]]:
+			var teil := szene.find_child(String(paar[0]), true, false) as Node3D
+			if teil == null:
+				continue
+			var ziel: Node3D = paar[1]
+			if ziel != _koerper:
+				ziel.position = teil.position
+			teil.get_parent().remove_child(teil)
+			teil.position = Vector3.ZERO if ziel != _koerper else teil.position
+			ziel.add_child(teil)
+			_modelle.append(teil)
+		szene.free()
 	else:
 		_modell(_koerper, "SM_Heli_Rumpf")
 		_dreher.position = Vector3(0.35, 2.72, 0)
 		_modell(_dreher, "SM_Heli_Rotor")
 		_heck.position = Vector3(-5.55, 1.88, 0)
 		_modell(_heck, "SM_Heli_Heckrotor")
-	_faerbe(OLIV if panzer else HELI_LACK)
+	if not _heli_glb:
+		_faerbe(OLIV if panzer else HELI_LACK)
 	print("LALABERG_SONDER %s bei %s" % ["Panzer" if panzer else "Hubschrauber", global_position])
 
 
@@ -399,4 +418,8 @@ func _hubschrauber(delta: float, faehrt: bool) -> void:
 	# Rotoren: im Stand langsam, im Flug schnell; der Heckrotor dreht schneller.
 	_drehphase = fposmod(_drehphase + (15.7 if faehrt else 1.6) * delta, TAU)
 	_dreher.rotation.y = _drehphase
-	_heck.rotation.x = _drehphase * 3.8
+	# Der Fenestron dreht um die Querachse (das alte Modell um die Laengsachse).
+	if _heli_glb:
+		_heck.rotation.z = _drehphase * 3.8
+	else:
+		_heck.rotation.x = _drehphase * 3.8

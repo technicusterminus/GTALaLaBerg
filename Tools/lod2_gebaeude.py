@@ -179,7 +179,10 @@ class Lod2:
             grund = [f["ringe"][0] for f in fl if f["typ"] == "GroundSurface"]
             fuss = min(float(r[:, 1].min()) for f in fl for r in f["ringe"])
             self.haeuser.append({"id": b["id"], "flaechen": fl, "grund": grund, "fuss": fuss,
-                                 "dachart": b["properties"].get("roofType", "")})
+                                 "dachart": b["properties"].get("roofType", ""),
+                                 "funktion": b["properties"].get("function", ""),
+                                 "hoehe": float(b["properties"].get("measuredHeight") or 0.0),
+                                 "flaeche": sum(abs(_flaeche2(g[:, [0, 2]])) for g in grund)})
         # Maske und Hausnummern auf 25 cm: wo stehen echte Haeuser?
         alle = np.concatenate([g[:, [0, 2]] for h in self.haeuser for g in h["grund"]])
         self.x0, self.z0 = alle.min(axis=0) - 5
@@ -396,6 +399,17 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             putz = list(PUTZ[int(_streuung(haus["id"]) * len(PUTZ)) % len(PUTZ)])
         dach = dachfarbe.get(k, ersatz)
         zaehler["haeuser"] += 1
+        art = hausart(haus)
+        zaehler[art] = zaehler.get(art, 0) + 1
+        wandart = {"wohnhaus": "Wall", "modern": "WandModern", "halle": "WandHalle",
+                   "schuppen": "WandSchuppen", "dach": "WandSchuppen", "beton": "WandBeton"}[art]
+        if art in ("modern", "halle"):
+            # Moderne Bauten und Hallen: hell, kuehl, gedeckt - kein Altstadtputz.
+            hell = [0.82, 0.83, 0.82] if art == "modern" else HALLENFARBEN[int(_streuung(haus["id"] or "") * len(HALLENFARBEN)) % len(HALLENFARBEN)]
+            putz = [round(0.35 * v + 0.65 * w, 4) for v, w in zip(putz, hell)] if art == "modern" else hell
+        elif art in ("schuppen", "dach"):
+            # Garagen und Schuppen: Holz (Braun), Putz (Weiss, Grau) - nicht die Farbe des Nachbarhauses.
+            putz = SCHUPPENFARBEN[int(_streuung((haus["id"] or "") + "s") * len(SCHUPPENFARBEN)) % len(SCHUPPENFARBEN)]
 
         for f in haus["flaechen"]:
             if f["typ"] == "GroundSurface":
@@ -412,7 +426,13 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             if f["typ"] == "RoofSurface":
                 if n[1] < 0:
                     tris = [(a, c, b) for a, b, c in tris]
-                lege(sektor, "Echtdach", dach, pkt, tris)
+                if abs(n[1]) > 0.97:
+                    # Flachdach: Kies, Bitumen oder (auf modernen Bauten) begruent.
+                    t = _streuung((haus["id"] or "") + "f")
+                    flach = FLACHDACH[2] if art == "modern" and t < 0.2 else FLACHDACH[0 if t < 0.82 else 1]
+                    lege(sektor, "Flachdach", flach, pkt, tris)
+                else:
+                    lege(sektor, "Echtdach", dach, pkt, tris)
                 zaehler["dach"] += 1
                 if n[1] < 0.97:
                     zaehler["ueberstand"] += _ueberstand(lod, k, pkt, n if n[1] > 0 else -n, dach, sektor, lege)
@@ -421,7 +441,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 c = pkt.mean(axis=0)
                 if np.dot(n[[0, 2]], c[[0, 2]] - mitte) < 0:
                     tris = [(a, c2, b) for a, b, c2 in tris]
-                lege(sektor, "Wall", putz, pkt, tris)
+                lege(sektor, wandart, putz, pkt, tris)
                 zaehler["wand"] += 1
 
         # Sockel, Ladenzone und Gesims laufen nur an Aussenkanten: dort, wo vor
@@ -448,20 +468,39 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                     continue
                 y_g = gelaende.hoehe(*(m + aussen * 1.0))
                 y_g = fuss if y_g is None or abs(y_g - fuss) > 6 else y_g
-                quader_band(sektor, "Sockel", sockelfarbe, a, b, fuss - TIEFER, y_g + 0.52, aussen, 0.10)
-                zaehler["sockel"] += 1
-                if in_altstadt and hoehe >= 6.0 and laenge >= 2.5:
+                if art in ("wohnhaus", "modern"):
+                    quader_band(sektor, "Sockel", sockelfarbe, a, b, fuss - TIEFER, y_g + 0.52, aussen, 0.10)
+                    zaehler["sockel"] += 1
+                t_kante = _streuung((haus["id"] or "") + str(e))
+                if art == "halle" and hoehe > 5.5 and laenge > 6.0:
+                    # Lichtband unter der Traufe, ein Sektionaltor an manchen Seiten.
+                    y0 = y_g + min(hoehe - 1.6, max(3.2, hoehe * 0.6))
+                    quader_band(sektor, "Lichtband", [0.80, 0.82, 0.80], a, b, y0, y0 + 1.0, aussen, 0.03)
+                    if laenge > 9.0 and t_kante < 0.55:
+                        tm = a + d * (laenge * (0.3 + 0.4 * t_kante))
+                        quader_band(sektor, "Tor", [0.62, 0.64, 0.66], tm - d * 2.0, tm + d * 2.0, y_g,
+                                    y_g + min(4.3, hoehe - 1.2), aussen, 0.05)
+                        zaehler["tor"] = zaehler.get("tor", 0) + 1
+                if art == "schuppen" and 2.4 <= laenge and hoehe >= 2.0 and t_kante < 0.5:
+                    zahl = max(1, min(4, int(laenge // 3.0)))
+                    for g_i in range(zahl):
+                        tm = a + d * (laenge * (g_i + 0.5) / zahl)
+                        quader_band(sektor, "Garagentor", GARAGENTORE[int(t_kante * 9) % len(GARAGENTORE)],
+                                    tm - d * 1.2, tm + d * 1.2, y_g, y_g + min(2.15, hoehe - 0.3), aussen, 0.04)
+                    zaehler["garagentor"] = zaehler.get("garagentor", 0) + zahl
+                if in_altstadt and art == "wohnhaus" and hoehe >= 6.0 and laenge >= 2.5:
                     quader_band(sektor, "Laden", [0.21, 0.2, 0.18], a, b, y_g + 0.55, y_g + 2.85, aussen, 0.03)
                     zaehler["laden"] += 1
                 # Traufgesims: Oberkante der Wand an beiden Ecken.
                 ya = _wandoben(haus, a)
                 yb = _wandoben(haus, b)
-                if ya is not None and yb is not None and abs(ya - yb) < 0.05 and ya - fuss > 3.0:
+                if art == "wohnhaus" and ya is not None and yb is not None and abs(ya - yb) < 0.05 and ya - fuss > 3.0:
                     quader_band(sektor, "Gesims", gesimsfarbe, a, b, ya - 0.34, ya + 0.02, aussen, 0.22)
                     zaehler["gesims"] += 1
 
         # Kamin: knapp unter dem First der groessten Dachflaeche.
-        zaehler["kamin"] += _kamin(haus, sektor, dach, lege)
+        if art == "wohnhaus":
+            zaehler["kamin"] += _kamin(haus, sektor, dach, lege)
 
     aus = {}
     for sektor, gruppen in eimer.items():
@@ -471,6 +510,40 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         aus[sektor] = liste
     print("LoD2: " + ", ".join(f"{k} {v}" for k, v in zaehler.items()))
     return aus
+
+
+GARAGENTORE = [[0.80, 0.80, 0.78], [0.45, 0.30, 0.18], [0.30, 0.32, 0.34], [0.62, 0.62, 0.60]]
+HALLENFARBEN = [[0.62, 0.66, 0.70], [0.78, 0.79, 0.78], [0.45, 0.52, 0.48], [0.55, 0.36, 0.30], [0.36, 0.42, 0.52]]
+FLACHDACH = [[0.46, 0.45, 0.43], [0.27, 0.27, 0.28], [0.30, 0.40, 0.18]]   # Kies, Bitumen, Gruendach
+SCHUPPENFARBEN = [[0.52, 0.38, 0.24], [0.42, 0.30, 0.20], [0.70, 0.68, 0.64], [0.82, 0.80, 0.74], [0.55, 0.55, 0.53]]
+
+# Gebaeudefunktion (ALKIS) -> Fassade. 31001_1000 Wohngebaeude, _2000 Gewerbe, _2463 Garage,
+# _30xx oeffentlich (Schule, Kirche, Krankenhaus, Kindergarten, Polizei, Feuerwehr),
+# 51009_1610 Ueberdachung, 51009_1700 Mauer, 53001_1800 Bruecke, 53009_2050 Wehr.
+def hausart(haus) -> str:
+    f = haus["funktion"] or ""
+    dach = haus["dachart"] or ""
+    flach = dach in ("1000", "2100", "2200")
+    h, fl = haus["hoehe"], haus["flaeche"]
+    if f.startswith("53") or f.startswith("51009_1700"):
+        return "beton"
+    if f.startswith("51009_1610"):
+        return "dach"            # Ueberdachung, Carport: Stuetzen und Dach, keine Tore
+    if f.endswith("_2463") or f.endswith("_2461") or f.endswith("_2465"):
+        return "schuppen"
+    if f.startswith("31001_30") or f.startswith("31001_32"):
+        return "wohnhaus" if f in ("31001_3041", "31001_3043", "31001_3046") else "modern"   # Kirchen klassisch
+    if f.endswith("_2000") or f.endswith("_2523") or f.endswith("_2513"):
+        if fl < 45 and h < 5:
+            return "schuppen"
+        if flach and h > 9 and fl < 2500:
+            return "modern"
+        if flach or fl > 600:
+            return "halle"
+        return "wohnhaus"
+    if f.endswith("_1000"):
+        return "modern" if flach and h > 9 else "wohnhaus"
+    return "halle" if flach and fl > 400 else "wohnhaus"
 
 
 def _wandoben(haus, p) -> float:

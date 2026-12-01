@@ -5,8 +5,8 @@ extends VehicleBody3D
 ## Vorwaerts ist in Godot -Z, die Quelldaten schauen nach +X: die Huelle ist
 ## deshalb um 90 Grad gedreht.
 
-const MOTOR := 7500.0
-const RUECKWAERTS := 4000.0
+const MOTOR := 1500.0   ## je Antriebsrad; 0 auf 100 in rund 7 s (vorher 72 km/h nach 1 s)
+const RUECKWAERTS := 900.0
 const BREMSE := 45.0
 const HOECHST_MS := 48.0
 ## Fahrwerk je Modell: Federhaerte, Druck- und Zugstufe, Federweg, Rollneigung. Sportler hart
@@ -239,7 +239,10 @@ func _physics_process(delta: float) -> void:
 		bremse = BREMSE * 1.5
 	if ist_ausgeschaltet():
 		kraft = 0.0
-	engine_force = kraft
+	# Godot schiebt einen VehicleBody3D bei positiver Motorkraft nach +Z; die Nase dieses Wagens
+	# (und die gelenkten Vorderraeder) zeigt nach -Z. Ohne Vorzeichenwechsel fuhr "vorwaerts"
+	# rueckwaerts, und damit wirkte auch die Lenkung verkehrt herum.
+	engine_force = -kraft
 	brake = bremse
 	_bremslicht(1.0 if bremse > 0.0 else 0.0)
 	var maximal := lerpf(0.5, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))

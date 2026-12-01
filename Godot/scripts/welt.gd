@@ -467,6 +467,8 @@ const FOTOS := {
 	"west_hartmann": [Vector2(-1640, 60), 1.7, Vector2(-1500, -40), 3.0],
 	"west_breslauer": [Vector2(-1300, 30), 1.7, Vector2(-1150, -60), 3.0],
 	"west_jva": [Vector2(-760, -330), 1.7, Vector2(-651, -454), 8.0],
+	"klinikum": [Vector2(-1650, 95), 1.7, Vector2(-1612, 125), 4.0],
+	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
 
 

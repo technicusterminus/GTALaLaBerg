@@ -632,7 +632,7 @@ const CLIPS := {
 	"Idle": "Idle", "Idle_Neutral": "Idle_Talking", "Idle_Gun": "Pistol_Idle", "Walk": "Walk",
 	"Run": "Jog_Fwd", "Sprint": "Sprint", "Death": "Death01", "HitRecieve": "Hit_Chest",
 	"HitRecieve_2": "Hit_Head", "Roll": "Roll", "Wave": "Interact", "Gun_Shoot": "Pistol_Shoot",
-	"Punch": "Punch_Jab", "Sitzen": "Sitting_Idle", "Sitzen_Reden": "Sitting_Talking", "Reden": "Idle_Talking", "Tanzen": "Dance",
+	"Punch": "Punch_Jab", "Zielen": "Pistol_Aim_Neutral", "Sitzen": "Sitting_Idle", "Sitzen_Reden": "Sitting_Talking", "Reden": "Idle_Talking", "Tanzen": "Dance",
 }
 static var _bibliothek: AnimationLibrary
 static var _menschen_szenen := {}
@@ -696,7 +696,7 @@ static func _hole_bibliothek() -> AnimationLibrary:
 				var pfad := String(a.track_get_path(t))
 				if art == Animation.TYPE_SCALE_3D or (art == Animation.TYPE_POSITION_3D and not pfad.ends_with(":pelvis")):
 					a.remove_track(t)
-			if not String(n) in ["Death01", "Hit_Chest", "Hit_Head", "Roll", "Interact", "Pistol_Shoot",
+			if not String(n) in ["Pistol_Aim_Neutral", "Pistol_Aim_Up", "Pistol_Aim_Down", "Death01", "Hit_Chest", "Hit_Head", "Roll", "Interact", "Pistol_Shoot",
 					"Punch_Jab", "Jump_Start", "Jump_Land", "Sitting_Enter", "Sitting_Exit", "PickUp_Table"]:
 				a.loop_mode = Animation.LOOP_LINEAR
 			_bibliothek.add_animation(n, a)
