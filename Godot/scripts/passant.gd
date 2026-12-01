@@ -35,6 +35,7 @@ var _pause_bis := 0.0       ## bis dahin bleibt sie stehen (schaut, telefoniert 
 var _naechste_pause := randf_range(15.0, 50.0)
 var _versatz := Vector3.ZERO   ## seitliches Ausweichen vor Autos
 var _takt_versatz := 0
+var _tempo_jetzt := 0.0   ## m/s, fuer Schritte (stadtklang.gd)
 var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
 static var _autos: Array = []
 static var _autos_schritt := -1
@@ -305,6 +306,7 @@ func _physics_process(delta_ein: float) -> void:
 	_weiche_aus()
 	_versatz = _versatz.lerp(_versatz_ziel, minf(4.0 * delta, 1.0))
 	weg.bewege(tempo_ms * faktor * delta)
+	_tempo_jetzt = tempo_ms * faktor if _figur == null or _figur.mensch_name != "Rollstuhlfahrer" else 0.0
 	if _figur != null and _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.rolle(tempo_ms * faktor * delta)
 	if weg.blick.length_squared() > 0.0:
@@ -343,3 +345,7 @@ func _pruefe_anprall(jetzt: float) -> void:
 		verletze(remap(clampf(kmh, 15.0, 70.0), 15.0, 70.0, 12.0, 110.0),
 				Vector3(weg_zum.x, 0, weg_zum.z).normalized(), Schaden.Art.ANPRALL)
 		return
+
+
+func tempo_jetzt() -> float:
+	return _tempo_jetzt if not ist_ausgeschaltet() else 0.0

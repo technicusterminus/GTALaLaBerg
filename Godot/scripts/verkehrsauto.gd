@@ -656,7 +656,9 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	leben = 0.0
 	weg.route = PackedVector3Array()
 	_geschwindigkeit = Vector3.ZERO
-	setze_lack(RUSS)
+	# Motor qualmt, Lack verrusst leicht - der Wagen behaelt seine Farbe.
+	setze_lack(lack.lerp(RUSS, 0.35))
+	Einschuss.rauch(self, Vector3(1, 0, 0))
 	print("LALABERG_AUTO ausgeschaltet art=%d bei %s" % [art, global_position])
 
 

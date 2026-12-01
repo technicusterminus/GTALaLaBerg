@@ -149,7 +149,9 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	leben = 0.0
 	engine_force = 0.0
-	setze_lack(Color(0.06, 0.055, 0.05))
+	# Der Motor qualmt, der Lack verrusst nur leicht (nicht schwarz umgefaerbt).
+	setze_lack(lack.lerp(Color(0.06, 0.055, 0.05), 0.35))
+	Einschuss.rauch(self, Vector3(0, 0, -1))
 	print("LALABERG_WAGEN ausgeschaltet art=%d" % art)
 
 
@@ -255,9 +257,10 @@ func geschwindigkeit_ms() -> Vector3:
 	return linear_velocity
 
 
-## Ein Paintball-Treffer faerbt den fahrbaren Wagen um.
-func erhalte_farbe(farbe: Color, _richtung: Vector3) -> void:
-	setze_lack(farbe)
+## Ein Treffer: Einschussloch (setzt farbkugel.gd) und etwas Schaden - umlackiert wird nur
+## in der Lackiererei.
+func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
+	verletze(3.0, richtung, Schaden.Art.BESCHUSS)
 
 
 func setze_lack(farbe: Color) -> void:

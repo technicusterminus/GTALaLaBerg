@@ -30,6 +30,7 @@ var revier := Revier.new()
 var moebel := Moebel.new()
 var platz := Platz.new()
 var drehbuch := Drehbuch.new()
+var stadtklang := Stadtklang.new()
 var auto: Auto
 var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
@@ -65,6 +66,7 @@ func _ready() -> void:
 	add_child(moebel)
 	platz.stadt = stadt
 	add_child(platz)
+	add_child(stadtklang)
 	add_child(kamera)
 	add_child(spieler)
 	add_child(hud)
@@ -665,6 +667,7 @@ func _fps_messung() -> void:
 	await get_tree().create_timer(25.0).timeout
 	for i in 12:
 		await get_tree().create_timer(1.0).timeout
+		print("LALABERG_TON pegel=%.1f dB" % AudioServer.get_bus_peak_volume_left_db(0, 0))
 		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk" % [25 + i,
 				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,

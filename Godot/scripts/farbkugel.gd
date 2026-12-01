@@ -85,8 +85,13 @@ func _aufprall(treffer: Dictionary) -> void:
 	var normale: Vector3 = treffer["normal"]
 	var ziel: Object = treffer["collider"]
 	print("LALABERG_FARBKLECKS bei %s auf %s" % [ort, ziel.name if ziel is Node else "?"])
-	_setze_klecks(ort, normale, ziel)
-	Ton.einmal(get_tree(), "SFX_Klecks", ort, -4.0, randf_range(0.9, 1.1))
+	# Fahrzeuge bekommen Einschussloecher mit Funken, keine Farbe (Einschuss).
+	if ziel is Verkehrsauto or ziel is Auto or ziel is Sonderfahrzeug:
+		Einschuss.setze(ziel as Node3D, ort, normale)
+		Ton.einmal(get_tree(), "SFX_Klecks", ort, -6.0, randf_range(2.0, 2.6))
+	else:
+		_setze_klecks(ort, normale, ziel)
+		Ton.einmal(get_tree(), "SFX_Klecks", ort, -4.0, randf_range(0.9, 1.1))
 	var baum := get_tree()
 	# Wahrzeichen des Farbkriegs und Scheiben der Schiessbude.
 	baum.call_group("revier", "markiere", ziel, farbe)
