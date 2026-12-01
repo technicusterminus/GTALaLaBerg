@@ -101,9 +101,7 @@ def baue():
     # Stufe und Becken.
     prisma(bm, S, 3.25, 3.15, 0.0, 0.16)
     ring_wand(bm, S, 2.85, 2.55, 0.16, 0.80)
-    prisma(bm, S, 2.98, 2.98, 0.80, 0.90)                      # Randplatte, steht vor
-    # Die Randplatte ist voll - der Wasserspiegel liegt knapp darunter und
-    # deckt die Mitte ab; die Platte selbst wird innen vom Wasser verdeckt.
+    ring_wand(bm, S, 2.98, 2.54, 0.80, 0.90)                   # Offener Beckenrand
     prisma(bm, W, 2.56, 2.56, 0.16, 0.86)                      # Wasser, Oberflaeche bei 0,86
 
     # Brunnenstock mit vier Speiern.

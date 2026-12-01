@@ -248,7 +248,12 @@ func _baue_sektor(d: Dictionary) -> void:
 		var felder := []
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
-		felder[Mesh.ARRAY_INDEX] = a["idx"]
+		var indizes: PackedInt32Array = a["idx"]
+		if k == Vector2i(-1, -1):
+			indizes = HauptplatzFronten.freigestellte_front(a["pos"], indizes, meta_art)
+			if indizes.is_empty():
+				continue
+		felder[Mesh.ARRAY_INDEX] = indizes
 		if a.has("uv"):
 			felder[Mesh.ARRAY_TEX_UV] = a["uv"]
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)

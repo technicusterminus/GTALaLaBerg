@@ -106,6 +106,26 @@ void segmentbogen(vec2 p, out float stein, out float fuge) {
 			* smoothstep(0.0, 0.14, fs) * smoothstep(1.0, 0.86, fs);
 }
 
+// Geräuscharmes Granitpflaster am Hauptplatz, mit schmalen, alternden Fugen.
+bool am_hauptplatz(vec2 p) {
+	return p.x > -45.0 && p.x < 48.0 && p.y > -60.0 && p.y < 58.0
+			&& p.y > -52.5 + 0.46 * p.x && p.y < 21.0 - p.x * 0.91;
+}
+
+vec3 hauptplatz_granit(vec2 p, float abstand) {
+	vec2 raster = vec2(dot(p, vec2(0.97, 0.24)), dot(p, vec2(-0.24, 0.97))) / vec2(0.19, 0.12);
+	vec2 aa = clamp(fwidth(raster) * 0.55, vec2(0.012), vec2(0.30));
+	raster.x += mod(floor(raster.y), 2.0) * 0.50;
+	vec2 zelle = floor(raster);
+	vec2 rand = min(fract(raster), 1.0 - fract(raster));
+	float neben = smoothstep(0.038 - aa.x, 0.038 + aa.x, rand.x);
+	float quer = smoothstep(0.047 - aa.y, 0.047 + aa.y, rand.y);
+	float detail = (1.0 - smoothstep(12.0, 43.0, abstand)) * (1.0 - smoothstep(0.12, 0.30, max(aa.x, aa.y)));
+	float stein = hash21(zelle + vec2(9.0, 23.0));
+	vec3 grund = vec3(0.236, 0.222, 0.200) * (0.87 + 0.20 * rauschen(p * 0.19));
+	return grund * (1.0 + detail * (0.11 * (stein - 0.5) - 0.27 * (1.0 - neben * quer)));
+}
+
 // Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
 // gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
 vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
@@ -397,15 +417,23 @@ void fragment() {
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
 		float licht_an = step(0.62, hash21(nr + vec2(5.0, 41.0)));
 		vec3 lampe = vec3(1.0, 0.64, 0.34) * (0.5 + 0.7 * hash21(nr + vec2(8.0, 2.0)));
-		leuchten += lampe * nacht * (glas * licht_an * nah * 0.55 + anteil_fenster * 0.08 * (1.0 - nah));
+		leuchten += lampe * nacht * (glas * licht_an * nah * 0.55 + anteil_fenster * 0.08 * (1.0 - nah)) * (1.0 - turm);
 
 		// Schmalzturm: rotbrauner Backstein in Laeufern, oben das Zifferblatt.
 		if (turm > 0.0) {
-			float lage = floor(welt.y / 0.085);
-			float z = u / 0.28 + 0.5 * mod(lage, 2.0);
-			float fuge = step(0.12, fract(welt.y / 0.085)) * step(0.06, fract(z));
-			vec3 ziegel = vec3(0.30, 0.10, 0.05) * (0.75 + 0.45 * hash21(vec2(floor(z), lage)));
-			vec3 turmfarbe = mix(vec3(0.42, 0.36, 0.30), ziegel, mix(1.0, fuge, nah));
+			vec2 raster = vec2(u / 0.28, welt.y / 0.085);
+			vec2 aa_ziegel = max(fwidth(raster) * 0.5, vec2(0.009));
+			float lage = floor(raster.y);
+			raster.x += 0.5 * mod(lage, 2.0);
+			vec2 rand = min(fract(raster), 1.0 - fract(raster));
+			float binder = smoothstep(0.033 - aa_ziegel.x, 0.033 + aa_ziegel.x, rand.x);
+			float lager = smoothstep(0.062 - aa_ziegel.y, 0.062 + aa_ziegel.y, rand.y);
+			float detail = 1.0 - smoothstep(0.15, 0.46, max(aa_ziegel.x, aa_ziegel.y));
+			float patina = rauschen(vec2(u, welt.y) * 0.43);
+			vec3 grundton = vec3(0.28, 0.103, 0.055) * (0.81 + 0.24 * patina);
+			vec3 ziegel = grundton * (0.85 + 0.30 * hash21(vec2(floor(raster.x), lage)));
+			vec3 verband = mix(vec3(0.37, 0.28, 0.20), ziegel, binder * lager);
+			vec3 turmfarbe = mix(grundton * 1.07, verband, detail);
 			// Zifferblatt: weisser Ring, dunkles Feld, goldene Zeiger und Ziffern.
 			// Die Mitte je Turmseite liegt in der Seitenmitte - genaehert ueber die
 			// Lage relativ zur Turmachse.
@@ -416,7 +444,6 @@ void fragment() {
 			float blatt = step(r, 1.45);
 			float ring = step(1.25, r) * blatt;
 			float stunden = step(1.0, r) * step(r, 1.22) * step(0.92, cos(atan(q.x, q.y) * 12.0));
-			float a = TIME * 0.0;  // feste Zeit genuegt - Viertel nach zehn
 			float zeiger1 = step(abs(dot(q, vec2(cos(0.5), -sin(0.5)))), 0.06) * step(0.0, dot(q, vec2(sin(0.5), cos(0.5)))) * step(r, 0.75);
 			float zeiger2 = step(abs(dot(q, vec2(cos(-1.4), -sin(-1.4)))), 0.04) * step(0.0, dot(q, vec2(sin(-1.4), cos(-1.4)))) * step(r, 1.1);
 			vec3 uhr = vec3(0.04, 0.06, 0.10);
@@ -462,7 +489,10 @@ void fragment() {
 		// draussen Gehwegplatten.
 		float nah = 1.0 - smoothstep(70.0, 170.0, abs(abstand));
 		vec3 granit = vec3(0.17, 0.165, 0.155);
-		if (altstadt > 0.5) {
+		if (am_hauptplatz(welt.xz)) {
+			c = hauptplatz_granit(welt.xz, abstand);
+			rau = 0.83;
+		} else if (altstadt > 0.5) {
 			float stein, fuge;
 			segmentbogen(welt.xz, stein, fuge);
 			vec3 s = granit * (0.62 + 0.55 * stein);

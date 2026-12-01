@@ -1,154 +1,204 @@
 class_name Platz
 extends Node
-## Leben auf dem Hauptplatz, nach den Fotos: Markisen ueber den Laeden, davor
-## Cafes mit Marktschirmen, Bistrotischen und Stuehlen, dazwischen Blumenkuebel
-## und Baenke. Die Modelle baut Tools/baue_platzmoebel.py.
-##
-## Verteilt wird entlang des Platzumrisses aus orte.json: alle 7 m ein Strahl
-## waagerecht zur Hausfront. Trifft er eine Wand, sitzt dort die Markise und
-## davor auf dem Pflaster das Cafe; trifft er nichts (eine Gasse muendet), bleibt
-## die Stelle frei. Gesetzt wird einmal, sobald die vier Sektoren um den Platz
-## samt Kollision stehen - der Platz liegt genau auf einer Sektorgrenze.
+## Hauptplatz in vier Sektoren. Erst nach dem Laden den Belag unter den Fronten abfragen.
 
-const SCHRITT_M := 7.0
+const SEKTOREN := ["S_N1_N1", "S_N1_P0", "S_P0_N1", "S_P0_P0"]
 
 var stadt: Stadt
-var gesetzt := {}              ## Modellname -> Anzahl, fuer Pruefung und Fotomodus
-
-var _umriss: Array[Vector2] = []
+var gesetzt := {}
 var _netze := {}
 var _fertig := false
+var _raum: PhysicsDirectSpaceState3D
+var _wurzel: Node3D
+var _leuchten: Array[OmniLight3D] = []
+var _takt := 0.0
 
 
 func _ready() -> void:
-	var o = JSON.parse_string(FileAccess.get_file_as_string("res://daten/orte.json"))
-	if o == null:
-		return
-	for p: Dictionary in o["plaetze"]:
-		if p["n"] == "Hauptplatz":
-			var z: Array = p["p"]
-			for i in range(0, z.size() - 1, 2):
-				_umriss.append(Vector2(z[i], z[i + 1]) / 100.0)
-	for name in ["Sonnenschirm", "Bistrotisch", "Stuhl", "Blumenkuebel", "Bank", "Markise"]:
-		var pfad := "res://daten/modelle/Platz_%s.glb" % name
-		if ResourceLoader.exists(pfad):
-			var szene := (load(pfad) as PackedScene).instantiate()
-			var mis := szene.find_children("*", "MeshInstance3D", true, false)
-			if mis.size() > 0:
-				_netze[name] = (mis[0] as MeshInstance3D).mesh
-			szene.free()
-	if _umriss.size() >= 3 and _netze.size() == 6:
-		stadt.sektor_bereit.connect(_sektor_bereit)
+	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
 func _sektor_bereit(_id: String) -> void:
 	if _fertig:
 		return
-	# Alle Sektoren, die der Platz beruehrt, muessen stehen.
-	var noetig := {}
-	for p in _umriss:
-		noetig[stadt.sektor_an(Vector3(p.x, 0, p.y))] = true
-	for k: Vector2i in noetig:
-		var e: Dictionary = stadt.eintrag_fuer(Vector3((k.x + 0.5) * stadt.sektorgroesse, 0, (k.y + 0.5) * stadt.sektorgroesse))
-		if e.is_empty() or not stadt.ist_geladen(e["id"]):
+	for id: String in SEKTOREN:
+		if not stadt.ist_geladen(id):
 			return
 	_fertig = true
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	_verteile()
+	_raum = stadt.get_world_3d().direct_space_state
+	_wurzel = Node3D.new()
+	_wurzel.name = "Hauptplatz"
+	stadt.add_child(_wurzel)
+	var anzahl := HauptplatzFronten.new().baue(_wurzel, boden)
+	_ausstatten()
+	for licht: OmniLight3D in _wurzel.find_children("*", "OmniLight3D", true, false):
+		_leuchten.append(licht)
+	_raum = null
+	print("LALABERG_PLATZ Fronten=", anzahl, " Moebel=", gesetzt)
 
 
-func _verteile() -> void:
-	var raum := stadt.get_world_3d().direct_space_state
+func boden(p: Vector2) -> float:
+	var raum := _raum if _raum != null else stadt.get_world_3d().direct_space_state
+	# Start niedrig genug für Arkaden und Überhänge, hoch genug für die Ostseite.
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 18, p.y), Vector3(p.x, 3, p.y), 1)
+	var t := raum.intersect_ray(q)
+	if t.is_empty() or t["normal"].y < 0.70:
+		return NAN
+	return t["position"].y
+
+
+func _process(delta: float) -> void:
+	if _wurzel == null:
+		return
+	_takt -= delta
+	if _takt > 0.0:
+		return
+	_takt = 0.25
+	var kamera := get_viewport().get_camera_3d()
+	if kamera == null:
+		return
+	_wurzel.visible = kamera.global_position.distance_squared_to(Vector3(-4, 9, -12)) < 260.0 ** 2
+	if not _wurzel.visible:
+		return
+	for l in _leuchten:
+		var abstand := l.global_position.distance_squared_to(kamera.global_position)
+		var nacht := smoothstep(0.37, 0.9, Wetter.nachtwert)
+		l.light_energy = float(l.get_meta("nachtstaerke", 0.8)) * nacht * (1.0 - smoothstep(900.0, 2800.0, abstand))
+
+
+func _ausstatten() -> void:
 	var lagen := {}
-	for name: String in _netze:
-		lagen[name] = [] as Array[Transform3D]
-	var n := _umriss.size()
-	for i in n:
-		var a := _umriss[i]
-		var b := _umriss[(i + 1) % n]
-		var laenge := a.distance_to(b)
-		if laenge < SCHRITT_M:
+	for name: String in ["Sonnenschirm", "Bistrotisch", "Stuhl", "Bank"]:
+		var pfad := "res://daten/modelle/Platz_%s.glb" % name
+		var modell := load(pfad) as PackedScene if ResourceLoader.exists(pfad) else null
+		if modell != null:
+			var szene := modell.instantiate()
+			var teile := szene.find_children("*", "MeshInstance3D", true, false)
+			if not teile.is_empty():
+				_netze[name] = (teile[0] as MeshInstance3D).mesh
+			szene.free()
+		lagen[name] = []
+	var bauteil := Brueckenmodell.new()
+	var terrassendetails := Node3D.new()
+	terrassendetails.name = "Tassen und Speisekarten"
+	_wurzel.add_child(terrassendetails)
+	var tasse := CylinderMesh.new()
+	tasse.height = 0.09
+	tasse.top_radius = 0.049
+	tasse.bottom_radius = 0.039
+	tasse.radial_segments = 9
+	var keramik := Brueckenmodell._material("#eee1c6", 0.43)
+	var speisekarte := Brueckenmodell._material("#7f6552")
+	for t: Array in HauptplatzDaten.TERRASSEN:
+		var p: Vector2 = t[0]
+		var richtung := Vector2.from_angle(t[1])
+		var h := boden(p)
+		if is_nan(h):
 			continue
-		var d := (b - a) / laenge
-		var innen := Vector2(-d.y, d.x)       # der Umriss laeuft gegen den Uhrzeigersinn
-		var s := SCHRITT_M * 0.5
-		var k := 0
-		while s < laenge - SCHRITT_M * 0.3:
-			var p := a + d * s
-			k += 1
-			s += SCHRITT_M
-			var boden := _boden(raum, p + innen * 4.0)
-			if is_nan(boden):
+		_schirm(p, h, t[1], t[2])
+		for i in int(t[3]):
+			var e: Vector2 = p + richtung * ((float(i) - (float(t[3]) - 1) * 0.5) * 1.47)
+			var y := boden(e)
+			if is_nan(y):
 				continue
-			# Die Hausfront: waagerechter Strahl in drei Metern Hoehe nach aussen.
-			var von := Vector3(p.x + innen.x * 6.0, boden + 3.0, p.y + innen.y * 6.0)
-			var nach := Vector3(p.x - innen.x * 5.0, boden + 3.0, p.y - innen.y * 5.0)
-			var q := PhysicsRayQueryParameters3D.create(von, nach)
-			q.collision_mask = 1
-			var wand := raum.intersect_ray(q)
-			if wand.is_empty():
-				continue  # eine Gasse muendet hier
-			var front := Vector2(wand["position"].x, wand["position"].z)
-			var richtung := Vector2(wand["normal"].x, wand["normal"].z).normalized()
-			if richtung.dot(innen) < 0.3:
-				continue
-			var gierung := atan2(-richtung.x, -richtung.y)   # Modellvorderseite (-Z) zum Platz
-			var basis := Basis(Vector3.UP, gierung)
-			var los := hash(Vector2i(i, k)) % 100
-			var boden_front := _boden(raum, front + richtung * 1.2)
-			if is_nan(boden_front):
-				continue
-			# Markise ueber dem Laden: gut die Haelfte der Fronten.
-			if los < 60:
-				lagen["Markise"].append(Transform3D(basis, Vector3(front.x, boden_front + 3.15, front.y) + Vector3(richtung.x, 0, richtung.y) * 0.05))
-			if los < 38:
-				# Cafe: Schirm 3,2 m vor der Front, darunter zwei Tische mit Stuehlen.
-				var mitte := front + richtung * 3.3
-				var y := _boden(raum, mitte)
-				if is_nan(y):
-					continue
-				lagen["Sonnenschirm"].append(Transform3D(basis, Vector3(mitte.x, y, mitte.y)))
-				for seite: float in [-0.85, 0.85]:
-					var t: Vector2 = mitte + d * seite
-					lagen["Bistrotisch"].append(Transform3D(basis, Vector3(t.x, y, t.y)))
-					for w: float in [0.0, 2.1, 4.2]:
-						var wink: float = gierung + w + float(los) * 0.01
-						var stuhl: Vector2 = t + Vector2(sin(wink), cos(wink)) * 0.55
-						lagen["Stuhl"].append(Transform3D(Basis(Vector3.UP, wink + PI), Vector3(stuhl.x, y, stuhl.y)))
-			elif los < 62:
-				var kp := front + richtung * 0.8
-				var y := _boden(raum, kp)
-				if not is_nan(y):
-					lagen["Blumenkuebel"].append(Transform3D(basis, Vector3(kp.x, y, kp.y)))
-			elif los < 74:
-				var bp := front + richtung * 1.4
-				var y := _boden(raum, bp)
-				if not is_nan(y):
-					lagen["Bank"].append(Transform3D(basis, Vector3(bp.x, y, bp.y)))
-	for name: String in lagen:
-		var liste: Array[Transform3D] = lagen[name]
+			_lage(lagen, "Bistrotisch", e, y, t[1] + i * 0.14)
+			for winkel: float in [-1.57, 1.57]:
+				var s: Vector2 = e + richtung.rotated(winkel + i * 0.10) * 0.58
+				var sy := boden(s)
+				if not is_nan(sy):
+					_lage(lagen, "Stuhl", s, sy, t[1] + winkel)
+			var tp := Vector3(e.x, y + 0.79, e.y)
+			bauteil._modell(terrassendetails, tasse, keramik).position = tp + Vector3(0.21, 0.04, 0.11)
+			bauteil._quader(terrassendetails, tp - Vector3(0.12, 0.02, 0.10),
+					Vector3(0.16, 0.019, 0.22), speisekarte).rotation.y = i + 0.17
+	for bank: Array in HauptplatzDaten.BAENKE:
+		var p: Vector2 = bank[0]
+		var y := boden(p)
+		if not is_nan(y):
+			_lage(lagen, "Bank", p, y, bank[1])
+			_moebelkollision(Vector3(p.x, y + 0.29, p.y), Vector3(1.73, 0.58, 0.48), bank[1])
+	for p: Vector2 in [Vector2(-8.6, -16.9), Vector2(-7.0, -1.1), Vector2(6.8, -7.4),
+			Vector2(15.1, -19.3), Vector2(-32.0, 17.0), Vector2(-31.0, -31.0), Vector2(31.3, -23.7)]:
+		var y := boden(p)
+		if not is_nan(y):
+			_pflanzkuebel(bauteil, p, y)
+	for name: String in ["Bistrotisch", "Stuhl", "Bank"]:
+		var liste: Array = lagen[name]
 		gesetzt[name] = liste.size()
-		if liste.is_empty():
+		if liste.is_empty() or not _netze.has(name):
 			continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = _netze[name]
 		mm.instance_count = liste.size()
-		for j in liste.size():
-			mm.set_instance_transform(j, liste[j])
+		for i in liste.size():
+			mm.set_instance_transform(i, liste[i])
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
 		inst.name = "Platz_" + name
-		inst.visibility_range_end = 400.0
-		stadt.add_child(inst)
-	print("LALABERG_PLATZ %s" % gesetzt)
+		inst.visibility_range_end = 210.0
+		_wurzel.add_child(inst)
 
 
-func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 200, p.y), Vector3(p.x, -50, p.y))
-	q.collision_mask = 1
-	var t := raum.intersect_ray(q)
-	if t.is_empty() or t["normal"].y < 0.85:
-		return NAN
-	return t["position"].y
+func _lage(lagen: Dictionary, name: String, p: Vector2, y: float, winkel: float) -> void:
+	lagen[name].append(Transform3D(Basis(Vector3.UP, winkel), Vector3(p.x, y, p.y)))
+
+
+func _moebelkollision(pos: Vector3, groesse: Vector3, winkel: float) -> void:
+	var koerper := StaticBody3D.new()
+	koerper.position = pos
+	koerper.rotation.y = winkel
+	var kollision := CollisionShape3D.new()
+	var form := BoxShape3D.new()
+	form.size = groesse
+	kollision.shape = form
+	koerper.add_child(kollision)
+	_wurzel.add_child(koerper)
+
+
+func _pflanzkuebel(bauteil: Brueckenmodell, p: Vector2, y: float) -> void:
+	var topf := Node3D.new()
+	topf.name = "Pflanzkuebel"
+	topf.position = Vector3(p.x, y, p.y)
+	topf.rotation.y = p.angle() * 0.3
+	_wurzel.add_child(topf)
+	var wand := Brueckenmodell._material("#686864" if p.x > 0.0 else "#81715c")
+	var erde := Brueckenmodell._material("#4e4437")
+	_moebelkollision(topf.position + Vector3.UP * 0.24, Vector3(0.75, 0.48, 0.57), topf.rotation.y)
+	bauteil._quader(topf, Vector3(0, 0.226, 0), Vector3(0.75, 0.452, 0.57), wand)
+	bauteil._quader(topf, Vector3(0, 0.438, 0), Vector3(0.73, 0.085, 0.54), wand)
+	bauteil._quader(topf, Vector3(0, 0.480, 0), Vector3(0.66, 0.025, 0.49), erde)
+	var strauch := Moebel.modell("Strauch")
+	if strauch != null:
+		var aabb := strauch.get_aabb()
+		for i in 3:
+			var inst := MeshInstance3D.new()
+			inst.mesh = strauch
+			var hoehe := (0.46 + i * 0.07) / maxf(0.1, aabb.size.y)
+			var breite := (0.45 + i * 0.045) / maxf(0.1, aabb.size.x)
+			inst.scale = Vector3(breite, hoehe, breite)
+			var mitte := aabb.get_center()
+			inst.position = Vector3(-0.22 + i * 0.22 - mitte.x * breite,
+					0.470 - aabb.position.y * hoehe, sin(i * 2.8) * 0.11 - mitte.z * breite)
+			inst.rotation.y = i * 1.74
+			topf.add_child(inst)
+	gesetzt["Blumenkuebel"] = gesetzt.get("Blumenkuebel", 0) + 1
+
+
+func _schirm(p: Vector2, y: float, winkel: float, farbe: String) -> void:
+	if not _netze.has("Sonnenschirm"):
+		return
+	var inst := MeshInstance3D.new()
+	inst.mesh = _netze["Sonnenschirm"]
+	inst.name = "Marktschirm"
+	inst.position = Vector3(p.x, y, p.y)
+	inst.rotation.y = winkel
+	inst.visibility_range_end = 210.0
+	for i in inst.mesh.get_surface_count():
+		var m := inst.mesh.surface_get_material(i)
+		if m != null and m.resource_name.begins_with("Schirmstoff"):
+			inst.set_surface_override_material(i, Brueckenmodell._material(farbe, 0.9))
+	_wurzel.add_child(inst)
+	gesetzt["Sonnenschirm"] = gesetzt.get("Sonnenschirm", 0) + 1

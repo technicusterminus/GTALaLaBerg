@@ -275,6 +275,17 @@ func _setze_brunnen() -> void:
 				k.roughness = 0.92
 				mi.set_surface_override_material(i, k)
 	stadt.add_child(szene)
+	# Der Beckenrand des Detailmodells liegt vor der alten Sektorkollision.
+	var rand := CylinderShape3D.new()
+	rand.radius = 2.80
+	rand.height = 0.90
+	var form := CollisionShape3D.new()
+	form.shape = rand
+	form.position.y = 0.45
+	var koerper := StaticBody3D.new()
+	koerper.name = "Beckenkollision"
+	koerper.add_child(form)
+	szene.add_child(koerper)
 	stadt.brunnen_als_modell = true
 
 
