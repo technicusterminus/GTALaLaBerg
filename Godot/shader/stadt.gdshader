@@ -52,6 +52,7 @@ float wert(vec2 p) {
 }
 
 #include "res://shader/rasen.gdshaderinc"
+#include "res://shader/naesse.gdshaderinc"
 
 float rauschen(vec2 p) {
 	return wert(p) * 0.5 + wert(p * 2.07) * 0.3 + wert(p * 4.3) * 0.2;
@@ -208,6 +209,9 @@ void fragment() {
 			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
 			rau = mix(0.55, 0.06, glas);
 			spek = mix(0.35, 0.95, glas);
+			// Nachts: Bueros und Flure kaltweiss, nicht ueberall.
+			float buero = step(0.5, hash21(vec2(floor(zg.x / 3.0), fn) + 3.0));
+			leuchten += vec3(0.80, 0.88, 1.0) * nacht * (glas * buero * 0.45 + zu_fein * 0.05);
 		} else if (fassade == 2) {
 			// Halle: Trapezblech mit senkrechten Rippen alle 25 cm, Schmutz- und Rostspuren.
 			float r = u / 0.25;
@@ -389,6 +393,11 @@ void fragment() {
 		c = mix(mix(c, mittel, zu_fein), wand, nah);
 		rau = mix(rau, 0.06, glas * nah);
 		spek = mix(spek, 0.95, glas * nah);
+		// Nachts brennt in gut jedem dritten Fenster Licht: warm, verschieden hell, hinter
+		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
+		float licht_an = step(0.62, hash21(nr + vec2(5.0, 41.0)));
+		vec3 lampe = vec3(1.0, 0.64, 0.34) * (0.5 + 0.7 * hash21(nr + vec2(8.0, 2.0)));
+		leuchten += lampe * nacht * (glas * licht_an * nah * 0.55 + anteil_fenster * 0.08 * (1.0 - nah));
 
 		// Schmalzturm: rotbrauner Backstein in Laeufern, oben das Zifferblatt.
 		if (turm > 0.0) {
@@ -503,6 +512,14 @@ void fragment() {
 		rau = mix(0.85, 0.12, glas);
 		spek = mix(0.3, 0.5, glas);
 		leuchten += innen * glas * 0.15;
+		// Schaufenster sind abends beleuchtet.
+		// Abends beleuchtet ist nur ein Teil der Laeden, und auch dort kein Leuchtkasten:
+		// Regalboeden, Auslagen und Lichtinseln aus dem Raum dahinter.
+		float regal = smoothstep(0.0, 0.05, fract(welt.y / 0.55)) * smoothstep(1.0, 0.9, fract(welt.y / 0.55));
+		float waren = 0.35 + 0.65 * wert(vec2(u * 2.3, welt.y * 3.1) + hj * 17.0);
+		float insel = 0.55 + 0.45 * sin(fj * 6.2832 * 2.0 + hj * 9.0);
+		vec3 schein = mix(vec3(1.0, 0.70, 0.42), vec3(0.92, 0.95, 1.0), step(0.8, hj));
+		leuchten += schein * glas * nacht * step(0.55, hj) * 0.10 * mix(0.25, 1.0, regal * waren) * insel;
 	} else if (stil == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================
 		float brett = fract(u / 0.13);
@@ -563,6 +580,9 @@ void fragment() {
 			rau = mix(0.42, 0.72, ton);
 			spek = mix(0.45, 0.25, ton);
 		}
+	}
+	if (stil != 2) {
+		nass(c, rau, spek, welt, wn);
 	}
 	ALBEDO = c;
 	ROUGHNESS = rau;

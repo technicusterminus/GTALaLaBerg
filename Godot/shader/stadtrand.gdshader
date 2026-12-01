@@ -35,6 +35,7 @@ float wert(vec2 p) {
 }
 
 #include "res://shader/rasen.gdshaderinc"
+#include "res://shader/naesse.gdshaderinc"
 
 float rechteck(vec2 p, vec2 halb, float aa) {
 	vec2 d = abs(p) - halb;
@@ -513,6 +514,9 @@ void fragment() {
 		}
 	}
 
+	if (stil != 2) {
+		nass(c, rau, glanz, welt, wn);
+	}
 	NORMAL = n;
 	ALBEDO = OUTPUT_IS_SRGB ? pow(c, vec3(1.0 / 2.2)) : c;
 	ROUGHNESS = rau;

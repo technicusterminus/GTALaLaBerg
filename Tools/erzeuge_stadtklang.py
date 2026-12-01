@@ -13,6 +13,8 @@ Alles nahtlos schleifbar (ganze Zahl von Perioden, weiche Naht), 44,1 kHz, 16 Bi
 - SFX_Voegel     Amsel, Spatz, Meise in Gaerten und Anlagen
 - SFX_Wind       Wind im Laub, in Boeen
 - SFX_Glocke     ein Schlag der grossen Glocke (Teiltoene wie eine gestimmte Kirchenglocke)
+- SFX_Regen      Landregen auf Pflaster und Daecher: dichtes Rauschen, einzelne Tropfen,
+                 hier und da eine Regenrinne, die plaetschert
 """
 import wave
 from pathlib import Path
@@ -205,6 +207,25 @@ def glocke(dauer=7.0):
     schreibe("SFX_Glocke", x + anschlag, 0.8)
 
 
+def regen(dauer=10.0):
+    n = int(SR * dauer)
+    t = np.arange(n) / SR
+    # Flaeche: viele kleine Einschlaege verschmelzen zu einem hellen Rauschen, darunter tiefer.
+    flaeche = filter_band(rng.standard_normal(n), 900, 9000) * 0.55 + filter_band(braun(n), 80, 700) * 2.2
+    flaeche *= 0.85 + 0.15 * np.sin(2 * np.pi * t / dauer * 3)
+    # Einzelne nahe Tropfen: kurze Klicks mit hellem Nachklang.
+    tropfen = np.zeros(n)
+    for _ in range(int(dauer * 55)):
+        i = rng.integers(0, n - 2000)
+        k = np.arange(1800)
+        f = rng.uniform(1800, 5200)
+        tropfen[i:i + 1800] += rng.uniform(0.2, 1.0) * np.sin(2 * np.pi * f * k / SR * (1 - k / 6000)) * np.exp(-k / rng.uniform(60, 220))
+    # Regenrinne: ein gluckerndes Plaetschern, leise.
+    rinne = filter_band(rng.standard_normal(n), 300, 1400) * (0.5 + 0.5 * np.sin(2 * np.pi * 7.3 * t) ** 8) * 0.4
+    x = flaeche + tropfen * 0.25 + rinne
+    schreibe("SFX_Regen", naht(x, 0.3), 0.6)
+
+
 if __name__ == "__main__":
     ZIEL.mkdir(exist_ok=True)
     rotor()
@@ -213,3 +234,4 @@ if __name__ == "__main__":
     voegel()
     wind()
     glocke()
+    regen()

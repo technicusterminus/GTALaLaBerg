@@ -1,0 +1,229 @@
+class_name Wetter
+extends Node
+## Tageszeit und Wetter fuer Landsberg am Lech.
+##
+## Die Sonne steht, wo sie Ende August in Landsberg steht (48 Grad Nord, Mittag um 13:20
+## Sommerzeit): morgens im Osten, abends tief im Westen ueber dem Lech. Je tiefer, desto
+## waermer und schwaecher das Licht, desto laenger die Schatten; nach Sonnenuntergang
+## Daemmerung, dann Mondlicht, und in der Stadt gehen die Fenster an (Shader-Wert nacht).
+## Regen zieht ab und zu auf: der Himmel wird grau, es rauscht, Strassen und Daecher werden
+## nass und spiegeln (Shader-Wert naesse), danach trocknet alles langsam ab.
+##
+## Tasten: T eine Stunde weiter, N Regen an/aus.
+## Kommandozeile: --zeit=19.5 (Uhrzeit, steht dann still), --regen, --nass=0.8
+
+const BREITE := 48.05
+const DEKLINATION := 9.0        ## Ende August
+const MITTAG := 13.33           ## wahrer Mittag in Sommerzeit (10,9 Grad Ost)
+const MOND := Vector3(0.35, 0.62, 0.45)
+
+## Uhrzeit 0..24 und wie schnell sie laeuft: eine Spielminute je Sekunde, ein Tag in 24 min.
+var stunde := 16.0
+var minuten_je_sekunde := 1.0
+var regen := 0.0                ## Regenstaerke jetzt 0..1
+var naesse := 0.0               ## wie nass die Stadt ist 0..1
+var _regen_ziel := 0.0
+var _regen_uhr := 0.0           ## Spielstunden bis zur naechsten Wetteraenderung
+var _zufall := RandomNumberGenerator.new()
+
+var sonne: DirectionalLight3D
+var env: Environment
+var himmel: ShaderMaterial
+var _tropfen: GPUParticles3D
+var _klang: AudioStreamPlayer
+var _schatten := true
+
+
+func richte_ein(s: DirectionalLight3D, e: Environment, h: ShaderMaterial) -> void:
+	sonne = s
+	env = e
+	himmel = h
+	_schatten = s.shadow_enabled
+	_zufall.seed = 20260801
+	_regen_uhr = _zufall.randf_range(1.5, 4.0)
+	var args := OS.get_cmdline_user_args()
+	# Rauchtest und Fotos: feste Zeit, damit Bilder vergleichbar bleiben.
+	if "--rauchtest" in args or "--foto" in args or "--fpsmessung" in args:
+		minuten_je_sekunde = 0.0
+	for a: String in args:
+		if a.begins_with("--zeit="):
+			stunde = fposmod(a.substr(7).to_float(), 24.0)
+			minuten_je_sekunde = 0.0
+		elif a == "--regen":
+			regen = 1.0
+			_regen_ziel = 1.0
+			naesse = 1.0
+		elif a.begins_with("--nass="):
+			naesse = clampf(a.substr(7).to_float(), 0.0, 1.0)
+	if minuten_je_sekunde == 0.0:
+		_regen_uhr = INF
+	_baue_regen()
+	_stelle()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match (event as InputEventKey).physical_keycode:
+		KEY_T:
+			stunde = fposmod(stunde + 1.0, 24.0)
+			_meldung("%02d:%02d Uhr" % [int(stunde), int(fmod(stunde, 1.0) * 60.0)])
+		KEY_N:
+			_regen_ziel = 0.0 if _regen_ziel > 0.5 else 1.0
+			_meldung("Regen zieht auf" if _regen_ziel > 0.5 else "Regen hoert auf")
+
+
+func _meldung(text: String) -> void:
+	for h in get_tree().get_nodes_in_group("hud"):
+		if h.has_method("zeige_rueckmeldung"):
+			h.zeige_rueckmeldung(text)
+			return
+
+
+func _process(delta: float) -> void:
+	var spielstunden := delta * minuten_je_sekunde / 60.0
+	stunde = fposmod(stunde + spielstunden, 24.0)
+	# Wetter: alle paar Spielstunden eine Aenderung; Regen dauert ein bis zweieinhalb Stunden.
+	_regen_uhr -= spielstunden
+	if _regen_uhr <= 0.0:
+		if _regen_ziel > 0.5:
+			_regen_ziel = 0.0
+			_regen_uhr = _zufall.randf_range(3.0, 9.0)
+		else:
+			_regen_ziel = _zufall.randf_range(0.5, 1.0)
+			_regen_uhr = _zufall.randf_range(1.0, 2.5)
+	regen = move_toward(regen, _regen_ziel, delta * 0.06)
+	# Nass wird es schnell (eine knappe Minute), trocken langsam (gut vier Minuten).
+	if regen > 0.05:
+		naesse = minf(1.0, naesse + delta * 0.02 * regen)
+	else:
+		naesse = maxf(0.0, naesse - delta * 0.004)
+	_stelle()
+	_regen_folgen()
+
+
+## Richtung zur Sonne (x Ost, -z Nord) und ihre Hoehe in Grad.
+func sonnenstand() -> Array:
+	var phi := deg_to_rad(BREITE)
+	var dek := deg_to_rad(DEKLINATION)
+	var hw := deg_to_rad((stunde - MITTAG) * 15.0)
+	var sin_e := sin(phi) * sin(dek) + cos(phi) * cos(dek) * cos(hw)
+	var e := asin(clampf(sin_e, -1.0, 1.0))
+	var cos_a := (sin(dek) - sin(e) * sin(phi)) / maxf(cos(e) * cos(phi), 1e-4)
+	var a := acos(clampf(cos_a, -1.0, 1.0))
+	if hw > 0.0:
+		a = TAU - a
+	var richtung := Vector3(sin(a) * cos(e), sin(e), -cos(a) * cos(e))
+	return [richtung, rad_to_deg(e)]
+
+
+func _stelle() -> void:
+	if sonne == null:
+		return
+	var stand := sonnenstand()
+	var zur_sonne: Vector3 = stand[0]
+	var hoehe: float = stand[1]
+	var grau := clampf(regen * 1.2, 0.0, 1.0)           # Bewoelkung durch Regen
+	var tag := smoothstep(-6.0, 8.0, hoehe)               # 0 Nacht .. 1 Tag (mit Daemmerung)
+	var gold := smoothstep(25.0, 4.0, hoehe) * smoothstep(-5.0, 1.0, hoehe)   # Abend-/Morgenlicht
+
+	# Licht: ueber dem Horizont die Sonne, darunter der Mond.
+	var licht_dir := zur_sonne if hoehe > -3.0 else MOND.normalized()
+	if absf(licht_dir.y) > 0.999:
+		licht_dir = (licht_dir + Vector3(0.01, 0, 0)).normalized()
+	sonne.global_basis = Basis.looking_at(-licht_dir, Vector3.UP)
+	var farbe := Color(1.0, 0.96, 0.90)
+	farbe = farbe.lerp(Color(1.0, 0.80, 0.58), smoothstep(30.0, 10.0, hoehe))
+	farbe = farbe.lerp(Color(1.0, 0.52, 0.26), smoothstep(8.0, 0.0, hoehe))
+	var kraft := 1.75 * pow(smoothstep(-3.0, 22.0, hoehe), 0.7)
+	if hoehe <= -3.0:
+		farbe = Color(0.55, 0.66, 0.95)
+		kraft = 0.16 * smoothstep(-3.0, -9.0, hoehe)
+	sonne.light_color = farbe
+	sonne.light_energy = kraft * (1.0 - 0.82 * grau)
+	sonne.shadow_enabled = _schatten and sonne.light_energy > 0.05
+
+	# Himmel: Tagesblau, Abendglut am Horizont, Daemmerungsblau, Nacht; Regen macht ihn grau.
+	var zenit := Color(0.12, 0.33, 0.78)
+	var horizont := Color(0.60, 0.75, 0.93)
+	zenit = zenit.lerp(Color(0.16, 0.28, 0.60), gold)
+	horizont = horizont.lerp(Color(1.0, 0.60, 0.36), gold * 0.85)
+	var nacht_z := Color(0.006, 0.012, 0.035)
+	var nacht_h := Color(0.03, 0.045, 0.085)
+	var daemmer := smoothstep(2.0, -8.0, hoehe)
+	zenit = zenit.lerp(nacht_z, daemmer)
+	horizont = horizont.lerp(nacht_h.lerp(Color(0.30, 0.22, 0.32), smoothstep(-10.0, -2.0, hoehe) * 0.6), daemmer)
+	var grau_z := Color(0.36, 0.38, 0.41).lerp(Color(0.02, 0.025, 0.03), 1.0 - tag)
+	var grau_h := Color(0.52, 0.54, 0.57).lerp(Color(0.035, 0.04, 0.05), 1.0 - tag)
+	zenit = zenit.lerp(grau_z, grau)
+	horizont = horizont.lerp(grau_h, grau)
+	if himmel != null:
+		himmel.set_shader_parameter("zenit", Vector3(zenit.r, zenit.g, zenit.b))
+		himmel.set_shader_parameter("horizont", Vector3(horizont.r, horizont.g, horizont.b))
+		himmel.set_shader_parameter("wolken_menge", lerpf(0.45, 1.0, grau))
+		himmel.set_shader_parameter("wolken_licht", lerpf(1.0, 0.45, grau) * lerpf(0.12, 1.0, tag))
+
+	# Umgebung: nachts kuehl und dunkel, aber spielbar (das Auge gewoehnt sich: Belichtung).
+	env.ambient_light_energy = lerpf(0.09, 0.55, tag) * lerpf(1.0, 1.25, grau)
+	env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(Color(0.60, 0.55, 0.48), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
+	env.tonemap_exposure = lerpf(1.45, 0.9, tag) * lerpf(1.0, 1.15, grau)
+	env.fog_light_color = Color(0.05, 0.06, 0.10).lerp(Color(0.66, 0.76, 0.90).lerp(Color(0.95, 0.70, 0.50), gold), tag).lerp(Color(0.55, 0.57, 0.60) * lerpf(0.1, 1.0, tag), grau)
+	env.fog_density = lerpf(0.0002, 0.0022, grau)
+	env.ssr_enabled = _schatten and naesse > 0.12
+	RenderingServer.global_shader_parameter_set("naesse", naesse)
+	# Fenster gehen in der Daemmerung an, bei dunklem Regenwetter auch tagsueber ein paar.
+	var licht := maxf(smoothstep(4.0, -4.0, hoehe), grau * 0.3)
+	RenderingServer.global_shader_parameter_set("nacht", licht)
+
+
+func _baue_regen() -> void:
+	_tropfen = GPUParticles3D.new()
+	_tropfen.name = "Regen"
+	_tropfen.amount = 9000
+	_tropfen.lifetime = 1.1
+	_tropfen.local_coords = false
+	_tropfen.emitting = false
+	_tropfen.visibility_aabb = AABB(Vector3(-40, -40, -40), Vector3(80, 80, 80))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(22, 1, 22)
+	pm.direction = Vector3(0.08, -1, 0.03)
+	pm.spread = 2.0
+	pm.initial_velocity_min = 13.0
+	pm.initial_velocity_max = 16.0
+	pm.gravity = Vector3(0, -6, 0)
+	_tropfen.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.01, 0.38)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.70, 0.74, 0.80, 0.13)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	q.material = m
+	_tropfen.draw_pass_1 = q
+	_tropfen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_tropfen)
+	var s := Ton.strom("SFX_Regen", true)
+	if s != null:
+		_klang = AudioStreamPlayer.new()
+		_klang.stream = s
+		_klang.volume_db = -60.0
+		add_child(_klang)
+
+
+func _regen_folgen() -> void:
+	var kam := get_viewport().get_camera_3d()
+	if _tropfen != null:
+		_tropfen.emitting = regen > 0.03
+		_tropfen.amount_ratio = clampf(regen, 0.05, 1.0)
+		if kam != null:
+			var v := kam.global_position
+			_tropfen.global_position = Vector3(v.x, v.y + 12.0, v.z)
+	if _klang != null:
+		if regen > 0.02 and not _klang.playing:
+			_klang.play(randf() * 5.0)
+		elif regen <= 0.02 and _klang.playing:
+			_klang.stop()
+		_klang.volume_db = linear_to_db(maxf(regen, 0.001)) - 6.0

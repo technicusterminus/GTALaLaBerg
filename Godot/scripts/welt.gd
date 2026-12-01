@@ -16,6 +16,7 @@ var stadt := Stadt.new()
 var spieler := Spieler.new()
 var kamera := Kamera.new()
 var hud := Hud.new()
+var wetter := Wetter.new()
 var karte := Karte.new()
 var verkehr := Verkehr.new()
 var polizei := Polizei.new()
@@ -462,6 +463,7 @@ const FOTOS := {
 	"gasse": [Vector2(-6.0, -106.3), 1.7, Vector2(7.4, -145.5), 5.0],       # auf der Strasse (Netzknoten) zur Stadtpfarrkirche
 	"luft": [Vector2(90, 80), 75.0, Vector2(0, -10), 0.0],                  # Luftbild ueber dem Platz
 	"brunnen": [Vector2(9.5, -13.0), 1.7, Vector2(0.3, -5.2), 2.8],         # Marienbrunnen aus der Naehe
+	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
 	"west_hartmann": [Vector2(-1640, 60), 1.7, Vector2(-1500, -40), 3.0],
@@ -582,6 +584,9 @@ func _umgebung() -> void:
 	env.fog_light_color = Color(0.66, 0.76, 0.90)
 	env.fog_density = 0.0002
 	env.fog_aerial_perspective = 0.25
+	# Der Dunst liegt ueber der Stadt, nicht vor dem Himmel: sonst faerbt er ihn ganz ein
+	# (blass am Tag, einheitlich rosa am Abend).
+	env.fog_sky_affect = 0.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -599,6 +604,10 @@ func _umgebung() -> void:
 	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sonne.shadow_blur = 0.6
 	add_child(sonne)
+	# Tageszeit und Wetter stellen Sonne, Himmel und Umgebung von nun an selbst.
+	wetter.name = "Wetter"
+	add_child(wetter)
+	wetter.richte_ein(sonne, env, himmel)
 
 
 func _eingaben() -> void:
