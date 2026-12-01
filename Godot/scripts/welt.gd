@@ -30,6 +30,7 @@ var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
 var fassaden := Fassadendetail.new()
+var gras := Gras.new()
 var platz := Platz.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -68,6 +69,8 @@ func _ready() -> void:
 	add_child(moebel)
 	fassaden.stadt = stadt
 	add_child(fassaden)
+	gras.stadt = stadt
+	add_child(gras)
 	platz.stadt = stadt
 	add_child(platz)
 	add_child(stadtklang)

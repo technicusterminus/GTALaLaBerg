@@ -1,0 +1,254 @@
+class_name Gras
+extends Node
+## Echtes Gras um die Kamera: Bueschel aus einzelnen Halmen auf den Wiesenflaechen.
+##
+## Wiese ist, was die Shader als Rasen malen: Gelaendeflaechen (stil 1) in gruener Farbe,
+## in der Innenstadt wie am Stadtrand. Beim Laden eines Sektors merkt sich dieses Skript
+## deren Dreiecke in einem Raster aus 12-m-Zellen, dazu die harten Flaechen (Strasse, Platz,
+## Gehweg, Wasser), unter denen nichts waechst. Um die Kamera werden bis 45 m Zellen mit
+## Buescheln gefuellt (hoechstens drei je Bild), entfernte wieder geraeumt. Die Hoehe kommt
+## aus dem Dreieck selbst - kein Strahl noetig.
+
+const ZELLE := 12.0
+const WEIT := 36.0
+const DICHTE := 10.0                 ## Bueschel je Quadratmeter Wiese
+const JE_BILD := 3                   ## neue Zellen je Bild (Ruckeln beim Fahren vermeiden)
+
+var stadt: Stadt
+var bueschel_zahl := 0               ## gerade stehende Bueschel, fuer Rauchtest und Messung
+var _wiese := {}                     ## Sektorwurzel -> {Vector2i: Array [a, b, c, farbe]}
+var _hart := {}                      ## Sektorwurzel -> {Vector2i: Array [a, b, c]}
+var _zellen := {}                    ## Vector2i -> MultiMeshInstance3D
+var _netz: ArrayMesh
+var _material: ShaderMaterial
+var _uhr := 0.0
+
+
+func _ready() -> void:
+	_material = ShaderMaterial.new()
+	_material.shader = preload("res://shader/gras.gdshader")
+	_netz = _baue_bueschel()
+	stadt.sektor_bereit.connect(_sektor_bereit)
+
+
+func _sektor_bereit(id: String) -> void:
+	var wurzel := stadt.wurzel_von(id)
+	if wurzel == null:
+		return
+	var inst: MeshInstance3D = null
+	for k in wurzel.get_children():
+		if k is MeshInstance3D:
+			inst = k
+			break
+	if inst == null or not inst.mesh is ArrayMesh:
+		return
+	var wiese := {}
+	var hart := {}
+	var netz := inst.mesh as ArrayMesh
+	for s in netz.get_surface_count():
+		var m := netz.surface_get_material(s) as ShaderMaterial
+		if m == null:
+			continue
+		var stil = m.get_shader_parameter("stil")
+		var stil_i := 0 if stil == null else int(stil)
+		var farbe = m.get_shader_parameter("farbe")
+		var rand := m.shader.resource_path.ends_with("stadtrand.gdshader")
+		var ist_wiese := false
+		var basis := Vector3.ZERO
+		if stil_i == 1 and farbe is Vector3:
+			# stadt.gdshader rechnet sRGB -> linear, stadtrand.gdshader nimmt die Farbe linear.
+			var f: Vector3 = farbe
+			var lin := f if rand else Vector3(pow(f.x, 2.2), pow(f.y, 2.2), pow(f.z, 2.2))
+			ist_wiese = lin.y > lin.x * 1.05 and lin.y > lin.z
+			basis = lin
+		# Hart: Wasser, Pflaster, Strasse (Innenstadt); am Stadtrand alles Waagerechte ausser Gelaende.
+		var ist_hart: bool = stil_i in [2, 5, 6] if not rand else (m.get_shader_parameter("oben") == true and stil_i != 1)
+		if not ist_wiese and not ist_hart:
+			continue
+		var a := netz.surface_get_arrays(s)
+		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size() - 2, 3):
+			var p0 := pos[idx[i]]
+			var p1 := pos[idx[i + 1]]
+			var p2 := pos[idx[i + 2]]
+			var n := (p1 - p0).cross(p2 - p0)
+			if n.length_squared() < 1e-6:
+				continue
+			if ist_wiese and absf(n.normalized().y) < 0.85:
+				continue          # steile Boeschung: keine Halme
+			var ziel := wiese if ist_wiese else hart
+			var eintrag := [p0, p1, p2, basis]
+			var lo := Vector2i(floori(minf(p0.x, minf(p1.x, p2.x)) / ZELLE), floori(minf(p0.z, minf(p1.z, p2.z)) / ZELLE))
+			var hi := Vector2i(floori(maxf(p0.x, maxf(p1.x, p2.x)) / ZELLE), floori(maxf(p0.z, maxf(p1.z, p2.z)) / ZELLE))
+			if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 400:
+				continue          # riesige Dreiecke (Gelaendeplatte am Rand): auslassen
+			for zx in range(lo.x, hi.x + 1):
+				for zz in range(lo.y, hi.y + 1):
+					var k := Vector2i(zx, zz)
+					if not ziel.has(k):
+						ziel[k] = []
+					(ziel[k] as Array).append(eintrag)
+	if not wiese.is_empty():
+		_wiese[wurzel] = wiese
+		_hart[wurzel] = hart
+
+
+func _process(_delta: float) -> void:
+	var kam := get_viewport().get_camera_3d()
+	if kam == null:
+		return
+	var hier := kam.global_position
+	# Entladene Sektoren vergessen.
+	for w in _wiese.keys():
+		if not is_instance_valid(w):
+			_wiese.erase(w)
+			_hart.erase(w)
+	var mitte := Vector2i(floori(hier.x / ZELLE), floori(hier.z / ZELLE))
+	var r := int(ceil(WEIT / ZELLE))
+	# Zu weit weg: raeumen.
+	for k: Vector2i in _zellen.keys():
+		var zm := (Vector2(k) + Vector2(0.5, 0.5)) * ZELLE
+		if zm.distance_to(Vector2(hier.x, hier.z)) > WEIT + ZELLE:
+			var mi: MultiMeshInstance3D = _zellen[k]
+			if is_instance_valid(mi):
+				bueschel_zahl -= mi.multimesh.instance_count
+				mi.queue_free()
+			_zellen.erase(k)
+	# Fehlende Zellen in der Naehe fuellen, die naechsten zuerst.
+	var neu: Array = []
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var k := mitte + Vector2i(dx, dz)
+			if _zellen.has(k):
+				continue
+			var zm := (Vector2(k) + Vector2(0.5, 0.5)) * ZELLE
+			var d := zm.distance_to(Vector2(hier.x, hier.z))
+			if d <= WEIT + ZELLE * 0.5:
+				neu.append([d, k])
+	neu.sort_custom(func(a, b): return a[0] < b[0])
+	for i in mini(JE_BILD, neu.size()):
+		_fuelle(neu[i][1])
+
+
+func _fuelle(k: Vector2i) -> void:
+	var tris: Array = []
+	var harte: Array = []
+	for w in _wiese:
+		var z: Dictionary = _wiese[w]
+		if z.has(k):
+			tris.append_array(z[k])
+		var h: Dictionary = _hart[w]
+		if h.has(k):
+			harte.append_array(h[k])
+	if tris.is_empty():
+		_zellen[k] = null          # keine Wiese: merken, nicht wieder pruefen
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(k)
+	var lagen: Array[Transform3D] = []
+	var farben: Array[Color] = []
+	var n := int(ZELLE * ZELLE * DICHTE)
+	var x0 := k.x * ZELLE
+	var z0 := k.y * ZELLE
+	for i in n:
+		var p := Vector2(x0 + rng.randf() * ZELLE, z0 + rng.randf() * ZELLE)
+		var treffer = _hoehe(tris, p)
+		if treffer == null:
+			continue
+		var y: float = treffer[0]
+		# Unter Strasse, Platz oder Weg (die etwas hoeher liegen) waechst nichts.
+		var hart = _hoehe(harte, p)
+		if hart != null and float(hart[0]) > y - 0.3:
+			continue
+		var hoch := rng.randf_range(0.55, 1.25) * (0.75 + 0.5 * _wiesenhoehe(p))
+		var breit := rng.randf_range(0.8, 1.3)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(breit, hoch, breit))
+		lagen.append(Transform3D(b, Vector3(p.x, y - 0.02, p.y)))
+		var f: Vector3 = treffer[1]
+		farben.append(Color(f.x, f.y, f.z, 0.0))
+	if lagen.is_empty():
+		_zellen[k] = null
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _netz
+	mm.instance_count = lagen.size()
+	for i in lagen.size():
+		mm.set_instance_transform(i, lagen[i])
+		mm.set_instance_custom_data(i, farben[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_zellen[k] = mi
+	bueschel_zahl += lagen.size()
+
+
+## Hoehe und Grundfarbe der Flaeche bei p (x, z), oder null.
+func _hoehe(tris: Array, p: Vector2):
+	for t: Array in tris:
+		var a: Vector3 = t[0]
+		var b: Vector3 = t[1]
+		var c: Vector3 = t[2]
+		var a2 := Vector2(a.x, a.z)
+		var b2 := Vector2(b.x, b.z)
+		var c2 := Vector2(c.x, c.z)
+		if not Geometry2D.point_is_inside_triangle(p, a2, b2, c2):
+			continue
+		var bc := Geometry3D.get_triangle_barycentric_coords(Vector3(p.x, 0, p.y),
+				Vector3(a2.x, 0, a2.y), Vector3(b2.x, 0, b2.y), Vector3(c2.x, 0, c2.y))
+		return [a.y * bc.x + b.y * bc.y + c.y * bc.z, t[3] if t.size() > 3 else Vector3.ZERO]
+	return null
+
+
+## Gemaeht oder hoch gewachsen: grosse Flecken, wie die Maehfelder im Rasenshader.
+func _wiesenhoehe(p: Vector2) -> float:
+	var f := Vector2i(floori(p.x / 60.0), floori(p.y / 60.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(f) + 77
+	return 0.2 if rng.randf() > 0.45 else 1.0
+
+
+## Ein Bueschel: zehn Halme, schmal zulaufend, nach aussen gebogen. Vertexfarbe r: 0 unten,
+## 1 an der Spitze (fuer Farbverlauf und Wind im Shader). Hoehe um 0,18 m.
+func _baue_bueschel() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	for i in 16:
+		var w := rng.randf() * TAU
+		var r := rng.randf() * 0.14
+		var fuss := Vector3(cos(w) * r, 0, sin(w) * r)
+		var richtung := Vector3(cos(w), 0, sin(w))
+		var quer := Vector3(-sin(w + 0.4), 0, cos(w + 0.4))
+		var h := rng.randf_range(0.07, 0.17)
+		var neig := rng.randf_range(0.15, 0.55)
+		var breite := rng.randf_range(0.008, 0.014)
+		var punkte: Array[Vector3] = []
+		var t_werte := [0.0, 0.45, 0.8, 1.0]
+		for t: float in t_werte:
+			var bogen := richtung * neig * h * t * t
+			punkte.append(fuss + Vector3(0, h * t, 0) + bogen)
+		var links: Array[Vector3] = []
+		var rechts: Array[Vector3] = []
+		for j in 3:
+			var b: float = breite * (1.0 - float(t_werte[j]) * 0.85)
+			links.append(punkte[j] - quer * b)
+			rechts.append(punkte[j] + quer * b)
+		var nrm := quer.cross(Vector3.UP).normalized()
+		for j in 2:
+			_dreieck(st, links[j], rechts[j], links[j + 1], t_werte[j], t_werte[j], t_werte[j + 1], nrm)
+			_dreieck(st, rechts[j], rechts[j + 1], links[j + 1], t_werte[j], t_werte[j + 1], t_werte[j + 1], nrm)
+		_dreieck(st, links[2], rechts[2], punkte[3], t_werte[2], t_werte[2], 1.0, nrm)
+	return st.commit()
+
+
+func _dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ta: float, tb: float, tc: float, n: Vector3) -> void:
+	for p in [[a, ta], [b, tb], [c, tc]]:
+		st.set_color(Color(p[1], 0, 0))
+		st.set_normal(n)
+		st.add_vertex(p[0])
