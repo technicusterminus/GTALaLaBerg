@@ -24,5 +24,24 @@ void fragment() {
 	vec3 erde = mix(vec3(0.12,0.079,0.050), vec3(0.21,0.142,0.082), 0.27 + (korn * samen - 0.18)*detail);
 	vec3 kies = mix(vec3(0.27,0.24,0.19),vec3(0.53,0.49,0.40), 0.35 + (korn*(0.6+samen*0.4)-0.30)*detail);
 	ALBEDO = mix(erde,kies,COLOR.r);
+	if (COLOR.g > 0.25 && COLOR.b < 0.2) {
+		vec2 raster = UV / (COLOR.g < 0.5 ? vec2(0.22,0.11) : vec2(0.40,0.32));
+		float reihe = floor(raster.y);
+		vec2 pixel = clamp(fwidth(raster),vec2(0.002),vec2(0.45));
+		if (COLOR.g < 0.75) { raster.x += mod(reihe,2.0)*0.5; }
+		vec2 z = fract(raster)-0.5;
+		vec2 fug = smoothstep(vec2(0.481)-pixel*0.5,vec2(0.481)+pixel*0.5,abs(z));
+		float fugen = max(fug.x,fug.y);
+		float ton = zufall(floor(raster));
+		vec3 kern = mix(vec3(0.30,0.18,0.12),vec3(0.44,0.30,0.22),ton);
+		if (COLOR.g >= 0.5) { kern = mix(vec3(0.29,0.28,0.24),vec3(0.38,0.37,0.33),ton); }
+		vec3 belag = mix(kern,vec3(0.15,0.14,0.12),0.65*fugen);
+		if (COLOR.g > 0.75) {
+			vec2 loch = abs(fract(raster*2.0)-0.5);
+			float gras = 1.0-smoothstep(0.22-max(pixel.x,pixel.y),0.26+max(pixel.x,pixel.y),max(loch.x,loch.y));
+			belag = mix(belag,vec3(0.12,0.16,0.072),gras);
+		}
+		ALBEDO = belag * (0.94+0.12*korn);
+	}
 	ROUGHNESS = 0.94;
 }

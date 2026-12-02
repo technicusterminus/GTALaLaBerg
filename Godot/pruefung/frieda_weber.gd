@@ -34,6 +34,8 @@ func _pruefe() -> void:
 	for i in 6:
 		await physics_frame
 	var anzahl := 0
+	var einfahrten := 0
+	var paar: Array[Passant] = []
 	var startorte := {}
 	var lampen: Array[SpotLight3D] = []
 	for id in ["S_N4_N1","S_N4_P0"]:
@@ -41,6 +43,8 @@ func _pruefe() -> void:
 		if sektor != null and sektor.has_node("FriedaWeberWohnhof"):
 			var hof := sektor.get_node("FriedaWeberWohnhof")
 			anzahl += hof.fronten
+			einfahrten += hof.garagenzufahrten
+			paar.append_array(hof._zaunpaar)
 			for kind in hof.get_children():
 				if kind is Passant:
 					startorte[kind] = kind.global_position
@@ -84,8 +88,9 @@ func _pruefe() -> void:
 		if person.global_position.distance_to(startorte[person]) > 0.4:
 			laufen += 1
 	var gespraech := false
-	if not startorte.is_empty():
-		var nachbar: Passant = startorte.keys()[0]
+	var normaler := startorte.keys().filter(func(p: Passant) -> bool: return not paar.has(p))
+	if not normaler.is_empty():
+		var nachbar: Passant = normaler[0]
 		welt.spieler.aktiv(true)
 		welt.spieler.set_physics_process(false)
 		welt.spieler.global_position = nachbar.global_position + Vector3(-1.65,0,0.45)
@@ -102,7 +107,39 @@ func _pruefe() -> void:
 		await create_timer(1.12).timeout
 		gespraech = gruss and nachbar.redet_mit(welt.spieler) and nachbar._gespraech_geste == "Reden"
 	print("WOHNHOF_ANSPRACHE ",gespraech)
-	ok = ok and lampen.size()==7 and tag and abend and laufen==3 and gespraech
+	welt.wetter.stunde = 14.0
+	welt.hud.hide()
+	welt.karte.hide()
+	var plausch := false
+	if paar.size()==2:
+		var a := paar[0]
+		var b := paar[1]
+		var querprobe := PhysicsRayQueryParameters3D.create(a.weg.route[-1]+Vector3.UP*0.48,b.weg.route[-1]+Vector3.UP*0.48,1,[a.get_rid(),b.get_rid()])
+		var treffer := raum.intersect_ray(querprobe)
+		ok = ok and not treffer.is_empty() and treffer["collider"].name=="Nachbarzaun"
+		var mitte := a.weg.route[-1].lerp(b.weg.route[-1],0.5)
+		fokus.position = mitte+Vector3(-3.1,1.65,4.3)
+		fokus.look_at(mitte+Vector3.UP*1.1)
+		var frist := Time.get_ticks_msec()+47000
+		var sprecher: Passant
+		var wechsel := false
+		while Time.get_ticks_msec()<frist:
+			await physics_frame
+			if a.redet_mit(b) and b.redet_mit(a):
+				var jetzt := a if a._gespraech_geste=="Reden" else b
+				if sprecher==null:
+					sprecher = jetzt
+				elif sprecher!=jetzt and not wechsel:
+					wechsel = true
+					for arg in OS.get_cmdline_user_args():
+						if arg.begins_with("--zaunbild=") and DisplayServer.get_name()!="headless":
+							await RenderingServer.frame_post_draw
+							print("ZAUNBILD ",root.get_texture().get_image().save_png(arg.trim_prefix("--zaunbild=")))
+			elif wechsel and a.global_position.distance_to(a.weg.route[-1])>0.65 and b.global_position.distance_to(b.weg.route[-1])>0.65:
+				plausch = true
+				break
+	print("ZAUN_TEST WechselUndRueckweg=",plausch," Einfahrten=",einfahrten)
+	ok = ok and lampen.size()==7 and tag and abend and laufen==5 and gespraech and plausch and einfahrten==3
 	print("WOHNHOF_TEST Eingaenge=", anzahl, " NachbarnInBewegung=",laufen," Lampen=",lampen.size()," Tag=",tag," Abend=",abend," ok=",ok)
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
