@@ -72,6 +72,9 @@ func baue(sektor: Node3D,platzmaterial: Material) -> void:
 		for i in reihe.size():
 			_radplatz(_punkt(reihe[i]),i,reihe.size())
 	_strand(d)
+	var betrieb := preload("res://scripts/badbetrieb.gd").new()
+	_ortsteil.add_child(betrieb)
+	betrieb.oeffne(d)
 	for farbe: String in _teile:
 		var m := _material(farbe,0.35,0.54) if farbe==STAHL else _material(farbe)
 		_sammelnetz(_ortsteil,_teile[farbe],m)
@@ -119,12 +122,12 @@ func _fest(p: Vector3,masse: Vector3) -> void:
 	_einbauten.add_child(koll)
 
 
-func _text(titel: String,p: Vector3,groesse: float) -> void:
+func _text(titel: String,p: Vector3,groesse: float,tinte := Color("#f8f1de")) -> void:
 	var label := Label3D.new()
 	label.text=titel
 	label.font_size=56
 	label.pixel_size=groesse/56.0
-	label.modulate=Color("#f8f1de")
+	label.modulate=tinte
 	label.outline_size=0
 	label.transform=_lage*Transform3D(Basis.IDENTITY,p)
 	label.visibility_range_end=75
@@ -233,22 +236,84 @@ func _bahnen(p: PackedVector2Array,h: float) -> void:
 
 func _kasse(p: Vector3) -> void:
 	_lage=Transform3D(Basis(Vector3.UP,2.395),p)
-	_box(Vector3(0,1.58,0),Vector3(6.4,3.15,0.70),"#b8ae97")
-	_fest(Vector3(0,1.58,0),Vector3(6.4,3.15,0.70))
-	for i in 24:
-		_box(Vector3(-3.08+i*0.267,1.48,0.37),Vector3(0.23,2.90,0.07),HOLZ)
-	_box(Vector3(0,1.62,0.46),Vector3(3.2,1.14,0.14),"#364f54")
-	for x: float in [-1.57,0.0,1.57]:
-		_box(Vector3(x,1.60,0.56),Vector3(0.062,1.18,0.12),STAHL)
-	_box(Vector3(0,1.06,0.65),Vector3(3.36,0.105,0.51),"#c3beac")
-	_box(Vector3(0,2.94,0.99),Vector3(6.81,0.16,2.64),LACK)
-	_box(Vector3(0,2.77,2.25),Vector3(6.84,0.45,0.10),LACK)
-	_text("I N S E L B A D",Vector3(0,2.78,2.315),0.37)
-	for x: float in [-3.05,3.05]:
-		_box(Vector3(x,1.45,1.86),Vector3(0.085,2.9,0.085),STAHL)
-	_box(Vector3(2.40,1.60,0.46),Vector3(1.04,0.99,0.12),LACK)
-	_text("KASSE",Vector3(2.4,1.82,0.53),0.17)
-	_text("50 m · Wellenbad",Vector3(2.4,1.50,0.53),0.086)
+	# Die helle Eingangsspange rahmt die zurückgesetzte Kasse und die Glastüren.
+	var weiss := "#dfddd2"
+	var metall := "#575c63"
+	# Im Foto liegt über dem Glasportal eine durchlaufende Galerie im Schatten.
+	_box(Vector3(0,4.59,0.42),Vector3(17.1,1.76,0.16),"#4c5050")
+	_box(Vector3(0,3.86,1.0),Vector3(17.4,0.40,1.72),weiss)
+	_box(Vector3(0,5.65,1.05),Vector3(17.66,0.16,1.92),weiss)
+	for x: float in [-8.35,-4.16,0.00,4.16,8.35]:
+		_box(Vector3(x,4.78,1.50),Vector3(0.23,1.66,0.26),weiss)
+	for y: float in [4.21,4.36,4.52]:
+		_box(Vector3(0,y,1.69),Vector3(17.22,0.031,0.046),metall)
+	for i in 14:
+		_box(Vector3(-8.34+i*1.28,4.29,1.70),Vector3(0.035,0.51,0.04),metall)
+	_box(Vector3(0,2.19,0.0),Vector3(11.8,3.75,0.42),weiss)
+	_fest(Vector3(0,2.19,0.0),Vector3(11.8,3.75,0.42))
+	for seite: float in [-1.0,1.0]:
+		_box(Vector3(seite*4.52,2.65,0.23),Vector3(2.74,0.66,0.08),"#35484b")
+		for j in 3:
+			_box(Vector3(seite*(3.5+j*0.94),2.65,0.28),Vector3(0.047,0.69,0.065),metall)
+		_box(Vector3(seite*4.52,3.13,0.35),Vector3(2.78,0.09,0.50),weiss)
+	_box(Vector3(0,2.32,0.26),Vector3(5.80,2.67,0.10),"#3e4947")
+	_box(Vector3(0,1.93,0.34),Vector3(5.64,1.80,0.08),"#bba784")
+	# Podest, vier Blockstufen und seitliche Rampe bis zum Platzgefälle.
+	_box(Vector3(0,0.45,1.32),Vector3(6.30,1.06,2.24),"#b9b7ac")
+	_fest(Vector3(0,0.45,1.32),Vector3(6.30,1.06,2.24))
+	for i in 4:
+		var h := 0.98-0.13*(i+1)
+		var m := Vector3(-0.95,h*0.5,2.44+(i+0.5)*0.48)
+		_box(m,Vector3(4.40,h,0.48),"#a9a79e")
+		_box(m+Vector3(0,h*0.5-0.014,0.226),Vector3(4.40,0.028,0.032),"#d0cbbc")
+		_fest(m,Vector3(4.40,h,0.48))
+	var a := Vector3(2.20,0.98,2.44)
+	var b := Vector3(2.20,0.78,6.12)
+	var rampe := _stab(a-Vector3.UP*0.06,b-Vector3.UP*0.06,1.90,0.12)
+	_teil(rampe,"#aba99f")
+	var form := CollisionShape3D.new()
+	var kasten := BoxShape3D.new()
+	kasten.size=rampe.basis.get_scale()
+	form.shape=kasten
+	form.transform=_lage*Transform3D(rampe.basis.orthonormalized(),rampe.origin)
+	_einbauten.add_child(form)
+	for x: float in [-3.05,1.24,3.10]:
+		var ende := 4.45 if x<0 else 6.05
+		var h := 0.46 if x<0 else 0.78
+		for j in 5:
+			var f := j/4.0
+			var fuss := Vector3(x,lerpf(0.98,h,f),lerpf(2.34,ende,f))
+			_rohr(fuss,fuss+Vector3.UP*0.95,0.040,metall)
+		for hoehe: float in [0.48,0.95]:
+			_rohr(Vector3(x,0.98+hoehe,2.34),Vector3(x,h+hoehe,ende),0.048,metall)
+	# Transparente Seitenscheiben, Durchgang in der Mitte und hinterleuchtete Blende.
+	for x: float in [-2.82,-1.70,0.10,1.57,2.83]:
+		_box(Vector3(x,2.27,1.45),Vector3(0.055,2.56,0.07),metall)
+	for daten: Vector2 in [Vector2(-2.25,1.06),Vector2(2.18,1.18)]:
+		var glas := _quader(_ortsteil,_lage*Vector3(daten.x,2.30,1.45),Vector3(daten.y,2.46,0.035),_material("#87b4b5"))
+		glas.rotation.y=2.395
+		var material := glas.material_override as StandardMaterial3D
+		material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color=Color(0.60,0.79,0.80,0.25)
+		_box(Vector3(daten.x,1.99,1.49),Vector3(daten.y,0.12,0.018),weiss)
+	_box(Vector3(-0.81,1.88,1.30),Vector3(1.73,0.13,0.44),"#aebaba")
+	_box(Vector3(-0.81,1.42,1.17),Vector3(1.73,0.85,0.12),"#8c8f84")
+	_box(Vector3(-1.40,2.05,1.18),Vector3(0.32,0.25,0.12),"#34454a")
+	_box(Vector3(0.44,1.62,0.87),Vector3(0.22,1.20,0.36),metall)
+	_box(Vector3(0.44,2.24,0.89),Vector3(0.19,0.045,0.26),"#5cae94")
+	for x: float in [-2.52,-2.00]:
+		_box(Vector3(x,2.54,1.50),Vector3(0.39,0.54,0.018),"#f1eee3")
+		_box(Vector3(x,2.62,1.52),Vector3(0.34,0.23,0.012),"#5794a4" if x< -2.4 else "#c38557")
+	_box(Vector3(0,3.58,1.04),Vector3(6.40,0.14,2.22),weiss)
+	_box(Vector3(0,3.62,2.12),Vector3(6.48,0.46,0.12),weiss)
+	_text("Willkommen im Inselbad",Vector3(0,3.62,2.20),0.315,Color("#263d46"))
+	_box(Vector3(2.18,2.42,1.52),Vector3(0.92,0.83,0.04),"#f3eddf")
+	_text("INSELBAD",Vector3(2.18,2.68,1.55),0.13,Color("#2b6472"))
+	_text("Eintritt",Vector3(2.18,2.45,1.55),0.10,Color("#29434a"))
+	for i in 3:
+		_box(Vector3(2.16,2.30-i*0.062,1.55),Vector3(0.62-i*0.075,0.020,0.01),"#8d9b98")
+	for x: float in [-1.26,1.06]:
+		_box(Vector3(x,3.49,1.25),Vector3(0.80,0.033,0.16),"#fff0ce")
 
 
 func _vorplatz(standorte: Array) -> void:

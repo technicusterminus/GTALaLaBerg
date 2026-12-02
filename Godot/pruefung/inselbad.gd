@@ -85,6 +85,24 @@ func _lauf() -> void:
 		if gast.global_position.distance_to(start[gast])>0.45:
 			bewegen+=1
 	var ok: bool = fehler==0 and bewegen==gaeste.size() and gaeste.size()==daten.wege.size() and gaeste.size()==5
+	var betrieb := bad.get_node("Badbetrieb")
+	var anzahl: int=betrieb.schwimmer.size()
+	var vorher: Vector3=betrieb.schwimmer[0].position
+	var wartend: Vector3=betrieb.kundschaft[1].position
+	var wasser_ok := true
+	for schritt in 120:
+		betrieb._process(0.5)
+		for gast: Node3D in betrieb.schwimmer:
+			var ecken := PackedVector2Array()
+			for p: Array in daten.becken.Sport.ecken:
+				ecken.append(Vector2(p[0],p[1]))
+			wasser_ok=wasser_ok and Geometry2D.is_point_in_polygon(Vector2(gast.position.x,gast.position.z),ecken)
+			wasser_ok=wasser_ok and absf(gast.position.y-(daten.becken.Sport.pegel-0.085))<0.01
+	var bahnwechsel: float=vorher.distance_to(betrieb.schwimmer[0].position)
+	betrieb._process(14.0)
+	var nachruecken: float=wartend.distance_to(betrieb.kundschaft[1].position)
+	ok=ok and wasser_ok and anzahl==5 and betrieb.ruhende.size()==6 and betrieb.kundschaft.size()==4 and bahnwechsel>1.0 and nachruecken>0.55
+	print("BADEBETRIEB Schwimmer=",anzahl," Liegewiese=",betrieb.ruhende.size()," Kassenkunden=",betrieb.kundschaft.size()," Bahnfahrt=",bahnwechsel," Nachruecken=",nachruecken," ok=",ok)
 	print("INSELBAD Randproben=",kanten," Wegproben=",wegpunkte," Anschlussproben=",anschlusspunkte," Abweichungen=",fehler," Besucher unterwegs=",bewegen," ok=",ok)
 	stadt.fokus=null
 	while not stadt._in_arbeit.is_empty():

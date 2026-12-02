@@ -1,5 +1,7 @@
 # Inselbad am Floßgassenweg
 
+Für den überdachten Eingang dienen die [Außen- und Innenaufnahmen vom August 2014](https://www.rutscherlebnis.de/erlebnisberichte/inselbad-landsberg-am-lech) als Vorlage. Weißes Schriftband, gläserner Windfang, Treppenlauf und seitliche Rampe sind an diese Ansicht angelehnt. Die Abläufe an der Kasse, Schwimmstile und Gäste auf den Badetüchern sind für das Spiel inszeniert.
+
 Die Beckenumrisse, das Wegenetz und die Lage des Vorplatzes orientieren sich an [© OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright). Die vier verwendeten Becken sind die OSM-Wege 59364892, 60149653, 87971809 und 1200999948. Das [digitale Orthophoto der Bayerischen Vermessungsverwaltung](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb) diente zum Abgleich von Ufer, Wiese und Beckenlage.
 
 Die [Stadt Landsberg am Lech](https://www.landsberg.de/rathaus/aktuelles/pressemitteilungen/landsberger-inselbad-wiedereroeffnet/) beschreibt das sanierte 50-Meter-Sportbecken und das Wellenbad. Die [Fotodokumentation des Bayerischen Bauministeriums, S. 86](https://www.stmb.bayern.de/assets/stmi/buw/staedtebau/m09_modellvorhaben_staedtebau.pdf#page=86) zeigt den Vorplatz und das Kiesufer. Kassenfassade, Mobiliar, Bepflanzung und Besucherwege sind für die Spielszene gestaltet. Die Höhen vermitteln zwischen den kartierten Grundrissen und dem bestehenden Spielgelände.
