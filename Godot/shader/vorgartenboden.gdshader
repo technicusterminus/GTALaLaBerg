@@ -24,6 +24,11 @@ void fragment() {
 	vec3 erde = mix(vec3(0.12,0.079,0.050), vec3(0.21,0.142,0.082), 0.27 + (korn * samen - 0.18)*detail);
 	vec3 kies = mix(vec3(0.27,0.24,0.19),vec3(0.53,0.49,0.40), 0.35 + (korn*(0.6+samen*0.4)-0.30)*detail);
 	ALBEDO = mix(erde,kies,COLOR.r);
+	if (COLOR.b > 0.75 && COLOR.r < 0.1) {
+		// Ausgeblichener Feinasphalt vor der weißen Garagenzeile.
+		float poren = (korn*samen-0.21)*detail;
+		ALBEDO = vec3(0.254,0.237,0.211)*(0.95+0.07*zufall(floor(p*0.8))+0.14*poren);
+	}
 	if (COLOR.g > 0.25 && COLOR.b < 0.2) {
 		vec2 raster = UV / (COLOR.g < 0.5 ? vec2(0.22,0.11) : vec2(0.40,0.32));
 		float reihe = floor(raster.y);

@@ -50,7 +50,7 @@ func _pruefe() -> void:
 					startorte[kind] = kind.global_position
 				elif kind is SpotLight3D:
 					lampen.append(kind)
-	var ok := anzahl == 23
+	var ok := anzahl == 27
 	var raum := szene.get_world_3d().direct_space_state
 	for name: String in TEILSTRECKEN:
 		var punkte: Array = TEILSTRECKEN[name]
@@ -139,7 +139,9 @@ func _pruefe() -> void:
 				plausch = true
 				break
 	print("ZAUN_TEST WechselUndRueckweg=",plausch," Einfahrten=",einfahrten)
-	ok = ok and lampen.size()==7 and tag and abend and laufen==5 and gespraech and plausch and einfahrten==3
+	var treppe_ok := await _laufe_hangtreppe(welt.spieler)
+	ok = ok and treppe_ok
+	ok = ok and lampen.size()==9 and tag and abend and laufen==5 and gespraech and plausch and einfahrten==3
 	print("WOHNHOF_TEST Eingaenge=", anzahl, " NachbarnInBewegung=",laufen," Lampen=",lampen.size()," Tag=",tag," Abend=",abend," ok=",ok)
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
@@ -147,3 +149,34 @@ func _pruefe() -> void:
 	szene.queue_free()
 	await process_frame
 	quit(0 if ok else 1)
+
+
+func _laufe_hangtreppe(spieler: CharacterBody3D) -> bool:
+	spieler.aktiv(true)
+	spieler.set_physics_process(false)
+	var unten := Vector3(-1591.2,24.88,-74.9)
+	var oben := Vector3(-1596.6,27.14,-57.1)
+	spieler.global_position = unten
+	var dt := 1.0/Engine.physics_ticks_per_second
+	var treppenkontakt := 0
+	for ziel in [oben,unten]:
+		var erreicht := false
+		for j in Engine.physics_ticks_per_second*10:
+			await physics_frame
+			var d := Vector3(ziel)-spieler.global_position
+			d.y = 0
+			if d.length()<0.14:
+				erreicht = absf(spieler.global_position.y-Vector3(ziel).y)<0.34
+				break
+			var abwaerts := minf(0.0,spieler.velocity.y)-9.81*dt
+			spieler.velocity = d.normalized()*2.8+Vector3.UP*abwaerts
+			spieler.move_and_slide()
+			for k in spieler.get_slide_collision_count():
+				if spieler.get_slide_collision(k).get_collider().name=="Hangtreppe":
+					treppenkontakt += 1
+					break
+		if not erreicht:
+			print("TREPPENLAUF Ziel verfehlt bei ",spieler.global_position)
+			return false
+	print("TREPPENLAUF Aufstieg und Abstieg, Kontaktframes=",treppenkontakt)
+	return treppenkontakt>Engine.physics_ticks_per_second

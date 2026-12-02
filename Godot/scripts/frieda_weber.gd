@@ -13,7 +13,9 @@ const FRONTEN := [
 	Vector4(-1610.20,9.92,-1612.62,2.68), Vector4(-1610.56,14.45,-1611.88,10.49),
 	Vector4(-1605.54,24.05,-1607.90,16.93), Vector4(-1603.18,31.19,-1605.54,24.05),
 	Vector4(-1642.87,21.18,-1645.07,14.50), Vector4(-1639.60,27.96,-1641.93,20.87),
-	Vector4(-1637.24,35.10,-1639.60,27.96), Vector4(-1634.88,42.25,-1637.24,35.10)
+	Vector4(-1637.24,35.10,-1639.60,27.96), Vector4(-1634.88,42.25,-1637.24,35.10),
+	Vector4(-1694.99,30.56,-1692.64,37.67), Vector4(-1692.64,37.67,-1690.31,44.75),
+	Vector4(-1690.31,44.75,-1687.96,51.86), Vector4(-1687.96,51.86,-1685.59,59.01)
 ]
 const GEHOELZ := [Vector2(109,1341),Vector2(136,1354),Vector2(163,1351),Vector2(190,1372),
 	Vector2(213,1352),Vector2(226,1387),Vector2(229,1338),Vector2(282,1371),Vector2(281,1409),
@@ -28,6 +30,10 @@ var _strauch: Mesh
 var _laub: Array[Transform3D] = []
 var _beete := SurfaceTool.new()
 var _stauden := SurfaceTool.new()
+var _hecken := SurfaceTool.new()
+var _hat_hecke := false
+var _zwerchdach := SurfaceTool.new()
+var _hat_zwerchdach := false
 var _hat_beet := false
 var _hat_stauden := false
 var _hauslampen: Array[SpotLight3D] = []
@@ -66,9 +72,19 @@ func _physics_process(_delta: float) -> void:
 	_strauch = Moebel.modell("Strauch")
 	_beete.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_stauden.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_hecken.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_zwerchdach.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in FRONTEN.size():
 		_eingang(FRONTEN[i], i)
 	_wegsaum()
+	if sektor == Vector2i(-4,-1):
+		_hangtreppe()
+		_garagenzeile()
+	elif sektor == Vector2i(-4,0):
+		# LoD2 DEBY_LOD2_107996932: Straßenflucht, Eckrücksprung und Dachhöhe.
+		_holzbauwand(Vector2(-1661.48,70.50),Vector2(-1697.60,82.29),7)
+		_holzbauwand(Vector2(-1697.60,82.29),Vector2(-1688.03,111.58),5)
+		_garten_am_strasseneck()
 	for i in GEHOELZ.size():
 		var p := _dop(GEHOELZ[i])
 		if _hier(p):
@@ -88,6 +104,10 @@ func _physics_process(_delta: float) -> void:
 			mineral.set_shader_parameter("anstrich",Color(farbe.trim_prefix("Putz")))
 			mineral.set_shader_parameter("putz",preload("res://texturen/putz.jpg"))
 			_modell._sammelnetz(self,_gruppen[farbe],mineral)
+		elif farbe == "Holzschalung":
+			var holz := ShaderMaterial.new()
+			holz.shader = preload("res://shader/holzschalung.gdshader")
+			_modell._sammelnetz(self,_gruppen[farbe],holz)
 		elif farbe == "Hauslicht":
 			_milchglas.albedo_color = Color("#ded5b8")
 			_milchglas.emission_enabled = true
@@ -105,6 +125,17 @@ func _physics_process(_delta: float) -> void:
 		blueten.vertex_color_use_as_albedo = true
 		blueten.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_gartennetz(_stauden, blueten)
+	if _hat_hecke:
+		var laub := ShaderMaterial.new()
+		laub.shader = preload("res://shader/schnitthecke.gdshader")
+		_gartennetz(_hecken,laub)
+	if _hat_zwerchdach:
+		var ziegel := StandardMaterial3D.new()
+		ziegel.albedo_texture = preload("res://texturen/dach.jpg")
+		ziegel.albedo_color = Color("#bd7964")
+		ziegel.roughness = 0.88
+		ziegel.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_gartennetz(_zwerchdach,ziegel)
 	if _strauch != null and not _laub.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -359,7 +390,7 @@ func _garagenhof(ort: Transform3D,tuer: float) -> void:
 
 func _garagentor(t: Transform3D,stil: int) -> void:
 	_teil(t,Vector3(0,1.09,0.034),Vector3(2.40,2.18,0.06),"#59584f")
-	var farbe: String = ["#aaa596","#798a85","#a28167"][stil]
+	var farbe: String = ["#e0ded6","#d3d4d0","#ede9dd"][stil]
 	if stil==2:
 		for j in 17:
 			_teil(t,Vector3((j-8)*0.134,1.04,0.078),Vector3(0.128,2.04,0.04),farbe)
@@ -370,6 +401,90 @@ func _garagentor(t: Transform3D,stil: int) -> void:
 	_teil(t,Vector3(0,2.21,0.09),Vector3(2.49,0.066,0.19),"#898478")
 
 
+func _holzbauwand(a: Vector2,b: Vector2,felder: int) -> void:
+	var laenge := a.distance_to(b)
+	var mitte := (a+b)*0.5
+	var t := Transform3D(Basis(Vector3.UP,-a.direction_to(b).angle()),Vector3(mitte.x,28.45,mitte.y))
+	var feld := (laenge-4.0)/felder
+	_teil(t,Vector3(0,0.16,0.12),Vector3(laenge,0.44,0.27),"#4e5151")
+	for band: Vector2 in [Vector2(0.36,1.02),Vector2(2.62,4.12),Vector2(5.88,7.08)]:
+		_teil(t,Vector3(0,(band.x+band.y)/2,0.13),Vector3(laenge,band.y-band.x,0.31),"Holzschalung")
+	for kante: float in [-laenge/2+1.0,laenge/2-1.0]:
+		for band: Vector2 in [Vector2(1.02,2.62),Vector2(4.12,5.88)]:
+			_teil(t,Vector3(kante,(band.x+band.y)/2,0.13),Vector3(2.0,band.y-band.x,0.31),"Holzschalung")
+	for y: float in [1.82,5.0]:
+		var h := 1.60 if y<3 else 1.76
+		var bandbreite := laenge-4.0
+		_teil(t,Vector3(0,y,0.055),Vector3(bandbreite,h,0.10),"#41484a")
+		_teil(t,Vector3(0,y-h/2,0.20),Vector3(bandbreite,0.065,0.22),"#736c60")
+		for j in felder:
+			var x := -bandbreite/2 + (j+0.5)*feld
+			var glas := feld*(0.43 if j%3==1 else 0.31)
+			_teil(t,Vector3(x,y,0.125),Vector3(glas+0.12,h-0.06,0.10),"#242b2d")
+			_teil(t,Vector3(x,y,0.19),Vector3(glas,h-0.16,0.036),"Fensterglas")
+			_teil(t,Vector3(x+glas*0.20,y,0.215),Vector3(0.054,h-0.12,0.053),"#353d3e")
+	_teil(t,Vector3(0,7.09,0.14),Vector3(laenge+0.08,0.06,0.36),"#737672")
+
+
+func _garten_am_strasseneck() -> void:
+	# Gartenkante gegenüber dem Holzbau, parallel zur Frieda-Weber-Straße.
+	var start := Vector2(-1700.3,69.2)
+	var richtung := Vector2(0.950,-0.311).normalized()
+	var basis := Basis(Vector3.UP,-richtung.angle())
+	for i in 10:
+		var p := start + richtung*(i*1.8)
+		var fuss := _boden(p)
+		if not is_finite(fuss):
+			continue
+		var t := Transform3D(basis,Vector3(p.x,fuss,p.y))
+		_teil(t,Vector3(0,0.49,0),Vector3(0.045,1.0,0.045),"#44604e")
+		if i==9:
+			continue
+		var dy := _boden(p+richtung*1.8)-fuss
+		if not is_finite(dy):
+			continue
+		var draht := t*Transform3D(Basis(Vector3.BACK,atan2(dy,1.8)),Vector3(0.9,dy*0.5,0))
+		for j in 7:
+			_teil(draht,Vector3(0,0.13+j*0.125,0),Vector3(Vector2(1.8,dy).length(),0.012,0.012),"#50614e")
+		for j in 12:
+			var f := (j+0.5)/12.0
+			_teil(t,Vector3(f*1.8,0.50+dy*f,0),Vector3(0.012,0.77,0.012),"#50614e")
+		var busch := _gartenpunkt(t,0.65,-1.1-0.28*(i%2))
+		if is_finite(busch.y):
+			_busche(busch,1.8+0.29*(i%3),1.0+0.32*(i%4),31+i)
+
+
+func _garagenzeile() -> void:
+	# Südliche Torflucht der neun LoD2-Einzelgaragen am nördlichen Wohnhof.
+	var a := Vector2(-1645.58,-36.98)
+	var b := Vector2(-1619.48,-43.73)
+	var r := a.direction_to(b)
+	var n := Vector2(-r.y,r.x)
+	var breite := a.distance_to(b)/9.0
+	var basis := Basis(Vector3.UP,-r.angle())
+	for j in 9:
+		var ort := a.lerp(b,(j+0.5)/9.0)
+		var fuss := _boden(ort+n*0.38)
+		var dach := _boden(ort-n*0.28)
+		if not is_finite(fuss) or not is_finite(dach) or dach-fuss<2.05:
+			continue
+		var t := Transform3D(basis,Vector3(ort.x,fuss,ort.y))
+		var h := dach-fuss
+		_teil(t,Vector3(0,h/2,0.12),Vector3(breite,h,0.16),"#e2dfd5")
+		_teil(t,Vector3(0,h+0.008,0.10),Vector3(breite,0.085,0.29),"#a4a69f")
+		var tor := t.translated_local(Vector3(0,0,0.18))
+		_garagentor(tor,[0,0,1,0,2,0,1,0,0][j])
+		_befestigung(t,breite,0.30,3.1,Color.BLUE)
+		for k in 21:
+			var x := (k-10)*breite/21
+			_teil(t,Vector3(x,(h+2.28)/2,0.218),Vector3(0.016,maxf(h-2.28,0.08),0.030),"#b9bab2")
+		for k in 13:
+			var x := (k-6)*breite/13
+			var p := _gartenpunkt(t,x,0.54)
+			if is_finite(p.y):
+				_teil(Transform3D(basis,p),Vector3(0,0.015,0),Vector3(breite/13-0.008,0.04,0.18),"#b3afa2")
+
+
 func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> void:
 	var innen := ort * Vector3(0,0,-0.42)
 	var dach := _boden(Vector2(innen.x,innen.z))
@@ -378,6 +493,8 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 	var hoehe := clampf(dach - ort.origin.y - 0.43, 3.0, 6.18)
 	if hoehe < 4.75:
 		return
+	if i in [0,2,5,15,19,21,23,25,26]:
+		_zwerchgiebel(ort,breite,dach-ort.origin.y)
 	_teil(ort,Vector3(0,hoehe+0.045,0.155),Vector3(breite,0.097,0.15),"#817c6e")
 	if i % 3 == 0:
 		var rohr := breite * 0.5 - 0.12
@@ -393,6 +510,20 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 		var y := basis + (hoehe-basis)*0.52
 		var fw := minf(1.42,spannweite/anzahl*0.67)
 		var fh := minf(1.48,(hoehe-basis)*0.65)
+		var balkon := j == 0 and i in [0,2,3,6,15,17,19,22,23,24,26] and hoehe-basis > 1.95
+		if balkon:
+			var sturz := y + fh * 0.5
+			fh = sturz - basis - 0.12
+			y = sturz - fh * 0.5
+			var bw := fw + 0.46
+			_teil(ort,Vector3(x,basis+0.045,0.48),Vector3(bw+0.10,0.14,0.90),"#bcbab2")
+			for ax: float in [-bw*0.5,bw*0.5]:
+				_teil(ort,Vector3(x+ax,basis+0.58,0.88),Vector3(0.033,0.97,0.033),"#707979")
+				_teil(ort,Vector3(x+ax,basis+1.06,0.51),Vector3(0.038,0.04,0.79),"#909795")
+			for h: float in [0.24,1.06]:
+				_teil(ort,Vector3(x,basis+h,0.88),Vector3(bw,0.043,0.04),"#808b88")
+			for k in 12:
+				_teil(ort,Vector3(x+(k+0.5)*bw/12-bw/2,basis+0.64,0.88),Vector3(0.018,0.80,0.018),"#828b8a")
 		_teil(ort,Vector3(x,y,0.165),Vector3(fw+0.17,fh+0.13,0.10),"#ede5d8")
 		_teil(ort,Vector3(x,y,0.229),Vector3(fw,fh,0.055),"Fensterglas")
 		_teil(ort,Vector3(x+fw*0.07,y,0.286),Vector3(0.045,fh,0.045),"#dfdbca")
@@ -404,13 +535,49 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 				_teil(ort,Vector3(lx,y,0.186),Vector3(0.26,fh+0.11,0.056),ladenfarbe)
 				for k in 6:
 					_teil(ort,Vector3(lx,y+fh*(k-2.5)/6.6,0.225),Vector3(0.21,0.026,0.027),ladenfarbe)
-		if (i+2*j)%5 == 0:
+		if not balkon and (i+2*j)%5 == 0:
 			_teil(ort,Vector3(x,y-fh*0.5-0.01,0.40),Vector3(fw*0.81,0.15,0.16),"#916951")
 			for k in 3:
 				_busche(ort*Vector3(x+(k-1)*fw*0.22,y-fh*0.5+0.055,0.41),fw*0.28,0.16+0.035*k,i+k)
 		elif (i+j)%4 == 2:
 			_teil(ort,Vector3(x,y+fh*0.33,0.288),Vector3(fw,fh*0.29,0.047),"#c1b6a0")
 
+
+
+func _zwerchgiebel(ort: Transform3D, breite: float, traufe: float) -> void:
+	var halb := minf(1.48,breite*0.26)
+	var schulter := traufe+0.61
+	var first := schulter+halb*0.77
+	var front := 0.20
+	var hinterkante := ort*Vector3(0,0,-2.85)
+	var hinten := _boden(Vector2(hinterkante.x,hinterkante.z))-ort.origin.y
+	if not is_finite(hinten) or hinten<traufe+0.42:
+		return
+	_teil(ort,Vector3(0,traufe-0.05,0.09),Vector3(halb*2,1.42,0.19),"Putz#e9dfcc")
+	# Senkrechte Putzfläche bis unter die Sparren, als Giebeldreieck aus einem Stück.
+	var giebel := SurfaceTool.new()
+	giebel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e: Vector3 in [Vector3(-halb,schulter,front),Vector3(0,first,front),Vector3(halb,schulter,front)]:
+		giebel.set_normal(ort.basis.z)
+		giebel.add_vertex(ort*e)
+	_gartennetz(giebel,Brueckenmodell._material("#e9dfcc"))
+	_teil(ort,Vector3(0,traufe+0.08,0.216),Vector3(1.14,1.10,0.09),"#eeeae0")
+	_teil(ort,Vector3(0,traufe+0.08,0.268),Vector3(1.02,0.97,0.031),"Fensterglas")
+	_teil(ort,Vector3(0,traufe+0.08,0.30),Vector3(0.039,0.98,0.038),"#d9d9cd")
+	for vorzeichen: float in [-1.0,1.0]:
+		var x := vorzeichen*(halb+0.12)
+		var ecken := [Vector3(0,first+0.07,front+0.17),Vector3(x,schulter-0.02,front+0.17),
+			Vector3(x,schulter-0.02,-2.88),Vector3(0,first+0.07,-2.88)]
+		var normal := (ort.basis.x*vorzeichen*0.77+Vector3.UP).normalized()
+		for k: int in ([0,1,2,0,2,3] if vorzeichen<0 else [0,2,1,0,3,2]):
+			var e: Vector3 = ecken[k]
+			_zwerchdach.set_normal(normal)
+			_zwerchdach.set_uv(Vector2(e.z/1.65,absf(e.x)/1.35))
+			_zwerchdach.add_vertex(ort*e)
+		var neigung := atan2(schulter-0.02-first-0.07,x)
+		var pfette := ort*Transform3D(Basis(Vector3.BACK,neigung),Vector3(x/2,(first+schulter)/2,front+0.15))
+		_teil(pfette,Vector3.ZERO,Vector3(Vector2(x,first-schulter+0.09).length(),0.08,0.11),"#ae795d")
+	_hat_zwerchdach = true
 
 
 func _gartennetz(flaeche: SurfaceTool, material: Material) -> void:
@@ -458,12 +625,14 @@ func _wegsaum() -> void:
 func _vorgarten(ort: Transform3D, breite: float, tuer: float, i: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8831 + i * 379
-	var stil := [0,2,1,4,3,1,0,3,4,2,3,0,1,2,4,1,3,0,2,1,4,2,0][i] as int
+	var stil := [0,2,1,4,3,1,0,3,4,2,3,0,1,2,4,1,3,0,2,1,4,2,0,2,1,0,4][i] as int
 	var seite := -signf(tuer)
 	var l := minf(tuer + seite * 0.72, seite * (breite * 0.5 - 0.16))
 	var r := maxf(tuer + seite * 0.72, seite * (breite * 0.5 - 0.16))
 	var tiefe := rng.randf_range(1.75,2.52)
 	var mitte := (l + r) * 0.5
+	if i in [2,3,4,5,6,15,17,19,21]:
+		_schnitthecke(ort,l,r,tiefe+0.54,1.35+0.12*(i%4),rng)
 	# Bodengleiche Einzelplatten, wahlweise zweireihig oder mit größeren Grasfugen.
 	var stein: String = ["#b4a892","#ab9582","#beb9a7","#a6a399","#b59a86"][stil]
 	for j in (8 if i in [0,1,6,14,21] else 6):
@@ -634,6 +803,140 @@ func _dreieck(a: Vector3,b: Vector3,c: Vector3,farbe: Color) -> void:
 		_stauden.set_normal(Vector3.UP)
 		_stauden.add_vertex(p)
 	_hat_stauden = true
+
+
+func _schnitthecke(ort: Transform3D, links: float, rechts: float, z: float, h: float, rng: RandomNumberGenerator) -> void:
+	# Abgeschrägte Schultern und unregelmäßige Triebspitzen am geschnittenen Laubkörper.
+	var profil := PackedVector2Array([Vector2(-0.32,0.05),Vector2(-0.37,0.68),
+		Vector2(-0.29,0.94),Vector2(-0.16,1.0),Vector2(0.19,0.99),
+		Vector2(0.31,0.92),Vector2(0.38,0.62),Vector2(0.32,0.04)])
+	var laenge := rechts-links
+	var segmente := maxi(2,ceili(laenge/0.23))
+	var vorher := PackedVector3Array()
+	for j in segmente+1:
+		var x := lerpf(links,rechts,float(j)/segmente)
+		var fuss := _gartenpunkt(ort,x,z)
+		if not is_finite(fuss.y) or absf(fuss.y-ort.origin.y)>0.55:
+			vorher.clear()
+			continue
+		var ring := PackedVector3Array()
+		for ecke in profil:
+			ring.append(fuss + ort.basis.z*(ecke.x+rng.randf_range(-0.045,0.045))
+				+ Vector3.UP*(ecke.y*h+rng.randf_range(-0.035,0.035)))
+		if j in [0,segmente]:
+			for k in range(1,ring.size()-1):
+				_heckenflaeche(ring[0],ring[k],ring[k+1],ort.basis.x*(-1 if j==0 else 1))
+		if not vorher.is_empty():
+			for k in range(profil.size()-1):
+				var normal := (ort.basis.z*((profil[k].x+profil[k+1].x)*1.4)
+					+Vector3.UP*maxf(0,(profil[k].y+profil[k+1].y)*0.5-0.65)).normalized()
+				_heckenflaeche(vorher[k],ring[k],ring[k+1],normal)
+				_heckenflaeche(vorher[k],ring[k+1],vorher[k+1],normal)
+			for k in 7:
+				var ast := rng.randi_range(3,6)
+				var p := vorher[ast].lerp(ring[ast],rng.randf()).lerp(ring[ast+1],rng.randf())
+				var blatt := ort.basis.x*rng.randf_range(0.022,0.043)
+				_dreieck(p-blatt,p+blatt,p+ort.basis.z*0.07+Vector3.UP*0.087,Color("#84944c").lerp(Color("#526b42"),rng.randf()))
+		vorher = ring
+
+
+func _heckenflaeche(a: Vector3,b: Vector3,c: Vector3,normal: Vector3) -> void:
+	var ecken := [a,c,b] if (b-a).cross(c-a).dot(normal)>0.0 else [a,b,c]
+	for p: Vector3 in ecken:
+		_hecken.set_normal(normal)
+		_hecken.add_vertex(p)
+	_hat_hecke = true
+
+
+func _befestigung(t: Transform3D,breite: float,von: float,bis: float,belag: Color) -> void:
+	var reihen := ceili((bis-von)/0.28)
+	for j in reihen:
+		for spalte in 4:
+			var ecken := PackedVector3Array()
+			for e: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.DOWN,Vector2.ONE]:
+				var x := ((spalte+e.x)/4.0-0.5)*breite
+				var z := lerpf(von,bis,(j+e.y)/reihen)
+				var p := _gartenpunkt(t,x,z)
+				if not is_finite(p.y) or absf(p.y-t.origin.y)>0.55:
+					break
+				ecken.append(p+Vector3.UP*0.038)
+			if ecken.size()!=4:
+				continue
+			for k: int in [0,1,2,1,3,2]:
+				_beete.set_color(belag)
+				_beete.set_normal(Vector3.UP)
+				_beete.set_uv(Vector2(ecken[k].x,ecken[k].z))
+				_beete.add_vertex(ecken[k])
+			_hat_beet = true
+
+
+func _hangtreppe() -> void:
+	# OSM 96357064, von der signalisierten Querung zum Wohnweg. Beide Anschlüsse
+	# auf dem importierten Gelände messen, damit das obere Podest bündig endet.
+	var unten := Vector2(-1591.2,-74.9)
+	var oben := Vector2(-1596.6,-57.1)
+	var y0 := _boden(unten)
+	var y1 := _boden(oben)
+	if not is_finite(y0) or not is_finite(y1) or y1<=y0:
+		return
+	var achse := unten.direction_to(oben)
+	var vor := Vector3(achse.x,0,achse.y)
+	var t := Transform3D(Basis(Vector3.UP.cross(vor),Vector3.UP,vor),Vector3(unten.x,y0,unten.y))
+	var koerper := StaticBody3D.new()
+	koerper.name = "Hangtreppe"
+	koerper.transform = t
+	add_child(koerper)
+	var hoehe := (y1-y0)/31.0
+	# Der untere Teil des kartierten Wegs liegt noch auf dem ebenen Vorplatz.
+	var vorplatz := 5.55
+	_befestigung(t,2.60,-0.7,vorplatz+0.14,Color(0,0.58,0))
+	var schrankfuss := _gartenpunkt(t,-1.97,vorplatz-0.45)
+	if is_finite(schrankfuss.y):
+		var schrank := Transform3D(t.basis,schrankfuss)
+		_teil(schrank,Vector3(0,0.61,0),Vector3(0.67,1.22,0.37),"#aaa89d")
+		_teil(schrank,Vector3(0,1.07,-0.014),Vector3(0.68,0.28,0.39),"#b84644")
+		_teil(schrank,Vector3(0,0.53,-0.20),Vector3(0.58,0.77,0.024),"#c9c6b8")
+	for j in 26:
+		var seite := -1.0 if j%2==0 else 1.0
+		var z := vorplatz+0.59*j
+		var abstand := 2.25 + 0.62*sin(j*1.47)
+		var gruen := _gartenpunkt(t,seite*abstand,z)
+		if is_finite(gruen.y):
+			_busche(gruen,1.07+0.34*(j%3),0.73+0.26*(j%4),j+127)
+	var auftritt := (unten.distance_to(oben)-vorplatz-2.4)/31.0
+	var stand := Vector2(vorplatz,0) # Laufmeter, relative Höhe
+	var stufe := 0
+	for anzahl: int in [10,0,11,0,10]:
+		var ende := stand + (Vector2(1.20,0) if anzahl==0 else Vector2(auftritt,hoehe)*anzahl)
+		var mitte := (stand+ende)/2
+		var delta := ende-stand
+		var neigung := Basis(Vector3.RIGHT,-delta.angle())
+		var geneigt := t*Transform3D(neigung,Vector3(0,mitte.y,mitte.x))
+		# Eine durchgehende Gehfläche vermeidet Hängenbleiben an den Setzstufen.
+		var form := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.48,0.16,delta.length())
+		form.shape = box
+		form.transform = Transform3D(neigung,Vector3(0,mitte.y+hoehe*0.5,mitte.x)-neigung.y*0.08)
+		koerper.add_child(form)
+		for j in maxi(1,anzahl):
+			var laenge := 1.20 if anzahl==0 else auftritt
+			var y := stand.y+(0.0 if anzahl==0 else (j+1)*hoehe)
+			var z := stand.x+(j+0.5)*laenge
+			var tiefe := maxf(0.24,y+0.11)
+			_teil(t,Vector3(0,y-tiefe/2,z),Vector3(2.48,tiefe,laenge),"#97938a")
+			_teil(t,Vector3(0,y+0.003,z),Vector3(2.48,0.024,laenge-0.009),"#afaca0" if stufe%4 else "#a9a79e")
+			stufe += 1
+		for x: float in [-0.98,-0.53]:
+			_teil(geneigt,Vector3(x,hoehe*0.6+0.018,0),Vector3(0.18,0.073,delta.length()+0.013),"#c3c0b3")
+		for seite: float in [-1.0,1.0]:
+			var x := seite*1.30
+			_teil(geneigt,Vector3(x,0,0)+neigung.inverse()*Vector3.UP*0.92,Vector3(0.085,0.095,delta.length()+0.02),"#94836a")
+			if anzahl>0:
+				for f: float in [0.04,0.52,0.96]:
+					var p := stand.lerp(ende,f)
+					_teil(t,Vector3(x,p.y+0.40,p.x),Vector3(0.071,1.03,0.071),"#727a73")
+		stand = ende
 
 
 func _dachmodule() -> void:

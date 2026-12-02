@@ -291,6 +291,13 @@ func _setze_brunnen() -> void:
 
 # --- Baeume --------------------------------------------------------------------
 
+# Baumstandorte aus dem Import (Dezimeter) auf die Flanken der Hangtreppe
+# versetzt. Die Höhe ist jeweils die neue Stammfußhöhe auf dem Geländemesh.
+const TREPPENRAND := {
+	Vector2i(-15957,-574): Vector3(-1592.37,25.46,-56.39),
+	Vector2i(-15937,-723): Vector3(-1596.20,25.14,-73.06),
+	Vector2i(-15911,-709): Vector3(-1588.24,23.20,-70.03),
+}
 ## Linde und Fichte aus Tools/baue_baeume.py statt der Kegel der Daten. Groesse
 ## und Art wie im Exporter: Streuwert ueber 0,62 heisst Fichte, die Hoehe waechst
 ## mit Groesse und Streuwert.
@@ -303,9 +310,15 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 	var birken: Array[Transform3D] = []
 	for b: Array in stadt.baeume_von(k):
 		var t: float = b[4]
+		var stammfuss := Vector3(b[0], b[1] - 0.15, b[2])
+		if k == Vector2i(-4,-1):
+			var schluessel := Vector2i(roundi(stammfuss.x*10),roundi(stammfuss.z*10))
+			if TREPPENRAND.has(schluessel):
+				stammfuss = Vector3(TREPPENRAND[schluessel])-Vector3.UP*0.08
+				t = 0.55 if t>0.62 else t
 		var groesse: float = b[3] * (0.85 + t * 0.3)
 		var basis := Basis(Vector3.UP, t * 37.0).scaled(Vector3.ONE * groesse)
-		var lage := Transform3D(basis, Vector3(b[0], b[1] - 0.15, b[2]))
+		var lage := Transform3D(basis, stammfuss)
 		if t > 0.62:
 			nadel.append(lage)
 		elif t > 0.5:

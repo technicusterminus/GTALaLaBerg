@@ -249,6 +249,20 @@ func _baue_sektor(d: Dictionary) -> void:
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
 		var indizes: PackedInt32Array = a["idx"]
+		if k == Vector2i(-4,-1) and e["abschnitte"][i]["n"] == "Leitlinien":
+			# Der Garagenhof und sein Stichweg tragen auf der Straßenaufnahme keine Mittellinie.
+			var frei := PackedInt32Array()
+			var punkte: PackedVector3Array = a["pos"]
+			for j in range(0,indizes.size(),3):
+				var p := (punkte[indizes[j]]+punkte[indizes[j+1]]+punkte[indizes[j+2]])/3
+				var xz := Vector2(p.x,p.z)
+				var hof := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1646.3,-32.4),Vector2(-1616.8,-38.0))
+				var stich := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1617.5,-40.2),Vector2(-1605.7,-5.0))
+				if minf(xz.distance_to(hof),xz.distance_to(stich))>5.0:
+					frei.append_array(indizes.slice(j,j+3))
+			indizes = frei
+			if indizes.is_empty():
+				continue
 		if k == Vector2i(-1, -1):
 			indizes = HauptplatzFronten.freigestellte_front(a["pos"], indizes, meta_art)
 			if indizes.is_empty():

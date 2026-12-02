@@ -478,6 +478,12 @@ void fragment() {
 		float grau_dach = 1.0 - smoothstep(0.03, 0.10, max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b)));
 		c = mix(c, vec3(0.25, 0.075, 0.038), grau_dach * altstadt);
 		vec3 ziegel = kraeftig(mix(c * 1.3, vec3(0.40, 0.13, 0.06), 0.35), 0.85);
+		// Zusammenhängende Ziegeldeckung der vier Häuser gegenüber dem Holzbau.
+		vec2 haus = welt.xz-vec2(-1694.99,30.56);
+		vec2 reihe = vec2(dot(haus,vec2(0.312,0.950)),dot(haus,vec2(0.950,-0.312)));
+		if (reihe.x > -0.8 && reihe.x < 30.75 && reihe.y > -0.75 && reihe.y < 14.3) {
+			ziegel = vec3(0.42,0.128,0.065)*(0.95+0.08*rauschen(welt.xz*0.34));
+		}
 		if (abs(wn.y) > 0.97) {
 			c = vec3(0.30, 0.29, 0.27) * (0.8 + 0.25 * rauschen(welt.xz * 3.0));  // Flachdach, Kies
 		} else {
