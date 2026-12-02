@@ -476,6 +476,7 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 	m.set_shader_parameter("oben", oben)
 	m.set_shader_parameter("stil", stil)
 	m.set_shader_parameter("ist_dach", art == "Roof")
+	m.set_shader_parameter("wohnweg_belag", 1 if art in ["Sidewalk","Gehweg"] else 2 if art=="Road" else 0)
 	if art in ["Ground", "Road", "Sidewalk", "Gehweg", "Plaza"]:
 		if _hartmann_belag != null:
 			m.set_shader_parameter("hat_hartmann_belag", true)

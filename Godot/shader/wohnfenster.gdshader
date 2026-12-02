@@ -1,5 +1,7 @@
 shader_type spatial;
 uniform bool strukturglas = false;
+global uniform float nacht;
+global uniform float naesse;
 
 // Lokale Koordinaten der Einheitsscheibe bleiben über alle MultiMesh-Instanzen stabil.
 varying vec2 scheibe;
@@ -29,10 +31,25 @@ void fragment() {
 	float frontal = max(0.25, dot(blick, aussen));
 	vec2 versatz = vec2(dot(blick, rechts), blick.y) / frontal;
 	vec2 stoff = scheibe - clamp(versatz, vec2(-2.0), vec2(2.0)) * 0.085;
-	vec2 zimmer = scheibe - clamp(versatz, vec2(-2.0), vec2(2.0)) * 0.24;
+	// Sichtstrahl durch eine Laibung in einen Raum; die erste berührte Fläche
+	// kann Rückwand, Decke, Boden oder Seitenwand sein.
+	vec2 strahl = -versatz * vec2(0.75,0.64);
+	vec2 wandweg = (step(vec2(0.0),strahl)-scheibe) /
+		(mix(vec2(-1.0),vec2(1.0),step(vec2(0.0),strahl))*max(abs(strahl),vec2(0.0001)));
+	float tiefe = clamp(min(wandweg.x,wandweg.y),0.0,1.0);
+	vec2 zimmer = clamp(scheibe + strahl*tiefe,vec2(0.0),vec2(1.0));
 	vec3 wand = mix(vec3(0.36, 0.42, 0.40), vec3(0.65, 0.46, 0.29), muster);
-	wand *= 0.80 + 0.20 * smoothstep(0.0, 0.75, zimmer.y);
-	wand *= 1.0 - 0.27 * smoothstep(0.61 + muster * 0.2, 0.65 + muster * 0.2, zimmer.x);
+	float rueckwand = smoothstep(0.96,1.0,tiefe);
+	float seite = 1.0-smoothstep(0.0,0.035,min(zimmer.x,1.0-zimmer.x));
+	wand *= mix(0.72+0.17*tiefe,1.0,rueckwand)*(1.0-0.24*seite);
+	float boden = 1.0-smoothstep(0.0,0.07,zimmer.y);
+	wand = mix(wand,vec3(0.28,0.20,0.13),boden*0.75);
+	float lampe = kasten(zimmer,vec2(0.66,0.27),vec2(0.012,0.16));
+	float schirm = kasten(zimmer,vec2(0.66,0.45),vec2(0.10+(0.52-zimmer.y)*0.27,0.064));
+	if (muster < 0.47) {
+		wand = mix(wand,vec3(0.24,0.22,0.18),lampe*rueckwand);
+		wand = mix(wand,vec3(0.82,0.69,0.51),schirm*rueckwand);
+	}
 	float gardine = 0.0;
 	if (muster < 0.25) {
 		float rand = min(stoff.x * (1.0 + muster), 1.0-stoff.x);
@@ -66,6 +83,12 @@ void fragment() {
 	vec3 glas = mix(vec3(0.19, 0.28, 0.23), vec3(0.53, 0.70, 0.84), himmel);
 	float reflex = 0.21 + 0.46 * pow(1.0 - frontal, 2.0);
 	ALBEDO = mix(innen, glas, reflex);
-	ROUGHNESS = strukturglas ? 0.38 : 0.22;
+	// Räume gehen mit der Dämmerung zu unterschiedlichen Zeitpunkten an.
+	float bewohnt = smoothstep(0.08+muster*0.72,0.29+muster*0.66,nacht)*step(0.30,muster);
+	vec3 licht = mix(vec3(1.0,0.57,0.26),vec3(0.94,0.79,0.56),muster);
+	float lampe_an = strukturglas ? 0.10 : 1.0;
+	float lichtfeld = exp(-4.0*length((zimmer-vec2(0.66,0.45))*vec2(0.80,1.0)));
+	EMISSION = innen * licht * bewohnt * lampe_an * (0.5+0.56*lichtfeld) * (1.0-reflex);
+	ROUGHNESS = (strukturglas ? 0.38 : 0.22) * (1.0 - naesse*0.27);
 	SPECULAR = 0.66;
 }

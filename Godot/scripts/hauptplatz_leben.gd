@@ -89,12 +89,17 @@ func _physics_process(delta: float) -> void:
 	_ruhe -= delta
 	_naechster_besuch -= delta
 	var kamera := get_viewport().get_camera_3d()
-	if kamera == null or not _am_platz(kamera.global_position, 28.0):
+	if kamera == null:
 		_hinweis.hide()
 		return
-	if _takt > 0.0 or platz._wurzel == null:
+	if _takt > 0.0:
 		return
 	_takt = 0.32
+	if not _am_platz(kamera.global_position, 28.0):
+		_zeige_ansprechziel(_wohnnachbarn())
+		return
+	if platz._wurzel == null:
+		return
 	if not _gestellt:
 		_stelle_gassenbesucher()
 		_stationen_planen()
@@ -102,20 +107,34 @@ func _physics_process(delta: float) -> void:
 	if _naechster_besuch <= 0.0:
 		_naechster_besuch = 1.45
 		_platzbesuche(nahe)
-	var ziel := _ansprechziel(nahe)
-	_hinweis.visible = ziel != null
-	if ziel != null:
-		_hinweis.global_position = ziel.global_position + Vector3.UP * 2.15
+	_zeige_ansprechziel(nahe)
 	if _ruhe <= 0.0:
 		_ruhe = 2.1
 		if _paar(nahe):
 			_ruhe = 5.7
 
 
+func _wohnnachbarn() -> Array[Passant]:
+	var nahe: Array[Passant] = []
+	if _kann_ansprechen():
+		for p: Passant in get_tree().get_nodes_in_group("wohnhof_nachbarn"):
+			if p.global_position.distance_squared_to(spieler.global_position) <= RUFWEITE * RUFWEITE and p.ist_gespraechsbereit() and not p.im_gespraech():
+				nahe.append(p)
+	return nahe
+
+
+func _zeige_ansprechziel(nahe: Array[Passant]) -> void:
+	var ziel := _ansprechziel(nahe)
+	_hinweis.visible = ziel != null
+	if ziel != null:
+		_hinweis.global_position = ziel.global_position + Vector3.UP * 2.15
+
+
 func spreche_an() -> bool:
-	if not is_instance_valid(spieler) or not _am_platz(spieler.global_position, 1.0):
+	if not _kann_ansprechen():
 		return false
-	var ziel := _ansprechziel(_nahe_passanten(spieler.global_position, RUFWEITE))
+	var nahe := _nahe_passanten(spieler.global_position, RUFWEITE) if _am_platz(spieler.global_position, 1.0) else _wohnnachbarn()
+	var ziel := _ansprechziel(nahe)
 	if ziel == null:
 		return false
 	_hinweis.hide()
@@ -209,6 +228,12 @@ func _am_platz(p: Vector3, saum := 0.0) -> bool:
 
 
 func _lokale_antwort(p: Passant) -> String:
+	if p.is_in_group("wohnhof_nachbarn"):
+		var tipps := ["Zum REWE? Ich geh auch gleich noch einkaufen.", "Die Stockrosen am Gitter blühen heuer besonders schön.", "Grüß dich! Schön ruhig hier im Hof, gell?"]
+		if Wetter.nachtwert > 0.6:
+			tipps = ["Guten Abend! Ich dreh noch eine kleine Runde.", "Jetzt gehen nach und nach die Lichter an.", "Servus! Ich bin schon auf dem Heimweg."]
+		_ansprache += 1
+		return tipps[(_ansprache+p.farbe)%tipps.size()]
 	var station := _stationsthema(p)
 	var ort := p.global_position
 	if station == "Bank":

@@ -10,6 +10,7 @@ uniform bool hat_detail = false;
 uniform sampler2D detail : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float kachel_m = 2.0;
 uniform bool ist_dach = false;
+uniform int wohnweg_belag = 0;
 uniform bool hat_hartmann_belag = false;
 uniform sampler2D hartmann_belag : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool hat_katharinen_belag = false;
@@ -526,6 +527,26 @@ void fragment() {
 					vec3 wurzeln = mix(vec3(0.220,0.185,0.126),vec3(0.265,0.240,0.175),bueschel);
 					lack.rgb = mix(lack.rgb, mix(wurzeln,halme,gras), gemessen);
 					lack.a = mix(lack.a,saum,gemessen);
+				}
+			}
+			if (wohnweg_belag != 0 && welt.x > -1668.0 && welt.x < -1582.0 && welt.z > -52.0 && welt.z < 50.0) {
+				vec2 p = welt.xz - vec2(-1609.73,-41.72);
+				vec2 meter = vec2(dot(p,vec2(0.311,0.950)),dot(p,vec2(-0.950,0.311)));
+				float nah = 1.0 - smoothstep(17.0,43.0,length(CAMERA_POSITION_WORLD.xz-welt.xz));
+				if (wohnweg_belag == 1) {
+					vec2 platte = meter / vec2(0.50,0.36);
+					vec2 aa = max(fwidth(platte),vec2(0.001));
+					platte.x += mod(floor(platte.y),2.0)*0.5;
+					vec2 rand = min(fract(platte),1.0-fract(platte));
+					vec2 kante = 1.0-smoothstep(vec2(0.006)-aa*0.5,vec2(0.006)+aa*0.5,rand);
+					float fuge = max(kante.x,kante.y);
+					float ton = hash21(mod(floor(platte),vec2(137.0)));
+					c *= 1.0 + nah*(0.092*(ton-0.5)-0.40*fuge);
+				} else {
+					float splitt = wert(meter*19.0);
+					float ausgebessert = smoothstep(0.45,0.49,wert(meter*vec2(0.17,0.33))) *
+						smoothstep(0.54,0.58,wert(meter*0.12+vec2(14.9,2.0)));
+					c *= 1.0 + nah*(0.12*(splitt-0.5)-0.14*ausgebessert);
 				}
 			}
 			c = mix(c, lack.rgb * (0.89 + 0.22 * korn), lack.a);

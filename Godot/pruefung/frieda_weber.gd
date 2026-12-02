@@ -34,10 +34,18 @@ func _pruefe() -> void:
 	for i in 6:
 		await physics_frame
 	var anzahl := 0
+	var startorte := {}
+	var lampen: Array[SpotLight3D] = []
 	for id in ["S_N4_N1","S_N4_P0"]:
 		var sektor: Node3D = welt.stadt.wurzel_von(id)
 		if sektor != null and sektor.has_node("FriedaWeberWohnhof"):
-			anzahl += sektor.get_node("FriedaWeberWohnhof").fronten
+			var hof := sektor.get_node("FriedaWeberWohnhof")
+			anzahl += hof.fronten
+			for kind in hof.get_children():
+				if kind is Passant:
+					startorte[kind] = kind.global_position
+				elif kind is SpotLight3D:
+					lampen.append(kind)
 	var ok := anzahl == 23
 	var raum := szene.get_world_3d().direct_space_state
 	for name: String in TEILSTRECKEN:
@@ -64,7 +72,38 @@ func _pruefe() -> void:
 				vorher = y
 		print("WEGPROBE ",name," Meter=",snappedf(strecke,0.1)," Fehler=",fehler)
 		ok = ok and fehler == 0
-	print("WOHNHOF_TEST Eingaenge=", anzahl, " ok=",ok)
+	welt.wetter.minuten_je_sekunde = 0.0
+	welt.wetter.stunde = 12.0
+	await create_timer(0.8).timeout
+	var tag := lampen.all(func(l: SpotLight3D) -> bool: return not l.visible)
+	welt.wetter.stunde = 23.0
+	await create_timer(1.25).timeout
+	var abend := lampen.all(func(l: SpotLight3D) -> bool: return l.visible and l.light_energy > 0.5)
+	var laufen := 0
+	for person: Passant in startorte:
+		if person.global_position.distance_to(startorte[person]) > 0.4:
+			laufen += 1
+	var gespraech := false
+	if not startorte.is_empty():
+		var nachbar: Passant = startorte.keys()[0]
+		welt.spieler.aktiv(true)
+		welt.spieler.set_physics_process(false)
+		welt.spieler.global_position = nachbar.global_position + Vector3(-1.65,0,0.45)
+		welt.hauptplatz_leben.fokus = welt.spieler
+		fokus.position = welt.spieler.global_position + Vector3.UP*1.55
+		fokus.look_at(nachbar.global_position + Vector3.UP*1.45)
+		fokus.make_current()
+		await physics_frame
+		var taste := InputEventAction.new()
+		taste.action = "ansprechen"
+		taste.pressed = true
+		welt._unhandled_input(taste)
+		var gruss := nachbar.redet_mit(welt.spieler)
+		await create_timer(1.12).timeout
+		gespraech = gruss and nachbar.redet_mit(welt.spieler) and nachbar._gespraech_geste == "Reden"
+	print("WOHNHOF_ANSPRACHE ",gespraech)
+	ok = ok and lampen.size()==7 and tag and abend and laufen==3 and gespraech
+	print("WOHNHOF_TEST Eingaenge=", anzahl, " NachbarnInBewegung=",laufen," Lampen=",lampen.size()," Tag=",tag," Abend=",abend," ok=",ok)
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
 		await process_frame

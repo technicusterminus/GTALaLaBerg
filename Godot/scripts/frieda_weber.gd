@@ -30,6 +30,22 @@ var _beete := SurfaceTool.new()
 var _stauden := SurfaceTool.new()
 var _hat_beet := false
 var _hat_stauden := false
+var _hauslampen: Array[SpotLight3D] = []
+var _milchglas := StandardMaterial3D.new()
+var _lichttakt := 0.0
+var _hauswege: Array[PackedVector3Array] = []
+
+
+func _process(delta: float) -> void:
+	_lichttakt -= delta
+	if _lichttakt > 0.0 or _hauslampen.is_empty():
+		return
+	_lichttakt = 0.25
+	var licht := smoothstep(0.30,0.88,Wetter.nachtwert)
+	_milchglas.emission_energy_multiplier = licht * 0.85
+	for lampe in _hauslampen:
+		lampe.visible = licht > 0.015
+		lampe.light_energy = licht * 1.8
 
 
 func _physics_process(_delta: float) -> void:
@@ -56,6 +72,18 @@ func _physics_process(_delta: float) -> void:
 			glas.shader = preload("res://shader/wohnfenster.gdshader")
 			glas.set_shader_parameter("strukturglas",farbe == "Tuerglas")
 			_modell._sammelnetz(self, _gruppen[farbe], glas)
+		elif farbe.begins_with("Putz"):
+			var mineral := ShaderMaterial.new()
+			mineral.shader = preload("res://shader/reihenhausputz.gdshader")
+			mineral.set_shader_parameter("anstrich",Color(farbe.trim_prefix("Putz")))
+			mineral.set_shader_parameter("putz",preload("res://texturen/putz.jpg"))
+			_modell._sammelnetz(self,_gruppen[farbe],mineral)
+		elif farbe == "Hauslicht":
+			_milchglas.albedo_color = Color("#ded5b8")
+			_milchglas.emission_enabled = true
+			_milchglas.emission = Color("#ffd398")
+			_milchglas.emission_energy_multiplier = 0.0
+			_modell._sammelnetz(self,_gruppen[farbe],_milchglas)
 		else:
 			_modell._sammelnetz(self, _gruppen[farbe], Brueckenmodell._material(farbe))
 	if _hat_beet:
@@ -78,7 +106,17 @@ func _physics_process(_delta: float) -> void:
 		busch.multimesh = mm
 		busch.visibility_range_end = 220.0
 		add_child(busch)
-	print("LALABERG_FRIEDA sektor=", sektor, " Eingaenge=", fronten)
+	for j in _hauswege.size():
+		var person := Passant.new()
+		person.name = "Nachbar%d" % j
+		person.farbe = 162 + j*5 + absi(sektor.y)*11
+		person.tempo_ms = 0.98 + 0.16*j
+		person.halt_am_ziel = Vector2(7.5,4.0+j*2.0)
+		person.weg.setze(_hauswege[j],false)
+		person.weg.bewege(1.5+j*3.0)
+		person.add_to_group("wohnhof_nachbarn")
+		add_child(person)
+	print("LALABERG_FRIEDA sektor=", sektor, " Eingaenge=", fronten," Hauswege=",_hauswege.size())
 
 
 func _dop(p: Vector2) -> Vector2:
@@ -112,7 +150,7 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	var ort := Transform3D(achse, Vector3(m.x, fuss, m.y))
 	var breite := a.distance_to(b)
 	var farbe: String = ["#88715f","#54716c","#905f53","#928675","#4d6069","#706346"][i % 6]
-	var putz: String = ["#ddd2bd","#dbd3be","#d2c0a6","#e0d9c8","#c9c7b9"][i % 5]
+	var putz: String = "Putz" + ["#e4d1b7","#e5dcc6","#c8b4a0","#e8ded1","#b7c6bb","#d8c2ae","#d4d6ca"][i % 7]
 	var tuer := -breite * (0.22 if i % 3 else -0.21)
 	var fenster := -tuer * 0.84
 	_teil(ort,Vector3(0,1.33,0.065),Vector3(breite-0.07,3.03,0.14),putz)
@@ -142,7 +180,52 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	_teil(ort,Vector3(tuer+0.68,1.12,0.26),Vector3(0.24,0.27,0.13),"#565e5b")
 	_vorgarten(ort,breite,tuer,i)
 	_obergeschoss(ort,breite,putz,i)
+	_hausalltag(ort,tuer,fenster,i)
 	fronten += 1
+
+
+func _hausalltag(ort: Transform3D, tuer: float, fenster: float, i: int) -> void:
+	if i % 3 == 2:
+		var x := tuer - signf(tuer)*0.66
+		_teil(ort,Vector3(x,1.88,0.23),Vector3(0.18,0.29,0.16),"#62635c")
+		_teil(ort,Vector3(x,1.88,0.32),Vector3(0.135,0.20,0.07),"Hauslicht")
+		var lampe := SpotLight3D.new()
+		lampe.position = ort * Vector3(x,1.81,0.40)
+		lampe.basis = ort.basis * Basis(Vector3.RIGHT,deg_to_rad(-105.0))
+		lampe.light_color = Color("#ffd09a")
+		lampe.spot_range = 4.0
+		lampe.spot_angle = 62.0
+		lampe.distance_fade_enabled = true
+		lampe.distance_fade_begin = 27.0
+		lampe.distance_fade_length = 12.0
+		lampe.visible = false
+		add_child(lampe)
+		_hauslampen.append(lampe)
+	if i in [1,5,10,16,19] and Wagenmesh.hat_modell("fahrrad"):
+		var p := _gartenpunkt(ort,fenster,0.42)
+		if is_finite(p.y):
+			var rad := MeshInstance3D.new()
+			rad.name = "Gartenrad%d" % i
+			rad.mesh = Wagenmesh.netz(Color("#507671") if i%2 else Color("#944f41"),false,"fahrrad")
+			rad.transform = Transform3D(ort.basis*Basis(Vector3.RIGHT,-0.10),p+Vector3.UP*0.01)
+			rad.visibility_range_end = 95.0
+			add_child(rad)
+	if i in [2,13,20]:
+		var endpunkt := 13.5 if i==2 else -7.0 if i==13 else 9.0
+		# Der Zugang im mittleren Hof führt erst zwischen den Garagen hindurch.
+		var abstand := 8.9 if i==13 else 5.55
+		var ecken := PackedVector2Array([Vector2(tuer,0.70),Vector2(tuer,abstand-0.45),
+			Vector2(tuer+signf(endpunkt)*0.45,abstand),Vector2(tuer+endpunkt,abstand)])
+		var weg := PackedVector3Array()
+		for j in range(1,ecken.size()):
+			var schritte := ceili(ecken[j-1].distance_to(ecken[j]))
+			for k in range(0 if j==1 else 1,schritte+1):
+				var f := ecken[j-1].lerp(ecken[j],float(k)/schritte)
+				var p := _gartenpunkt(ort,f.x,f.y)
+				if not is_finite(p.y) or absf(p.y-ort.origin.y)>0.75 or (not weg.is_empty() and absf(weg[-1].y-p.y)>0.24):
+					return
+				weg.append(p+Vector3.UP*0.025)
+		_hauswege.append(weg)
 
 
 func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> void:
@@ -153,6 +236,12 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 	var hoehe := clampf(dach - ort.origin.y - 0.43, 3.0, 6.18)
 	if hoehe < 4.75:
 		return
+	_teil(ort,Vector3(0,hoehe+0.045,0.155),Vector3(breite,0.097,0.15),"#817c6e")
+	if i % 3 == 0:
+		var rohr := breite * 0.5 - 0.12
+		_teil(ort,Vector3(rohr,hoehe*0.5,0.214),Vector3(0.082,hoehe,0.086),"#88877b")
+		for anteil: float in [0.18,0.51,0.87]:
+			_teil(ort,Vector3(rohr,hoehe*anteil,0.217),Vector3(0.103,0.038,0.11),"#696c64")
 	var basis := 2.84
 	_teil(ort,Vector3(0,(basis+hoehe)*0.5,0.062),Vector3(breite-0.068,hoehe-basis,0.145),putz)
 	var anzahl := 3 if breite > 6.4 else 2
