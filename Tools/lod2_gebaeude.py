@@ -374,6 +374,10 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                "ueberstand": 0, "kamin": 0}
     for k, haus in enumerate(lod.haeuser):
         alle = np.concatenate([r for f in haus["flaechen"] for r in f["ringe"]])
+        # Den Umriss zum Freistellen des alten Stadtmodells beibehalten.
+        # Fahrbahn und Gehwege liefert das eingemessene Brückenprofil.
+        if haus["id"] == "DEBY_LOD2_107650003":
+            continue
         mitte = alle[:, [0, 2]].mean(axis=0)
         sektor = (math.floor(mitte[0] / sektorgroesse), math.floor(mitte[1] / sektorgroesse))
         fuss = haus["fuss"]

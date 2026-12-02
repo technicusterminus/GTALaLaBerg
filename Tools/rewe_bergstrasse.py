@@ -73,7 +73,7 @@ def erstellen(root, ausgabe):
         punkte = [(round(x+1500),round(z+64)) for x,z in zuege[i]]
         ImageDraw.Draw(masken[int(i==5)]).line(punkte,fill=255,width=13 if i==5 else 15,joint="curve")
     masken = [m.filter(ImageFilter.GaussianBlur(1.1)) for m in masken]
-    Image.merge("RGB",(masken[0],masken[1],Image.new("L",masken[0].size))).save(ausgabe/"stadtstrecke.png")
+    wohnfenster = Image.new("L",masken[0].size)
     starts = np.vstack([z[:-1] for z in zuege])
     delta = np.vstack([np.diff(z,axis=0) for z in zuege])
     laengen = np.linalg.norm(delta,axis=1)
@@ -94,6 +94,34 @@ def erstellen(root, ausgabe):
         p = np.fromfile(pfad,dtype="<f4").reshape(-1,3,3)
         xz = p[:,:,[0,2]]
         return p,xz.min(1),xz.max(1)
+
+    sektoren = {tuple(e["index"]):e for e in json.loads((root/"Godot/daten/sektoren.json").read_bytes())["sektoren"]}
+
+    @lru_cache(maxsize=None)
+    def gehwege(kx,kz):
+        sektor = sektoren[kx,kz]
+        dreiecke = []
+        with (root/"Godot/daten/sektoren"/(sektor["id"]+".msh")).open("rb") as netz:
+            for teil in sektor["abschnitte"]:
+                v,i = teil["v"],teil["i"]
+                if teil["a"] in ("Road","Sidewalk","Gehweg","Plaza"):
+                    pos = np.fromfile(netz,dtype="<f4",count=3*v).reshape(-1,3)
+                    idx = np.fromfile(netz,dtype="<i4",count=i).reshape(-1,3)
+                    dreiecke.append(pos[idx][:,:,[0,2]])
+                else:
+                    netz.seek(v*12+i*4,1)
+                if teil.get("uv"):
+                    netz.seek(v*8,1)
+        t = np.concatenate(dreiecke) if dreiecke else np.empty((0,3,2))
+        return t,t.min(axis=1),t.max(axis=1)
+
+    def oeffentlich(p):
+        tri,lo,hi = gehwege(*np.floor(p/500).astype(int))
+        t = tri[np.all((p>=lo)&(p<=hi),axis=1)]
+        kanten = np.roll(t,-1,axis=1)-t
+        rel = p-t
+        kreuz = kanten[:,:,0]*rel[:,:,1]-kanten[:,:,1]*rel[:,:,0]
+        return np.any(np.all(kreuz>1e-7,axis=1)|np.all(kreuz< -1e-7,axis=1))
 
     def boden(p):
         tri,lo,hi = dreiecke(*np.floor(p/500).astype(int))
@@ -166,6 +194,9 @@ def erstellen(root, ausgabe):
             cafe = haus["id"]=="DEBY_LOD2_2462105"
             kandidaten.append((not cafe,d,weg,i,m,n,breite,y,int(haus["id"].split("_")[-1]),funktion))
     fronten = []
+    gaerten = {}
+    hauswege = {}
+    umrisse = {h["id"]: h for h in haeuser}
     for normal,d,weg,i,m,n,breite,y,nr,funktion in sorted(kandidaten,key=lambda v:(v[0],v[1],v[8])):
         if any(np.linalg.norm(m-f[0])<(10 if i==5 else 20) for f in fronten):
             continue
@@ -176,9 +207,57 @@ def erstellen(root, ausgabe):
             art = ("ausleger","schaukasten","portal")[nr%3]
         elif funktion != "1000" and i in (1,3):
             art = ("vitrine","markise","portal")[nr%3]
+        if funktion == "1000":
+            for flaeche in umrisse[f"DEBY_LOD2_{nr}"]["surfaces"]:
+                if flaeche["type"] == "GroundSurface":
+                    ring = [(round(x+895),round(z+164)) for x,_,z in flaeche["rings"][0]]
+                    pinsel = ImageDraw.Draw(wohnfenster)
+                    ton = 40*(1+nr%5)
+                    pinsel.polygon(ring,fill=ton)
+                    pinsel.line(ring,fill=ton,width=4)
+        if funktion == "1000" and i < 2 and breite >= 5:
+            # Nur seitlich der Haustür und hinter dem öffentlichen Gehweg pflanzen.
+            quer = np.array([n[1],-n[0]])
+            beete = []
+            for seite in (-1,1):
+                nutzbreite = min(4.2,breite/2-1.25)
+                tiefe = min(2.8,d-7.1)
+                if nutzbreite<1.2 or tiefe<1.15:
+                    continue
+                x = seite*(1.05+nutzbreite/2)
+                z = 0.55+tiefe/2
+                mitte = m+x*quer+z*n
+                ecken = [mitte+dx*quer+dz*n for dx,dz in
+                         [(-nutzbreite/2,-tiefe/2),(nutzbreite/2,-tiefe/2),
+                          (-nutzbreite/2,tiefe/2),(nutzbreite/2,tiefe/2)]]
+                if min(projektion(p)[0] for p in ecken)<6.6 or any(oeffentlich(p) for p in [mitte,*ecken]):
+                    continue
+                h = [boden(p) for p in ecken]
+                if any(v is None or abs(v-y)>0.85 for v in h):
+                    continue
+                dx = (h[1]+h[3]-h[0]-h[2])/(2*nutzbreite)
+                dz = (h[2]+h[3]-h[0]-h[1])/(2*tiefe)
+                if max(abs(dx),abs(dz))>0.2 or abs(h[0]+h[3]-h[1]-h[2])>0.22:
+                    continue
+                beete.append([round(v,3) for v in (x,sum(h)/4-y,z,nutzbreite,tiefe,dx,dz)])
+            if beete:
+                gaerten[str(nr)] = beete
+                # Die vordere Platte bleibt am inneren Gehwegrand. Auf steilen
+                # oder durch andere Gebäude belegten Parzellen endet der Weg früher.
+                platten = []
+                for z in np.arange(0.36,min(d-6.35,9.5),0.59):
+                    p = m+n*z
+                    h = boden(p)
+                    vorher = y+platten[-1][1] if platten else y
+                    if h is None or abs(h-vorher)>0.16 or projektion(p)[0]<6.35 or any(
+                            oeffentlich(p+n*0.24+quer*seite) for seite in (-0.42,0,0.42)):
+                        break
+                    platten.append([round(z,3),round(h-y,3)])
+                hauswege[str(nr)] = platten
         fronten.append((m,[round(m[0],2),round(y,2),round(m[1],2),round(n[0],5),round(n[1],5),round(breite,2),art,nr],weg,i))
     fronten.sort(key=lambda f:f[2])
-    daten={"fronten":[f[1] for f in fronten],"etappen":[{"name":name,"linie":z.tolist()} for (name,_,_),z in zip(ETAPPEN,zuege)]}
+    Image.merge("RGB",(masken[0],masken[1],wohnfenster)).save(ausgabe/"stadtstrecke.png")
+    daten={"fronten":[f[1] for f in fronten],"gaerten":gaerten,"hauswege":hauswege,"etappen":[{"name":name,"linie":z.tolist()} for (name,_,_),z in zip(ETAPPEN,zuege)]}
     (ausgabe/"stadtstrecke.json").write_text(json.dumps(daten,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     print([(ETAPPEN[i][0],round(laengen[abschnitte==i].sum()),sum(f[3]==i for f in fronten)) for i in range(6)])
 

@@ -111,6 +111,13 @@ func _berechne() -> void:
 func _merke(p: Vector3, rechts: Vector3, seite: float, abstand: float, art: String,
 		richtung: Vector3) -> void:
 	var ort := p + rechts * seite * abstand
+	var profil: Dictionary = stadt.eintrag_fuer(p).get("karolinenbruecke",{})
+	if not profil.is_empty():
+		var west := Vector2(profil.west[0],profil.west[1])
+		var achse := Vector2(cos(profil.winkel),-sin(profil.winkel))
+		var d := Vector2(p.x,p.z)-west
+		if d.dot(achse)>0.0 and d.dot(achse)<float(profil.laenge) and absf(d.cross(achse))<float(profil.halb):
+			return
 	# Die Altstadt hat keine Strassenbaeume, Buesche, Gartenzaeune und Huetten: dort stehen die
 	# Haeuser Wand an Wand, das Gruen setzt moebel.gd nach den Daten (Linde, Fichte).
 	if art in ["baeume", "buesche", "zaeune", "obst", "huetten"] 			and Vector2(ort.x, ort.z).distance_to(ALTSTADT_MITTE) < ALTSTADT_R:
@@ -139,6 +146,8 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	await get_tree().physics_frame
 	var raum := stadt.get_world_3d().direct_space_state
 	var gueltig := _leer()
+	var fronten := wurzel.get_node_or_null("Strassenfronten")
+	var zugaenge: Array = fronten.get_meta("hauszugaenge",[]) if fronten!=null else []
 	var zaehler := 0
 	for art: String in plaetze:
 		for p: Dictionary in plaetze[art]:
@@ -148,6 +157,8 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 				if not is_instance_valid(wurzel):
 					return
 			var ort: Vector3 = p["ort"]
+			if art=="zaeune" and _versperrt_hausweg(ort,p["richtung"],zugaenge):
+				continue
 			var abfrage := PhysicsRayQueryParameters3D.create(
 					Vector3(ort.x, p["y"] + 20.0, ort.z), Vector3(ort.x, p["y"] - 6.0, ort.z))
 			abfrage.collision_mask = 1
@@ -247,6 +258,16 @@ func _in_altstadt(p: Vector3) -> bool:
 
 
 ## Ein Feld Lattenzaun (6 m, weiss gestrichen) laengs der Strasse.
+func _versperrt_hausweg(ort: Vector3,richtung: Vector3,zugaenge: Array) -> bool:
+	var mitte := Vector2(ort.x,ort.z)
+	var halb := Vector2(richtung.x,richtung.z).normalized()*3.05
+	for achse: PackedVector2Array in zugaenge:
+		var nah := Geometry2D.get_closest_points_between_segments(mitte-halb,mitte+halb,achse[0],achse[1])
+		if nah[0].distance_squared_to(nah[1])<0.6**2:
+			return true
+	return false
+
+
 func _zaeune(wurzel: Node3D, liste: Array) -> void:
 	if liste.is_empty():
 		return

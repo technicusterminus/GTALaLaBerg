@@ -78,20 +78,29 @@ func _sektor_bereit(id: String) -> void:
 			if ist_wiese and absf(n.normalized().y) < 0.85:
 				continue          # steile Boeschung: keine Halme
 			var ziel := wiese if ist_wiese else hart
-			var eintrag := [p0, p1, p2, basis]
-			var lo := Vector2i(floori(minf(p0.x, minf(p1.x, p2.x)) / ZELLE), floori(minf(p0.z, minf(p1.z, p2.z)) / ZELLE))
-			var hi := Vector2i(floori(maxf(p0.x, maxf(p1.x, p2.x)) / ZELLE), floori(maxf(p0.z, maxf(p1.z, p2.z)) / ZELLE))
-			if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 400:
-				continue          # riesige Dreiecke (Gelaendeplatte am Rand): auslassen
-			for zx in range(lo.x, hi.x + 1):
-				for zz in range(lo.y, hi.y + 1):
-					var k := Vector2i(zx, zz)
-					if not ziel.has(k):
-						ziel[k] = []
-					(ziel[k] as Array).append(eintrag)
+			_eintragen(ziel,p0,p1,p2,basis)
+	var fronten := wurzel.get_node_or_null("Strassenfronten")
+	if fronten!=null:
+		for e: PackedVector3Array in fronten.get_meta("gartenbelaege",[]):
+			_eintragen(hart,e[0],e[1],e[2],Vector3.ZERO)
+			_eintragen(hart,e[0],e[2],e[3],Vector3.ZERO)
 	if not wiese.is_empty():
 		_wiese[wurzel] = wiese
 		_hart[wurzel] = hart
+
+
+func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3) -> void:
+	var eintrag := [p0, p1, p2, basis]
+	var lo := Vector2i(floori(minf(p0.x, minf(p1.x, p2.x)) / ZELLE), floori(minf(p0.z, minf(p1.z, p2.z)) / ZELLE))
+	var hi := Vector2i(floori(maxf(p0.x, maxf(p1.x, p2.x)) / ZELLE), floori(maxf(p0.z, maxf(p1.z, p2.z)) / ZELLE))
+	if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 400:
+		return            # riesige Dreiecke (Gelaendeplatte am Rand): auslassen
+	for zx in range(lo.x, hi.x + 1):
+		for zz in range(lo.y, hi.y + 1):
+			var k := Vector2i(zx, zz)
+			if not ziel.has(k):
+				ziel[k] = []
+			(ziel[k] as Array).append(eintrag)
 
 
 func _process(_delta: float) -> void:

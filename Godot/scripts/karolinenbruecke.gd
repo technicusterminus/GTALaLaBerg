@@ -12,6 +12,38 @@ var _laenge: float
 var _halb: float
 var _hoehen: Array
 
+# Ältere Sektorexporte enthalten den sieben­eckigen LoD2-Ersatzkörper
+# DEBY_LOD2_107650003. Sein Flachdach verdeckt Fahrbahn und Markierungen.
+const ALTE_HUELLE := [Vector2(-207.152,256.314),Vector2(-195.272,251.182),Vector2(-195.248,251.172),
+	Vector2(-94.557,208.342),Vector2(-90.838,217.084),Vector2(-191.516,259.910),Vector2(-203.384,265.035)]
+
+
+static func _huellenecke(p: Vector3) -> bool:
+	if absf(p.y-7.549)>0.015 and absf(p.y-4.549)>0.015:
+		return false
+	for ecke: Vector2 in ALTE_HUELLE:
+		if ecke.distance_squared_to(Vector2(p.x,p.z))<0.0004:
+			return true
+	return false
+
+
+static func freie_flaechen(p: PackedVector3Array,idx: PackedInt32Array) -> PackedInt32Array:
+	for j in range(idx.size()-3,-1,-3):
+		if _huellenecke(p[idx[j]]) and _huellenecke(p[idx[j+1]]) and _huellenecke(p[idx[j+2]]):
+			idx.remove_at(j+2)
+			idx.remove_at(j+1)
+			idx.remove_at(j)
+	return idx
+
+
+static func freie_kollision(p: PackedVector3Array) -> PackedVector3Array:
+	for j in range(p.size()-3,-1,-3):
+		if _huellenecke(p[j]) and _huellenecke(p[j+1]) and _huellenecke(p[j+2]):
+			p.remove_at(j+2)
+			p.remove_at(j+1)
+			p.remove_at(j)
+	return p
+
 
 func baue(sektor: Node3D, profil: Dictionary) -> void:
 	var bruecke := Node3D.new()
@@ -23,6 +55,10 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 	_halb = profil.halb
 	_hoehen = profil.hoehen
 	_gelaender_kollision(bruecke)
+	var leben := preload("res://scripts/brueckenleben.gd").new()
+	leben.name = "Brueckenleben"
+	leben.ready.connect(leben.bevoelkere.bind(_laenge,_hoehen),CONNECT_ONE_SHOT)
+	bruecke.add_child(leben)
 	if DisplayServer.get_name() == "headless":
 		return
 	_tragwerk(bruecke)

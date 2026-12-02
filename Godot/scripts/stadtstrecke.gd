@@ -2,6 +2,8 @@ extends RefCounted
 ## Straßenfronten vom REWE bis zum Bayertor. Achsen aus Tools/rewe_bergstrasse.py.
 
 var _sektoren := {}
+var _beete := {}
+var _hauswege := {}
 var _modell := Brueckenmodell.new()
 var _teile := {}
 var _t := Transform3D.IDENTITY
@@ -11,6 +13,8 @@ var _lack := ""
 
 func _init() -> void:
 	var daten: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
+	_beete = daten.get("gaerten",{})
+	_hauswege = daten.get("hauswege",{})
 	for front: Array in daten.fronten:
 		var k := Vector2i(floori(front[0]/500.0),floori(front[2]/500.0))
 		if not _sektoren.has(k):
@@ -24,10 +28,15 @@ func baue(wurzel: Node3D,k: Vector2i) -> void:
 	var gruppe := Node3D.new()
 	gruppe.name = "Strassenfronten"
 	wurzel.add_child(gruppe)
+	var garten := preload("res://scripts/wohngarten.gd").new()
 	for front: Array in _sektoren[k]:
 		var n := Vector3(front[3],0,front[4]).normalized()
 		_t = Transform3D(Basis(Vector3.UP.cross(n),Vector3.UP,n),Vector3(front[0],front[1],front[2]))
 		var id := int(front[7])
+		var beete: Array = _beete.get(str(id),[])
+		for beet: Array in beete:
+			garten.pflanze(_t,beet,id)
+		garten.hausweg(_t,_hauswege.get(str(id),[]),id)
 		_holz = ["#705240","#887052","#574a3e"][id%3]
 		_lack = ["#576e65","#7b4b43","#506270","#6c674a","#63576a"][id%5]
 		var breite := minf(float(front[5])-0.55,5.7)
@@ -70,6 +79,7 @@ func baue(wurzel: Node3D,k: Vector2i) -> void:
 		var element := gruppe.get_child(-1) as MultiMeshInstance3D
 		element.visibility_range_end = 135.0
 	_teile.clear()
+	garten.stelle(gruppe)
 
 
 func _kasten(p: Vector3,masse: Vector3,farbe: String,drehung := 0.0) -> void:

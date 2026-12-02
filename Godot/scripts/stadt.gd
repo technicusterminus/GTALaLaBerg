@@ -250,6 +250,10 @@ func _baue_sektor(d: Dictionary) -> void:
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
 		var indizes: PackedInt32Array = a["idx"]
+		if e.has("karolinenbruecke") and String(e["abschnitte"][i]["n"]).begins_with("LoD2_") and meta_art in ["Flachdach","WandBeton","Sockel"]:
+			indizes = Karolinenbruecke.freie_flaechen(a["pos"],indizes)
+			if indizes.is_empty():
+				continue
 		if k==Vector2i.ZERO and e["abschnitte"][i]["n"] in ["Roof_211","Sockel_432"]:
 			indizes = preload("res://scripts/bayertor.gd").ohne_ersatzdach(a["pos"],indizes)
 			if indizes.is_empty():
@@ -290,6 +294,8 @@ func _baue_sektor(d: Dictionary) -> void:
 	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
 
 	var flaechen: PackedVector3Array = d["flaechen"]
+	if e.has("karolinenbruecke"):
+		flaechen=Karolinenbruecke.freie_kollision(flaechen)
 	# Die importierte Stadtmauer ragt aus dem nördlichen Nachbarsektor in den Torbau.
 	if k in [Vector2i.ZERO,Vector2i(0,-1)]:
 		const Torbau := preload("res://scripts/bayertor.gd")
@@ -355,6 +361,8 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
+	if art in ["Wall","Giebel","WandModern"]:
+		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	if art == "Road":
 		m.set_shader_parameter("streckenfahrbahn",true)
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))

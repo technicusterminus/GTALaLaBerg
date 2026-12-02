@@ -182,6 +182,12 @@ void fragment() {
 	float rau = rauheit;
 	float spek = 0.2 + 0.6 * glanz;
 	vec3 leuchten = vec3(0.0);
+	int wohnung = 0;
+	ivec2 hauspunkt = ivec2(floor(welt.xz+vec2(1500.0,64.0)));
+	if (stil==3 && (fassade==0 || fassade==1) && abs(wn.y)<0.12 &&
+			all(greaterThanEqual(hauspunkt,ivec2(0))) && all(lessThan(hauspunkt,textureSize(streckenmaske,0)))) {
+		wohnung = int(round(texelFetch(streckenmaske,hauspunkt,0).b*255.0/40.0));
+	}
 
 	if (stil == 1) {
 		float g = wert(welt.xz / 41.0) * 0.55 + wert(welt.xz / 8.0) * 0.3
@@ -202,7 +208,7 @@ void fragment() {
 		c = mix(c, vec3(0.30, 0.45, 0.65), rand * 0.65);
 		leuchten = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
 		rau = 0.06;
-	} else if (stil == 3 && fassade > 0 && abs(wn.y) < 0.12) {
+	} else if (stil == 3 && fassade > 0 && wohnung==0 && abs(wn.y) < 0.12) {
 		// === Fassaden nach Gebaeudeart ============================================
 		if (fassade == 1) {
 			// Modern (Klinik, Schule, Buero): Fensterbaender mit Aluprofilen, Paneele.
@@ -314,6 +320,9 @@ void fragment() {
 		nah *= 1.0 - zu_fein;
 
 		float bx = 0.475 / achse;           // halbe Fensterbreite in Zellenanteilen
+		if (wohnung>0) {
+			bx *= wohnung==2 || wohnung==5 ? 1.42 : (wohnung==3 ? 1.15 : 1.0);
+		}
 		vec2 fa = vec2(0.5 - bx, 0.27);
 		vec2 fb = vec2(0.5 + bx, 0.27 + 1.55 / 3.25);
 		vec2 rahmen_d = vec2(0.065 / achse, 0.065 / 3.25);
@@ -353,6 +362,12 @@ void fragment() {
 		float r_rand = step(g.x, 0.07) + step(0.93, g.x) + step(g.y, 0.045) + step(0.955, g.y);
 		float r_pfosten = step(abs(g.x - 0.5), 0.025) * step(g.y, 0.74);
 		float r_kaempfer = step(abs(g.y - 0.74), 0.022);
+		if (wohnung>0) {
+			float teilung = wohnung==2 ? 0.33 : (wohnung==5 ? 0.67 : 0.50);
+			r_pfosten = (wohnung==3 ? 0.0 : 1.0-step(0.023,abs(g.x-teilung)));
+			if (wohnung==5) { r_pfosten=max(r_pfosten,1.0-step(0.018,abs(g.x-0.33))); }
+			r_kaempfer *= wohnung==1 || wohnung==4 ? 1.0 : 0.0;
+		}
 		float im_rahmen = clamp(r_rand + r_pfosten + r_kaempfer, 0.0, 1.0);
 		// Laibung: Putz, oben im Schatten des Sturzes, unten die Fensterbank innen.
 		vec3 laibung = mix(c, vec3(0.80, 0.78, 0.74), 0.5) * (seite == 3.0 ? 0.45 : (seite == 2.0 ? 0.95 : 0.70));
@@ -387,10 +402,28 @@ void fragment() {
 		vec3 scheibe = vec3(0.028, 0.034, 0.042) * (1.0 - 0.5 * sturz);
 		float vorhang = step(0.62, h) * smoothstep(0.05, 0.25, g.y) * 0.7;
 		scheibe = mix(scheibe, vec3(0.50, 0.48, 0.44), vorhang * (1.0 - sturz));
+		vec3 profilfarbe = vec3(0.70,0.70,0.68);
+		if (wohnung>0) {
+			float ausstattung = hash21(nr+vec2(float(wohnung)*17.0,31.0));
+			float himmel = smoothstep(0.12,0.85,g.y+strahl.y*0.34);
+			scheibe = mix(vec3(0.095,0.13,0.13),vec3(0.29,0.41,0.49),himmel)*(1.0-0.73*nacht);
+			vec2 stoff = g+vec2(rt,ry)*0.09;
+			float falte = 0.85+0.15*cos(stoff.x*62.0);
+			float saum = min(stoff.x,1.0-stoff.x);
+			if (ausstattung<0.47) {
+				float zu = 1.0-smoothstep(0.12,0.15,saum-0.11*pow(stoff.y,2.0)-ausstattung*0.21);
+				scheibe=mix(scheibe,vec3(0.76,0.68,0.56)*falte*(1.0-0.58*nacht),zu*0.87);
+			} else if (ausstattung<0.81) {
+				float tiefe=0.30+1.65*(ausstattung-0.47);
+				float lamelle=0.84+0.16*cos(g.y*116.0)*(1.0-smoothstep(0.008,0.04,fwidth(zelle.y)));
+				scheibe=mix(scheibe,vec3(0.53,0.52,0.46)*lamelle*(1.0-0.72*nacht),smoothstep(tiefe,tiefe+0.018,g.y));
+			}
+			if (wohnung==2 || wohnung==4) { profilfarbe = wohnung==2 ? vec3(0.29,0.22,0.15) : vec3(0.19,0.23,0.23); }
+		}
 		if (trifft_laibung) {
 			im_loch = laibung;
 		} else if (im_rahmen > 0.5) {
-			im_loch = vec3(0.70, 0.70, 0.68);
+			im_loch = profilfarbe;
 		} else {
 			im_loch = scheibe;
 			loch_glas = 1.0;
