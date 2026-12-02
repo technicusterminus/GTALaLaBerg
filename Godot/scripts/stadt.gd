@@ -233,6 +233,8 @@ func _baue_sektor(d: Dictionary) -> void:
 	wurzel.set_meta("index", k)
 
 	var netz := ArrayMesh.new()
+	const Inselbad := preload("res://scripts/inselbad.gd")
+	var badwege := {}
 	var flaeche := 0
 	for i in d["abschnitte"].size():
 		var a: Dictionary = d["abschnitte"][i]
@@ -250,6 +252,8 @@ func _baue_sektor(d: Dictionary) -> void:
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
 		var indizes: PackedInt32Array = a["idx"]
+		if k==Vector2i(-1,-1) and meta_art in Inselbad.ALTWEGE:
+			Inselbad.merke_wege(a["pos"],indizes,badwege)
 		if e.has("karolinenbruecke") and String(e["abschnitte"][i]["n"]).begins_with("LoD2_") and meta_art in ["Flachdach","WandBeton","Sockel"]:
 			indizes = Karolinenbruecke.freie_flaechen(a["pos"],indizes)
 			if indizes.is_empty():
@@ -294,6 +298,8 @@ func _baue_sektor(d: Dictionary) -> void:
 	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
 
 	var flaechen: PackedVector3Array = d["flaechen"]
+	if not badwege.is_empty():
+		flaechen=Inselbad.freier_platz(flaechen,badwege)
 	if e.has("karolinenbruecke"):
 		flaechen=Karolinenbruecke.freie_kollision(flaechen)
 	# Die importierte Stadtmauer ragt aus dem nördlichen Nachbarsektor in den Torbau.
@@ -329,6 +335,8 @@ func _baue_sektor(d: Dictionary) -> void:
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
 		Karolinenbruecke.new().baue(wurzel, e["karolinenbruecke"])
+	if k==Vector2i(-1,-1):
+		Inselbad.new().baue(wurzel,_material_stadt("Ground",[0.46,0.45,0.34]))
 	if e.has("lechbruecken"):
 		var bruecken := Lechbruecken.new()
 		for profil in e["lechbruecken"]:
@@ -361,6 +369,10 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
+	if art in preload("res://scripts/inselbad.gd").ALTWEGE:
+		m.set_shader_parameter("bad_altweg",true)
+	if art=="Ground":
+		m.set_shader_parameter("inselkarte",preload("res://strecke/inselbad.png"))
 	if art in ["Wall","Giebel","WandModern"]:
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	if art == "Road":
@@ -440,6 +452,8 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_RAND
+	if art in preload("res://scripts/inselbad.gd").ALTWEGE:
+		m.set_shader_parameter("bad_altweg",true)
 	if art == "Road":
 		m.set_shader_parameter("streckenfahrbahn",true)
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))

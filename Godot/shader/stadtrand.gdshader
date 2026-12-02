@@ -370,6 +370,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
 	vec3 n = normalize(cross(dFdx(blickposition), dFdy(blickposition)));
 	if (dot(n, VIEW) < 0.0) {
 		n = -n;

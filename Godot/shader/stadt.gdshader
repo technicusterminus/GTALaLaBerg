@@ -26,6 +26,7 @@ uniform bool oben = false;
 uniform int stil = 0;
 // Fassadenart der Waende (stil 3): 0 Buergerhaus, 1 modern, 2 Halle, 3 Garage/Schuppen, 4 Sichtbeton
 uniform int fassade = 0;
+uniform sampler2D inselkarte : hint_default_black, filter_linear, repeat_disable;
 
 // Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
 // (dieselben Zahlen wie in moebel.gd). Godot-Meter, (x, z).
@@ -157,6 +158,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	if (dot(n, VIEW) < 0.0) {
 		n = -n;
@@ -678,6 +680,19 @@ void fragment() {
 		}
 	}
 	if (streckenfahrbahn) { c = strassenbelag(c,welt.xz); }
+	if (stil==1 && welt.x>-370.0 && welt.x< -150.0 && welt.z>-192.0 && welt.z<13.0) {
+		vec3 maske=texture(inselkarte,(welt.xz-vec2(-370.0,-192.0))/vec2(220.0,205.0)).rgb;
+		float korn=wert(welt.xz*26.0)-0.5;
+		c=mix(c,rasen(vec3(0.14,0.216,0.076),welt.xz,abstand),maske.r);
+		c=mix(c,vec3(0.38,0.34,0.27)*(0.96+0.48*korn+0.12*wert(welt.xz*0.83)),maske.g);
+		vec2 stein=welt.xz*mat2(vec2(0.77,0.638),vec2(-0.638,0.77))/vec2(0.24,0.15);
+		vec2 fw=fwidth(stein);
+		stein.x+=mod(floor(stein.y),2.0)*0.5;
+		vec2 e=min(fract(stein),1.0-fract(stein));
+		float fuge=1.0-min(smoothstep(0.02,0.065+fw.x*0.25,e.x),smoothstep(0.02,0.065+fw.y*0.25,e.y));
+		float nah=1.0-smoothstep(0.24,0.82,max(fw.x,fw.y));
+		c=mix(c,vec3(0.29,0.28,0.26)*(0.93+0.22*korn+0.09*wert(floor(stein))*(nah)-0.21*fuge*nah),maske.b);
+	}
 	if (stil != 2) {
 		nass(c, rau, spek, welt, wn);
 	}

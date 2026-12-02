@@ -1,5 +1,13 @@
 uniform sampler2D streckenmaske : hint_default_black, filter_linear, repeat_disable;
 uniform bool streckenfahrbahn = false;
+uniform bool bad_altweg = false;
+
+bool alter_badweg(vec2 p) {
+	vec2 d=p-vec2(-265.0,-134.0);
+	float s=dot(d,normalize(vec2(0.77,0.638)));
+	float q=dot(d,normalize(vec2(0.638,-0.77)));
+	return s>=-21.5 && s<=16.5 && q>=-10.4 && q<=6.7;
+}
 
 float streckenkorn(vec2 p) {
 	vec3 h = fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));
