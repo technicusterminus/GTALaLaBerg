@@ -68,9 +68,38 @@ func _rewe(sektor: Node3D) -> void:
 	for x in [-3.16, 3.16]:
 		for z in [-0.88, 0.88]:
 			_quader(wagen, Vector3(x, 0.99, z), Vector3(0.12, 1.98, 0.12), _metall)
-	for x in [-2.4, -1.65, -0.9, -0.15, 0.6]:
-		_quader(wagen, Vector3(x, 0.68, 0.3), Vector3(0.64, 0.33, 0.61), _weiss)
-		_quader(wagen, Vector3(x, 0.69, 0.69), Vector3(0.65, 0.07, 0.12), _rot)
+	_einkaufswagen(wagen)
+
+
+func _einkaufswagen(unterstand: Node3D) -> void:
+	var profile := Brueckenmodell.new()
+	var draht: Array[Transform3D] = []
+	var griffe: Array[Transform3D] = []
+	var rollen: Array[Transform3D] = []
+	for reihe: float in [-0.43, 0.42]:
+		for i in 6:
+			var zentrum := Vector3(-2.0 + 0.55 * i, 0, reihe)
+			for seite: float in [-1.0, 1.0]:
+				var rand := zentrum + Vector3.BACK * seite * 0.26
+				draht.append(profile._stab(rand + Vector3(-0.42,0.98,0), rand + Vector3(0.47,0.84,0), 0.022, 0.022))
+				draht.append(profile._stab(rand + Vector3(-0.35,0.48,0), rand + Vector3(0.40,0.58,0), 0.025, 0.025))
+				draht.append(profile._stab(rand + Vector3(-0.38,0.14,0), rand + Vector3(0.40,0.14,0), 0.03, 0.04))
+				draht.append(profile._stab(rand + Vector3(-0.42,0.98,0), rand + Vector3(-0.26,0.14,0), 0.03, 0.03))
+				for j in 7:
+					var f := j / 6.0
+					draht.append(profile._stab(rand + Vector3(lerpf(-0.35,0.40,f),lerpf(0.48,0.58,f),0),
+							rand + Vector3(lerpf(-0.42,0.47,f),lerpf(0.98,0.84,f),0),0.012,0.012))
+				for x: float in [-0.32,0.37]:
+					rollen.append(profile._stab(rand + Vector3(x,0.075,-0.024),rand + Vector3(x,0.075,0.024),0.105,0.13))
+			for j in 5:
+				var f := j / 4.0
+				var kopf := zentrum + Vector3(lerpf(0.40,0.47,f),lerpf(0.58,0.84,f),0)
+				draht.append(profile._stab(kopf - Vector3.BACK*0.26,kopf + Vector3.BACK*0.26,0.014,0.014))
+			var griff := zentrum + Vector3(-0.42,0.98,0)
+			griffe.append(profile._stab(griff - Vector3.BACK*0.29,griff + Vector3.BACK*0.29,0.044,0.044))
+	profile._sammelnetz(unterstand,draht,_weiss)
+	profile._sammelnetz(unterstand,griffe,_rot)
+	profile._sammelnetz(unterstand,rollen,_metall)
 
 
 func _pflegeschule(sektor: Node3D) -> void:

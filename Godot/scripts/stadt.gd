@@ -37,6 +37,7 @@ var _breslauer_belag: Texture2D
 var _katharinenachse_belag: Texture2D
 var _bepflanzung := Bepflanzung.new()
 var _hartmannviertel := Hartmannviertel.new()
+var _stadtstrecke := preload("res://scripts/stadtstrecke.gd").new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
 var _takt := 0.0
 var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
@@ -249,6 +250,10 @@ func _baue_sektor(d: Dictionary) -> void:
 		felder.resize(Mesh.ARRAY_MAX)
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
 		var indizes: PackedInt32Array = a["idx"]
+		if k==Vector2i.ZERO and e["abschnitte"][i]["n"] in ["Roof_211","Sockel_432"]:
+			indizes = preload("res://scripts/bayertor.gd").ohne_ersatzdach(a["pos"],indizes)
+			if indizes.is_empty():
+				continue
 		if k == Vector2i(-4,-1) and e["abschnitte"][i]["n"] == "Leitlinien":
 			# Der Garagenhof und sein Stichweg tragen auf der Straßenaufnahme keine Mittellinie.
 			var frei := PackedInt32Array()
@@ -285,6 +290,15 @@ func _baue_sektor(d: Dictionary) -> void:
 	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
 
 	var flaechen: PackedVector3Array = d["flaechen"]
+	# Die importierte Stadtmauer ragt aus dem nördlichen Nachbarsektor in den Torbau.
+	if k in [Vector2i.ZERO,Vector2i(0,-1)]:
+		const Torbau := preload("res://scripts/bayertor.gd")
+		flaechen = Torbau.durchfahrt(flaechen)
+		if k==Vector2i.ZERO:
+			Torbau.new().baue(wurzel)
+		else:
+			flaechen = Torbau.durchfahrt(flaechen,true)
+			Torbau.new().baue(wurzel,true)
 	if flaechen.size() > 0:
 		var form := ConcavePolygonShape3D.new()
 		form.set_faces(flaechen)
@@ -304,6 +318,7 @@ func _baue_sektor(d: Dictionary) -> void:
 	if k == Platanenschule.SEKTOR and DisplayServer.get_name() != "headless":
 		Platanenschule.new().baue(wurzel)
 	_hartmannviertel.baue(wurzel, k, e.get("breslauer_objekte", []))
+	_stadtstrecke.baue(wurzel,k)
 	if k == Katharinenschule.SEKTOR:
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
@@ -340,6 +355,9 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
+	if art == "Road":
+		m.set_shader_parameter("streckenfahrbahn",true)
+		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	m.set_shader_parameter("farbe", Vector3(farbe[0], farbe[1], farbe[2]))
 	if _altstadt_m != Vector4.ZERO:
 		m.set_shader_parameter("altstadt", _altstadt_m)
@@ -414,6 +432,9 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_RAND
+	if art == "Road":
+		m.set_shader_parameter("streckenfahrbahn",true)
+		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	var grundfarbe := Vector3(farbe[0], farbe[1], farbe[2])
 	var rauheit := 0.86
 	var stil := 0

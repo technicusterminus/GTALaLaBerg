@@ -27,6 +27,7 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 		return
 	_tragwerk(bruecke)
 	_gelaender(bruecke)
+	_fahrbahnabschluesse(bruecke)
 	for i in 6:
 		_laterne(bruecke, _laenge * (0.12 + 0.151 * i), -1.0 if i % 2 == 0 else 1.0)
 	_uferdetail(sektor, profil.get("ufer", []))
@@ -37,6 +38,23 @@ func _deck(s: float) -> float:
 	var index := clampf(s / _laenge, 0.0, 1.0) * (_hoehen.size() - 1)
 	var i := mini(floori(index), _hoehen.size() - 2)
 	return lerpf(_hoehen[i], _hoehen[i + 1], index - i)
+
+
+func _fahrbahnabschluesse(bruecke: Node3D) -> void:
+	var eisen: Array[Transform3D] = []
+	var schlitze: Array[Transform3D] = []
+	for s: float in [0.42,_laenge-0.42]:
+		for quer: float in [-0.061,0.061]:
+			eisen.append(Transform3D(Basis.from_scale(Vector3(0.045,0.018,7.22)),Vector3(s+quer,_deck(s)+0.033,0)))
+		schlitze.append(Transform3D(Basis.from_scale(Vector3(0.075,0.014,7.22)),Vector3(s,_deck(s)+0.033,0)))
+	for f: float in [0.075,0.36,0.66,0.925]:
+		var s := f*_laenge
+		for q: float in [-3.52,3.52]:
+			eisen.append(Transform3D(Basis.from_scale(Vector3(0.58,0.022,0.30)),Vector3(s,_deck(s)+0.031,q)))
+			for j in 9:
+				schlitze.append(Transform3D(Basis.from_scale(Vector3(0.029,0.012,0.21)),Vector3(s+(j-4)*0.057,_deck(s)+0.049,q)))
+	_sammelnetz(bruecke,eisen,_material("#646561",0.76,0.25))
+	_sammelnetz(bruecke,schlitze,_material("#333734"))
 
 
 func _tragwerk(bruecke: Node3D) -> void:

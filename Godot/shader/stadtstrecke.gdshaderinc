@@ -1,0 +1,40 @@
+uniform sampler2D streckenmaske : hint_default_black, filter_linear, repeat_disable;
+uniform bool streckenfahrbahn = false;
+
+float streckenkorn(vec2 p) {
+	vec3 h = fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));
+	h += dot(h,h.yzx+33.33);
+	return fract((h.x+h.y)*h.z);
+}
+
+vec3 strassenbelag(vec3 alt,vec2 p) {
+	vec2 uv=(p+vec2(1500.0,64.0))/vec2(1920.0,960.0);
+	if (any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)))) { return alt; }
+	vec2 maske=texture(streckenmaske,uv).rg;
+	if (maske.g>0.02) {
+		// Kleinformatiger Reihenverband in der Steigung. Fugen und Kanten
+		// verlieren sich erst, wenn ein Stein weniger als zwei Pixel einnimmt.
+		vec2 richtung=p.x<190.0 ? normalize(vec2(0.73,0.68)) : normalize(vec2(1.0,-0.08));
+		vec2 raster=vec2(dot(p,richtung),dot(p,vec2(-richtung.y,richtung.x)))/vec2(0.135,0.18);
+		vec2 fw=max(fwidth(raster),vec2(0.008));
+		raster.y+=mod(floor(raster.x),2.0)*0.5;
+		vec2 kante=min(fract(raster),1.0-fract(raster));
+		vec2 fuge=1.0-smoothstep(vec2(0.028)-fw*0.5,vec2(0.028)+fw*0.5,kante);
+		float stein=streckenkorn(floor(raster));
+		float nah=1.0-smoothstep(0.24,0.85,max(fw.x,fw.y));
+		vec3 granit=mix(vec3(0.245,0.228,0.202),vec3(0.35,0.342,0.308),0.5+(stein-0.5)*nah);
+		float grundton=clamp(dot(alt,vec3(0.21,0.72,0.07)),0.12,0.29);
+		granit*=grundton/0.285;
+		return mix(alt,granit*(1.0-0.44*max(fuge.x,fuge.y)*nah),maske.g*0.87);
+	}
+	if (maske.r>0.02) {
+		vec2 richtung=p.x < -1010.0 ? normalize(vec2(0.48,0.88)) : normalize(vec2(0.75,-0.66));
+		vec2 m=vec2(dot(p,richtung),dot(p,vec2(-richtung.y,richtung.x)));
+		float korn=streckenkorn(floor(p*28.0))-0.5;
+		float fein=1.0-smoothstep(0.015,0.08,length(fwidth(p)));
+		float flick=sin(m.x*0.49+sin(m.y*0.34))*0.5+0.5;
+		float feld=smoothstep(0.42,0.49,flick)*smoothstep(0.68,0.77,cos(m.x*0.093+m.y*0.31));
+		return mix(alt,alt*(1.0+0.15*korn*fein-0.115*feld),maske.r);
+	}
+	return alt;
+}

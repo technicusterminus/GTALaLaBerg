@@ -1,0 +1,89 @@
+extends SceneTree
+## Lädt die wirklichen Sektoren, prüft den Straßenboden bis zum Bayertor
+## und die lichte Weite der Durchfahrt einschließlich beider Pfeiler.
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _test() -> void:
+	var stadt := Stadt.new()
+	var kamera := Camera3D.new()
+	root.add_child(kamera)
+	kamera.position=Vector3(-1456,24,1)
+	stadt.fokus=kamera
+	root.add_child(stadt)
+	var daten: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
+	var zuletzt := ""
+	var ok := true
+	var bodenhoehe := 22.0
+	var gesamt := 0
+	var hindernisse := 0
+	var letzter_punkt := Vector3.INF
+	var raum := kamera.get_world_3d().direct_space_state
+	for etappe: Dictionary in daten.etappen:
+		var fehlen := 0
+		var proben := 0
+		var linie: Array=etappe.linie
+		for j in range(1,linie.size()):
+			var a := Vector2(linie[j-1][0],linie[j-1][1])
+			var b := Vector2(linie[j][0],linie[j][1])
+			var schritte := maxi(1,ceili(a.distance_to(b)/3.0))
+			for n in schritte:
+				var pos := a.lerp(b,float(n)/schritte)
+				kamera.position=Vector3(pos.x,bodenhoehe+2,pos.y)
+				var eintrag := stadt.eintrag_fuer(kamera.position)
+				var id := String(eintrag.get("id",""))
+				if id!=zuletzt:
+					var frist := Time.get_ticks_msec()+45000
+					while not stadt.ist_geladen(id) and Time.get_ticks_msec()<frist:
+						await process_frame
+					await physics_frame
+					await physics_frame
+					zuletzt=id
+				var q := PhysicsRayQueryParameters3D.create(kamera.position+Vector3.UP*1.0,Vector3(pos.x,-16,pos.y),1)
+				var treffer := raum.intersect_ray(q)
+				if treffer.is_empty():
+					fehlen+=1
+				else:
+					bodenhoehe=treffer.position.y
+					var punkt := Vector3(pos.x,bodenhoehe+1.15,pos.y)
+					if letzter_punkt.is_finite() and letzter_punkt.distance_to(punkt)>0.02:
+						var quer := PhysicsRayQueryParameters3D.create(letzter_punkt,punkt,1)
+						var wand := raum.intersect_ray(quer)
+						if not wand.is_empty():
+							print("FAHRBAHN Hindernis auf ",etappe.name," bei ",wand.position)
+							hindernisse+=1
+					letzter_punkt=punkt
+				proben+=1
+		print("STRECKE ",etappe.name," Bodenproben=",proben," Luecken=",fehlen)
+		ok = ok and fehlen==0
+		gesamt+=proben
+	var tor := preload("res://scripts/bayertor.gd")
+	var ostblick := PhysicsRayQueryParameters3D.create(Vector3(432,59.08,102),Vector3(382,78.3,107.4),1)
+	if not raum.intersect_ray(ostblick).is_empty():
+		print("TOR Über dem Vorwerk steht eine Fremdfläche zwischen Kamera und Hauptturm")
+		ok=false
+	for seite: float in [-1.35,0.0,1.35]:
+		for h: float in [0.7,1.85]:
+			var a := tor._ort(-7.5,seite,h)
+			var b := tor._ort(24.0,seite,h)
+			for richtung in [[a,b],[b,a]]:
+				var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(richtung[0],richtung[1],1))
+				if not hit.is_empty():
+					print("TOR blockiert Quer=",seite," Höhe=",h," bei ",hit.position)
+					ok=false
+	for pfeiler: float in [-3.0,3.0]:
+		var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(tor._ort(-6,pfeiler,1.7),tor._ort(-3,pfeiler,1.7),1))
+		if hit.is_empty():
+			print("TOR Pfeiler fehlt ",pfeiler)
+			ok=false
+	ok = ok and hindernisse==0
+	print("STADTSTRECKE Bodenproben=",gesamt," Fahrbahnhindernisse=",hindernisse," ok=",ok)
+	stadt.fokus=null
+	while not stadt._in_arbeit.is_empty():
+		await process_frame
+	stadt.queue_free()
+	kamera.queue_free()
+	await process_frame
+	quit(0 if ok else 1)

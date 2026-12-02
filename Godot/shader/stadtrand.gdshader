@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shader/stadtstrecke.gdshaderinc"
 #include "res://shader/garagenasphalt.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.4);
@@ -587,6 +588,7 @@ void fragment() {
 		}
 	}
 
+	if (streckenfahrbahn) { c = strassenbelag(c,welt.xz); }
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);
 	}

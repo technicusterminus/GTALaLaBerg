@@ -13,6 +13,7 @@
 //   der Platz im Segmentbogen.
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shader/stadtstrecke.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
@@ -618,6 +619,32 @@ void fragment() {
 			spek = mix(0.45, 0.25, ton);
 		}
 	}
+	if (!oben && welt.x>43.0 && welt.x<57.0 && welt.z>-25.0 && welt.z< -12.0) {
+		vec2 p=welt.xz-vec2(49.74,-18.59);
+		float lauf=dot(p,vec2(0.9265,0.3763));
+		float quer=abs(dot(p,vec2(-0.3763,0.9265)))/0.86;
+		float h=(welt.y-12.73-0.035*lauf)/0.90;
+		float bogen=min(min(4.82-0.6163*quer,5.0168-0.8451*quer),min(6.065-1.5128*quer,10.133-3.5882*quer));
+		if (abs(lauf)<=5.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
+	}
+	if (!oben && welt.x>370.0 && welt.x<400.0 && welt.z>105.0 && welt.z<117.0) {
+		vec2 p=welt.xz-vec2(376.35,111.04);
+		float lauf=dot(p,vec2(0.9892,-0.1466));
+		float quer=abs(dot(p,vec2(0.1466,0.9892)));
+		float h=welt.y-55.82-0.035*lauf;
+		float bogen=min(min(4.82-0.6163*quer,5.0168-0.8451*quer),min(6.065-1.5128*quer,10.133-3.5882*quer));
+		if (lauf>=-5.0 && lauf<=23.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
+		if (abs(lauf)<4.62 && quer<4.65 && h>0.0 && (stil==3 || stil==7 || stil==8)) {
+			float fuge=smoothstep(0.87,0.97,fract(h/0.38));
+			float putz=wert(welt.xz*2.4+welt.y*1.3);
+			c=mix(vec3(0.66,0.55,0.39),vec3(0.76,0.68,0.52),putz);
+			c*=1.0-0.16*fuge*(1.0-smoothstep(0.0,1.0,h-1.5));
+			if(h>8.0 && h<28.4 && fract(h/6.0)>0.42 && fract(h/6.0)<0.64 && quer<0.18) {
+				c=vec3(0.105,0.103,0.086);
+			}
+		}
+	}
+	if (streckenfahrbahn) { c = strassenbelag(c,welt.xz); }
 	if (stil != 2) {
 		nass(c, rau, spek, welt, wn);
 	}

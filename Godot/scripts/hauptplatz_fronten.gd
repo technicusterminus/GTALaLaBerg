@@ -152,6 +152,8 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 	var text_b := minf(b - 0.39, maxf(2.0, titel.length() * 0.20 + 0.44))
 	var schild_y := hoehe - 0.24
 	var schriftfarbe := ECRU if art != "Bank" else "#e8c187"
+	if art=="Buch":
+		_postkarten(-b*0.32)
 	_leiste(0, schild_y, text_b, 0.41, 0.49, holz)
 	_schrift(titel, Vector3(0, schild_y, 0.57), minf(0.0069, (text_b - 0.20) / maxf(1, titel.length()) / 40.0), schriftfarbe)
 	if art in ["Cafe", "Eis", "Baeckerei", "Optik", "Metzgerei", "Textil"]:
@@ -164,6 +166,23 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 	if art in ["Apotheke", "Buch", "Hotel", "Konditorei"]:
 		_nasenschild(-b * 0.36, hoehe + 0.32, art, holz)
 	_abendlicht(Vector3(0, 2.30, 0.82), minf(b, 4.3), 0.82)
+
+
+func _postkarten(x: float) -> void:
+	# Kartenständer unmittelbar am Ladenfenster, abseits der Eingangsachse.
+	var z := 0.86
+	_kasten(Vector3(x,0.045,z),Vector3(0.41,0.08,0.38),"#56564a")
+	_stab(Vector3(x,0.08,z),Vector3(x,1.51,z),0.034,"#79776a")
+	for seite: float in [-1.0,1.0]:
+		for j in 4:
+			var y := 0.51+0.235*j
+			for spalte in 2:
+				var dx := x+(spalte-0.5)*0.192
+				var vorn := z+seite*0.145
+				_kasten(Vector3(dx,y,vorn),Vector3(0.174,0.19,0.027),"#e2d8c2")
+				var tinte: String = ["#708793","#8b9c81","#ac7c69","#758e8a"][(spalte+j)%4]
+				_kasten(Vector3(dx,y+0.021,vorn+seite*0.021),Vector3(0.147,0.105,0.012),tinte)
+			_stab(Vector3(x-0.202,y-0.062,z+seite*0.174),Vector3(x+0.202,y-0.062,z+seite*0.174),0.012,"#676d64")
 
 
 func _rathaus(eltern: Node3D, bodenhoehe: Callable) -> void:
