@@ -109,7 +109,7 @@ func _pruefe() -> void:
 			haltefolge.append(letzte_station)
 		if haltefolge.size()>=5:
 			break
-	var fahrplan_ok := haltefolge==[1,2,1,0,1] and abstand_ok and ruhe_ok and bruecke_ok
+	var fahrplan_ok := haltefolge==[1,0,1,2,1] and abstand_ok and ruhe_ok and bruecke_ok
 	var ok := fehler==0 and eng==0 and fahrplan_ok and gleisfehler==0
 	print("RUECKWEG Bodenproben=",proben," Abweichungen=",fehler," Hindernisse=",eng," Gleisproben=",gleisproben," Gleisfehler=",gleisfehler," Zughalte=",haltefolge," Wagenabstand=",abstand_ok," Standzeit=",ruhe_ok," Durchfahrt=",bruecke_ok," ok=",ok)
 	stadt.fokus=null

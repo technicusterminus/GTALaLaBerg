@@ -3,10 +3,16 @@ extends Node3D
 const DATEN := preload("res://strecke/rueckweg.json")
 const HALB := 9.55
 const BREMSUNG := 0.92
+const AUFENTHALT := 18.0
+const GLAS := "#60879342"
+const Wechsel := preload("res://scripts/bahnsteigwechsel.gd")
+var tueren: Array[Dictionary] = []
+var gruppen: Array[Wechsel] = []
+var _letzte_oeffnung := -1.0
 var gleis := Curve3D.new()
 var halte := PackedFloat32Array()
 var station := 1
-var richtung := 1
+var richtung := -1
 var strecke := 0.0
 var tempo := 8.0
 var wartezeit := 0.0
@@ -30,14 +36,26 @@ func _ready() -> void:
 		if i==int(daten.schule):
 			schule=laenge
 	halte=PackedFloat32Array([HALB*2+1,schule,gleis.get_baked_length()-HALB*2-1])
-	strecke=schule-53.0
+	strecke=schule+53.0
 	for i in 2:
 		wagen.append(_wagen(i))
 	_setze_wagen()
+	for i in wagen.size():
+		var gruppe := Wechsel.new()
+		add_child(gruppe)
+		var lagen: Array[Transform3D] = [wagenlage(i,halte[0]),wagenlage(i,halte[1])]
+		gruppe.aufstellen(wagen[i],lagen,i)
+		gruppen.append(gruppe)
 
 func _physics_process(delta: float) -> void:
 	_fahrt(delta)
 	_setze_wagen()
+	_tuerstellung()
+	for gruppe in gruppen:
+		if wartezeit > 0 and letztes_ziel in [0,1]:
+			gruppe.wechsel(letztes_ziel,AUFENTHALT-wartezeit)
+		else:
+			gruppe.halt = -1
 
 func _fahrt(delta: float) -> void:
 	if wartezeit>0:
@@ -52,26 +70,88 @@ func _fahrt(delta: float) -> void:
 		strecke=halte[station]
 		tempo=0.0
 		letztes_ziel=station
-		wartezeit=8.0 if station==1 else 12.0
+		wartezeit=AUFENTHALT if station in [0,1] else 12.0
 		if station==halte.size()-1 or station==0:
 			richtung=-richtung
 		station+=richtung
 		_beschriften()
 
+func wagenlage(index: int, bei: float) -> Transform3D:
+	var s := bei + (HALB if index == 0 else -HALB)
+	var vorne := gleis.sample_baked(s+6.9)
+	var hinten := gleis.sample_baked(s-6.9)
+	var basis := Basis.looking_at(hinten.direction_to(vorne),Vector3.UP)
+	if index == 1:
+		basis = basis.rotated(basis.y,PI)
+	return Transform3D(basis,(vorne+hinten)*0.5+Vector3.UP*0.09)
+
+
 func _setze_wagen() -> void:
 	for i in wagen.size():
-		var s := strecke+(HALB if i==0 else -HALB)
-		var vorne := gleis.sample_baked(s+6.9)
-		var hinten := gleis.sample_baked(s-6.9)
-		var basis := Basis.looking_at(hinten.direction_to(vorne),Vector3.UP)
-		if i==1:
-			basis=basis.rotated(basis.y,PI)
-		wagen[i].transform=Transform3D(basis,(vorne+hinten)*0.5+Vector3.UP*0.09)
+		wagen[i].transform = wagenlage(i, strecke)
+
+
+func offen() -> bool:
+	return letztes_ziel in [0,1] and wartezeit >= 2.0 and wartezeit <= AUFENTHALT-1.75
+
+
+func _tuerstellung() -> void:
+	var anteil := 0.0
+	if wartezeit > 0 and letztes_ziel in [0,1]:
+		anteil = minf(smoothstep(0.35,1.75,AUFENTHALT-wartezeit),smoothstep(0.40,2.0,wartezeit))
+	if is_equal_approx(anteil,_letzte_oeffnung):
+		return
+	_letzte_oeffnung = anteil
+	for tuer: Dictionary in tueren:
+		var seite: int = tuer.seite
+		var body: Node3D = tuer.wagen
+		# Beide Bahnsteige liegen östlich des Gleises. Die Triebköpfe sind gegeneinander gedreht.
+		var weg := anteil if body.basis.x.x * seite > 0 else 0.0
+		for i in 2:
+			var blatt: Node3D = tuer.blaetter[i]
+			blatt.position.x = seite*(1.415+0.10*smoothstep(0.0,0.20,weg))
+			blatt.position.z = float(tuer.z)+(2*i-1)*(0.375+0.76*smoothstep(0.12,1.0,weg))
+		var sperre: CollisionShape3D = tuer.sperre
+		sperre.disabled = weg >= 0.999
+
+
+func einstieg(ort: Vector3) -> Dictionary:
+	if not offen() or ort.distance_squared_to(wagen[0].global_position) > 48.0*48.0:
+		return {}
+	var beste := {}
+	var abstand := INF
+	for tuer: Dictionary in tueren:
+		var body: Node3D = tuer.wagen
+		var seite: int = tuer.seite
+		if body.global_basis.x.x*seite < 0:
+			continue
+		var p := body.to_local(ort)
+		var d := absf(p.z-float(tuer.z))
+		if p.x*seite >= 1.40 and p.x*seite <= 4.25 and absf(p.y-0.52)<0.90 and d<1.65 and d<abstand:
+			beste = tuer
+			abstand = d
+	return beste
+
+
+func fahrtziel() -> String:
+	return "Landsberg Bahnhof" if richtung < 0 else "Kaufering"
+
+
+func haltestelle() -> String:
+	return "Landsberg Schule" if letztes_ziel == 1 else "Landsberg Bahnhof"
+
+
 
 func _material(ton: String) -> StandardMaterial3D:
 	if not _stoffe.has(ton):
 		var m := StandardMaterial3D.new()
 		m.albedo_color=Color(ton)
+		if ton == GLAS:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		if ton == "#fff1ce":
+			m.emission_enabled = true
+			m.emission = Color(ton)
+			m.emission_energy_multiplier = 0.45
 		m.roughness=0.30 if ton=="#334850" else 0.58
 		m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		_stoffe[ton]=m
@@ -113,6 +193,79 @@ func _verkleidung(eltern: Node3D,punkte: PackedVector3Array,farbe: String) -> vo
 	teil.visibility_range_end=410
 	eltern.add_child(teil)
 
+func _kollision(body: AnimatableBody3D, p: Vector3, groesse: Vector3) -> CollisionShape3D:
+	var form := CollisionShape3D.new()
+	var kasten := BoxShape3D.new()
+	kasten.size = groesse
+	form.shape = kasten
+	form.position = p
+	body.add_child(form)
+	return form
+
+
+func _wagenseite(body: AnimatableBody3D, seite: int) -> void:
+	var x := seite * 1.37
+	var anfang := -7.80
+	for j in 8:
+		var z := -6.97 + 2.05 * j
+		var ende := 8.93 if j == 7 else z + 1.025
+		var ist_tuer := j == 2 or j == 6
+		var halb := 0.75 if ist_tuer else 0.84
+		var unten := 0.82 if ist_tuer else 1.69
+		for rand: Vector2 in [Vector2(anfang,z-halb),Vector2(z+halb,ende)]:
+			if rand.y > rand.x:
+				_teil(body, Vector3(x,1.91,rand.x + (rand.y-rand.x)*0.5),
+						Vector3(0.07,2.50,rand.y-rand.x), "#e5e4d9")
+		_teil(body,Vector3(x,(0.66+unten)*0.5,z),Vector3(0.07,unten-0.66,2*halb),"#e5e4d9")
+		_teil(body,Vector3(x,2.94,z),Vector3(0.07,0.44,2*halb),"#e5e4d9")
+		if ist_tuer:
+			var blatt: Array[Node3D] = []
+			for vorzeichen: int in [-1,1]:
+				var fluegel := Node3D.new()
+				body.add_child(fluegel)
+				fluegel.position = Vector3(x+seite*0.045,0,z+vorzeichen*0.375)
+				_teil(fluegel,Vector3(0,1.32,0),Vector3(0.055,1.0,0.742),"#769caf")
+				_teil(fluegel,Vector3(0,2.64,0),Vector3(0.055,0.16,0.742),"#769caf")
+				for k: int in [-1,1]:
+					_teil(fluegel,Vector3(0,2.19,k*0.34),Vector3(0.055,0.76,0.065),"#385262")
+				_teil(fluegel,Vector3(0,2.19,0),Vector3(0.018,0.76,0.62),GLAS)
+				_teil(fluegel,Vector3(seite*0.039,1.53,vorzeichen*0.22),Vector3(0.026,0.09,0.07),"#c4db77")
+				blatt.append(fluegel)
+			var sperre := _kollision(body,Vector3(x,1.76,z),Vector3(0.08,1.90,1.50))
+			tueren.append({"wagen":body,"seite":seite,"z":z,"blaetter":blatt,"sperre":sperre})
+			_teil(body,Vector3(seite*1.40,0.775,z),Vector3(0.27,0.09,1.50),"#dabb65")
+		else:
+			_teil(body,Vector3(x,2.205,z),Vector3(0.018,1.03,2*halb),GLAS)
+			_teil(body,Vector3(x,2.205,z),Vector3(0.075,1.03,0.045),"#4b6067")
+			_teil(body,Vector3(x,2.50,z),Vector3(0.047,0.031,2*halb),"#596d72")
+		anfang = ende
+	# Feste Wandstücke zwischen den beiden Türpaaren lassen die Einstiege frei.
+	for rand: Vector2 in [Vector2(-7.80,-3.62), Vector2(-2.12,4.58), Vector2(6.08,8.93)]:
+		_kollision(body,Vector3(x,1.90,(rand.x+rand.y)*0.5),Vector3(0.08,2.50,rand.y-rand.x))
+
+
+func _innenraum(body: AnimatableBody3D) -> void:
+	_teil(body,Vector3(0,0.75,0.565),Vector3(2.72,0.14,16.73),"#646b69")
+	_teil(body,Vector3(0,3.08,0.565),Vector3(2.64,0.10,16.73),"#e7e2ce")
+	_kollision(body,Vector3(0,0.55,0.565),Vector3(2.74,0.54,16.73))
+	_kollision(body,Vector3(0,3.24,0.565),Vector3(2.74,0.32,16.73))
+	_kollision(body,Vector3(0,1.94,-8.61),Vector3(2.44,2.70,1.62))
+	_kollision(body,Vector3(0,1.94,9.12),Vector3(2.55,2.70,0.39))
+	for seite: int in [-1,1]:
+		_teil(body,Vector3(seite*0.67,3.005,0.60),Vector3(0.11,0.04,15.6),"#fff1ce")
+		for z: float in [-6.33,-4.84,-0.85,0.68,2.32,3.54,7.34]:
+			var x := seite*0.87
+			var blick := -1 if z in [-6.33,-0.85,2.32,7.34] else 1
+			_teil(body,Vector3(x,1.04,z),Vector3(0.38,0.46,0.36),"#626963")
+			_teil(body,Vector3(x,1.28,z),Vector3(0.74,0.13,0.53),"#365e76")
+			var lehne := _teil(body,Vector3(x,1.59,z-blick*0.24),Vector3(0.74,0.65,0.105),"#416f86")
+			lehne.rotation.x = -blick*0.09
+			_teil(body,Vector3(x,1.91,z-blick*0.27),Vector3(0.67,0.11,0.12),"#91afb4")
+		for z: float in [-3.82,4.39]:
+			_teil(body,Vector3(seite*0.98,1.92,z),Vector3(0.045,2.2,0.045),"#d7aa49")
+
+
+
 func _wagen(index: int) -> AnimatableBody3D:
 	var body := AnimatableBody3D.new()
 	body.name="Triebkopf%d"%index
@@ -129,6 +282,8 @@ func _wagen(index: int) -> AnimatableBody3D:
 		ringe.append([Vector3(-b*0.87,0.65,z),Vector3(b*0.87,0.65,z),Vector3(b,1.05,z),Vector3(b,h-0.24,z),Vector3(b*0.84,h,z),Vector3(-b*0.84,h,z),Vector3(-b,h-0.24,z),Vector3(-b,1.05,z)])
 	for i in range(1,ringe.size()):
 		for j in 8:
+			if i == 3 and j in [1,2,6,7]:
+				continue
 			var k := (j+1)%8
 			for p: Vector3 in [ringe[i-1][j],ringe[i-1][k],ringe[i][k],ringe[i-1][j],ringe[i][k],ringe[i][j]]:
 				netz.add_vertex(p)
@@ -170,21 +325,12 @@ func _wagen(index: int) -> AnimatableBody3D:
 		leuchte.position=Vector3(seite*0.77,1.49,-9.55)
 		leuchte.material_override=_material("#ffe7aa")
 		body.add_child(leuchte)
-		_teil(body,Vector3(seite*1.367,0.91,0.58),Vector3(0.022,0.20,16.60),"#285491")
-		_teil(body,Vector3(seite*1.369,2.98,0.58),Vector3(0.026,0.39,16.60),"#30558d")
+		for rand: Vector2 in [Vector2(-7.80,-3.62),Vector2(-2.12,4.58),Vector2(6.08,8.93)]:
+			_teil(body,Vector3(seite*1.41,0.91,(rand.x+rand.y)*0.5),Vector3(0.022,0.20,rand.y-rand.x),"#285491")
+		_teil(body,Vector3(seite*1.414,2.98,0.58),Vector3(0.026,0.39,16.60),"#30558d")
 		var strebe := _teil(body,Vector3(seite*0.98,2.10,-9.51),Vector3(0.16,1.41,0.087),"#345888")
 		strebe.rotation.z=-seite*0.06
-		for j in 8:
-			var z := -6.97+2.05*j
-			var tuer := j==2 or j==6
-			var x := seite*1.381
-			if tuer:
-				_teil(body,Vector3(x,1.78,z),Vector3(0.041,1.94,1.46),"#b9c7c9")
-				_teil(body,Vector3(x*1.024,1.77,z),Vector3(0.026,1.75,0.032),"#334850")
-			for halb: int in [-1,1]:
-				var fenster_z := z+halb*(0.33 if tuer else 0.42)
-				_teil(body,Vector3(x*1.016,2.25,fenster_z),Vector3(0.024,0.93,0.57 if tuer else 0.80),"#334850")
-				_teil(body,Vector3(x*1.028,2.57,fenster_z),Vector3(0.012,0.13,0.54 if tuer else 0.77),"#617b85")
+		_wagenseite(body,seite)
 		_anzeige(body,Vector3(seite*1.42,2.97,-5.93),seite*PI/2,"Regionalbahn",0.18,Color.WHITE)
 	for z: float in [-6.64,6.70]:
 		_teil(body,Vector3(0,0.55,z),Vector3(2.41,0.56,2.35),"#3a3e40")
@@ -210,12 +356,7 @@ func _wagen(index: int) -> AnimatableBody3D:
 	_teil(body,Vector3(0,1.96,9.24),Vector3(2.19,2.23,0.73),"#485053")
 	for k in 4:
 		_teil(body,Vector3(0,1.96,9.00+k*0.15),Vector3(2.27,2.28,0.042),"#353c3d")
-	var form := CollisionShape3D.new()
-	var kasten := BoxShape3D.new()
-	kasten.size=Vector3(2.70,2.84,18.61)
-	form.shape=kasten
-	form.position=Vector3(0,1.95,-0.17)
-	body.add_child(form)
+	_innenraum(body)
 	_beschriften()
 	return body
 

@@ -59,7 +59,12 @@ func _process(delta: float) -> void:
 	if not is_nan(folge_yaw) and _ruhe > 1.0:
 		yaw = lerp_angle(yaw, folge_yaw, minf(2.0 * delta, 1.0))
 	var soll := ziel.global_position + Vector3(0, hoehe, 0)
-	global_position = global_position.lerp(soll, minf(20.0 * delta, 1.0))
+	# Am Fensterplatz bewegt sich der Innenraum mit. Eine nachlaufende Kamera
+	# würde beim Beschleunigen durch die Sitzlehne wandern.
+	if is_zero_approx(_arm.spring_length):
+		global_position = soll
+	else:
+		global_position = global_position.lerp(soll, minf(20.0 * delta, 1.0))
 	rotation = Vector3(0, yaw, 0)
 	_arm.rotation = Vector3(pitch, 0, 0)
 

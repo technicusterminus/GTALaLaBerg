@@ -17,7 +17,49 @@ static func _indices(idx: PackedInt32Array,weg: Array) -> PackedInt32Array:
 			neu.append(idx[i+2])
 	return neu
 
+# Ecken des vorhandenen Bahnsteigdachs im Stadtmodell. Der LoD-Import zieht
+# an dieser Dachkontur bis zum Boden geschlossene Schuppenwände ein.
+const DACHKONTUR := [Vector2(-441.96,186.22),Vector2(-438.30,183.89),
+	Vector2(-422.78,208.29),Vector2(-417.88,216.15),
+	Vector2(-402.26,240.95),Vector2(-405.88,243.45)]
+
+static func _dachkante(p: Vector3) -> bool:
+	if p.x < -442.1 or p.x > -402.1 or p.z < 183.7 or p.z > 243.6:
+		return false
+	var xz := Vector2(p.x,p.z)
+	for ecke: Vector2 in DACHKONTUR:
+		if xz.distance_squared_to(ecke)<0.008:
+			return true
+	return false
+
+static func _schuppenwand(a: Vector3,b: Vector3,c: Vector3) -> bool:
+	return _dachkante(a) and minf(a.y,minf(b.y,c.y))<6 and maxf(a.y,maxf(b.y,c.y))>11 \
+			and _dachkante(b) and _dachkante(c)
+
+static func _oeffne_bahnsteig(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array) -> PackedVector3Array:
+	for i in abschnitte.size():
+		if e.abschnitte[i].a != "WandSchuppen":
+			continue
+		var teil: Dictionary = abschnitte[i]
+		var p: PackedVector3Array = teil.pos
+		var idx: PackedInt32Array = teil.idx
+		var weg := []
+		for j in range(0,idx.size(),3):
+			if _schuppenwand(p[idx[j]],p[idx[j+1]],p[idx[j+2]]):
+				weg.append(j/3)
+		if not weg.is_empty():
+			teil.idx = _indices(idx,weg)
+	var boden := PackedVector3Array()
+	for j in range(0,flaechen.size(),3):
+		if not _schuppenwand(flaechen[j],flaechen[j+1],flaechen[j+2]):
+			boden.append(flaechen[j])
+			boden.append(flaechen[j+1])
+			boden.append(flaechen[j+2])
+	return boden
+
 static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array) -> PackedVector3Array:
+	if e.id == "S_N1_P0":
+		return _oeffne_bahnsteig(e,abschnitte,flaechen)
 	var patches: Dictionary=EINSCHNITT.data
 	if not patches.has(e.id):
 		return flaechen
@@ -50,6 +92,8 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 	var d: Dictionary=DATEN.data
 	if EINSCHNITT.data.has(String(sektor.name)):
 		_bahnbett(sektor,EINSCHNITT.data[String(sektor.name)].bett)
+	if index == Vector2i(-1,0):
+		_bahnhofbahnsteig(sektor,d.gleis)
 	if index==Vector2i(-2,-1):
 		_wartehaus(sektor)
 		zugang_fruehlingsweg(sektor,d.weg)
@@ -115,6 +159,7 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 	for schild: Array in [
 		[Vector3(-465,4.479,-284),0.68,"Herbstweg",1.04],
 		[Vector3(-543,13.988,-466),1.25,"Frühlingsweg",1.26],
+		[Vector3(-437.45,8.60,190.2),-1.01,"Landsberg (Lech)",2.48],
 		[Vector3(-560,11.65,-442),-1.31,"Landsberg (Lech) Schule",2.72],
 		[Vector3(-1618,27.247,-50),0.22,"Bgm.-Dr.-Hartmann-Straße",2.28]]:
 		var p: Vector3=schild[0]
@@ -136,6 +181,56 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 			text.outline_size=0
 			text.visibility_range_end=65
 			tafel.add_child(text)
+
+func _bahnhofbahnsteig(sektor: Node3D, gleis: Array) -> void:
+	# Gleis 1: östliche Bahnsteigkante, mit einer flachen Rampe an beiden Enden.
+	var deck := SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var leitstreifen: Array[Transform3D] = []
+	var vorher := PackedVector3Array()
+	for i in 17:
+		var p := _punkt(gleis[i])
+		var n := p.direction_to(_punkt(gleis[i+1])).cross(Vector3.UP).normalized()
+		var h := 0.58 * clampf(mini(i,16-i)/2.0,0,1)
+		var kante := p+n*1.75+Vector3.UP*h
+		var rand := p+n*5.15+Vector3.UP*h
+		var reihe := PackedVector3Array([kante,rand])
+		if i > 0:
+			_viereck(deck,vorher[0],vorher[1],rand,kante)
+			for paar: Array in [[vorher[0],kante],[rand,vorher[1]]]:
+				var a: Vector3 = paar[0]
+				var b: Vector3 = paar[1]
+				_viereck(deck,a,b,b-Vector3.UP*0.85,a-Vector3.UP*0.85)
+			var streifen := n*0.36+Vector3.UP*0.012
+			leitstreifen.append(_stab(vorher[0]+streifen,kante+streifen,0.21,0.019))
+		vorher = reihe
+	deck.generate_normals()
+	var mesh := deck.commit()
+	var objekt := _modell(sektor,mesh,_material("#a69f90"))
+	var profil := mesh.create_trimesh_shape()
+	profil.backface_collision = true
+	var form := CollisionShape3D.new()
+	form.shape = profil
+	var body := StaticBody3D.new()
+	objekt.add_child(body)
+	body.add_child(form)
+	_sammelnetz(sektor,leitstreifen,_material("#e1d8bc"))
+	var stuetzen: Array[Transform3D] = []
+	var lampen: Array[Transform3D] = []
+	var anfang: Vector2 = (DACHKONTUR[0]+DACHKONTUR[1])*0.5
+	var ende: Vector2 = (DACHKONTUR[4]+DACHKONTUR[5])*0.5
+	var dachachse := Vector3(ende.x-anfang.x,0,ende.y-anfang.y).normalized()
+	for i in 8:
+		var xz := anfang.lerp(ende,(i+0.5)/8.0)
+		var kopf := Vector3(xz.x,11.10,xz.y)
+		stuetzen.append(_stab(kopf-Vector3.UP*6.0,kopf,0.13,0.13))
+		var quer := dachachse.cross(Vector3.UP)*1.94
+		stuetzen.append(_stab(kopf-quer,kopf+quer,0.12,0.16))
+		var licht := kopf+quer*0.56-Vector3.UP*0.055
+		lampen.append(_stab(licht+dachachse*1.20,licht-dachachse*1.20,0.14,0.05))
+	_sammelnetz(sektor,stuetzen,_material("#626f70"))
+	_sammelnetz(sektor,lampen,_material("#efe9d6"))
+
 
 func zugang_fruehlingsweg(sektor: Node3D,weg: Array) -> void:
 	# Der Fußweg steigt auf der Ostseite über dem Bahnsteig zum Steg an.

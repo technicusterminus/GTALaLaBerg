@@ -36,6 +36,9 @@ var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
 var auto: Auto
+const Regionalbahn := preload("res://scripts/regionalbahn.gd")
+var bahn: Regionalbahn
+var zugtuer := {}
 var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
 var panzer: Sonderfahrzeug
@@ -66,6 +69,7 @@ func _ready() -> void:
 			_bildpfad = arg.substr(7)
 
 	add_child(stadt)
+	bahn = stadt.get_node_or_null("Regionalbahn")
 	moebel.stadt = stadt
 	add_child(moebel)
 	fassaden.stadt = stadt
@@ -117,6 +121,7 @@ func _ready() -> void:
 	drehbuch.automatisch = not _rauchtest and not _fotomodus
 	add_child(drehbuch)
 	spieler.kamera = kamera
+	spieler.wird_versetzt.connect(_vor_versetzung)
 	spieler.aktiv(false)  # bis unter dem Spawn der Boden steht
 	kamera.ziel = spieler
 	kamera.ausnehmen(spieler)
@@ -178,7 +183,9 @@ func zaehle_farbtreffer() -> void:
 
 ## Von der Polizei bei einer Festnahme: aus dem Wagen aussteigen.
 func aussteigen_erzwingen() -> void:
-	if aktuelles_auto != null or aktuelles_sonder != null:
+	if not zugtuer.is_empty():
+		_zug_verlassen(spieler.global_position)
+	elif aktuelles_auto != null or aktuelles_sonder != null:
 		_aussteigen()
 
 
@@ -259,8 +266,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("einsteigen") and auto != null:
-		if aktuelles_auto == null and aktuelles_sonder == null:
-			_einsteigen()
+		if karte.menue_offen or karte.voll or spieler.gesperrt:
+			return
+		if not zugtuer.is_empty():
+			if bahn.offen():
+				var ziel := _bahnsteig_ausgang()
+				if ziel.is_finite():
+					_zug_verlassen(ziel)
+		elif aktuelles_auto == null and aktuelles_sonder == null:
+			var tuer := bahn.einstieg(spieler.global_position) if bahn and spieler.kann_interagieren() else {}
+			if tuer.is_empty():
+				_einsteigen()
+			else:
+				_zug_einsteigen(tuer)
 		elif aktuelles_sonder != null:
 			var hinweis := aktuelles_sonder.aussteigen_hinweis()
 			if hinweis.is_empty():
@@ -340,6 +358,50 @@ func _uebernimm(ki: Verkehrsauto) -> Auto:
 	return neu
 
 
+func _zug_einsteigen(tuer: Dictionary) -> void:
+	zugtuer = tuer
+	var wagen: AnimatableBody3D = tuer.wagen
+	spieler.aktiv(false)
+	spieler.reparent(wagen)
+	spieler.position = Vector3(-float(tuer.seite)*0.87,0.82,2.32)
+	kamera.ziel = spieler
+	kamera.ausnehmen(wagen)
+	kamera.hoehe = 1.20
+	kamera.abstand_setzen(0.0)
+	# Vom Fensterplatz schräg durch den Wagen auf den Bahnsteig blicken.
+	var blick := wagen.global_basis*Vector3(float(tuer.seite)*0.40,0,-1.0).normalized()
+	kamera.yaw = atan2(-blick.x,-blick.z)
+	kamera.pitch = -0.06
+	kamera.global_position = spieler.global_position+Vector3.UP*kamera.hoehe
+	Schaden.rueckmeldung(get_tree(),"Fensterplatz · RB 69 nach "+bahn.fahrtziel())
+
+
+func _bahnsteig_ausgang() -> Vector3:
+	var wagen: Node3D = zugtuer.wagen
+	var ost := 1 if wagen.global_basis.x.x > 0 else -1
+	var p := wagen.to_global(Vector3(ost*2.95,0.52,float(zugtuer.z)))
+	var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*0.55,p-Vector3.UP*0.65,1)
+	var boden := get_world_3d().direct_space_state.intersect_ray(ray)
+	return boden.position+Vector3.UP*0.05 if not boden.is_empty() and boden.normal.y > 0.65 else Vector3.INF
+
+
+func _vor_versetzung() -> void:
+	if not zugtuer.is_empty():
+		_zug_verlassen(spieler.global_position)
+
+
+func _zug_verlassen(ort: Vector3) -> void:
+	spieler.reparent(self)
+	spieler.global_transform = Transform3D(Basis.IDENTITY,ort)
+	zugtuer = {}
+	spieler.aktiv(true)
+	kamera.hoehe = 1.5
+	kamera.abstand_setzen(4.5)
+	kamera.ausnehmen(spieler)
+	hud.tempo_ms = 0.0
+
+
+
 func _steige_ein(wagen: Auto) -> void:
 	aktuelles_auto = wagen
 	wagen.fahrer = spieler
@@ -399,7 +461,12 @@ func _aussteigen() -> void:
 
 
 func _process(delta: float) -> void:
-	if aktuelles_sonder != null:
+	if not zugtuer.is_empty():
+		var vorwaerts: Vector3 = -bahn.wagen[0].global_basis.z
+		spieler.velocity = vorwaerts * bahn.richtung * bahn.tempo
+		hud.tempo_ms = bahn.tempo
+		hud.hinweis = "F  aussteigen · "+bahn.haltestelle() if bahn.offen() else "RB 69  ·  Richtung "+bahn.fahrtziel()
+	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"
 	elif aktuelles_auto != null:
@@ -407,6 +474,8 @@ func _process(delta: float) -> void:
 		kamera.folge_yaw = atan2(-vor.x, -vor.z) if aktuelles_auto.tempo_ms > 2.0 else NAN
 		hud.tempo_ms = aktuelles_auto.tempo_ms
 		hud.hinweis = "F  aussteigen"
+	elif bahn and spieler.kann_interagieren() and not bahn.einstieg(spieler.global_position).is_empty():
+		hud.hinweis = "F  einsteigen · RB 69 nach "+bahn.fahrtziel()
 	elif auto != null and spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M:
 		hud.hinweis = "F  einsteigen"
 	else:

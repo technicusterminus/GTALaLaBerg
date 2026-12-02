@@ -4,6 +4,8 @@ extends CharacterBody3D
 ## null Leben ankommt, wacht im Klinikum wieder auf; das kostet Geld, nicht den
 ## Spielstand. Einsteigen und Aussteigen uebernimmt welt.gd.
 
+signal wird_versetzt
+
 const GEHEN := 4.5
 const RENNEN := 8.5
 const SPRUNG := 5.2
@@ -142,6 +144,7 @@ func ins_krankenhaus() -> void:
 ## Setzt die Figur auf den Boden unter (x, z). Steht dort noch keine
 ## Kollision (der Sektor laedt erst), bleibt sie in der Luft stehen und wartet.
 func setze_auf_boden(ziel: Vector3) -> void:
+	wird_versetzt.emit()
 	_lande_schonzeit = Time.get_ticks_msec() / 1000.0 + 1.5
 	velocity = Vector3.ZERO
 	var boden := _boden_unter(ziel)
