@@ -14,6 +14,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shader/stadtstrecke.gdshaderinc"
+#include "res://shader/rueckweg.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
@@ -693,6 +694,7 @@ void fragment() {
 		float nah=1.0-smoothstep(0.24,0.82,max(fw.x,fw.y));
 		c=mix(c,vec3(0.29,0.28,0.26)*(0.93+0.22*korn+0.09*wert(floor(stein))*(nah)-0.21*fuge*nah),maske.b);
 	}
+	c=rueckwegbelag(c,welt.xz);
 	if (stil != 2) {
 		nass(c, rau, spek, welt, wn);
 	}

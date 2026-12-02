@@ -311,6 +311,9 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 	for b: Array in stadt.baeume_von(k):
 		var t: float = b[4]
 		var stammfuss := Vector3(b[0], b[1] - 0.15, b[2])
+		# Der Import setzte eine Fichte auf den Fußgängersteg über dem Schulhalt.
+		if k==Vector2i(-2,-1) and Vector2(stammfuss.x,stammfuss.z).distance_to(Vector2(-564.6,-471.6))<0.12:
+			stammfuss=Vector3(-577.0,15.36,-486.0)
 		if k == Vector2i(-4,-1):
 			var schluessel := Vector2i(roundi(stammfuss.x*10),roundi(stammfuss.z*10))
 			if TREPPENRAND.has(schluessel):

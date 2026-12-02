@@ -20,10 +20,17 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 	var stationen: Array = profil.stationen
 	var bauart: String = profil.bauart
 	_gelaender_kollision(bruecke, stationen)
+	if bauart=="corten":
+		_sitzkollision(bruecke,stationen,profil.laenge)
+		_spaziergaenger(bruecke,stationen,profil.laenge)
 	if DisplayServer.get_name() == "headless":
 		return
 	_tragwerk(bruecke, stationen, bauart, profil.laenge)
 	_gelaender(bruecke, stationen, bauart)
+	if bauart=="corten":
+		_aussichtssteg(bruecke,stationen,profil.laenge)
+	elif profil.name=="BahnbrueckeFruehlingsweg":
+		_stahlboegen(bruecke,stationen,profil.laenge)
 	for anteil: float in profil.pfeiler:
 		_aufleger(bruecke, _station_beim(stationen, profil.laenge * anteil), bauart, false)
 	for i in [0, stationen.size() - 1]:
@@ -62,8 +69,6 @@ func _tragwerk(bruecke: Node3D, stationen: Array, bauart: String, laenge: float)
 	var traeger: Array[Transform3D] = []
 	var flansche: Array[Transform3D] = []
 	var markierung: Array[Transform3D] = []
-	var baenke: Array[Transform3D] = []
-	var bankfuesse: Array[Transform3D] = []
 	for i in range(stationen.size() - 1):
 		var a: Array = stationen[i]
 		var b: Array = stationen[i + 1]
@@ -84,11 +89,6 @@ func _tragwerk(bruecke: Node3D, stationen: Array, bauart: String, laenge: float)
 				flansche.append(_stab(_x_y_z(a, q, -1.28), _x_y_z(b, q, -1.28), 0.56, 0.095))
 			for q in [-3.53, 3.53]:
 				markierung.append(_stab(_x_y_z(a, q, 0.015), _x_y_z(b, q, 0.015), 0.10, 0.015))
-		elif bauart == "corten" and a[7] > laenge * 0.39 and b[7] < laenge * 0.62:
-			for reihe in range(5):
-				var q := 0.39 + reihe * 0.105
-				baenke.append(_stab(_x_y_z(a, a[6] - q, 0.47), _x_y_z(b, b[6] - q, 0.47), 0.099, 0.058))
-			bankfuesse.append(_stab(_x_y_z(a, a[6] - 0.59, 0.02), _x_y_z(a, a[6] - 0.59, 0.44), 0.14, 0.10))
 	netz.generate_normals()
 	var stoff := _corten if bauart == "corten" else (_holz if bauart == "holz" else _beton)
 	_modell(bruecke, netz.commit(), stoff)
@@ -100,15 +100,102 @@ func _tragwerk(bruecke: Node3D, stationen: Array, bauart: String, laenge: float)
 		_sammelnetz(bruecke, traeger, _sandauer_blau)
 		_sammelnetz(bruecke, flansche, _sandauer_blau)
 		_sammelnetz(bruecke, markierung, _material("#ccc8b8"))
-	elif bauart == "corten":
-		_sammelnetz(bruecke, baenke, _holz)
-		_sammelnetz(bruecke, bankfuesse, _dunkel)
 	elif bauart == "holz":
 		var raster: Array[Transform3D] = []
 		for s in range(1, ceili(laenge / 0.17)):
 			var p := _station_beim(stationen, s * 0.17)
 			raster.append(_stab(_x_y_z(p, -p[5], 0.005), _x_y_z(p, p[6], 0.005), 0.019, 0.010))
 		_sammelnetz(bruecke, raster, _material("#75644b"))
+
+
+func _stahlboegen(bruecke: Node3D,stationen: Array,laenge: float) -> void:
+	var rippen: Array[Transform3D]=[]
+	for q: float in [-1.18,1.18]:
+		for spannfeld: Vector2 in [Vector2(0,0.25),Vector2(0.25,1)]:
+			var a := spannfeld.x*laenge
+			var b := spannfeld.y*laenge
+			for j in 18:
+				var t0 := j/18.0
+				var t1 := (j+1)/18.0
+				var s := _station_beim(stationen,lerpf(a,b,t0))
+				var ziel := _station_beim(stationen,lerpf(a,b,t1))
+				var h0 := -0.25-2.72*pow(2*t0-1,2)
+				var h1 := -0.25-2.72*pow(2*t1-1,2)
+				rippen.append(_stab(_x_y_z(s,q,h0),_x_y_z(ziel,q,h1),0.155,0.19))
+				if j in [2,5,13,16]:
+					rippen.append(_stab(_x_y_z(s,q,h0),_x_y_z(s,q,-0.20),0.10,0.085))
+	_sammelnetz(bruecke,rippen,_material("#a4acaa",0.57,0.38))
+
+
+func _spaziergaenger(bruecke: Node3D,stationen: Array,laenge: float) -> void:
+	for i in 3:
+		var punkte := PackedVector3Array()
+		for s: Array in stationen:
+			punkte.append(_x_y_z(s,[-1.23,0.54,1.37][i],0.05))
+		if i==1:
+			punkte.reverse()
+		var gast := Passant.new()
+		gast.name="Steggast%d"%i
+		gast.farbe=154+i*5
+		gast.tempo_ms=0.93+i*0.19
+		gast.halt_am_ziel=Vector2(3,5)
+		gast.weg.setze(punkte,false)
+		gast.weg.bewege(laenge*[0.43,0.35,0.79][i])
+		bruecke.add_child(gast)
+
+
+func _sitzkollision(bruecke: Node3D,stationen: Array,laenge: float) -> void:
+	var body := StaticBody3D.new()
+	body.name="Aussichtsbank"
+	bruecke.add_child(body)
+	for s in range(9):
+		var a := _station_beim(stationen,laenge*0.395+s*3.1)
+		var b := _station_beim(stationen,laenge*0.395+(s+1)*3.1)
+		var profil := _stab(_x_y_z(a,a[6]-0.70,0.25),_x_y_z(b,b[6]-0.70,0.25),0.68,0.49)
+		var koll := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size=profil.basis.get_scale()
+		koll.shape=box
+		koll.transform=Transform3D(profil.basis.orthonormalized(),profil.origin)
+		body.add_child(koll)
+
+
+func _aussichtssteg(bruecke: Node3D,stationen: Array,laenge: float) -> void:
+	var deck := SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var licht: Array[Transform3D]=[]
+	var stahl: Array[Transform3D]=[]
+	var bretter: Array[Transform3D]=[]
+	for i in range(1,stationen.size()):
+		var a: Array=stationen[i-1]
+		var b: Array=stationen[i]
+		_viereck(deck,_x_y_z(a,-a[5],0.018),_x_y_z(b,-b[5],0.018),_x_y_z(b,b[6],0.018),_x_y_z(a,a[6],0.018))
+		for seite: int in [-1,1]:
+			var k := 5 if seite<0 else 6
+			licht.append(_stab(_x_y_z(a,seite*(a[k]-0.17),1.165),_x_y_z(b,seite*(b[k]-0.17),1.165),0.026,0.024))
+	for j in 9:
+		var start := laenge*0.395+j*3.1
+		for k in 7:
+			var kappe := 0.045*pow(absf(k-3.0),2.0)
+			var a := _station_beim(stationen,start+(kappe if j==0 else 0.018))
+			var b := _station_beim(stationen,start+3.1-(kappe if j==8 else 0.018))
+			var q := 0.37+k*0.107
+			bretter.append(_stab(_x_y_z(a,a[6]-q,0.50),_x_y_z(b,b[6]-q,0.50),0.102,0.070))
+		var fuss := _station_beim(stationen,start+1.47)
+		for offset: float in [0.40,0.93]:
+			stahl.append(_stab(_x_y_z(fuss,fuss[6]-0.66,0.06),_x_y_z(fuss,fuss[6]-offset,0.46),0.072,0.068))
+	for s: float in [0.35,laenge-0.35]:
+		var p := _station_beim(stationen,s)
+		stahl.append(_stab(_x_y_z(p,-p[5],0.026),_x_y_z(p,p[6],0.026),0.063,0.014))
+	var belag := ShaderMaterial.new()
+	belag.shader=preload("res://shader/stegbelag.gdshader")
+	deck.generate_normals()
+	_modell(bruecke,deck.commit(),belag)
+	var band := belag.duplicate() as ShaderMaterial
+	band.set_shader_parameter("handlauf",true)
+	_sammelnetz(bruecke,licht,band)
+	_sammelnetz(bruecke,bretter,_holz)
+	_sammelnetz(bruecke,stahl,_dunkel)
 
 
 func _aufleger(bruecke: Node3D, station: Array, bauart: String, widerlager: bool) -> void:

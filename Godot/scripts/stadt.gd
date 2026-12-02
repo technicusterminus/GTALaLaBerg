@@ -66,6 +66,7 @@ func _ready() -> void:
 	for e in verz["sektoren"]:
 		_eintraege[Vector2i(int(e["index"][0]), int(e["index"][1]))] = e
 	_kopf_typ = _pruefe_schnellen_weg()
+	add_child(preload("res://scripts/regionalbahn.gd").new())
 	var orte = JSON.parse_string(FileAccess.get_file_as_string("res://daten/orte.json"))
 	if orte is Dictionary and orte.has("altstadt"):
 		var a: Array = orte["altstadt"]   # Zentimeter: x0, y0, x1, y1 -> Meter: x0, z0, x1, z1
@@ -157,6 +158,7 @@ func _lese(e: Dictionary) -> void:
 	if c != null and int(e["kollision_ecken"]) > 0:
 		flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
 	var giebel := PackedFloat32Array()
+	flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 	var gb := FileAccess.open("res://daten/sektoren/%s.giebel" % e["id"], FileAccess.READ)
 	if gb != null and int(e.get("giebel", 0)) > 0:
 		giebel = gb.get_buffer(int(e["giebel"]) * Giebel.SPALTEN * 4).to_float32_array()
@@ -331,6 +333,8 @@ func _baue_sektor(d: Dictionary) -> void:
 		Platanenschule.new().baue(wurzel)
 	_hartmannviertel.baue(wurzel, k, e.get("breslauer_objekte", []))
 	_stadtstrecke.baue(wurzel,k)
+	if k.x>=-4 and k.x<=-1 and k.y>=-3 and k.y<=0:
+		preload("res://scripts/rueckweg.gd").new().baue(wurzel,k)
 	if k == Katharinenschule.SEKTOR:
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
@@ -369,6 +373,9 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
+	if art in ["Ground","Road","Sidewalk","Gehweg","Plaza"]:
+		m.set_shader_parameter("fusswegflaeche",true)
+		m.set_shader_parameter("fusswegkarte",preload("res://strecke/rueckweg.png"))
 	if art in preload("res://scripts/inselbad.gd").ALTWEGE:
 		m.set_shader_parameter("bad_altweg",true)
 	if art=="Ground":
@@ -452,6 +459,9 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_RAND
+	if art in ["Ground","Road","Sidewalk","Gehweg","Plaza"]:
+		m.set_shader_parameter("fusswegflaeche",true)
+		m.set_shader_parameter("fusswegkarte",preload("res://strecke/rueckweg.png"))
 	if art in preload("res://scripts/inselbad.gd").ALTWEGE:
 		m.set_shader_parameter("bad_altweg",true)
 	if art == "Road":
