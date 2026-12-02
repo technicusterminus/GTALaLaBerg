@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shader/garagenasphalt.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.4);
 uniform float rauheit = 0.86;
@@ -575,6 +576,14 @@ void fragment() {
 			vec4 belag = texture(katharinenachse_belag, karte);
 			float korn = wert(welt.xz * 2.85) * 0.67 + wert(welt.xz * 5.15) * 0.33;
 			c = mix(c, belag.rgb * (0.89 + 0.21 * korn), belag.a);
+		}
+	}
+
+	if (wohnweg_belag == 2 && welt.x > -1649.0 && welt.x < -1615.0 && welt.z > -46.0 && welt.z < -27.0) {
+		vec2 hof = hof_meter(welt.xz);
+		float innen = min(min(hof.x,27.0-hof.x),min(hof.y-0.30,8.9-hof.y));
+		if (innen > 0.0) {
+			c = mix(c,hof_asphalt(hof,false),smoothstep(0.0,0.60,innen));
 		}
 	}
 

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shader/garagenasphalt.gdshaderinc"
 varying vec2 meter;
 
 void vertex() {
@@ -25,9 +26,7 @@ void fragment() {
 	vec3 kies = mix(vec3(0.27,0.24,0.19),vec3(0.53,0.49,0.40), 0.35 + (korn*(0.6+samen*0.4)-0.30)*detail);
 	ALBEDO = mix(erde,kies,COLOR.r);
 	if (COLOR.b > 0.75 && COLOR.r < 0.1) {
-		// Ausgeblichener Feinasphalt vor der weißen Garagenzeile.
-		float poren = (korn*samen-0.21)*detail;
-		ALBEDO = vec3(0.254,0.237,0.211)*(0.95+0.07*zufall(floor(p*0.8))+0.14*poren);
+		ALBEDO = hof_asphalt(hof_meter(meter),true);
 	}
 	if (COLOR.g > 0.25 && COLOR.b < 0.2) {
 		vec2 raster = UV / (COLOR.g < 0.5 ? vec2(0.22,0.11) : vec2(0.40,0.32));

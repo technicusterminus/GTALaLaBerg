@@ -870,6 +870,72 @@ func _befestigung(t: Transform3D,breite: float,von: float,bis: float,belag: Colo
 			_hat_beet = true
 
 
+func _hangbewuchs(t: Transform3D) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 96357064
+	# Einzelne mehrstämmige Gruppen, mit Durchblick am Treppenkopf.
+	# Positive X-Werte liegen vom unteren Zugang aus auf der linken Seite.
+	var baeume := {"Baum_Birke": [], "Baum_Ahorn": []}
+	for bestand: Vector3 in [Vector3(5.9,4.7,10.3),Vector3(6.8,5.7,8.7),
+			Vector3(8.7,9.5,11.8),Vector3(11.3,6.1,9.8),Vector3(10.8,12.9,13.7),
+			Vector3(13.3,15.2,11.4),Vector3(4.3,11.3,7.6),Vector3(7.3,15.6,10.8),
+			Vector3(4.2,17.9,8.2),Vector3(-6.8,6.8,9.3),Vector3(-7.7,8.0,7.4),
+			Vector3(-8.7,12.8,12.2),Vector3(-5.8,13.4,10.8),Vector3(-6.9,17.7,8.6)]:
+		var art := "Baum_Birke" if bestand.z>8.5 and bestand.x>0 else "Baum_Ahorn"
+		var netz := Moebel.modell(art)
+		var fuss := _gartenpunkt(t,bestand.x,bestand.y)
+		if netz == null or not is_finite(fuss.y) or absf(fuss.y-t.origin.y)>4.6:
+			continue
+		var box := netz.get_aabb()
+		var h := bestand.z/box.size.y
+		var breite := h*rng.randf_range(0.64,0.85)
+		var basis := Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled_local(Vector3(breite,h,breite))
+		var mitte := Vector3(box.get_center().x,box.position.y,box.get_center().z)
+		baeume[art].append(Transform3D(basis,fuss-basis*mitte))
+	Moebel.stelle_modelle(self,baeume,170)
+
+	# Gestaffelter Unterwuchs: Haselgebüsch hinter dem Handlauf, niedrige
+	# Farnwedel in den Lücken. Der Nebenweg rechts und der Schrank bleiben frei.
+	for gruppe: Vector2 in [Vector2(3.4,3.4),Vector2(5.1,5.1),Vector2(3.1,7.8),
+			Vector2(8.4,5.8),Vector2(9.7,7.4),Vector2(11.3,10.6),
+			Vector2(5.6,9.6),Vector2(3.3,12.6),Vector2(6.4,13.5),Vector2(3.2,16.3),
+			Vector2(4.7,18.6),Vector2(-5.4,5.8),Vector2(-6.1,9.3),Vector2(-5.7,12.8),
+			Vector2(-4.7,16.1),Vector2(-3.5,18.2)]:
+		for j in 6:
+			var x := gruppe.x+rng.randf_range(-0.72,0.72)
+			var z := gruppe.y+rng.randf_range(-1.2,1.2)
+			var p := _gartenpunkt(t,x,z)
+			if not is_finite(p.y) or absf(p.y-t.origin.y)>4.2:
+				continue
+			var b := rng.randf_range(1.25,2.18)
+			var h := rng.randf_range(1.05,2.85)*smoothstep(-2.0,6.5,z)
+			_busche(p,b,h,rng.randi_range(0,500))
+		for j in 4:
+			var p := _gartenpunkt(t,gruppe.x-signf(gruppe.x)*rng.randf_range(0.6,1.25),gruppe.y+rng.randf_range(-1.1,1.1))
+			if is_finite(p.y) and absf(p.y-t.origin.y)<3.8:
+				_hangfarn(p,rng)
+
+
+func _hangfarn(p: Vector3,rng: RandomNumberGenerator) -> void:
+	var drehung := rng.randf_range(0,TAU)
+	for j in 6:
+		var richtung := Vector3(cos(drehung),0,sin(drehung))
+		drehung += rng.randf_range(0.85,1.22)
+		var quer := richtung.cross(Vector3.UP)
+		var laenge := rng.randf_range(0.31,0.61)
+		var hoehe := rng.randf_range(0.25,0.52)
+		var ton := Color("#506c3c").lerp(Color("#909e54"),rng.randf())
+		var unten := p
+		for k in range(1,9):
+			var f := k/8.0
+			var oben := p+richtung*(laenge*f)+Vector3.UP*(hoehe*sin(f*2.1))
+			_dreieck(unten-quer*0.008,unten+quer*0.008,oben,ton)
+			for seite: float in [-1.0,1.0]:
+				var feder := unten+quer*seite*(0.014+0.094*sin(f*PI))+richtung*0.078
+				_dreieck(unten,feder,oben,ton.lightened(0.05*f))
+			unten = oben
+
+
 func _hangtreppe() -> void:
 	# OSM 96357064, von der signalisierten Querung zum Wohnweg. Beide Anschlüsse
 	# auf dem importierten Gelände messen, damit das obere Podest bündig endet.
@@ -896,13 +962,7 @@ func _hangtreppe() -> void:
 		_teil(schrank,Vector3(0,0.61,0),Vector3(0.67,1.22,0.37),"#aaa89d")
 		_teil(schrank,Vector3(0,1.07,-0.014),Vector3(0.68,0.28,0.39),"#b84644")
 		_teil(schrank,Vector3(0,0.53,-0.20),Vector3(0.58,0.77,0.024),"#c9c6b8")
-	for j in 26:
-		var seite := -1.0 if j%2==0 else 1.0
-		var z := vorplatz+0.59*j
-		var abstand := 2.25 + 0.62*sin(j*1.47)
-		var gruen := _gartenpunkt(t,seite*abstand,z)
-		if is_finite(gruen.y):
-			_busche(gruen,1.07+0.34*(j%3),0.73+0.26*(j%4),j+127)
+	_hangbewuchs(t)
 	var auftritt := (unten.distance_to(oben)-vorplatz-2.4)/31.0
 	var stand := Vector2(vorplatz,0) # Laufmeter, relative Höhe
 	var stufe := 0
