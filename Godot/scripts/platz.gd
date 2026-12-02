@@ -6,6 +6,8 @@ const SEKTOREN := ["S_N1_N1", "S_N1_P0", "S_P0_N1", "S_P0_P0"]
 
 var stadt: Stadt
 var gesetzt := {}
+var schaufenster: Array[Dictionary] = []
+var sitzbaenke: Array[Transform3D] = []
 var _netze := {}
 var _fertig := false
 var _raum: PhysicsDirectSpaceState3D
@@ -31,7 +33,9 @@ func _sektor_bereit(_id: String) -> void:
 	_wurzel = Node3D.new()
 	_wurzel.name = "Hauptplatz"
 	stadt.add_child(_wurzel)
-	var anzahl := HauptplatzFronten.new().baue(_wurzel, boden)
+	var fronten := HauptplatzFronten.new()
+	var anzahl := fronten.baue(_wurzel, boden)
+	schaufenster = fronten.schaufenster
 	_ausstatten()
 	for licht: OmniLight3D in _wurzel.find_children("*", "OmniLight3D", true, false):
 		_leuchten.append(licht)
@@ -118,6 +122,8 @@ func _ausstatten() -> void:
 		var y := boden(p)
 		if not is_nan(y):
 			_lage(lagen, "Bank", p, y, bank[1])
+			if _netze.has("Bank"):
+				sitzbaenke.append(lagen["Bank"].back())
 			_moebelkollision(Vector3(p.x, y + 0.29, p.y), Vector3(1.73, 0.58, 0.48), bank[1])
 	for p: Vector2 in [Vector2(-8.6, -16.9), Vector2(-7.0, -1.1), Vector2(6.8, -7.4),
 			Vector2(15.1, -19.3), Vector2(-32.0, 17.0), Vector2(-31.0, -31.0), Vector2(31.3, -23.7)]:

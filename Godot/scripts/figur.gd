@@ -885,18 +885,43 @@ func setze_in_rollstuhl() -> void:
 	_sitz_ausrichten.call_deferred()
 
 
-func _sitz_ausrichten() -> void:
-	var sk: Skeleton3D = null
-	for k in _innen.find_children("*", "Skeleton3D", true, false):
-		sk = k
-	if sk == null:
+var _bank_basis := Vector3.ZERO
+var _auf_bank := false
+var _sitzskelett: Skeleton3D
+var _sitzbecken := -1
+
+
+func kann_bank_nutzen() -> bool:
+	return echt and _rollstuhl == null and _anim != null and _anim.has_animation("Sitting_Idle")
+
+
+func bankhaltung(sitzen: bool, spricht := false, seit := 2.0) -> void:
+	if not sitzen:
+		if _auf_bank:
+			_innen.position = _bank_basis
+			_auf_bank = false
 		return
-	var i := sk.find_bone("pelvis")
-	if i < 0:
+	if not _auf_bank:
+		_bank_basis = _innen.position
+		_auf_bank = true
+	if seit < 1.29:
+		spiele("Sitting_Enter")
+		_sitz_ausrichten(0.468, smoothstep(0.67, 1.26, seit))
+	else:
+		spiele("Sitzen_Reden" if spricht else "Sitzen")
+		_sitz_ausrichten(0.468)
+
+func _sitz_ausrichten(sitzhoehe := SITZHOEHE, gewicht := 1.0) -> void:
+	if _sitzskelett == null:
+		for k in _innen.find_children("*", "Skeleton3D", true, false):
+			_sitzskelett = k
+		if _sitzskelett != null:
+			_sitzbecken = _sitzskelett.find_bone("pelvis")
+	if _sitzbecken < 0:
 		return
-	var becken := (sk.global_transform * sk.get_bone_global_pose(i)).origin
-	var ziel := global_transform * Vector3(0, SITZHOEHE + 0.08, 0.02)
-	_innen.global_position += ziel - becken
+	var becken := _sitzskelett.to_global(_sitzskelett.get_bone_global_pose(_sitzbecken).origin)
+	var ziel := global_transform * Vector3(0, sitzhoehe + 0.08, 0.02)
+	_innen.global_position += (ziel - becken) * gewicht
 
 
 func rolle(strecke: float) -> void:

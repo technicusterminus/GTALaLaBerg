@@ -56,3 +56,14 @@ const BAENKE := [
 	[Vector2(-6.7, -12.7), 0.36], [Vector2(5.6, -8.9), 1.2],
 	[Vector2(-26.3, 9.1), -1.0], [Vector2(-26.0, -30.1), 1.45],
 ]
+
+
+static func hat_eigene_front(p: Vector2, achse: Vector2) -> bool:
+	if absf(p.x) > 49.0 or absf(p.y) > 61.0:
+		return false
+	for v: Array in FRONTEN:
+		var a := Vector2(v[1],v[2])
+		var b := Vector2(v[3],v[4])
+		if absf(a.direction_to(b).dot(achse)) > 0.995 and Geometry2D.get_closest_point_to_segment(p,a,b).distance_squared_to(p) < 0.32 ** 2:
+			return true
+	return false

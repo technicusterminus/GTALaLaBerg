@@ -106,6 +106,40 @@ def parkreihen(flaeche, a, b, tiefe, doppelt=True):
     return buchten
 
 
+def friedahof_belag(flaeche):
+    """Wohnhof, Waldrand und Fußweg im DOP20-Ausschnitt hinter dem Markt."""
+    def welt(p):
+        return -1669.35 + 0.29109 * p[0], -461.45 + 0.29078 * p[1]
+
+    def linie(punkte, breite, farbe):
+        flaeche.linie([welt(p) for p in punkte], breite, farbe)
+
+    flaeche.polygon([welt(p) for p in (
+        (28, 1328), (165, 1308), (267, 1309), (367, 1318), (474, 1356),
+        (345, 1453), (325, 1523), (369, 1582), (421, 1640), (400, 1664),
+        (350, 1597), (302, 1548), (266, 1448), (241, 1404), (207, 1416),
+        (173, 1441), (30, 1482))], RASEN)
+    pfade = [
+        [(266,1320),(258,1346),(251,1372),(248,1395),(255,1420),(267,1450),
+         (278,1485),(290,1516),(301,1542)],
+        [(301,1542),(321,1563),(345,1586),(366,1613),(384,1642),(399,1676),
+         (407,1711),(418,1739),(432,1763)],
+        [(176,1451),(182,1429),(199,1411),(224,1402),(248,1395)],
+    ]
+    for pfad in pfade:
+        linie(pfad, 5.8, RASEN)
+    for pfad in pfade:
+        linie(pfad, 1.95, WEG)
+    # Der Hof ist gepflastert. Die kleine Baumscheibe in der Mitte bleibt offen.
+    flaeche.polygon([welt(p) for p in ((204,1569),(227,1556),(266,1545),
+                         (281,1561),(285,1582),(266,1596),(237,1610),(219,1607))], PFLASTER)
+    flaeche.kreis(welt((246,1584)), 2.05, INSEL)
+    # Die einzelnen Vorgärten liegen zwischen Hauswand und Wohnweg.
+    for a,b in [((191,1443),(224,1551)),((203,1620),(228,1707)),((53,1637),(79,1720))]:
+        linie([a,b], 2.4, RASEN)
+
+
+
 def hartmann_karte():
     flaeche = Flaechenkarte(HARTMANN_GRENZEN)
     n, s = hartmann_nord, hartmann_sued
@@ -183,6 +217,7 @@ def hartmann_karte():
         (624, 1009, 5.5), (701, 1029, 6.1), (826, 1015, 6.9),
     ]:
         baeume.append((np.asarray(n(x, z)), groesse))
+    friedahof_belag(flaeche)
     return flaeche, buchung, baeume
 
 

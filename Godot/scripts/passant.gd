@@ -53,6 +53,87 @@ var _gespraech_geste := "Idle"
 var _gespraech_text: Label3D
 
 
+enum Platzphase {WEG, HIN, HALT, RUECK}
+var platzphase := Platzphase.WEG
+var platzstation := -1
+var _platz_ort := Vector3.ZERO
+var _platz_zugang := Vector3.ZERO
+var _platz_blick := Vector3.ZERO
+var _platz_bank := false
+var _platz_bis := 0.0
+var _platz_dauer := 0.0
+
+
+func platzbesuch(id: int, zugang: Vector3, blick: Vector3, bank: bool, dauer: float) -> bool:
+	if not ist_gespraechsbereit() or platzphase != Platzphase.WEG or bank and not kann_bank_nutzen():
+		return false
+	platzstation = id
+	_platz_ort = global_position
+	_platz_zugang = zugang
+	_platz_blick = blick
+	_platz_bank = bank
+	_platz_dauer = dauer
+	platzphase = Platzphase.HIN
+	return true
+
+
+func kann_bank_nutzen() -> bool:
+	return _figur != null and _figur.kann_bank_nutzen()
+
+
+func _platzbewegung(delta: float, jetzt: float) -> bool:
+	if platzphase == Platzphase.WEG:
+		return false
+	if in_panik() or jetzt < _stolpert_bis or _versatz_ziel.length_squared() > 0.08:
+		_platz_abbrechen()
+		return false
+	var ziel := _platz_zugang
+	if platzphase == Platzphase.RUECK:
+		ziel = _platz_ort
+	elif platzphase == Platzphase.HALT:
+		ziel = _platz_blick if _platz_bank else _platz_zugang
+		if jetzt >= _platz_bis and not im_gespraech():
+			platzphase = Platzphase.RUECK
+			ziel = _platz_zugang if _platz_bank else _platz_ort
+	var richtung := ziel - global_position
+	var blick := richtung
+	if platzphase == Platzphase.HALT:
+		blick = _platz_zugang - _platz_blick if _platz_bank else _platz_blick - global_position
+		if not _platz_bank and im_gespraech():
+			blick = _gespraechspartner.global_position - global_position
+	elif platzphase == Platzphase.RUECK and _platz_bank:
+		ziel = _platz_zugang
+		richtung = ziel - global_position
+		if richtung.length() < 0.09 and jetzt >= _platz_bis + 0.97:
+			_platz_bank = false
+			ziel = _platz_ort
+			richtung = ziel - global_position
+			blick = richtung
+	if Vector2(blick.x, blick.z).length_squared() > 0.001:
+		_gier = lerp_angle(_gier, atan2(-blick.x, -blick.z), 1.0 - exp(-9.0 * delta))
+	_tempo_jetzt = minf(tempo_ms, 1.15) if platzphase != Platzphase.HALT else 0.0
+	var fortschritt := 2.5 * delta if platzphase == Platzphase.HALT else _tempo_jetzt * delta
+	_setze_lage(global_position.move_toward(ziel, fortschritt))
+	if richtung.length() < 0.083:
+		if platzphase == Platzphase.HIN:
+			platzphase = Platzphase.HALT
+			_platz_bis = jetzt + _platz_dauer
+		elif platzphase == Platzphase.RUECK and not _platz_bank:
+			_platz_abbrechen()
+	return true
+
+
+func _platz_abbrechen() -> void:
+	if platzphase != Platzphase.WEG:
+		_versatz = global_position - weg.ort
+	platzphase = Platzphase.WEG
+	platzstation = -1
+	_platz_bank = false
+	if _figur != null:
+		_figur.bankhaltung(false)
+
+
+
 func _ready() -> void:
 	sync_to_physics = true
 	_takt_versatz = int(get_instance_id() % 6)
@@ -86,12 +167,16 @@ func hat_figur() -> bool:
 
 func ist_gespraechsbereit() -> bool:
 	var jetzt := _jetzt()
-	return weg.gueltig() and not ist_ausgeschaltet() and not in_panik() and jetzt >= _stolpert_bis \
+	return platzphase in [Platzphase.WEG, Platzphase.HALT] and weg.gueltig() and not ist_ausgeschaltet() and not in_panik() and jetzt >= _stolpert_bis \
 			and jetzt >= _naechstes_gespraech and _versatz_ziel.length_squared() < 0.05
 
 
 func im_gespraech() -> bool:
 	return is_instance_valid(_gespraechspartner) and _jetzt() < _gespraech_bis
+
+
+func redet_mit(partner: Node3D) -> bool:
+	return im_gespraech() and _gespraechspartner == partner
 
 
 func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void:
@@ -113,6 +198,7 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 		_gespraech_text.visibility_range_end = 13.0
 		add_child(_gespraech_text)
 	_gespraech_text.text = text
+	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
 	_gespraech_text.visible = not text.is_empty()
 
 
@@ -186,6 +272,17 @@ func _exit_tree() -> void:
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	var sitzt := _platz_bank and platzphase == Platzphase.HALT
+	_figur.bankhaltung(sitzt, im_gespraech() and _gespraech_geste != "Idle", jetzt - (_platz_bis - _platz_dauer))
+	if _platz_bank and platzphase == Platzphase.RUECK:
+		_figur.spiele("Sitting_Exit")
+		return
+	if sitzt:
+		_figur.augen_zu(false)
+		_figur.setze_gefuehl("Laecheln", 0.3 if im_gespraech() else 0.1)
+		if im_gespraech() and _gespraech_geste != "Idle":
+			_figur.spreche(0.18)
+		return
 	if im_gespraech():
 		var spricht := _gespraech_geste != "Idle"
 		_figur.augen_zu(false)
@@ -196,6 +293,13 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele(clip_name)
 		if spricht:
 			_figur.spreche(0.18)
+		return
+	if platzphase == Platzphase.HALT:
+		_figur.setze_gefuehl("Staunen", 0.25)
+		if _figur.mensch_name == "Rollstuhlfahrer":
+			_figur.spiele("Sitzen")
+		else:
+			_figur.spiele("Idle")
 		return
 	# Mimik: bewusstlos die Augen zu, nach einem Treffer Schmerz, in Panik Angst; im Stehen
 	# laechelt manch einer, die Frauen am Strassenrand und Rollstuhlfahrer im Gespraech reden.
@@ -233,6 +337,7 @@ func hoere_schuss(ort: Vector3) -> void:
 		return
 	_panik_bis = _jetzt() + randf_range(6.0, 10.0)
 	gespraech_beenden()
+	_platz_abbrechen()
 	_pause_bis = 0.0
 	# Auf der Route in die Richtung laufen, die vom Knall wegfuehrt.
 	if weg.blick != Vector3.ZERO and weg.blick.dot(weg_vom_knall) < 0.0:
@@ -294,6 +399,7 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	if ist_ausgeschaltet():
 		return
 	gespraech_beenden()
+	_platz_abbrechen()
 	leben -= schaden
 	var dauer := 2.5 if art == Schaden.Art.ANPRALL else 1.6
 	# Angefahren oder umgeworfen: mit echtem Koerper fliegt, faellt und rollt die Figur.
@@ -366,12 +472,14 @@ func _physics_process(delta_ein: float) -> void:
 			gespraech_beenden()
 		elif _gespraechspartner is Passant and not (_gespraechspartner as Passant).im_gespraech():
 			gespraech_beenden()
-		else:
+		elif platzphase != Platzphase.HALT:
 			var blick := _gespraechspartner.global_position - global_position
 			_gier = lerp_angle(_gier, atan2(-blick.x, -blick.z), 1.0 - exp(-10.0 * delta))
 			_tempo_jetzt = 0.0
 			_setze_lage(weg.ort + _versatz)
 			return
+	if _platzbewegung(delta, jetzt):
+		return
 	var faktor := 0.15 if jetzt < _stolpert_bis else 1.0
 	if in_panik():
 		faktor = 3.2   # rennen

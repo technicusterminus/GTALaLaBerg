@@ -14,6 +14,11 @@ var _solarmodul := _material("#273c55", 0.38)
 
 
 func baue(sektor: Node3D, k: Vector2i, breslauer_objekte: Array) -> void:
+	if k in [Vector2i(-4, -1), Vector2i(-4, 0)]:
+		var hof := preload("res://scripts/frieda_weber.gd").new()
+		hof.name = "FriedaWeberWohnhof"
+		hof.sektor = k
+		sektor.add_child(hof)
 	match k:
 		Vector2i(-4, 0):
 			_rewe(sektor)

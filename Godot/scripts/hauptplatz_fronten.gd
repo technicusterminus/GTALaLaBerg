@@ -18,6 +18,7 @@ var _teile := {}
 var _gesamt := {}
 var _materialien := {}
 var _fronten := []
+var schaufenster: Array[Dictionary] = []
 var _haus: Node3D
 var _oval := SphereMesh.new()
 
@@ -97,8 +98,11 @@ func _front(eltern: Node3D, titel: String, a: Vector2, b: Vector2, bodenhoehe: C
 
 func _buergerhaus(b: float, h: float, putz: String, rahmen: String, reihen: int, achsen: int,
 		art: String, titel: String) -> void:
-	_wand(b, h, putz)
 	var erd := minf(3.20, h * 0.37)
+	var ladentiefe := art not in ["Wohnung", "Tor"]
+	_wand(b, h, putz, erd - 0.76 if ladentiefe else -0.61)
+	if ladentiefe:
+		_ladenputz(b, erd, putz)
 	var absatz := (h - erd - 0.25) / maxi(1, reihen)
 	var abstand := (b - 0.36) / achsen
 	var fenster_b := clampf(abstand * 0.62, 0.72, 1.43)
@@ -142,22 +146,9 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 		var x := (float(i) - (felder - 1) * 0.5) * feld
 		var w := feld - 0.19
 		var tuer := i == tueren
-		if bogen:
-			_portal(x, h + 0.16, w, minf(0.40, w * 0.24), holz, rahmen, true)
-		else:
-			_kasten(Vector3(x, h * 0.5 + 0.17, 0.395), Vector3(w, h + 0.07, 0.16), holz)
-			_scheibe(Vector3(x, h * 0.5 + 0.17, 0.49), Vector3(w - 0.15, h - 0.15, 0.032), i)
-		_kasten(Vector3(x, h * 0.76, 0.53), Vector3(w - 0.08, 0.045, 0.068), holz)
-		if tuer:
-			var tw := minf(w - 0.16, 1.17)
-			for seite: float in [-1.0, 1.0]:
-				_kasten(Vector3(x + seite * tw * 0.5, h * 0.44, 0.52),
-						Vector3(0.052, h * 0.89, 0.068), holz)
-			_kasten(Vector3(x + tw * 0.30, 1.02, 0.61), Vector3(0.032, 0.28, 0.045), GOLD)
-			_kasten(Vector3(x, 0.36, 0.535), Vector3(tw, 0.43, 0.07), holz)
-		else:
-			_auslage(x, w, h, art, i)
-			_leiste(x, 0.34, w + 0.04, 0.12, 0.54, STEIN)
+		_vitrine(x, w, h + 0.16, minf(0.40, w * 0.23) if bogen else 0.0, holz, rahmen, art, i, tuer)
+		if not tuer:
+			_leiste(x, 0.31, w + 0.03, 0.10, 0.81, STEIN)
 	var text_b := minf(b - 0.39, maxf(2.0, titel.length() * 0.20 + 0.44))
 	var schild_y := hoehe - 0.24
 	var schriftfarbe := ECRU if art != "Bank" else "#e8c187"
@@ -248,7 +239,8 @@ func _rathaus(eltern: Node3D, bodenhoehe: Callable) -> void:
 func _haus151(eltern: Node3D, bodenhoehe: Callable) -> void:
 	_front(eltern, "Hauptplatz 151", HAUS151_A, HAUS151_B, bodenhoehe)
 	var weiss := "#efe7d8"
-	_wand(5.92, 12.01, "#c9c9c2")
+	_wand(5.92, 12.01, "#c9c9c2", 2.08)
+	_ladenputz(5.92, 2.98, "#c9c9c2")
 	var saum := PackedVector2Array([Vector2(-2.97, 11.93), Vector2(-2.97, 13.21),
 		Vector2(-2.54, 14.26), Vector2(-2.25, 14.26), Vector2(-1.97, 15.52),
 		Vector2(-1.44, 15.48), Vector2(-1.32, 17.02), Vector2(-1.72, 17.52), Vector2(0, 18.56),
@@ -266,11 +258,8 @@ func _haus151(eltern: Node3D, bodenhoehe: Callable) -> void:
 	_fenster(0, 14.76, 1.10, 1.32, weiss, 3)
 	_medaille(Vector3(0, 16.62, 0.50), 0.24, weiss, "#565447", weiss)
 	_verdachung(0, 17.42, 3.18, weiss, true)
-	_portal(0, 2.79, 4.31, 0.54, "#795456", "#d7d1c6", true)
-	for x: float in [-1.39, -0.45, 0.48, 1.39]:
-		_kasten(Vector3(x, 1.28, 0.55), Vector3(0.052, 2.52, 0.06), "#8b786e")
-	_auslage(-1.25, 1.42, 2.45, "Metzgerei", 0)
-	_auslage(1.25, 1.42, 2.45, "Metzgerei", 1)
+	for i in 2:
+		_vitrine(-1.08 + 2.16 * i, 2.12, 2.77, 0.27, "#795456", "#d7d1c6", "Metzgerei", i, false)
 	_schrift("boneberger", Vector3(0, 3.11, 0.58), 0.0070, "#6b2929")
 	_abschliessen()
 
@@ -295,11 +284,28 @@ func _torturm(eltern: Node3D, bodenhoehe: Callable) -> void:
 	_abschliessen()
 
 
-func _wand(b: float, h: float, putz: String) -> void:
-	_modell._quader(_haus, Vector3(0, (h - 0.61) * 0.5, 0.192),
-			Vector3(b - 0.012, h + 0.61, 0.31), _putz(putz))
+func _wand(b: float, h: float, putz: String, unterkante := -0.61) -> void:
+	_modell._quader(_haus, Vector3(0, (h + unterkante) * 0.5, 0.192),
+			Vector3(b - 0.012, h - unterkante, 0.31), _putz(putz))
 	_leiste(0, 0.09, b, 0.45, 0.37, "#a49883")
 
+
+func _ladenputz(b: float, erd: float, farbe: String) -> void:
+	var koerper := StaticBody3D.new()
+	koerper.name = "Ladenfront"
+	var form := BoxShape3D.new()
+	form.size = Vector3(b - 0.16, erd - 0.20, 0.10)
+	var kollision := CollisionShape3D.new()
+	kollision.shape = form
+	kollision.position = Vector3(0.0, form.size.y * 0.5 - 0.02, 0.80)
+	koerper.add_child(kollision)
+	_haus.add_child(koerper)
+	var putz := _putz(farbe)
+	_modell._quader(_haus, Vector3(0, erd * 0.5 - 0.28, 0.021),
+			Vector3(b - 0.015, erd + 0.56, 0.085), putz)
+	for s: float in [-1.0, 1.0]:
+		_modell._quader(_haus, Vector3(s * (b * 0.5 - 0.142), erd * 0.5 - 0.18, 0.41),
+				Vector3(0.284, erd + 0.36, 0.80), putz)
 
 func _fenster(x: float, y: float, w: float, h: float, fasche: String, zeilen: int,
 		holz := "#dad3c3") -> void:
@@ -347,51 +353,155 @@ func _bogenform(x: float, w: float, h: float, bogen: float, unten: float) -> Pac
 	return form
 
 
+func _vitrine(x: float, w: float, h: float, bogen: float, holz: String, rand: String,
+		art: String, i: int, tuer: bool) -> void:
+	const GLAS := 0.85
+	const RUECKWAND := 0.10
+	var mitte := (GLAS + RUECKWAND) * 0.5
+	var licht := h - 0.24
+	var sokkel := 0.12 if tuer else 0.39
+	var oe := w - 0.23
+	var shop := Node3D.new()
+	shop.name = "Schaufenster_%d" % i if not tuer else "Ladeneingang_%d" % i
+	shop.position = Vector3(x, 0.0, GLAS)
+	shop.set_meta("tiefe", GLAS - RUECKWAND)
+	_haus.add_child(shop)
+	if not tuer:
+		schaufenster.append({"ort": shop.global_position, "vorne": _haus.global_basis.z, "art": art})
+
+	var innen: String = {"Apotheke": "#b6b7a3", "Optik": "#a4aa9e", "Eis": "#e4c5a6",
+		"Buch": "#a39075", "Baeckerei": "#b29477", "Textil": "#ae9c94", "Cafe": "#ab936f",
+		"Metzgerei": "#b49a8c", "Konditorei": "#bb977b"}.get(art, "#b3a799")
+	_kasten(Vector3(x, licht * 0.5, RUECKWAND), Vector3(oe, licht, 0.05), innen)
+	_kasten(Vector3(x, sokkel - 0.04, mitte), Vector3(w, 0.09, GLAS - RUECKWAND), "#827261")
+	_kasten(Vector3(x, licht + 0.01, mitte), Vector3(w, 0.105, GLAS - RUECKWAND), innen)
+	for s: float in [-1.0, 1.0]:
+		_kasten(Vector3(x + s * (w * 0.5 - 0.052), licht * 0.5, mitte),
+				Vector3(0.105, licht, GLAS - RUECKWAND), rand)
+		_kasten(Vector3(x + s * (oe * 0.5 + 0.013), licht * 0.5, GLAS),
+				Vector3(0.066, licht, 0.095), holz)
+	_kasten(Vector3(x, sokkel, GLAS), Vector3(w, 0.085, 0.10), holz)
+	if bogen > 0.0:
+		var aussen := _bogenform(x, w, h, bogen, sokkel)
+		var innenform := _bogenform(x, oe, licht, maxf(bogen - 0.04, 0.06), sokkel)
+		for j in range(2, aussen.size() - 1):
+			_viereck(Vector3(aussen[j].x, aussen[j].y, GLAS),
+					Vector3(aussen[j + 1].x, aussen[j + 1].y, GLAS),
+					Vector3(innenform[j + 1].x, innenform[j + 1].y, GLAS),
+					Vector3(innenform[j].x, innenform[j].y, GLAS), rand)
+		_polygon(innenform, GLAS - 0.012, _glas())
+	else:
+		_kasten(Vector3(x, licht + 0.075, GLAS), Vector3(w, 0.16, 0.10), holz)
+		_polygon(PackedVector2Array([Vector2(x - oe * 0.5, sokkel), Vector2(x + oe * 0.5, sokkel),
+				Vector2(x + oe * 0.5, licht), Vector2(x - oe * 0.5, licht)]), GLAS - 0.012, _glas())
+	if oe > 1.25 or tuer:
+		_kasten(Vector3(x, (sokkel + licht) * 0.5, GLAS),
+				Vector3(0.052, licht - sokkel, 0.065), holz)
+	if tuer:
+		_kasten(Vector3(x - 0.11, 1.00, GLAS + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
+		_kasten(Vector3(x + 0.11, 1.00, GLAS + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
+	else:
+		_auslage(x, oe, licht, art, i)
+
+
+func _glas() -> StandardMaterial3D:
+	if not _materialien.has("Schaufensterglas"):
+		var glas := StandardMaterial3D.new()
+		glas.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glas.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glas.albedo_color = Color(0.54, 0.68, 0.69, 0.105)
+		glas.roughness = 0.18
+		glas.metallic_specular = 0.71
+		_materialien["Schaufensterglas"] = glas
+	return _materialien["Schaufensterglas"]
+
+
 func _auslage(x: float, w: float, h: float, art: String, i: int) -> void:
-	var farben: Array = {
-		"Apotheke": ["#dedcc8", "#839d87", "#bb966b"], "Baeckerei": ["#c19b69", "#9d6c4d", "#dfad64"],
-		"Eis": ["#cf9a86", "#d1ba83", "#9bab85"], "Buch": ["#934e40", "#9b9677", "#5a7580"],
-		"Textil": ["#7f9c96", "#ab8779", "#a6a187"], "Metzgerei": ["#b48575", "#d4ae90", "#95565b"],
-		"Optik": ["#b7b1a0", "#697674", "#ded4bb"], "Konditorei": ["#c29774", "#a8786a", "#d9c7a1"],
-	}.get(art, ["#93826d", "#aeb2a4", "#c9b69a"])
-	var inhalt := mini(6, maxi(3, floori(w * 2.55)))
-	var ebene := 0.82
-	if art in ["Bank", "Hotel"]:
-		_kasten(Vector3(x - w * 0.19, 1.34, 0.528), Vector3(w * 0.28, 0.63, 0.016), "#b8af95")
-		return
+	var paletten := {
+		"Apotheke": ["#eee6ce", "#839d87", "#bca268"], "Baeckerei": ["#bd7c45", "#875735", "#dda663"],
+		"Eis": ["#bd766a", "#e1bf77", "#9bac77"], "Buch": ["#823f37", "#af8d55", "#5c7981"],
+		"Textil": ["#496963", "#8b5d63", "#aa8d64"], "Metzgerei": ["#a25954", "#d4ae90", "#724047"],
+		"Optik": ["#8f604b", "#343d43", "#b88c55"], "Konditorei": ["#a45c53", "#bd8e6a", "#f0d2a2"],
+	}
+	var farben: Array = paletten.get(art, ["#c5a16d", "#738579", "#d1c79c"])
+	var variante := absi(hash(String(_haus.name))) + i
+	var regal := 0.91
+	var tiefe := 0.38
+	var zeilen := 1
 	if art in ["Buch", "Apotheke", "Optik"]:
-		ebene = 1.15
-	for v in inhalt:
-		var u := (float(v) / (inhalt - 1) - 0.5) * (w - 0.38)
-		var y := 0.19 + (v + i) % 3 * 0.11
-		var farbe: String = farben[(v + i) % farben.size()]
-		var breit := minf(0.25, w / inhalt * 0.82)
-		match art:
-			"Baeckerei", "Konditorei":
-				var pos := Vector3(x + u, ebene + 0.070, 0.538)
-				_rund(pos, Vector3(breit * 1.11, 0.14 if v % 2 == 0 else 0.21, 0.079), farbe)
-				_stab(pos + Vector3(-breit * 0.24, 0.032, 0.051),
-						pos + Vector3(breit * 0.16, 0.067, 0.05), 0.014, "#764e37")
-			"Eis":
-				_kasten(Vector3(x + u, ebene + 0.055, 0.538), Vector3(breit, 0.11, 0.071), "#a19b8c")
-				_rund(Vector3(x + u, ebene + 0.109, 0.549), Vector3(breit * 0.83, 0.093, 0.055), farbe)
-			"Textil":
-				if v % 2 == 0:
-					_hemd(x + u, ebene + 0.18, minf(0.42, w / inhalt * 1.58), farbe)
-			"Optik":
-				_brille(x + u, ebene + 0.065, breit, farbe)
-			_:
-				var breite := breit * (0.73 + 0.10 * float((i + v) % 3))
-				_kasten(Vector3(x + u, ebene + y * 0.48, 0.532),
-						Vector3(breite, minf(y, h * 0.33), 0.041), farbe)
-				if art == "Apotheke":
-					_kasten(Vector3(x + u, ebene + y * 0.52, 0.571), Vector3(breite * 0.64, 0.055, 0.012), ECRU)
-				if art == "Buch":
-					_kasten(Vector3(x + u, ebene + 0.69 + y * 0.40, 0.540),
-							Vector3(breite * 0.73, y * 0.79, 0.040), farben[(v + 1) % farben.size()])
-	_leiste(x, ebene - 0.035, w - 0.29, 0.048, 0.49, "#8f7558")
-	if art in ["Buch", "Apotheke"]:
-		_leiste(x, ebene + 0.62, w - 0.31, 0.047, 0.49, "#9e8e73")
+		zeilen = 3
+		regal = 0.75
+		tiefe = 0.29
+	if art == "Textil":
+		_kasten(Vector3(x, 0.58, 0.46), Vector3(w * 0.70, 0.25, 0.43), "#775e4a")
+		_stab(Vector3(x - w * 0.43, 1.73, 0.31), Vector3(x + w * 0.43, 1.73, 0.31), 0.032, "#a4845c")
+		for n in 3:
+			var u := x + (n - 1) * w * 0.29
+			_hemd(u, 1.20 - n % 2 * 0.12, minf(w * 0.27, 0.46), farben[(n + variante) % 3],
+					0.33 + n * 0.095)
+		for n in 4:
+			_kasten(Vector3(x + (n % 2 - 0.5) * w * 0.34, 0.73 + floori(n / 2.0) * 0.047, 0.61),
+					Vector3(w * 0.25, 0.046, 0.21), farben[(n + variante) % 3])
+		return
+	if art in ["Cafe", "Hotel", "Bank"]:
+		var moebel := "#73533e" if art != "Bank" else "#a19b88"
+		_kasten(Vector3(x, 0.81, 0.37), Vector3(w * 0.72, 0.08, 0.49), moebel)
+		_kasten(Vector3(x, 0.53, 0.34), Vector3(w * 0.60, 0.52, 0.35), moebel)
+		_kasten(Vector3(x - w * 0.22, 1.03, 0.34), Vector3(w * 0.26, 0.28, 0.24), "#524b43")
+		for n in 3:
+			_rund(Vector3(x + w * (0.05 + 0.12 * n), 0.90, 0.61 - n * 0.075),
+					Vector3(0.105, 0.11, 0.105), farben[(n + variante) % 3])
+		_kasten(Vector3(x - w * 0.18, minf(h - 0.39, 1.64), 0.162),
+				Vector3(w * 0.36, 0.48, 0.035), farben[variante % 3])
+		return
+	for j in zeilen:
+		var y := regal + j * 0.39
+		if y > h - 0.26:
+			break
+		var z := tiefe + (0.057 * j if art == "Optik" else 0.0)
+		_kasten(Vector3(x, y - 0.025, z + 0.055), Vector3(w * 0.93, 0.055, 0.46), "#86654b")
+		var anzahl := clampi(roundi(w * (7.0 if art == "Buch" else 4.3)), 3, 11)
+		for n in anzahl:
+			var u := x + (float(n) / (anzahl - 1) - 0.5) * w * 0.80
+			var farbe: String = farben[(n + j + variante) % farben.size()]
+			var d := z + 0.12 + 0.08 * ((n + variante) % 2)
+			match art:
+				"Baeckerei", "Konditorei":
+					var form := Vector3(clampf(w / anzahl * 0.94, 0.105, 0.28), 0.11 + n % 3 * 0.036, 0.21)
+					_rund(Vector3(u, y + form.y * 0.48, d), form, farbe)
+					if art == "Baeckerei":
+						for r in 2:
+							_stab(Vector3(u - 0.035 + r * 0.046, y + form.y * 0.88, d + 0.047),
+									Vector3(u - 0.008 + r * 0.046, y + form.y * 0.94, d - 0.035), 0.013, "#e6be83")
+					else:
+						_rund(Vector3(u, y + form.y, d), Vector3(0.035, 0.03, 0.034), "#952b39")
+				"Eis":
+					_kasten(Vector3(u, y + 0.053, d), Vector3(w / anzahl * 0.83, 0.11, 0.26), "#b4ac9b")
+					_rund(Vector3(u, y + 0.112, d), Vector3(w / anzahl * 0.76, 0.135, 0.20), farbe)
+				"Optik":
+					_brille(u, y + 0.070, clampf(w / anzahl * 0.89, 0.11, 0.22), farbe, d + 0.06)
+					_kasten(Vector3(u, y + 0.028, d), Vector3(0.073, 0.056, 0.14), "#d3c1a5")
+				"Metzgerei":
+					var breite := clampf(w / anzahl * 0.83, 0.1, 0.23)
+					_kasten(Vector3(u, y + 0.016, d), Vector3(breite, 0.029, 0.26), "#d1bd93")
+					_rund(Vector3(u, y + 0.080, d + 0.023), Vector3(breite * 0.80, 0.085, 0.19), farbe)
+				_:
+					var breite := clampf(w / anzahl * (0.68 + 0.07 * (n % 3)), 0.06, 0.21)
+					var hoehe := 0.12 + (n + variante) % 4 * 0.044
+					_kasten(Vector3(u, y + hoehe * 0.5, d), Vector3(breite, hoehe, 0.13), farbe)
+					_kasten(Vector3(u, y + hoehe * 0.72, d + 0.069),
+							Vector3(breite * 0.73, 0.018, 0.008), ECRU)
+	if art in ["Eis", "Konditorei", "Baeckerei"]:
+		var schild := "Zitrone · Pistazie" if art == "Eis" else ("Pralinen" if art == "Konditorei" else "Aus dem Ofen")
+		_kasten(Vector3(x - w*0.18, h*0.75, 0.18), Vector3(w*0.54,0.31,0.045), "#564d40")
+		_schrift(schild, Vector3(x-w*0.18,h*0.75,0.211), minf(0.0028,w*0.54/(schild.length()*42.0)), "#f3dfba")
+		for n in 3:
+			var glas := Vector3(x+w*(0.08+n*0.10),1.44,0.25)
+			_kasten(glas,Vector3(0.085,0.23+n%2*0.048,0.09),farben[(n+variante)%3])
+			_kasten(glas+Vector3.UP*(0.13+n%2*0.024),Vector3(0.095,0.029,0.10),"#cdaf82")
+	if art in ["Eis", "Baeckerei", "Konditorei", "Metzgerei"]:
+		_kasten(Vector3(x, 0.62, 0.41), Vector3(w * 0.91, 0.47, 0.42), "#826450")
+		_kasten(Vector3(x, 1.28, 0.204), Vector3(w * 0.82, 0.055, 0.17), "#9f805d")
 
 
 func _rund(pos: Vector3, groesse: Vector3, farbe: String) -> void:
@@ -400,27 +510,27 @@ func _rund(pos: Vector3, groesse: Vector3, farbe: String) -> void:
 	instanz.scale = groesse
 
 
-func _hemd(x: float, y: float, w: float, farbe: String) -> void:
+func _hemd(x: float, y: float, w: float, farbe: String, tiefe: float) -> void:
 	var punkte := PackedVector2Array()
 	for p: Vector2 in [Vector2(-0.27, 0), Vector2(0.27, 0), Vector2(0.25, 0.47),
 			Vector2(0.42, 0.35), Vector2(0.52, 0.57), Vector2(0.25, 0.80), Vector2(0.14, 0.79),
 			Vector2(0.09, 0.69), Vector2(-0.09, 0.69), Vector2(-0.14, 0.79), Vector2(-0.25, 0.80),
 			Vector2(-0.52, 0.57), Vector2(-0.42, 0.35), Vector2(-0.25, 0.47)]:
 		punkte.append(Vector2(x + p.x * w, y + p.y * w * 1.70))
-	_polygon(punkte, 0.551, _ton(farbe))
-	_stab(Vector3(x, y + w * 1.32, 0.550), Vector3(x, y + w * 1.54, 0.55), 0.013, "#9b8d72")
+	_polygon(punkte, tiefe, _ton(farbe))
+	_stab(Vector3(x, y + w * 1.32, tiefe), Vector3(x, y + w * 1.54, tiefe), 0.013, "#9b8d72")
 
 
-func _brille(x: float, y: float, w: float, farbe: String) -> void:
+func _brille(x: float, y: float, w: float, farbe: String, tiefe: float) -> void:
 	for seite: float in [-1.0, 1.0]:
-		var mitte := Vector3(x + seite * w * 0.24, y, 0.55)
+		var mitte := Vector3(x + seite * w * 0.24, y, tiefe)
 		var vorher := mitte + Vector3(w * 0.21, 0, 0)
 		for i in range(1, 9):
 			var q := Vector2.from_angle(TAU * i / 8.0)
 			var naechst := mitte + Vector3(q.x * w * 0.21, q.y * w * 0.15, 0.0)
 			_stab(vorher, naechst, 0.011, farbe)
 			vorher = naechst
-	_stab(Vector3(x - w * 0.065, y + 0.008, 0.55), Vector3(x + w * 0.065, y + 0.008, 0.55), 0.010, farbe)
+	_stab(Vector3(x - w * 0.065, y + 0.008, tiefe), Vector3(x + w * 0.065, y + 0.008, tiefe), 0.010, farbe)
 
 
 func _verdachung(x: float, y: float, w: float, farbe: String, spitz: bool) -> void:

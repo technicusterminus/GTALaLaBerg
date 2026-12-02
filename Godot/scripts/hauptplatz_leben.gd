@@ -5,7 +5,7 @@ extends Node3D
 const RUFWEITE := 3.2
 const WEGE := [
 	[Vector2(-33.4, 41.0), Vector2(-30.2, 13.2), Vector2(-32.1, -9.7), Vector2(-34.5, -22.4)],
-	[Vector2(-33.5, -45.1), Vector2(-32.9, -27.7), Vector2(-30.4, -15.4), Vector2(-29.4, -9.2)],
+	[Vector2(-35.5, -45.1), Vector2(-34.5, -27.7), Vector2(-30.4, -15.4), Vector2(-29.4, -9.2)],
 	[Vector2(-29.3, -14.8), Vector2(-29.6, -25.1), Vector2(-26.8, -35.7), Vector2(-21.6, -48.5)],
 	[Vector2(-29.0, -38.7), Vector2(-14.4, -32.5), Vector2(-4.9, -17.4), Vector2(-5.1, -11.1)],
 	[Vector2(-7.8, -14.9), Vector2(0.9, -13.9), Vector2(14.6, -12.6), Vector2(32.6, -17.2)],
@@ -14,17 +14,48 @@ const WEGE := [
 	[Vector2(25.5, -8.5), Vector2(12.2, -7.6), Vector2(4.8, -11.2), Vector2(-15.8, -24.2)],
 	[Vector2(-15.2, -48.8), Vector2(-4.6, -45.3), Vector2(10.2, -39.2), Vector2(21.8, -33.5)],
 	[Vector2(19.1, -31.8), Vector2(25.2, -27.0), Vector2(30.6, -22.3), Vector2(38.3, -19.4)],
-	[Vector2(-24.0, -2.8), Vector2(-25.5, -4.8), Vector2(-25.3, -9.5), Vector2(-23.6, -14.1)],
+	[Vector2(-26.4, 4.6), Vector2(-25.5, -4.8), Vector2(-25.3, -9.5), Vector2(-23.6, -14.1)],
 	[Vector2(-23.3, -13.8), Vector2(-22.5, -10.7), Vector2(-21.8, -7.1), Vector2(-22.1, -3.4)],
 ]
-const PLAUDEREIEN := [
-	["Servus! Hast du den Brunnen schon gesehen?", "Ja. Von hier sieht man die Figur oben am besten."],
-	["Draußen ist noch ein Tisch frei.", "Gut, dann trinken wir hier noch einen Kaffee."],
-	["Wartest du auch auf jemanden?", "Ja, wir treffen uns gleich beim Rathaus."],
-	["Gehen wir noch zum Lech runter?", "Gerne, am Wasser ist es jetzt angenehm."],
-	["Schau mal, der Laden da hat wieder offen.", "Komm, wir schauen kurz ins Schaufenster."],
-	["Hab ich dich gestern am Markt gesehen?", "Ja, ich war mit dem Rad unterwegs."],
-]
+const THEMEN := {
+	"Auslage": [
+		["Hast du die kleine Auslage schon entdeckt?", "Ja, von hier sieht man sogar die hintere Reihe."],
+		["Schau mal, da ist was Neues im Fenster.", "Das hab ich beim letzten Mal noch nicht gesehen."],
+		["Wollen wir nachher noch mal hier vorbeischauen?", "Gern. Ich muss erst schnell zur Post."],
+		["Was würdest du davon mitnehmen?", "Das da links. Das wäre was für meine Schwester."],
+		["Ich war schon lange nicht mehr in dem Laden.", "Dann werfen wir später gemeinsam einen Blick rein."],
+		["Die haben das Schaufenster schön hergerichtet.", "Ja. Ich mag die kleinen Läden hier."],
+	],
+	"Bank": [
+		["Ist hier noch frei?", "Ja, setz dich ruhig. Ich warte noch auf jemanden."],
+		["Von hier sieht man den ganzen Platz.", "Drum setz ich mich nach dem Einkauf immer hierher."],
+		["Warst du heute schon am Lech?", "Heute früh. Auf der Brücke hat's ganz schön gezogen."],
+		["Wartest du auf mich?", "Ich hab schon mal einen Platz mit Sonne gesucht."],
+		["Heute ist endlich wieder Zeit für eine Pause.", "Ja. Bleiben wir noch ein paar Minuten."],
+		["Hast du den Brunnen auch schon fotografiert?", "Vorhin. Jetzt ist das Licht noch schöner."],
+	],
+	"Rathaus": [
+		["Schau mal hoch zum Rathausgiebel.", "Die Verzierungen hatte ich von unten gar nicht bemerkt."],
+		["Wo ist denn die Tourist-Information?", "Unten im Rathaus, bei den grünen Bögen."],
+		["Wir treffen uns hier nach dem Einkaufen, ja?", "Am besten direkt unter der Rathausuhr."],
+		["Hast du den Bus schon gesehen?", "Nein. Wir haben noch Zeit für einen Kaffee."],
+	],
+	"Turm": [
+		["Magst du noch zum Schmalzturm hoch?", "Gern. Danach gehen wir runter an den Lech."],
+		["Der Wind kommt heute durch die Gasse.", "Dann setzen wir uns lieber auf die andere Seite."],
+		["Weißt du, wie spät es ist?", "Schau, da oben am Turm ist die Uhr."],
+		["Die Gasse da bin ich noch nie entlanggegangen.", "Da können wir später eine Runde drehen."],
+	],
+	"Platz": [
+		["Servus! Hast du den Brunnen schon gesehen?", "Ja. Von hier sieht man die Figur oben am besten."],
+		["Draußen ist noch ein Tisch frei.", "Gut, dann trinken wir hier noch einen Kaffee."],
+		["Wartest du auch auf jemanden?", "Ja, wir treffen uns gleich beim Rathaus."],
+		["Gehen wir noch zum Lech runter?", "Gerne, am Wasser ist es jetzt angenehm."],
+		["Hab ich dich gestern am Markt gesehen?", "Ja, ich war mit dem Rad unterwegs."],
+		["Was machen wir am Sonntag?", "Erst frühstücken, danach laufen wir zum Flößerplatz."],
+	],
+}
+
 
 var platz: Platz
 var spieler: Spieler
@@ -35,7 +66,9 @@ var _hinweis := Label3D.new()
 var _gestellt := false
 var _takt := 0.0
 var _ruhe := 0.0
-var _auswahl := 0
+var _dialogvorrat := {}
+var _stationen: Array[Dictionary] = []
+var _naechster_besuch := 0.0
 var _ansprache := 0
 
 
@@ -54,16 +87,21 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_takt -= delta
 	_ruhe -= delta
+	_naechster_besuch -= delta
 	var kamera := get_viewport().get_camera_3d()
 	if kamera == null or not _am_platz(kamera.global_position, 28.0):
 		_hinweis.hide()
 		return
-	if _takt > 0.0 or not platz._fertig:
+	if _takt > 0.0 or platz._wurzel == null:
 		return
 	_takt = 0.32
 	if not _gestellt:
 		_stelle_gassenbesucher()
-	var nahe := _nahe_passanten(kamera.global_position, 30.0)
+		_stationen_planen()
+	var nahe := _nahe_passanten(kamera.global_position, 38.0)
+	if _naechster_besuch <= 0.0:
+		_naechster_besuch = 1.45
+		_platzbesuche(nahe)
 	var ziel := _ansprechziel(nahe)
 	_hinweis.visible = ziel != null
 	if ziel != null:
@@ -81,14 +119,14 @@ func spreche_an() -> bool:
 	if ziel == null:
 		return false
 	_hinweis.hide()
-	var antwort := _lokale_antwort(ziel.global_position)
+	var antwort := _lokale_antwort(ziel)
 	ziel.begegne(spieler, "Servus!", 5.0, "Wave")
 	get_tree().create_timer(0.95, false).timeout.connect(_spielantwort.bind(ziel, antwort))
 	return true
 
 
 func _spielantwort(ziel: Passant, antwort: String) -> void:
-	if is_instance_valid(ziel) and ziel.im_gespraech():
+	if is_instance_valid(ziel) and ziel.redet_mit(spieler):
 		if _kann_ansprechen():
 			ziel.begegne(spieler, antwort, 3.3, "Reden")
 		else:
@@ -131,21 +169,21 @@ func _paar(nahe: Array[Passant]) -> bool:
 			var d := b.global_position - a.global_position
 			if absf(d.y) > 0.66 or d.length_squared() < 1.15 or d.length_squared() > 2.52 ** 2:
 				continue
-			if a.weg.richtung == b.weg.richtung and a.weg.blick.dot(b.weg.blick) > 0.78:
+			if a.platzstation < 0 and b.platzstation < 0 and a.weg.blick.dot(b.weg.blick) > 0.78:
 				continue
 			if not _in_sicht(a, b):
 				continue
-			var satz: Array = PLAUDEREIEN[_auswahl % PLAUDEREIEN.size()]
-			_auswahl += 1
-			a.begegne(b, satz[0], 5.0, "Reden")
-			b.begegne(a, "", 5.0, "Idle")
-			get_tree().create_timer(2.05, false).timeout.connect(_antwort.bind(a, b, satz[1]))
+			var satz := _dialog(a, b)
+			a.begegne(b, satz[0], 5.9, "Reden")
+			b.begegne(a, "", 5.9, "Idle")
+			var dauer := clampf(String(satz[0]).length() * 0.045, 1.85, 2.85)
+			get_tree().create_timer(dauer, false).timeout.connect(_antwort.bind(a, b, satz[1]))
 			return true
 	return false
 
 
 func _antwort(a: Passant, b: Passant, satz: String) -> void:
-	if is_instance_valid(a) and is_instance_valid(b) and a.im_gespraech() and b.im_gespraech():
+	if is_instance_valid(a) and is_instance_valid(b) and a.redet_mit(b) and b.redet_mit(a):
 		a.begegne(b, "", 2.55, "Idle")
 		b.begegne(a, satz, 2.55, "Reden")
 
@@ -170,7 +208,13 @@ func _am_platz(p: Vector3, saum := 0.0) -> bool:
 			and p.z <= 20.5 - p.x * 0.91 + saum and p.z >= -48.5 + p.x * 0.41 - saum
 
 
-func _lokale_antwort(ort: Vector3) -> String:
+func _lokale_antwort(p: Passant) -> String:
+	var station := _stationsthema(p)
+	var ort := p.global_position
+	if station == "Bank":
+		return "Servus. Ich ruhe mich kurz aus. Von hier sieht man fast den ganzen Hauptplatz."
+	if station == "Auslage":
+		return "Ich schau mir gerade die Auslage an. Die haben hier öfter etwas Neues."
 	var tipps := [
 		"Die Tourist-Information findest du unten im Rathaus, unter den großen Bögen.",
 		"Das ist der Marienbrunnen. Am Brunnenrand trifft man sich hier.",
@@ -183,6 +227,107 @@ func _lokale_antwort(ort: Vector3) -> String:
 	if _ansprache % 3 == 0:
 		return "Am Rand vom Platz findest du meistens noch einen Platz für einen Kaffee."
 	return tipps[i]
+
+
+func _stationsthema(p: Passant) -> String:
+	if p.platzstation < 0 or p.platzstation >= _stationen.size():
+		return ""
+	return "Bank" if _stationen[p.platzstation]["art"] == "Bankplatz" else "Auslage"
+
+
+func _dialog(a: Passant, b: Passant) -> Array:
+	var thema := _stationsthema(a)
+	if thema.is_empty():
+		thema = _stationsthema(b)
+	if thema.is_empty():
+		var ort := (a.global_position + b.global_position) * 0.5
+		thema = "Platz"
+		if ort.x < -29.0 and ort.z > -41.0 and ort.z < -14.0:
+			thema = "Rathaus"
+		elif ort.x > 18.0:
+			thema = "Turm"
+	if not _dialogvorrat.has(thema) or _dialogvorrat[thema].is_empty():
+		var szenen: Array = THEMEN[thema].duplicate()
+		szenen.shuffle()
+		_dialogvorrat[thema] = szenen
+	return _dialogvorrat[thema].pop_back()
+
+
+func _stationen_planen() -> void:
+	for fenster: Dictionary in platz.schaufenster:
+		var scheibe: Vector3 = fenster["ort"]
+		var vorne: Vector3 = fenster["vorne"]
+		var zugang := scheibe + vorne * 0.9
+		var y := platz.boden(Vector2(zugang.x, zugang.z))
+		if not is_nan(y):
+			zugang.y = y + 0.035
+			_stationen.append({"zugang": zugang, "blick": scheibe + Vector3.UP * 1.27, "art": fenster["art"]})
+	for bank: Transform3D in platz.sitzbaenke:
+		for seitlich: float in [-0.40, 0.40]:
+			var sitz := bank * Vector3(seitlich, 0.035, 0.0)
+			var zugang := bank * Vector3(seitlich, 0.035, -0.64)
+			var y := platz.boden(Vector2(zugang.x, zugang.z))
+			if not is_nan(y):
+				zugang.y = y + 0.035
+				_stationen.append({"zugang": zugang, "blick": sitz, "art": "Bankplatz"})
+
+
+func _platzbesuche(nahe: Array[Passant]) -> void:
+	var belegt := {}
+	for kind: Node in get_children():
+		if kind is Passant and kind.platzstation >= 0:
+			belegt[kind.platzstation] = true
+	if belegt.size() >= 5:
+		return
+	var uhr := Time.get_ticks_msec() / 1000.0
+	for p in nahe:
+		if p.get_parent() != self or not p.hat_figur() or p.platzstation >= 0 or p.im_gespraech():
+			continue
+		if uhr < float(p.get_meta("naechster_platzbesuch", 0.0)):
+			continue
+		var naechste := -1
+		var kleinster := 6.2 ** 2
+		var ort := p.global_position
+		for i in _stationen.size():
+			if belegt.has(i) or i == p.get_meta("letzte_platzstation", -1):
+				continue
+			var station := _stationen[i]
+			var ziel: Vector3 = station["zugang"]
+			var bank: bool = station["art"] == "Bankplatz"
+			if absf(ziel.y - ort.y) > 1.0 or bank and not p.kann_bank_nutzen():
+				continue
+			var strecke := ort.distance_squared_to(ziel)
+			var gewicht := strecke * (0.57 if bank and p.farbe % 3 != 2 else 1.0)
+			if strecke < 6.2 ** 2 and gewicht < kleinster and _station_erreichbar(ort, ziel, p):
+				naechste = i
+				kleinster = gewicht
+		if naechste < 0:
+			continue
+		var ziel := _stationen[naechste]
+		var bank: bool = ziel["art"] == "Bankplatz"
+		var dauer := 13.0 + p.farbe % 8 if bank else 4.0 + p.farbe % 5
+		if p.platzbesuch(naechste, ziel["zugang"], ziel["blick"], bank, dauer):
+			p.set_meta("letzte_platzstation", naechste)
+			p.set_meta("naechster_platzbesuch", uhr + dauer + 19.0 + p.farbe % 16)
+			return
+
+
+func _station_erreichbar(von: Vector3, bis: Vector3, p: Passant) -> bool:
+	var raum := get_world_3d().direct_space_state
+	for h: float in [0.26, 1.12]:
+		var hoehe := Vector3.UP * h
+		var q := PhysicsRayQueryParameters3D.create(von + hoehe, bis + hoehe, 1, [p.get_rid()])
+		if not raum.intersect_ray(q).is_empty():
+			return false
+	for t: float in [0.25, 0.50, 0.75]:
+		var punkt := von.lerp(bis, t)
+		var q := PhysicsRayQueryParameters3D.create(punkt + Vector3.UP * 0.41,
+				punkt - Vector3.UP * 0.54, 1, [p.get_rid()])
+		var t_boden := raum.intersect_ray(q)
+		if t_boden.is_empty() or absf(t_boden["position"].y - punkt.y) > 0.20:
+			return false
+	return true
+
 
 
 func _stelle_gassenbesucher() -> void:

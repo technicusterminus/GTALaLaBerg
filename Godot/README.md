@@ -52,7 +52,9 @@ Am Hauptplatz führen eigene Wege zwischen Läden, Brunnen und Gassen. Wenn sich
 Passanten begegnen, halten sie kurz an, drehen sich einander zu und antworten mit
 Gesten, Mimik und Untertiteln. Nach Konvertierung und Import prüft
 `godot --headless --path Godot -s res://pruefung/hauptplatz.gd` den Platzaufbau,
-die E-Taste, Sichtschutz und den Ablauf des Dialogs.
+die E-Taste, Sichtschutz, Gesprächswechsel, Schaufensterbesuche und das Hinsetzen auf die Bänke.
+
+**Wohnhof westlich des REWE.** An der Frieda-Weber-Straße folgen die Hausfronten den LoD2-Wandachsen. Hofpflaster, Fußwege und Gehölzsaum folgen dem DOP20. Haustüren, Vorhänge und Gartenzäune sind gestalterische Annäherungen. Mit `godot --headless --path Godot -s res://pruefung/frieda_weber.gd` lassen sich die Hausreihe und die Bodenübergänge an vier Teilstrecken bis zum Schulzugang überprüfen.
 
 **Verkehr.** 70 KI-Autos auf Rundkursen, 214 Passanten, 1078 geparkte Autos
 je Sektor als MultiMesh, 44 Ampeln mit Rot-Gelb und Räumzeit. KI-Autos bremsen vor Autos,

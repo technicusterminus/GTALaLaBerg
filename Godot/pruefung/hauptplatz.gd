@@ -79,13 +79,23 @@ func _pruefe() -> void:
 	await create_timer(0.52).timeout
 	var halt := a.global_position
 	var zugewandt := (-a.global_basis.z).dot((b.global_position - a.global_position).normalized()) > 0.94
-	await create_timer(1.85).timeout
+	var antwortfrist := Time.get_ticks_msec() + 3400
+	while b._gespraech_geste != "Reden" and Time.get_ticks_msec() < antwortfrist:
+		await physics_frame
 	var geantwortet := b.im_gespraech() and b._gespraech_geste == "Reden" and a.global_position.distance_to(halt) < 0.03
-	await create_timer(2.67).timeout
+	await create_timer(3.13).timeout
 	var weiter := not a.im_gespraech() and not b.im_gespraech() and a.global_position.distance_to(halt) > 0.28
-	var ok := (
+	var fenster := await _besuch(leben, kamera, false)
+	var bank := await _besuch(leben, kamera, true)
+	leben._dialogvorrat.clear()
+	var variation := {}
+	for i in leben.THEMEN["Platz"].size():
+		variation[leben._dialog(a, b)[0]] = true
+	var mehrfach: bool = variation.size() == leben.THEMEN["Platz"].size()
+	print("AUSLAGEN ", welt.platz.schaufenster.size(), " Sitzbaenke=", welt.platz.sitzbaenke.size(), " Dialogvielfalt=", mehrfach)
+	var ok: bool = (
 		fronten and moebel and beckenrand and besucher == 12 and sichtschutz and gegruesst and antwort
-		and begonnen and zugewandt and geantwortet and weiter
+		and begonnen and zugewandt and geantwortet and weiter and fenster and bank and mehrfach
 	)
 	print("HAUPTPLATZ_TEST Fronten=%s Terrassen=%s Beckenrand=%s Besucher=%d Wand=%s TasteE=%s Antwort=%s Paar=%s Blick=%s Erwiderung=%s Weitergehen=%s" %
 		[fronten, moebel, beckenrand, besucher, sichtschutz, gegruesst, antwort, begonnen, zugewandt, geantwortet, weiter])
@@ -95,6 +105,69 @@ func _pruefe() -> void:
 	szene.queue_free()
 	await process_frame
 	quit(0 if ok else 1)
+
+
+func _besuch(leben: Node3D, kamera: Camera3D, sitzen: bool) -> bool:
+	var station: Dictionary = {}
+	for eintrag: Dictionary in leben._stationen:
+		if (eintrag["art"] == "Bankplatz") == sitzen:
+			station = eintrag
+			break
+	if station.is_empty():
+		return false
+	var zugang: Vector3 = station["zugang"]
+	var weg: Vector3 = zugang - (station["blick"] as Vector3)
+	weg.y = 0.0
+	weg = weg.normalized()
+	kamera.position = zugang + weg * 3.1 + Vector3.UP * 1.52
+	kamera.look_at(zugang + Vector3.UP)
+	var p := _passant(leben, zugang + weg * 0.40, weg, 121)
+	await physics_frame
+	await physics_frame
+	p._pruefe_figur(1.0)
+	var nahe: Array[Passant] = [p]
+	leben._platzbesuche(nahe)
+	var gestartet := p.platzstation >= 0 and p._platz_bank == sitzen
+	print("ZIEL ", p.platzstation, " Modell=", p._figur.mensch_name if p.hat_figur() else "", " Sitzclip=", p.kann_bank_nutzen(), " freie Sicht=", leben._station_erreichbar(p.global_position, zugang, p))
+	if gestartet:
+		station = leben._stationen[p.platzstation]
+		zugang = station["zugang"]
+		weg = zugang - (station["blick"] as Vector3)
+		weg.y = 0.0
+		weg = weg.normalized()
+	p._platz_dauer = 2.65
+	var frist := Time.get_ticks_msec() + 3500
+	while p.platzphase != Passant.Platzphase.HALT and Time.get_ticks_msec() < frist:
+		await physics_frame
+	await create_timer(1.67 if sitzen else 0.60).timeout
+	var halt := p.platzphase == Passant.Platzphase.HALT and p.tempo_jetzt() == 0.0
+	var platzierung := false
+	if halt and p.hat_figur():
+		var ziel: Vector3 = station["blick"] if sitzen else zugang
+		var ausrichtung := weg if sitzen else -weg
+		platzierung = p.global_position.distance_to(ziel) < 0.19 and (
+				-p.global_basis.z).dot(ausrichtung) > 0.90 and p._figur.clip() == ("Sitzen" if sitzen else "Idle")
+		print("HALT Abstand=", p.global_position.distance_to(ziel), " Blick=", (-p.global_basis.z).dot(ausrichtung), " Clip=", p._figur.clip())
+		if sitzen and platzierung:
+			var sk := p._figur._innen.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+			var becken := sk.to_global(sk.get_bone_global_pose(sk.find_bone("pelvis")).origin)
+			platzierung = absf(becken.y - (ziel.y + 0.548)) < 0.14
+	if halt and platzierung and DisplayServer.get_name() != "headless":
+		for arg: String in OS.get_cmdline_user_args():
+			if arg.begins_with("--platzbilder="):
+				await RenderingServer.frame_post_draw
+				var pfad := arg.trim_prefix("--platzbilder=").path_join("Hauptplatz-Bank.png" if sitzen else "Hauptplatz-Schaufensterbummel.png")
+				print("PLATZBILD ", root.get_texture().get_image().save_png(pfad))
+	var ende := Time.get_ticks_msec() + 5800
+	while p.platzstation >= 0 and Time.get_ticks_msec() < ende:
+		await physics_frame
+	var weiter := p.platzstation == -1 and p.platzphase == Passant.Platzphase.WEG
+	print("PLATZBESUCH sitzend=", sitzen, " Start=", gestartet, " Halt=", halt,
+			" AusrichtungUndPose=", platzierung, " Rueckweg=", weiter)
+	p.queue_free()
+	await physics_frame
+	return gestartet and halt and platzierung and weiter
+
 
 
 func _passant(eltern: Node3D, ort: Vector3, richtung: Vector3, farbe: int) -> Passant:
