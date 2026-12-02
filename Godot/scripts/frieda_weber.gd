@@ -26,6 +26,10 @@ var _gruppen := {}
 var _modell := Brueckenmodell.new()
 var _strauch: Mesh
 var _laub: Array[Transform3D] = []
+var _beete := SurfaceTool.new()
+var _stauden := SurfaceTool.new()
+var _hat_beet := false
+var _hat_stauden := false
 
 
 func _physics_process(_delta: float) -> void:
@@ -34,8 +38,11 @@ func _physics_process(_delta: float) -> void:
 		return
 	set_physics_process(false)
 	_strauch = Moebel.modell("Strauch")
+	_beete.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_stauden.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in FRONTEN.size():
 		_eingang(FRONTEN[i], i)
+	_wegsaum()
 	for i in GEHOELZ.size():
 		var p := _dop(GEHOELZ[i])
 		if _hier(p):
@@ -44,7 +51,22 @@ func _physics_process(_delta: float) -> void:
 				_busche(Vector3(p.x, y, p.y), 1.5 + i % 3 * 0.35, 1.4 + i % 4 * 0.28, i)
 	_dachmodule()
 	for farbe: String in _gruppen:
-		_modell._sammelnetz(self, _gruppen[farbe], Brueckenmodell._material(farbe))
+		if farbe in ["Fensterglas","Tuerglas"]:
+			var glas := ShaderMaterial.new()
+			glas.shader = preload("res://shader/wohnfenster.gdshader")
+			glas.set_shader_parameter("strukturglas",farbe == "Tuerglas")
+			_modell._sammelnetz(self, _gruppen[farbe], glas)
+		else:
+			_modell._sammelnetz(self, _gruppen[farbe], Brueckenmodell._material(farbe))
+	if _hat_beet:
+		var erde := ShaderMaterial.new()
+		erde.shader = preload("res://shader/vorgartenboden.gdshader")
+		_gartennetz(_beete, erde)
+	if _hat_stauden:
+		var blueten := StandardMaterial3D.new()
+		blueten.vertex_color_use_as_albedo = true
+		blueten.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_gartennetz(_stauden, blueten)
 	if _strauch != null and not _laub.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -97,36 +119,28 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	_teil(ort,Vector3(0,0.20,0.13),Vector3(breite-0.07,0.42,0.14),"#a69d8c")
 	_teil(ort,Vector3(tuer,1.05,0.18),Vector3(1.04,2.13,0.17),"#625e54")
 	_teil(ort,Vector3(tuer,1.04,0.275),Vector3(0.89,2.04,0.05),farbe)
-	_teil(ort,Vector3(tuer-0.13,1.44,0.31),Vector3(0.30,0.65,0.03),"#687c79")
+	_teil(ort,Vector3(tuer-0.13,1.44,0.31),Vector3(0.30,0.65,0.03),"Tuerglas")
 	_teil(ort,Vector3(tuer+0.31,1.04,0.326),Vector3(0.03,0.22,0.045),"#c8ba97")
-	_teil(ort,Vector3(tuer,2.27,0.46),Vector3(1.45+i%2*0.21,0.11,0.89),farbe)
+	if i % 4 == 1 or i % 4 == 2:
+		var neigung := ort * Transform3D(Basis(Vector3.RIGHT,0.14),Vector3(tuer,2.34,0.45))
+		_teil(neigung,Vector3.ZERO,Vector3(1.62,0.09,0.88),"#74675d")
+		for seite: float in [-0.56,0.56]:
+			_teil(ort,Vector3(tuer+seite,2.18,0.32),Vector3(0.06,0.12,0.46),"#846f55")
+	elif i % 4 == 3:
+		for seite: float in [-0.52,0.52]:
+			_teil(ort,Vector3(tuer+seite,1.09,0.26),Vector3(0.10,2.18,0.19),"#c6af92")
+		_teil(ort,Vector3(tuer,2.20,0.26),Vector3(1.14,0.13,0.19),"#c6af92")
+	else:
+		_teil(ort,Vector3(tuer,2.27,0.46),Vector3(1.55,0.11,0.89),farbe)
 	var fw := clampf(breite * 0.30, 0.91, 1.80)
 	_teil(ort,Vector3(fenster,1.59,0.18),Vector3(fw,1.24,0.12),"#ede4cf")
-	_teil(ort,Vector3(fenster,1.59,0.257),Vector3(fw-0.13,1.10,0.05),"#667b7b")
+	_teil(ort,Vector3(fenster,1.59,0.257),Vector3(fw-0.13,1.10,0.05),"Fensterglas")
 	_teil(ort,Vector3(fenster+fw*0.12,1.59,0.301),Vector3(0.052,1.14,0.045),"#dbd7c7")
 	_teil(ort,Vector3(fenster,0.94,0.31),Vector3(fw+0.14,0.08,0.35),"#bcb4a4")
 	if i % 3 == 0:
 		_teil(ort,Vector3(fenster,1.99,0.30),Vector3(fw-0.10,0.26,0.063),"#c3b59c")
 	_teil(ort,Vector3(tuer+0.68,1.12,0.26),Vector3(0.24,0.27,0.13),"#565e5b")
-	for j in 3:
-		var pf := ort * Vector3(tuer, 0, 0.67 + j * 0.40)
-		var py := _boden(Vector2(pf.x,pf.z))
-		if is_finite(py) and absf(py-fuss) < 0.45:
-			_teil(Transform3D(achse,Vector3(pf.x,py,pf.z)),Vector3(0,0.012,0),
-					Vector3(1.05,0.024,0.392),"#b8ac95")
-	for j in 3:
-		var p := ort * Vector3(fenster+(j-1)*0.48,0,0.86 + 0.08*(j%2))
-		var py := _boden(Vector2(p.x,p.z))
-		if is_finite(py) and absf(py-fuss) < 0.65:
-			_busche(Vector3(p.x,py,p.z),0.56+j*0.08,0.54+0.11*((i+j)%4),i+j)
-	if i % 3 != 0:
-		var zaun := ort * Transform3D(Basis.IDENTITY,Vector3(fenster,0,1.62))
-		var y := _boden(Vector2(zaun.origin.x,zaun.origin.z))
-		if is_finite(y) and absf(y-fuss) < 0.45:
-			zaun.origin.y = y
-			for j in 7:
-				_teil(zaun,Vector3((j-3)*0.18,0.29,0),Vector3(0.077,0.54,0.048),"#886c50")
-			_teil(zaun,Vector3(0,0.36,0.034),Vector3(1.19,0.07,0.055),"#77624f")
+	_vorgarten(ort,breite,tuer,i)
 	_obergeschoss(ort,breite,putz,i)
 	fronten += 1
 
@@ -149,11 +163,16 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 		var fw := minf(1.42,spannweite/anzahl*0.67)
 		var fh := minf(1.48,(hoehe-basis)*0.65)
 		_teil(ort,Vector3(x,y,0.165),Vector3(fw+0.17,fh+0.13,0.10),"#ede5d8")
-		_teil(ort,Vector3(x,y,0.229),Vector3(fw,fh,0.055),"#66797e" if (i+j)%3 else "#536a70")
-		if (i+j)%3 == 1:
-			_teil(ort,Vector3(x-fw*0.33,y,0.264),Vector3(fw*0.28,fh-0.04,0.009),"#aca997")
+		_teil(ort,Vector3(x,y,0.229),Vector3(fw,fh,0.055),"Fensterglas")
 		_teil(ort,Vector3(x+fw*0.07,y,0.286),Vector3(0.045,fh,0.045),"#dfdbca")
 		_teil(ort,Vector3(x,y-fh*0.5-0.07,0.240),Vector3(fw+0.24,0.07,0.24),"#b8afa0")
+		if i % 6 in [1,5] and spannweite/anzahl-fw > 0.53:
+			var ladenfarbe := "#71807a" if i%6 == 1 else "#927664"
+			for seite: float in [-1.0,1.0]:
+				var lx := x + seite*(fw*0.5+0.195)
+				_teil(ort,Vector3(lx,y,0.186),Vector3(0.26,fh+0.11,0.056),ladenfarbe)
+				for k in 6:
+					_teil(ort,Vector3(lx,y+fh*(k-2.5)/6.6,0.225),Vector3(0.21,0.026,0.027),ladenfarbe)
 		if (i+2*j)%5 == 0:
 			_teil(ort,Vector3(x,y-fh*0.5-0.01,0.40),Vector3(fw*0.81,0.15,0.16),"#916951")
 			for k in 3:
@@ -161,6 +180,169 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 		elif (i+j)%4 == 2:
 			_teil(ort,Vector3(x,y+fh*0.33,0.288),Vector3(fw,fh*0.29,0.047),"#c1b6a0")
 
+
+
+func _gartennetz(flaeche: SurfaceTool, material: Material) -> void:
+	flaeche.set_material(material)
+	var instanz := MeshInstance3D.new()
+	instanz.mesh = flaeche.commit()
+	instanz.visibility_range_end = 140.0
+	add_child(instanz)
+
+
+func _gartenpunkt(ort: Transform3D, x: float, z: float) -> Vector3:
+	var p := ort * Vector3(x,0,z)
+	p.y = _boden(Vector2(p.x,p.z))
+	return p
+
+
+func _wegsaum() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 75421
+	for linie: Vector4 in [Vector4(191,1443,224,1551),Vector4(203,1620,228,1707),Vector4(53,1637,79,1720)]:
+		var a := _dop(Vector2(linie.x,linie.y))
+		var b := _dop(Vector2(linie.z,linie.w))
+		var richtung := a.direction_to(b)
+		var quer := Vector2(-richtung.y,richtung.x)
+		for seite: float in [-1.0,1.0]:
+			var s := rng.randf_range(0.4,1.0)
+			while s < a.distance_to(b)-0.4:
+				var ort := a + richtung*s + quer*seite*rng.randf_range(1.04,1.17)
+				s += rng.randf_range(0.52,1.65)
+				if not _hier(ort):
+					continue
+				var y := _boden(ort)
+				if not is_finite(y):
+					continue
+				var mitte := Vector3(ort.x,y+0.007,ort.y)
+				for j in 17:
+					var winkel := rng.randf_range(0.0,TAU)
+					var achse := Vector3(cos(winkel),0,sin(winkel))
+					var fuss := mitte + achse*rng.randf_range(0.0,0.11)
+					var blatt := Vector3(-achse.z,0,achse.x)*0.009
+					var spitze := fuss + achse*rng.randf_range(0.015,0.057) + Vector3.UP*rng.randf_range(0.033,0.085)
+					_dreieck(fuss-blatt,fuss+blatt,spitze,Color("#819456").lerp(Color("#afac6e"),rng.randf()))
+
+
+func _vorgarten(ort: Transform3D, breite: float, tuer: float, i: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8831 + i * 379
+	var stil := [0,2,1,4,3,1,0,3,4,2,3,0,1,2,4,1,3,0,2,1,4,2,0][i] as int
+	var seite := -signf(tuer)
+	var l := minf(tuer + seite * 0.72, seite * (breite * 0.5 - 0.16))
+	var r := maxf(tuer + seite * 0.72, seite * (breite * 0.5 - 0.16))
+	var tiefe := rng.randf_range(1.75,2.52)
+	var mitte := (l + r) * 0.5
+	# Bodengleiche Einzelplatten, wahlweise zweireihig oder mit größeren Grasfugen.
+	var stein: String = ["#b4a892","#ab9582","#beb9a7","#a6a399","#b59a86"][stil]
+	for j in 6:
+		var p := _gartenpunkt(ort,tuer,0.63+j*0.41)
+		if not is_finite(p.y) or absf(p.y-ort.origin.y) > 0.46:
+			continue
+		var boden := Transform3D(ort.basis,p)
+		if stil in [1,3]:
+			for k: float in [-0.249,0.249]:
+				_teil(boden,Vector3(k,0.017,0),Vector3(0.485,0.030,0.396),stein)
+		else:
+			_teil(boden,Vector3(0,0.017,0),Vector3(0.95,0.030,0.33 if stil==0 else 0.39),stein)
+	# Das Beet folgt dem tatsächlichen Boden. Eine leicht geschwungene Vorderkante
+	# lässt im Stauden- und Rosengarten kleine Rasenzungen zwischen den Gruppen.
+	var links: Array[Vector3] = []
+	for j in 7:
+		var f := j / 6.0
+		var x := lerpf(l,r,f)
+		var rand := tiefe
+		if stil in [0,4]:
+			rand -= 0.38 * sin(f*PI) ** 2 + 0.13 * sin(f*TAU)
+		var rechts: Array[Vector3] = []
+		for k in 4:
+			var p := _gartenpunkt(ort,x,lerpf(0.49,rand,k/3.0))
+			p.y += 0.029
+			rechts.append(p)
+		if not links.is_empty():
+			for k in 3:
+				var ecken := [links[k],rechts[k],links[k+1],rechts[k+1]]
+				if ecken.all(func(p: Vector3) -> bool: return is_finite(p.y) and absf(p.y-ort.origin.y)<0.6):
+					for index: int in [0,1,2,1,3,2]:
+						_beete.set_normal(Vector3.UP)
+						_beete.set_color(Color.WHITE if stil==2 else Color.BLACK)
+						_beete.add_vertex(ecken[index])
+					_hat_beet = true
+		links = rechts
+	var akzent: Color = [Color("#aa81c7"),Color("#b6c77a"),Color("#faf0ce"),Color("#d5e3bb"),Color("#dd8590")][stil]
+	var gruppen := 6 if stil in [0,4] else 4
+	for j in gruppen:
+		var p := _gartenpunkt(ort,lerpf(l+0.20,r-0.20,(j+0.5)/gruppen),rng.randf_range(0.75,tiefe-0.54))
+		if not is_finite(p.y) or absf(p.y-ort.origin.y)>0.58:
+			continue
+		if stil == 3 or (stil == 2 and j % 2 == 0):
+			var radius := rng.randf_range(0.56,0.83)
+			_busche(p,radius,radius*(1.16 if stil==2 else 0.78),i+j)
+		else:
+			_staude(p, rng, akzent, rng.randf_range(0.26,0.45) * (1.35 if stil==4 else 1.0))
+	if stil in [1,4]:
+		var p := _gartenpunkt(ort,mitte,0.60 if stil==4 else tiefe)
+		if is_finite(p.y) and absf(p.y-ort.origin.y)<0.55:
+			var t := Transform3D(ort.basis,p)
+			var h := 1.65 if stil==4 else 0.42
+			for j in 7:
+				_teil(t,Vector3((j-3)*(r-l)*0.13,h*0.50,0),Vector3(0.046,h,0.047),"#947654")
+			for j in (5 if stil==4 else 2):
+				_teil(t,Vector3(0,0.15+j*h*0.19,0.03),Vector3((r-l)*0.89,0.045,0.044),"#947654")
+			if stil == 4:
+				for ast in 3:
+					var trieb := t * Vector3((ast-1)*(r-l)*0.18,0.07,0.075)
+					for k in 9:
+						var neben := t.basis.x * (rng.randf_range(-0.09,0.09)+(ast-1)*0.036)
+						var oben := trieb + neben + Vector3.UP*rng.randf_range(0.14,0.20)
+						_gruener_trieb(trieb,oben,t.basis.x,rng)
+						if k%3 == 2:
+							_bluete(oben,rng,akzent,0.065)
+						trieb = oben
+
+
+func _gruener_trieb(a: Vector3,b: Vector3,rechts: Vector3,rng: RandomNumberGenerator) -> void:
+	_dreieck(a-rechts*0.012,a+rechts*0.012,b,Color("#6b7947"))
+	for seite: float in [-1.0,1.0]:
+		var blatt := b + rechts*seite*rng.randf_range(0.07,0.12)
+		_dreieck(b,blatt+Vector3.DOWN*0.038,blatt+rechts*seite*0.055+Vector3.UP*0.015,Color("#79915c"))
+		_dreieck(b,blatt+rechts*seite*0.055+Vector3.UP*0.015,blatt+Vector3.UP*0.03,Color("#92a46b"))
+
+
+func _bluete(p: Vector3,rng: RandomNumberGenerator,farbe: Color,radius: float) -> void:
+	var phi := rng.randf_range(0.0,TAU)
+	for j in 5:
+		var dir := Vector3(cos(phi+j*TAU/5),0,sin(phi+j*TAU/5))
+		var a := p + dir*radius + Vector3.UP*radius*0.26
+		var seite := Vector3(-dir.z,0,dir.x)*radius*0.38
+		_dreieck(p,a+seite,a-seite,farbe.lightened(0.08*(j%3)))
+	_dreieck(p+Vector3.RIGHT*radius*0.24,p+Vector3.BACK*radius*0.20,p+Vector3.UP*radius*0.34,Color("#d7ae58"))
+
+
+func _staude(p: Vector3, rng: RandomNumberGenerator, farbe: Color, hoehe: float) -> void:
+	# Spitz zulaufende Blätter und Blütenrispen in versetztem Wuchs.
+	for j in 22:
+		var phi := rng.randf_range(0.0,TAU)
+		var achse := Vector3(cos(phi),0,sin(phi))
+		var quer := Vector3(-achse.z,0,achse.x)
+		var fuss := p + achse * rng.randf_range(0.01,0.12)
+		var knick := fuss + achse * 0.075 + Vector3.UP * hoehe * 0.45
+		var spitze := fuss + achse * rng.randf_range(0.14,0.28) + Vector3.UP * hoehe * rng.randf_range(0.34,0.79)
+		var gruen := Color("#63804b").lerp(Color("#96a86a"),rng.randf())
+		_dreieck(fuss,knick-quer*0.029,spitze,gruen)
+		_dreieck(fuss,spitze,knick+quer*0.029,gruen.darkened(0.13))
+		if j%3 == 0:
+			var kopf := spitze + Vector3.UP * hoehe * rng.randf_range(0.32,0.75)
+			_gruener_trieb(knick,kopf,quer,rng)
+			_bluete(kopf,rng,farbe,rng.randf_range(0.035,0.057))
+
+
+func _dreieck(a: Vector3,b: Vector3,c: Vector3,farbe: Color) -> void:
+	for p: Vector3 in [a,b,c]:
+		_stauden.set_color(farbe.srgb_to_linear())
+		_stauden.set_normal(Vector3.UP)
+		_stauden.add_vertex(p)
+	_hat_stauden = true
 
 
 func _dachmodule() -> void:

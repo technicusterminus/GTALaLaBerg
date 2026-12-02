@@ -53,6 +53,14 @@ float weg(vec2 p, vec2 a, vec2 b, float breite) {
 	return 1.0 - smoothstep(breite, breite + 0.38, distance(p, a + v * anteil));
 }
 
+// Dieselben drei gemessenen Achsen wie im Belagplan. In Pixelkoordinaten
+// bestimmen, dann die exakte Breite der Grünstreifen in Metern anwenden.
+float friedastreifen(vec2 p, vec2 a, vec2 b) {
+	vec2 v = b - a;
+	float t = clamp(dot(p-a,v) / dot(v,v), 0.0, 1.0);
+	return length(p - a - t*v) * 0.291 - 1.20;
+}
+
 vec3 schulhof(vec3 c, vec2 p) {
 	float aa = clamp(max(fwidth(p.x), fwidth(p.y)) * 0.55, 0.025, 0.35);
 	vec2 rasen = p - vec2(-1131.0, -602.0);
@@ -485,6 +493,41 @@ void fragment() {
 		if (all(greaterThan(karte, vec2(0.0))) && all(lessThan(karte, vec2(1.0)))) {
 			vec4 lack = texture(hartmann_belag, karte);
 			float korn = wert(welt.xz * 2.0);
+			if (welt.x > -1669.0 && welt.x < -1540.0 && welt.z > -82.0 && welt.z < 53.0) {
+				// Der lokale Belagplan hat 32-cm-Texel. Den Rand zwischen Grün und
+				// Splitt in Bodennähe als schmalen, leicht ausgefransten Saum lesen.
+				vec3 belag = lack.rgb / max(lack.a, 0.001);
+				float gruen = belag.g - belag.r;
+				float abstand = length(CAMERA_POSITION_WORLD.xz - welt.xz);
+				float nahe = 1.0 - smoothstep(19.0, 46.0, abstand);
+				vec2 lokal = welt.xz - vec2(-1669.35,-461.45);
+				float bueschel = wert((lokal-vec2(48.0,430.0)) * 9.3);
+				float schwelle = 0.030 + (bueschel - 0.5) * 0.020;
+				float rasen = smoothstep(schwelle-0.008, schwelle+0.008, gruen);
+				float saumnaehe = 1.0 - smoothstep(0.008, 0.033, abs(gruen-schwelle));
+				vec3 halme = mix(vec3(0.090,0.158,0.053),vec3(0.185,0.245,0.091),korn*0.48+bueschel*0.52);
+				vec3 splitt = mix(vec3(0.237,0.219,0.185),vec3(0.304,0.280,0.233),bueschel);
+				vec3 randfarbe = mix(splitt,halme,rasen);
+				randfarbe = mix(randfarbe,vec3(0.173,0.151,0.090),saumnaehe*0.43);
+				lack.rgb = mix(lack.rgb,randfarbe,nahe*smoothstep(-0.014,0.009,gruen));
+				float deckung = smoothstep(0.40, 0.62, lack.a + (bueschel-0.5)*0.18);
+				lack.a = mix(lack.a,deckung,nahe*rasen);
+				vec2 pixel = lokal / vec2(0.29109,0.29078);
+				float grenze = min(friedastreifen(pixel,vec2(191,1443),vec2(224,1551)),
+					min(friedastreifen(pixel,vec2(203,1620),vec2(228,1707)),
+						friedastreifen(pixel,vec2(53,1637),vec2(79,1720))));
+				if (grenze < 0.65) {
+					float uneben = (bueschel-0.5)*0.105 + (wert(lokal*1.7)-0.5)*0.09;
+					float kant = grenze + uneben;
+					float aa = clamp(fwidth(grenze),0.015,0.18);
+					float gras = 1.0 - smoothstep(-aa,aa,kant);
+					float saum = 1.0 - smoothstep(0.04,0.12,kant);
+					float gemessen = nahe * (1.0 - smoothstep(0.30,0.65,grenze));
+					vec3 wurzeln = mix(vec3(0.220,0.185,0.126),vec3(0.265,0.240,0.175),bueschel);
+					lack.rgb = mix(lack.rgb, mix(wurzeln,halme,gras), gemessen);
+					lack.a = mix(lack.a,saum,gemessen);
+				}
+			}
 			c = mix(c, lack.rgb * (0.89 + 0.22 * korn), lack.a);
 		}
 	}
