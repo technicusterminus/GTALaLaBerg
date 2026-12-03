@@ -65,6 +65,7 @@ func _sektor_bereit(id: String) -> void:
 		var ist_hart: bool = stil_i in [2, 5, 6] if not rand else (m.get_shader_parameter("oben") == true and stil_i != 1)
 		if not ist_wiese and not ist_hart:
 			continue
+		var fahrbahn: bool = m.get_shader_parameter("streckenfahrbahn") == true
 		var a := netz.surface_get_arrays(s)
 		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
@@ -78,7 +79,9 @@ func _sektor_bereit(id: String) -> void:
 			if ist_wiese and absf(n.normalized().y) < 0.85:
 				continue          # steile Boeschung: keine Halme
 			var ziel := wiese if ist_wiese else hart
-			_eintragen(ziel,p0,p1,p2,basis)
+			_eintragen(ziel,p0,p1,p2,basis,fahrbahn)
+	# Die Straßenmöbel nutzen dasselbe Höhenraster wie die Grashalme.
+	wurzel.set_meta("harte_bodenflaechen", hart)
 	var fronten := wurzel.get_node_or_null("Strassenfronten")
 	if fronten!=null:
 		for e: PackedVector3Array in fronten.get_meta("gartenbelaege",[]):
@@ -89,8 +92,8 @@ func _sektor_bereit(id: String) -> void:
 		_hart[wurzel] = hart
 
 
-func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3) -> void:
-	var eintrag := [p0, p1, p2, basis]
+func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3,fahrbahn := false) -> void:
+	var eintrag := [p0, p1, p2, basis, fahrbahn]
 	var lo := Vector2i(floori(minf(p0.x, minf(p1.x, p2.x)) / ZELLE), floori(minf(p0.z, minf(p1.z, p2.z)) / ZELLE))
 	var hi := Vector2i(floori(maxf(p0.x, maxf(p1.x, p2.x)) / ZELLE), floori(maxf(p0.z, maxf(p1.z, p2.z)) / ZELLE))
 	if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 400:
@@ -197,8 +200,10 @@ func _fuelle(k: Vector2i) -> void:
 
 
 ## Hoehe und Grundfarbe der Flaeche bei p (x, z), oder null.
-func _hoehe(tris: Array, p: Vector2):
+static func _hoehe(tris: Array, p: Vector2, fahrbahn_y := NAN):
 	for t: Array in tris:
+		if is_finite(fahrbahn_y) and not t[4]:
+			continue
 		var a: Vector3 = t[0]
 		var b: Vector3 = t[1]
 		var c: Vector3 = t[2]
@@ -209,8 +214,20 @@ func _hoehe(tris: Array, p: Vector2):
 			continue
 		var bc := Geometry3D.get_triangle_barycentric_coords(Vector3(p.x, 0, p.y),
 				Vector3(a2.x, 0, a2.y), Vector3(b2.x, 0, b2.y), Vector3(c2.x, 0, c2.y))
-		return [a.y * bc.x + b.y * bc.y + c.y * bc.z, t[3] if t.size() > 3 else Vector3.ZERO]
+		var y := a.y * bc.x + b.y * bc.y + c.y * bc.z
+		if is_finite(fahrbahn_y) and absf(y - fahrbahn_y) > 0.50:
+			continue
+		return [y, t[3]]
 	return null
+
+
+## Ausschließlich Asphalt in der Höhe des vorgeschlagenen Standorts zählt.
+## So bleiben Grünflächen unter einer Brücke oder über einem Tunnel frei nutzbar.
+static func auf_fahrbahn(wurzel: Node3D, boden: Vector3) -> bool:
+	var zelle := Vector2i(floori(boden.x / ZELLE), floori(boden.z / ZELLE))
+	var raster: Dictionary = wurzel.get_meta("harte_bodenflaechen", {})
+	var tris: Array = raster.get(zelle, [])
+	return _hoehe(tris, Vector2(boden.x, boden.z), boden.y) != null
 
 
 ## Gemaeht oder hoch gewachsen: grosse Flecken, wie die Maehfelder im Rasenshader.

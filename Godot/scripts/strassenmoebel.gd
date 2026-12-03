@@ -150,6 +150,8 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	# Der Sektor hat gerade erst seine Kollision bekommen; die Strahlen brauchen sie.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if not is_instance_valid(wurzel):
+		return
 	var raum := stadt.get_world_3d().direct_space_state
 	var gueltig := _leer()
 	var fronten := wurzel.get_node_or_null("Strassenfronten")
@@ -172,6 +174,8 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 			# Ungefaehr Strassenhoehe und kein steiler Hang: sonst Haus, Dach oder Hang.
 			if treffer.is_empty() or absf(treffer["position"].y - float(p["y"])) > 0.7 \
 					or treffer["normal"].y < 0.85:
+				continue
+			if Gras.auf_fahrbahn(wurzel, treffer["position"]):
 				continue
 			p["boden"] = treffer["position"].y
 			if art in ["zaeune", "huetten"] and not _haus_dahinter(raum, p):
