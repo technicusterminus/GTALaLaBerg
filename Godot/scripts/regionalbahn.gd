@@ -9,6 +9,7 @@ const Wechsel := preload("res://scripts/bahnsteigwechsel.gd")
 var tueren: Array[Dictionary] = []
 var gruppen: Array[Wechsel] = []
 var _letzte_oeffnung := -1.0
+var _dichtung: ArrayMesh
 var gleis := Curve3D.new()
 var halte := PackedFloat32Array()
 var station := 1
@@ -18,12 +19,14 @@ var tempo := 8.0
 var wartezeit := 0.0
 var letztes_ziel := -1
 var wagen: Array[AnimatableBody3D]=[]
+var _innenanzeigen: Array[Label3D] = []
 var _anzeigen: Array[Label3D]=[]
 var _stoffe := {}
 var _wuerfel := BoxMesh.new()
 
 func _ready() -> void:
 	name="Regionalbahn"
+	_dichtung = _fensterrahmen()
 	var daten: Dictionary=DATEN.data
 	var laenge := 0.0
 	var schule := 0.0
@@ -153,7 +156,10 @@ func _material(ton: String) -> StandardMaterial3D:
 			m.emission = Color(ton)
 			m.emission_energy_multiplier = 0.45
 		m.roughness=0.30 if ton=="#334850" else 0.58
-		m.cull_mode=BaseMaterial3D.CULL_DISABLED
+		m.cull_mode=BaseMaterial3D.CULL_BACK if ton==GLAS else BaseMaterial3D.CULL_DISABLED
+		if ton==GLAS:
+			m.roughness=0.15
+			m.metallic=0.14
 		_stoffe[ton]=m
 	return _stoffe[ton]
 
@@ -161,6 +167,8 @@ func _teil(eltern: Node3D,p: Vector3,groesse: Vector3,ton: String) -> MeshInstan
 	var m := MeshInstance3D.new()
 	m.mesh=_wuerfel
 	m.material_override=_material(ton)
+	if ton == GLAS:
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.position=p
 	m.scale=groesse
 	m.visibility_range_end=410
@@ -235,6 +243,13 @@ func _wagenseite(body: AnimatableBody3D, seite: int) -> void:
 			tueren.append({"wagen":body,"seite":seite,"z":z,"blaetter":blatt,"sperre":sperre})
 			_teil(body,Vector3(seite*1.40,0.775,z),Vector3(0.27,0.09,1.50),"#dabb65")
 		else:
+			for tiefe: float in [1.412,1.329]:
+				var falz := MeshInstance3D.new()
+				falz.mesh = _dichtung
+				falz.material_override = _material("#454f51")
+				falz.position = Vector3(seite*tiefe,2.205,z)
+				falz.visibility_range_end = 100
+				body.add_child(falz)
 			_teil(body,Vector3(x,2.205,z),Vector3(0.018,1.03,2*halb),GLAS)
 			_teil(body,Vector3(x,2.205,z),Vector3(0.075,1.03,0.045),"#4b6067")
 			_teil(body,Vector3(x,2.50,z),Vector3(0.047,0.031,2*halb),"#596d72")
@@ -244,8 +259,109 @@ func _wagenseite(body: AnimatableBody3D, seite: int) -> void:
 		_kollision(body,Vector3(x,1.90,(rand.x+rand.y)*0.5),Vector3(0.08,2.50,rand.y-rand.x))
 
 
+func _fensterrahmen() -> ArrayMesh:
+	# Eine geschlossene Dichtung mit runden Innenecken, auf beiden Wagenseiten gleich.
+	var band := SurfaceTool.new()
+	band.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var aussen := PackedVector3Array()
+	var innen := PackedVector3Array()
+	for ecke in 4:
+		var sz := 1.0 if ecke in [0,3] else -1.0
+		var sy := 1.0 if ecke < 2 else -1.0
+		for schritt in 6:
+			var winkel := PI*0.5*(ecke+schritt/5.0)
+			aussen.append(Vector3(0,sy*0.45+sin(winkel)*0.103,sz*0.762+cos(winkel)*0.108))
+			innen.append(Vector3(0,sy*0.45+sin(winkel)*0.049,sz*0.762+cos(winkel)*0.049))
+	for i in aussen.size():
+		var j := (i+1)%aussen.size()
+		for p: Vector3 in [aussen[i],innen[i],innen[j],aussen[i],innen[j],aussen[j]]:
+			band.add_vertex(p)
+	band.generate_normals()
+	return band.commit()
+
+
+func _sitze(body: Node3D) -> void:
+	var vorlage := preload("res://strecke/rb69_fenstersitz.glb").instantiate()
+	var muster := vorlage as MeshInstance3D
+	if muster == null:
+		muster = vorlage.find_children("*","MeshInstance3D",true,false)[0]
+	var reihen := MultiMesh.new()
+	reihen.transform_format = MultiMesh.TRANSFORM_3D
+	reihen.mesh = muster.mesh
+	vorlage.free()
+	reihen.instance_count = 14
+	var nummer := 0
+	for seite: int in [-1,1]:
+		for z: float in [-6.33,-4.84,-0.85,0.68,2.32,3.54,7.34]:
+			var winkel := PI if z in [-6.33,-0.85,2.32,7.34] else 0.0
+			reihen.set_instance_transform(nummer,Transform3D(Basis(Vector3.UP,winkel),Vector3(seite*0.87,0.82,z)))
+			nummer += 1
+	var sitze := MultiMeshInstance3D.new()
+	sitze.multimesh = reihen
+	sitze.visibility_range_end = 115
+	body.add_child(sitze)
+
+
+func _ablagen(body: Node3D) -> void:
+	var modell := Brueckenmodell.new()
+	var metall: Array[Transform3D] = []
+	var einfassung: Array[Transform3D] = []
+	for seite: int in [-1,1]:
+		for rand: Vector2 in [Vector2(-7.64,-3.80),Vector2(-1.96,4.42),Vector2(6.22,8.68)]:
+			for x: float in [0.94,1.04,1.14,1.24,1.30]:
+				metall.append(modell._stab(Vector3(seite*x,2.67,rand.x),Vector3(seite*x,2.67,rand.y),0.030,0.028))
+			for z: float in [rand.x+0.10,(rand.x+rand.y)*0.5,rand.y-0.10]:
+				metall.append(modell._stab(Vector3(seite*1.32,2.88,z),Vector3(seite*0.93,2.68,z),0.033,0.047))
+			einfassung.append(modell._stab(Vector3(seite*0.91,2.70,rand.x),Vector3(seite*0.91,2.70,rand.y),0.045,0.079))
+			einfassung.append(modell._stab(Vector3(seite*1.29,1.62,rand.x),Vector3(seite*1.29,1.62,rand.y),0.126,0.048))
+		var tisch := _teil(body,Vector3(seite*1.12,1.52,1.49),Vector3(0.42,0.043,0.67),"#bf9b73")
+		_teil(tisch,Vector3(0,-1.8,0),Vector3(0.14,3.1,0.57),"#686e6d")
+	modell._sammelnetz(body,metall,_material("#a5b1af"))
+	modell._sammelnetz(body,einfassung,_material("#a68c6b"))
+
+
+func _fuehrerstand(body: Node3D) -> void:
+	# Trennwand mit Tür zum Führerraum. Die Anzeige ist aus dem Mittelgang lesbar.
+	_teil(body,Vector3(0,1.90,-7.80),Vector3(2.66,2.18,0.092),"#c8c8b8")
+	_teil(body,Vector3(0,1.74,-7.735),Vector3(0.94,1.84,0.035),"#586364")
+	_teil(body,Vector3(0,1.75,-7.708),Vector3(0.87,1.77,0.026),"#b0afa0")
+	_teil(body,Vector3(0,2.05,-7.685),Vector3(0.67,0.69,0.015),"#44555c")
+	_teil(body,Vector3(0,2.05,-7.670),Vector3(0.59,0.61,0.015),"#78898a")
+	_teil(body,Vector3(0.33,1.61,-7.66),Vector3(0.12,0.033,0.053),"#515e60")
+	_teil(body,Vector3(0,2.81,-7.72),Vector3(1.90,0.29,0.08),"#353f40")
+	_innenanzeigen.append(_anzeige(body,Vector3(0,2.81,-7.666),0,"",0.12,Color("#ffe299")))
+	_teil(body,Vector3(-0.89,1.93,-7.72),Vector3(0.43,0.58,0.035),"#929b97")
+	_teil(body,Vector3(-0.89,1.93,-7.694),Vector3(0.39,0.54,0.015),"#e1ddcd")
+	_anzeige(body,Vector3(-0.89,2.10,-7.68),0,"Streckenplan",0.050,Color("#284b64"))
+	_teil(body,Vector3(-1.03,1.90,-7.68),Vector3(0.012,0.23,0.009),"#407b88")
+	for i in 3:
+		_teil(body,Vector3(-1.03,2.01-i*0.11,-7.674),Vector3(0.028,0.028,0.010),"#254d67")
+		_anzeige(body,Vector3(-0.87,2.01-i*0.11,-7.674),0,["Kaufering","Landsberg Schule","Landsberg (Lech)"][i],0.025,Color("#314853"))
+
+
 func _innenraum(body: AnimatableBody3D) -> void:
-	_teil(body,Vector3(0,0.75,0.565),Vector3(2.72,0.14,16.73),"#646b69")
+	_fuehrerstand(body)
+	_sitze(body)
+	_ablagen(body)
+	var boden := _teil(body,Vector3(0,0.75,0.565),Vector3(2.72,0.14,16.73),"#ffffff")
+	var gummi := StandardMaterial3D.new()
+	gummi.albedo_texture = preload("res://strecke/rb69_kautschuk.png")
+	gummi.roughness = 0.89
+	gummi.uv1_scale = Vector3(2.72,16.73,1)
+	gummi.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	boden.material_override = gummi
+	for z: float in [-2.87,5.33]:
+		var licht := OmniLight3D.new()
+		licht.position = Vector3(0,2.87,z)
+		licht.light_color = Color("#fff1d6")
+		licht.light_energy = 0.65
+		licht.omni_range = 6.3
+		licht.distance_fade_enabled = true
+		licht.distance_fade_begin = 25
+		body.add_child(licht)
+		_teil(body,Vector3(0,0.825,z),Vector3(2.65,0.009,1.45),"#57615f")
+		for j in 8:
+			_teil(body,Vector3(0,0.831,z-0.58+j*0.166),Vector3(2.56,0.005,0.018),"#78827f")
 	_teil(body,Vector3(0,3.08,0.565),Vector3(2.64,0.10,16.73),"#e7e2ce")
 	_kollision(body,Vector3(0,0.55,0.565),Vector3(2.74,0.54,16.73))
 	_kollision(body,Vector3(0,3.24,0.565),Vector3(2.74,0.32,16.73))
@@ -253,14 +369,6 @@ func _innenraum(body: AnimatableBody3D) -> void:
 	_kollision(body,Vector3(0,1.94,9.12),Vector3(2.55,2.70,0.39))
 	for seite: int in [-1,1]:
 		_teil(body,Vector3(seite*0.67,3.005,0.60),Vector3(0.11,0.04,15.6),"#fff1ce")
-		for z: float in [-6.33,-4.84,-0.85,0.68,2.32,3.54,7.34]:
-			var x := seite*0.87
-			var blick := -1 if z in [-6.33,-0.85,2.32,7.34] else 1
-			_teil(body,Vector3(x,1.04,z),Vector3(0.38,0.46,0.36),"#626963")
-			_teil(body,Vector3(x,1.28,z),Vector3(0.74,0.13,0.53),"#365e76")
-			var lehne := _teil(body,Vector3(x,1.59,z-blick*0.24),Vector3(0.74,0.65,0.105),"#416f86")
-			lehne.rotation.x = -blick*0.09
-			_teil(body,Vector3(x,1.91,z-blick*0.27),Vector3(0.67,0.11,0.12),"#91afb4")
 		for z: float in [-3.82,4.39]:
 			_teil(body,Vector3(seite*0.98,1.92,z),Vector3(0.045,2.2,0.045),"#d7aa49")
 
@@ -331,7 +439,10 @@ func _wagen(index: int) -> AnimatableBody3D:
 		var strebe := _teil(body,Vector3(seite*0.98,2.10,-9.51),Vector3(0.16,1.41,0.087),"#345888")
 		strebe.rotation.z=-seite*0.06
 		_wagenseite(body,seite)
-		_anzeige(body,Vector3(seite*1.42,2.97,-5.93),seite*PI/2,"Regionalbahn",0.18,Color.WHITE)
+		_anzeige(body,Vector3(seite*1.443,2.98,-5.93),seite*PI/2,"RB 69   ·   Regionalbahn",0.15,Color.WHITE)
+		for z: float in [-3.91,4.26]:
+			_anzeige(body,Vector3(seite*1.417,2.32,z),seite*PI/2,"2",0.24,Color("#374858"))
+		_anzeige(body,Vector3(seite*1.425,1.25,-1.23),seite*PI/2,"LaLaBerg  /  Regio",0.115,Color("#314e69"))
 	for z: float in [-6.64,6.70]:
 		_teil(body,Vector3(0,0.55,z),Vector3(2.41,0.56,2.35),"#3a3e40")
 		for seite: int in [-1,1]:
@@ -361,5 +472,7 @@ func _wagen(index: int) -> AnimatableBody3D:
 	return body
 
 func _beschriften() -> void:
+	for anzeige in _innenanzeigen:
+		anzeige.text = "RB 69    "+fahrtziel()
 	for anzeige in _anzeigen:
 		anzeige.text="RB 69  Kaufering" if richtung>0 else "RB 69  Landsberg"

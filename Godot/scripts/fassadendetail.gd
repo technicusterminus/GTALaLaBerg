@@ -36,6 +36,11 @@ func _sektor_bereit(id: String) -> void:
 	var wurzel := stadt.wurzel_von(id)
 	if wurzel == null:
 		return
+	# Die Kollision des Sektors steht erst nach Physikschritten im Raum.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(wurzel):
+		return
 	var inst: MeshInstance3D = null
 	for k in wurzel.get_children():
 		if k is MeshInstance3D:
@@ -68,11 +73,6 @@ func _sektor_bereit(id: String) -> void:
 			dreiecke.append(pos[idx[i + 2]])
 	if dreiecke.is_empty():
 		_zaehle("sektor_ohne_wand")
-		return
-	# Die Kollision des Sektors steht erst nach Physikschritten im Raum.
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	if not is_instance_valid(wurzel):
 		return
 	_bestuecke(wurzel, dreiecke)
 

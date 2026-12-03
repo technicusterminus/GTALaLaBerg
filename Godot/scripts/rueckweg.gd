@@ -88,6 +88,27 @@ static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array
 		boden.append(Vector3(p[0],p[1],p[2]))
 	return boden
 
+# Die Stützpunkte des Gleises laufen von Süd nach Nord mit abnehmendem Z.
+# So lässt sich ein Straßenmöbel bereits bei der Platzierung dem Gleis zuordnen.
+static func im_lichtraum(ort: Vector3, radius: float) -> bool:
+	var gleis: Array = DATEN.data.gleis
+	var ende := gleis.size()-1
+	if ort.z > gleis[0][2] or ort.z < gleis[ende][2]:
+		return false
+	var start := 0
+	while ende-start > 1:
+		var mitte := (start+ende) >> 1
+		if gleis[mitte][2] > ort.z:
+			start = mitte
+		else:
+			ende = mitte
+	var a := Vector3(gleis[start][0],gleis[start][1],gleis[start][2])
+	var b := Vector3(gleis[ende][0],gleis[ende][1],gleis[ende][2])
+	var p := a.lerp(b,inverse_lerp(a.z,b.z,ort.z))
+	var querabstand := absf(ort.x-p.x)*absf(Vector2(b.x-a.x,b.z-a.z).normalized().y)
+	return querabstand < 1.55+radius and ort.y < p.y+3.85 and ort.y+6.0 > p.y
+
+
 func baue(sektor: Node3D,index: Vector2i) -> void:
 	var d: Dictionary=DATEN.data
 	if EINSCHNITT.data.has(String(sektor.name)):
@@ -159,7 +180,7 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 	for schild: Array in [
 		[Vector3(-465,4.479,-284),0.68,"Herbstweg",1.04],
 		[Vector3(-543,13.988,-466),1.25,"Frühlingsweg",1.26],
-		[Vector3(-437.45,8.60,190.2),-1.01,"Landsberg (Lech)",2.48],
+		[Vector3(-437.45,8.39,190.2),0.49,"Landsberg (Lech)",2.48],
 		[Vector3(-560,11.65,-442),-1.31,"Landsberg (Lech) Schule",2.72],
 		[Vector3(-1618,27.247,-50),0.22,"Bgm.-Dr.-Hartmann-Straße",2.28]]:
 		var p: Vector3=schild[0]
@@ -169,7 +190,7 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 		tafel.position=p
 		tafel.rotation.y=schild[1]
 		sektor.add_child(tafel)
-		_quader(tafel,Vector3(0,1.24,0),Vector3(0.056,2.48,0.056),_material(STAHL))
+		_quader(tafel,Vector3(0,1.13,0),Vector3(0.056,2.26,0.056),_material(STAHL))
 		_quader(tafel,Vector3(0,2.40,0),Vector3(schild[3],0.265,0.056),_material("#2d4d73"))
 		for seite: int in [-1,1]:
 			var text := Label3D.new()
@@ -182,11 +203,68 @@ func baue(sektor: Node3D,index: Vector2i) -> void:
 			text.visibility_range_end=65
 			tafel.add_child(text)
 
+func _pflasterflaeche(netz: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
+	# Die Fugen laufen durchgehend parallel zum Gleis, auch über den Rampenknick.
+	var laengs := Vector2(0.528,0.849)
+	for p: Vector3 in [a,b,c,a,c,d]:
+		var xz := Vector2(p.x+425.691,p.z-216.884)
+		netz.set_uv(Vector2(xz.dot(laengs),xz.dot(laengs.orthogonal()))/2.4)
+		netz.add_vertex(p)
+
+
+func _bahnsteigausstattung(sektor: Node3D, gleis: Array) -> void:
+	var holz: Array[Transform3D] = []
+	var eisen: Array[Transform3D] = []
+	var hell: Array[Transform3D] = []
+	for i: int in [3,9]:
+		var p := _punkt(gleis[i])
+		var entlang := p.direction_to(_punkt(gleis[i+1]))
+		entlang.y = 0
+		entlang = entlang.normalized()
+		var quer := entlang.cross(Vector3.UP)
+		var boden := p+Vector3.UP*0.58+quer*4.67
+		for j in 5:
+			var brett := boden+quer*(0.095*j-0.18)+Vector3.UP*0.47
+			holz.append(_stab(brett-entlang*1.06,brett+entlang*1.06,0.084,0.052))
+		for j in 3:
+			var brett := boden+quer*(0.21+j*0.020)+Vector3.UP*(0.66+j*0.092)
+			holz.append(_stab(brett-entlang*1.06,brett+entlang*1.06,0.048,0.078))
+		for d: float in [-0.72,0.72]:
+			var fuss := boden+entlang*d
+			eisen.append(_stab(fuss-quer*0.19,fuss-quer*0.16+Vector3.UP*0.45,0.05,0.055))
+			eisen.append(_stab(fuss+quer*0.15,fuss+quer*0.26+Vector3.UP*0.91,0.05,0.055))
+			eisen.append(_stab(fuss-quer*0.20+Vector3.UP*0.42,fuss+quer*0.20+Vector3.UP*0.42,0.057,0.055))
+		var block := StaticBody3D.new()
+		sektor.add_child(block)
+		block.transform = Transform3D(Basis.looking_at(entlang),boden+Vector3.UP*0.39)
+		var kasten := BoxShape3D.new()
+		kasten.size = Vector3(0.48,0.78,2.12)
+		var form := CollisionShape3D.new()
+		form.shape = kasten
+		block.add_child(form)
+	# Dicke der sichtbaren Traufe und gefalzte Untersicht des schmalen Bahnsteigdachs.
+	var a := (DACHKONTUR[0]+DACHKONTUR[1])*0.5 as Vector2
+	var b := (DACHKONTUR[4]+DACHKONTUR[5])*0.5 as Vector2
+	var start := Vector3(a.x,11.14,a.y)
+	var ziel := Vector3(b.x,11.14,b.y)
+	var quer := start.direction_to(ziel).cross(Vector3.UP)
+	hell.append(_stab(start-Vector3.UP*0.042,ziel-Vector3.UP*0.042,4.29,0.085))
+	for d: float in [-2.15,2.15]:
+		eisen.append(_stab(start+quer*d,ziel+quer*d,0.060,0.19))
+	for j in 54:
+		var punkt := start.lerp(ziel,(j+0.5)/54.0)-Vector3.UP*0.091
+		eisen.append(_stab(punkt-quer*2.13,punkt+quer*2.13,0.019,0.016))
+	_sammelnetz(sektor,holz,_material("#a78460"))
+	_sammelnetz(sektor,eisen,_material("#61706f"))
+	_sammelnetz(sektor,hell,_material("#c4c6b9"))
+
+
 func _bahnhofbahnsteig(sektor: Node3D, gleis: Array) -> void:
 	# Gleis 1: östliche Bahnsteigkante, mit einer flachen Rampe an beiden Enden.
 	var deck := SurfaceTool.new()
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var leitstreifen: Array[Transform3D] = []
+	var rippen: Array[Transform3D] = []
 	var vorher := PackedVector3Array()
 	for i in 17:
 		var p := _punkt(gleis[i])
@@ -196,17 +274,24 @@ func _bahnhofbahnsteig(sektor: Node3D, gleis: Array) -> void:
 		var rand := p+n*5.15+Vector3.UP*h
 		var reihe := PackedVector3Array([kante,rand])
 		if i > 0:
-			_viereck(deck,vorher[0],vorher[1],rand,kante)
+			_pflasterflaeche(deck,vorher[0],vorher[1],rand,kante)
 			for paar: Array in [[vorher[0],kante],[rand,vorher[1]]]:
 				var a: Vector3 = paar[0]
 				var b: Vector3 = paar[1]
 				_viereck(deck,a,b,b-Vector3.UP*0.85,a-Vector3.UP*0.85)
 			var streifen := n*0.36+Vector3.UP*0.012
-			leitstreifen.append(_stab(vorher[0]+streifen,kante+streifen,0.21,0.019))
+			leitstreifen.append(_stab(vorher[0]+streifen,kante+streifen,0.30,0.019))
+			for r in 6:
+				var steg := streifen+n*(r-2.5)*0.046+Vector3.UP*0.013
+				rippen.append(_stab(vorher[0]+steg,kante+steg,0.018,0.012))
 		vorher = reihe
 	deck.generate_normals()
 	var mesh := deck.commit()
-	var objekt := _modell(sektor,mesh,_material("#a69f90"))
+	var pflaster := _material("#ffffff",0.91)
+	pflaster.albedo_texture = preload("res://strecke/rb69_betonpflaster.png")
+	pflaster.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var objekt := _modell(sektor,mesh,pflaster)
+	_bahnsteigausstattung(sektor,gleis)
 	var profil := mesh.create_trimesh_shape()
 	profil.backface_collision = true
 	var form := CollisionShape3D.new()
@@ -214,7 +299,8 @@ func _bahnhofbahnsteig(sektor: Node3D, gleis: Array) -> void:
 	var body := StaticBody3D.new()
 	objekt.add_child(body)
 	body.add_child(form)
-	_sammelnetz(sektor,leitstreifen,_material("#e1d8bc"))
+	_sammelnetz(sektor,leitstreifen,_material("#c5bdab"))
+	_sammelnetz(sektor,rippen,_material("#e5dfce"))
 	var stuetzen: Array[Transform3D] = []
 	var lampen: Array[Transform3D] = []
 	var anfang: Vector2 = (DACHKONTUR[0]+DACHKONTUR[1])*0.5

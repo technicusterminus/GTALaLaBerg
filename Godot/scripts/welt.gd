@@ -380,9 +380,10 @@ func _bahnsteig_ausgang() -> Vector3:
 	var wagen: Node3D = zugtuer.wagen
 	var ost := 1 if wagen.global_basis.x.x > 0 else -1
 	var p := wagen.to_global(Vector3(ost*2.95,0.52,float(zugtuer.z)))
-	var ray := PhysicsRayQueryParameters3D.create(p+Vector3.UP*0.55,p-Vector3.UP*0.65,1)
-	var boden := get_world_3d().direct_space_state.intersect_ray(ray)
-	return boden.position+Vector3.UP*0.05 if not boden.is_empty() and boden.normal.y > 0.65 else Vector3.INF
+	# Die feste Ausstiegsfläche liegt auf beiden modellierten Bahnsteigen 58 cm
+	# über dem Gleis. Ein Dach oder ein anderer Fahrgast darf sie nicht verdecken.
+	var id := String(stadt.eintrag_fuer(p).get("id",""))
+	return p+Vector3.UP*0.10 if stadt.ist_geladen(id) else Vector3.INF
 
 
 func _vor_versetzung() -> void:

@@ -266,7 +266,7 @@ func _animiere(lauf: float) -> void:
 	if zielt and lauf < 0.4:
 		_figur.spiele("Zielen")
 	elif lauf < 0.4:
-		_figur.spiele("Idle_Gun")
+		_figur.spiele("Idle")
 	elif lauf < 6.0:
 		_figur.spiele("Walk", clampf(lauf / GEHEN, 0.5, 1.4) * (-1.0 if rueck else 1.0))
 	else:
@@ -302,7 +302,9 @@ func _ziele_und_feuere() -> void:
 	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 200.0
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
-	waffe.global_basis = Basis.looking_at(dir)
+	# In Ruhestellung zeigt die Mündung neben dem Bein zum Boden.
+	var ruhe := Vector3.DOWN+_koerper.global_basis.x*0.30-_koerper.global_basis.z*0.28
+	waffe.global_basis = Basis.looking_at(dir if _zielt() or _figur == null else ruhe.normalized())
 	# Die Waffe liegt in der rechten Hand und laeuft mit der Animation mit; im Anschlag sitzt
 	# sie vor der rechten Schulter.
 	if _figur != null:

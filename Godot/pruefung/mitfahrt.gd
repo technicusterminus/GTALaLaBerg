@@ -59,11 +59,12 @@ func _bild(datei: String, kamera: Camera3D = null) -> void:
 	_check("Spielaufnahme "+datei,status==OK)
 
 func _pruefe() -> void:
-	var szene := Node3D.new()
-	root.add_child(szene)
-	current_scene = szene
-	welt = load("res://szenen/welt.tscn").instantiate()
-	szene.add_child(welt)
+	var start := change_scene_to_file("res://szenen/welt.tscn")
+	if not _check("Hauptszene geladen", start == OK):
+		quit(1)
+		return
+	await scene_changed
+	welt = current_scene
 	welt.drehbuch.automatisch = false
 	bahn = welt.bahn
 	bahn.set_physics_process(false)
@@ -89,6 +90,14 @@ func _pruefe() -> void:
 	await _sektor(lage*ort)
 	welt.spieler.aktiv(true)
 	_check("Kein Einstieg während der Einfahrt",bahn.einstieg(lage*ort).is_empty())
+	var freier_korridor := true
+	for plaetze: Dictionary in welt.strassenmoebel._plaetze.values():
+		for art: String in plaetze:
+			for kandidat: Dictionary in plaetze[art]:
+				if preload("res://scripts/rueckweg.gd").im_lichtraum(kandidat.ort,welt.strassenmoebel.HALBBREITE[art]):
+					freier_korridor = false
+	_check("Kein generiertes Straßenmöbel ragt in den Zug",freier_korridor)
+	_check("Ehemaliger Baum am Fensterplatz erkannt",preload("res://scripts/rueckweg.gd").im_lichtraum(Vector3(-606.158,6.97,-192.537),3.0))
 	var erster := gruppe.an_bord
 	var zweiter := gruppe.wartende[1]
 	_check("Ankunft Schule Richtung Bahnhof",_zum_halt(1) and bahn.richtung==-1)
@@ -178,6 +187,18 @@ func _ende() -> void:
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
 		await process_frame
-	welt.queue_free()
+	# Die zuletzt geladenen Sektoren stellen Mobiliar nach zwei Physiktakten auf.
+	# Diese Aufrufe vor dem Entladen abschließen lassen.
+	await physics_frame
+	await physics_frame
 	await process_frame
+	unload_current_scene()
+	welt = null
+	bahn = null
+	# Nach dem Szenenwechsel können vorgemerkte Freigaben und ausstehende
+	# Grafikframes noch Ressourcen der Stadt halten.
+	for i in 5:
+		await process_frame
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
 	quit(0 if fehler==0 else 1)

@@ -17,6 +17,10 @@ var polizei: Polizei
 var gestellt := {"lampen": 0, "baeume": 0, "buesche": 0, "baenke": 0, "zaeune": 0, "obst": 0,
 		"huetten": 0}
 
+# Platzbedarf ab dem Stamm bzw. der Mitte des Möbels bis zur Außenkante.
+const HALBBREITE := {"lampen":0.4,"baeume":4.2,"buesche":1.4,"obst":3.0,
+		"zaeune":2.4,"baenke":1.15,"huetten":3.0}
+
 var _plaetze := {}   # Vector2i -> {"lampen": Array, "baeume": Array, "buesche": Array}
 var _lampe: ArrayMesh
 var _bank: ArrayMesh
@@ -111,6 +115,8 @@ func _berechne() -> void:
 func _merke(p: Vector3, rechts: Vector3, seite: float, abstand: float, art: String,
 		richtung: Vector3) -> void:
 	var ort := p + rechts * seite * abstand
+	if preload("res://scripts/rueckweg.gd").im_lichtraum(ort,HALBBREITE[art]):
+		return
 	var profil: Dictionary = stadt.eintrag_fuer(p).get("karolinenbruecke",{})
 	if not profil.is_empty():
 		var west := Vector2(profil.west[0],profil.west[1])
@@ -299,9 +305,20 @@ func _zaeune(wurzel: Node3D, liste: Array) -> void:
 	gestellt["zaeune"] += liste.size()
 
 
-## Obstbaeume: klein und rund, mit hellem Laub (Zeilen im Format von Baeume).
+## Kleine Gartenbäume mit verzweigter Krone und je Standort variierender Wuchsform.
 func _obst(wurzel: Node3D, liste: Array) -> void:
 	if liste.is_empty():
+		return
+	if Moebel.modell("Baum_Linde") != null and Moebel.modell("Baum_Ahorn") != null:
+		var lagen := {"Baum_Linde": [], "Baum_Ahorn": []}
+		for p: Dictionary in liste:
+			var ort: Vector3 = p.ort
+			var w := _hash(ort.x*0.53,ort.z*0.91)
+			var art := "Baum_Linde" if w < 0.43 else "Baum_Ahorn"
+			var breite := lerpf(0.42,0.63,w)
+			var basis := Basis(Vector3.UP,w*TAU).scaled(Vector3(breite,0.38+w*0.16,breite))
+			lagen[art].append(Transform3D(basis,Vector3(ort.x,p.boden-0.04,ort.z)))
+		gestellt["obst"] += Moebel.stelle_modelle(wurzel,lagen,190)
 		return
 	var zeilen := PackedFloat32Array()
 	for p: Dictionary in liste:
