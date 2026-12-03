@@ -636,6 +636,7 @@ func _umgebung() -> void:
 	# Postkartensonne Kaliforniens. Kein Grauschleier, keine Uebersaettigung.
 	var himmel := ShaderMaterial.new()
 	himmel.shader = preload("res://shader/himmel.gdshader")
+	himmel.set_shader_parameter("wolkenfeld",preload("res://texturen/wolkenfeld.png"))
 	var sky := Sky.new()
 	sky.sky_material = himmel
 	sky.radiance_size = Sky.RADIANCE_SIZE_128

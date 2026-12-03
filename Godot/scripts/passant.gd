@@ -38,9 +38,8 @@ var _versatz := Vector3.ZERO   ## seitliches Ausweichen vor Autos
 var _takt_versatz := 0
 var _tempo_jetzt := 0.0   ## m/s, fuer Schritte (stadtklang.gd)
 var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
-const VERKEHRSZELLE := 24.0
 const AUSWEICHRADIUS := 9.0
-static var _autos_im_umfeld := {}
+static var _fahrbare_wagen: Array = []
 static var _autos_schritt := -1
 var _versatz_ziel := Vector3.ZERO
 var _stolpert_bis := 0.0
@@ -138,7 +137,7 @@ func _platz_abbrechen() -> void:
 
 func _ready() -> void:
 	sync_to_physics = true
-	_takt_versatz = int(get_instance_id() % 6)
+	_takt_versatz = int(get_instance_id() % 24)
 	add_to_group("verletzbar")
 	add_to_group("passanten")
 	if _mesh == null:
@@ -236,16 +235,19 @@ func _baue_silhouette() -> ArrayMesh:
 ## Nahe an der Kamera tritt die Silhouette zugunsten der animierten Figur zurueck.
 func _pruefe_figur(delta: float) -> void:
 	_lod_takt -= delta
-	if _lod_takt > 0.0 or not Figur.verfuegbar():
+	if _lod_takt > 0.0:
 		return
 	_lod_takt = 0.6
 	var kam := get_viewport().get_camera_3d()
 	if kam == null:
 		return
 	var abstand := global_position.distance_to(kam.global_position)
-	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX:
+	var modellnummer := farbe * 7 + 3
+	if _figur == null and abstand < 135.0 and not Figur.mensch_bereit(modellnummer):
+		return
+	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
-		_figur = Figur.mensch(farbe * 7 + 3)
+		_figur = Figur.mensch(modellnummer)
 		if _figur == null:
 			return
 		add_child(_figur)
@@ -356,29 +358,14 @@ func _weiche_aus() -> void:
 		return
 	if Engine.get_physics_frames() != _autos_schritt:
 		_autos_schritt = Engine.get_physics_frames()
-		_autos_im_umfeld.clear()
-		# Pro Physikschritt einmal eintragen, welche bewegten Wagen man aus jeder
-		# Zelle erreichen kann. Ein Wagen am Zellrand ist auf beiden Seiten sichtbar.
-		for auto: Node3D in get_tree().get_nodes_in_group("verkehrsauto") + get_tree().get_nodes_in_group("auto"):
-			var v: Vector3 = auto.geschwindigkeit_ms()
-			if v.length_squared() < 9.0:
-				continue
-			var p := Vector2(auto.global_position.x, auto.global_position.z)
-			var rand := Vector2.ONE * AUSWEICHRADIUS
-			var anfang := Vector2i(((p - rand) / VERKEHRSZELLE).floor())
-			var ende := Vector2i(((p + rand) / VERKEHRSZELLE).floor())
-			for z in range(anfang.y, ende.y + 1):
-				for x in range(anfang.x, ende.x + 1):
-					var zelle := Vector2i(x, z)
-					if not _autos_im_umfeld.has(zelle):
-						_autos_im_umfeld[zelle] = []
-					_autos_im_umfeld[zelle].append(auto)
+		_fahrbare_wagen = get_tree().get_nodes_in_group("auto")
 	_versatz_ziel = Vector3.ZERO
 	var hier := global_position
-	var eigene_zelle := Vector2i((Vector2(hier.x, hier.z) / VERKEHRSZELLE).floor())
-	if not _autos_im_umfeld.has(eigene_zelle):
-		return
-	for a: Node3D in _autos_im_umfeld[eigene_zelle]:
+	# Die zusätzliche Wagenlänge deckt die Differenz zwischen Routenstand
+	# und der vom Physikserver zuletzt übernommenen Lage ab.
+	var wagen := Verkehrsauto.umgebung(hier, AUSWEICHRADIUS + 6.0)
+	wagen.append_array(_fahrbare_wagen)
+	for a: Node3D in wagen:
 		if not is_instance_valid(a):
 			continue
 		var zu_mir := hier - a.global_position
@@ -388,6 +375,8 @@ func _weiche_aus() -> void:
 		if flach.length_squared() > AUSWEICHRADIUS * AUSWEICHRADIUS:
 			continue
 		var v: Vector3 = a.geschwindigkeit_ms()
+		if v.length_squared() < 9.0:
+			continue
 		var fahrt := Vector3(v.x, 0, v.z).normalized()
 		if fahrt.dot(flach.normalized()) < 0.3:
 			continue
@@ -458,14 +447,22 @@ func _jetzt() -> float:
 
 
 func _physics_process(delta_ein: float) -> void:
-	# Weit weg von der Kamera (ohne Figur, nur Platzhalter) reicht jeder sechste Schritt.
-	var delta := delta_ein
-	if _figur == null and _kamera_fern():
-		_fern_rest += delta_ein
-		if (Engine.get_physics_frames() + _takt_versatz) % 6 != 0:
-			return
-		delta = _fern_rest
-		_fern_rest = 0.0
+	# Die Silhouette endet bei 250 m. Außerhalb davon läuft die Route mit
+	# derselben zurückgelegten Zeit weiter. Nah bleiben Gestik und Schritte flüssig.
+	var schritte := 1
+	if _figur == null:
+		var distanz := _kameraabstand_quadrat()
+		if distanz > 500.0*500.0:
+			schritte = 24
+		elif distanz > 270.0*270.0:
+			schritte = 12
+		elif distanz > 120.0*120.0:
+			schritte = 6
+	_fern_rest += delta_ein
+	if (Engine.get_physics_frames() + _takt_versatz) % schritte != 0:
+		return
+	var delta := _fern_rest
+	_fern_rest = 0.0
 	var jetzt := _jetzt()
 	_pruefe_figur(delta)
 	_animiere(jetzt)
@@ -533,13 +530,13 @@ static var _kam_ort := Vector3.ZERO
 static var _kam_schritt := -1
 
 
-func _kamera_fern() -> bool:
+func _kameraabstand_quadrat() -> float:
 	if Engine.get_physics_frames() != _kam_schritt:
 		_kam_schritt = Engine.get_physics_frames()
 		var kam := get_viewport().get_camera_3d()
 		if kam != null:
 			_kam_ort = kam.global_position
-	return global_position.distance_squared_to(_kam_ort) > 120.0 * 120.0
+	return global_position.distance_squared_to(_kam_ort)
 
 
 func _pruefe_anprall(jetzt: float) -> void:

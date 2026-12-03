@@ -34,6 +34,13 @@ var karosserie := Vector3.ONE   ## Laenge, Breite, Hoehe gegenueber dem Grundmod
 var modell := "klein"          ## Fahrzeugmodell (Wagenmesh.MODELLE)
 var ueberholungen := 0   ## wie oft dieser Wagen schon ein Hindernis ueberholt hat
 
+## Wagen bleiben in genau einer 64-m-Zelle. Brems- und Überholprüfungen
+## prüfen so nur erreichbare Wagen, auch auf der anderen Seite eines Zellrands.
+const ZELLGROESSE := 64.0
+static var _umfeld := {}
+var _zelle := Vector2i.ZERO
+var _eingetragen := false
+
 var geparkt := false   ## abgestellt: weit unter der Stadt, unsichtbar, ohne Route
 var gesperrt := false  ## Sperrwagen: steht quer auf der Strasse, Blaulicht an
 
@@ -93,6 +100,10 @@ var _kurbel_winkel := randf() * TAU
 var _tretlager := Vector3.ZERO
 const KURBEL := 0.17              ## Kurbellaenge (m)
 const UEBERSETZUNG := 2.6         ## Radumdrehungen je Kurbelumdrehung
+
+
+func _enter_tree() -> void:
+	_merke_zelle(_lage)
 
 
 func _ready() -> void:
@@ -228,22 +239,25 @@ func _baue_raeder() -> void:
 
 
 ## Raeder drehen und lenken, Aufbau nicken und neigen, Lampen schalten.
-func _bewege_teile(delta: float) -> void:
+func _bewege_teile(delta: float, raeder_sichtbar := true) -> void:
 	var tempo := _geschwindigkeit.dot(_blick)
 	_drehung = fmod(_drehung + tempo / maxf(_rad_radius, 0.2) * delta, TAU)
-	var lenk_soll := 0.0
-	if absf(tempo) > 0.5:
-		lenk_soll = clampf(atan(_gierrate * _radstand / tempo), -0.6, 0.6)
-	_lenkwinkel = lerpf(_lenkwinkel, lenk_soll, minf(6.0 * delta, 1.0))
-	for k in _raeder.size():
-		var lenk := _lenkwinkel if _vorne[k] else 0.0
-		_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
-		_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
+	if raeder_sichtbar:
+		var lenk_soll := 0.0
+		if absf(tempo) > 0.5:
+			lenk_soll = clampf(atan(_gierrate * _radstand / tempo), -0.6, 0.6)
+		_lenkwinkel = lerpf(_lenkwinkel, lenk_soll, minf(6.0 * delta, 1.0))
+		for k in _raeder.size():
+			var lenk := _lenkwinkel if _vorne[k] else 0.0
+			_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
+			_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
 	var a := (tempo - _tempo_vorher) / maxf(delta, 0.001)
 	_tempo_vorher = tempo
-	_tritt(delta, tempo)
+	if raeder_sichtbar:
+		_tritt(delta, tempo)
 	_beschl = lerpf(_beschl, clampf(a, -9.0, 6.0), minf(4.0 * delta, 1.0))
-	_federung(delta, clampf(a, -10.0, 7.0), tempo)
+	if raeder_sichtbar:
+		_federung(delta, clampf(a, -10.0, 7.0), tempo)
 	var bremst := 1.0 if (_beschl < -0.8 or (absf(tempo) < 0.3 and _bremse < 0.95)) else 0.0
 	var stand := Vector3(bremst, _blinker, 0.0)
 	if stand != _licht_stand:
@@ -400,15 +414,15 @@ var _fern_zeit := 0.0
 var _fern_takt := -1
 
 
-func _weit_weg() -> bool:
+func _kameraabstand_quadrat() -> float:
 	if _fern_takt < 0:
-		_fern_takt = int(get_instance_id() % 4)
+		_fern_takt = int(get_instance_id() % 60)
 	if Engine.get_physics_frames() != _kam_schritt:
 		_kam_schritt = Engine.get_physics_frames()
 		var kam := get_viewport().get_camera_3d()
 		if kam != null:
 			_kam_ort = kam.global_position
-	return _lage.distance_squared_to(_kam_ort) > 150.0 * 150.0
+	return _lage.distance_squared_to(_kam_ort)
 static var _blau_schritt := -1
 
 
@@ -606,8 +620,45 @@ func _setze_position(ort: Vector3) -> void:
 
 func _setze_transform(ort: Vector3, gier: float) -> void:
 	_lage = ort
+	_merke_zelle(ort)
 	_gier = gier
 	global_transform = Transform3D(Basis(Vector3.UP, gier), ort)
+
+
+func _merke_zelle(ort: Vector3) -> void:
+	var neu := Vector2i(floori(ort.x / ZELLGROESSE), floori(ort.z / ZELLGROESSE))
+	if (_eingetragen and neu == _zelle) or not is_inside_tree():
+		return
+	_verlasse_zelle()
+	_zelle = neu
+	if not _umfeld.has(neu):
+		_umfeld[neu] = []
+	_umfeld[neu].append(self)
+	_eingetragen = true
+
+
+func _verlasse_zelle() -> void:
+	if _eingetragen:
+		_umfeld[_zelle].erase(self)
+		if _umfeld[_zelle].is_empty():
+			_umfeld.erase(_zelle)
+		_eingetragen = false
+
+
+func _exit_tree() -> void:
+	_verlasse_zelle()
+
+
+static func umgebung(ort: Vector3, radius: float) -> Array:
+	var lo := Vector2i(floori((ort.x-radius)/ZELLGROESSE), floori((ort.z-radius)/ZELLGROESSE))
+	var hi := Vector2i(floori((ort.x+radius)/ZELLGROESSE), floori((ort.z+radius)/ZELLGROESSE))
+	var wagen: Array = []
+	for z in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var zelle := Vector2i(x,z)
+			if _umfeld.has(zelle):
+				wagen.append_array(_umfeld[zelle])
+	return wagen
 
 
 ## Drehung um Y; das Netz schaut nach +X, die Drehung bringt +X auf die Blickrichtung.
@@ -669,21 +720,30 @@ func _physics_process(delta_ein: float) -> void:
 		_blinke()
 	if geparkt:
 		return
-	# Weit weg von der Kamera genuegt jeder vierte Schritt mit der gesammelten Zeit:
-	# dort sieht niemand Federung, Blinker und Lenkung im Einzelbild.
-	var delta := delta_ein
-	if not polizei and _weit_weg():
-		_fern_zeit += delta_ein
-		if (Engine.get_physics_frames() + _fern_takt) % 4 != 0:
-			return
-		delta = _fern_zeit
-		_fern_zeit = 0.0
+	# Nahe Wagen reagieren in jedem Physikschritt. Hinter der Sichtweite der
+	# Räder folgt der Verkehr derselben Route mit gebündelter, realer Schrittzeit.
+	var distanz := _kameraabstand_quadrat()
+	var schritte := 1
+	if not polizei:
+		if distanz > 520.0*520.0:
+			schritte = 15
+		elif distanz > 270.0*270.0:
+			schritte = 8
+		elif distanz > 150.0*150.0:
+			schritte = 4
+		elif distanz > 80.0*80.0:
+			schritte = 2
+	_fern_zeit += delta_ein
+	if (Engine.get_physics_frames() + _fern_takt) % schritte != 0:
+		return
+	var delta := _fern_zeit
+	_fern_zeit = 0.0
 	# Ohne Route (ausgeschaltet oder geparkt) bleibt der Wagen stehen, wo er ist.
 	if ist_ausgeschaltet() or not weg.gueltig():
 		_geschwindigkeit = Vector3.ZERO
 		if ist_ausgeschaltet() and _blinker != 2.0:
 			_blinker = 2.0
-			_bewege_teile(delta)
+			_bewege_teile(delta, distanz < 165.0*165.0)
 		return
 	# Nach einem Treffer kurz fast stehen bleiben, dann wieder auf Tempo; sonst
 	# waere ein Treffer nur eine Farbe, kein Ereignis.
@@ -721,4 +781,4 @@ func _physics_process(delta_ein: float) -> void:
 	_setze_transform(weg.ort + _rechts * _seitversatz, -atan2(_blick.z, _blick.x))
 	_geschwindigkeit = (_lage - vorher) / delta
 	_gierrate = lerpf(_gierrate, wrapf(_gier - gier_vorher, -PI, PI) / delta, minf(5.0 * delta, 1.0))
-	_bewege_teile(delta)
+	_bewege_teile(delta, distanz < 165.0*165.0)

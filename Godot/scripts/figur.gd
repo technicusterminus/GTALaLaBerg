@@ -12,6 +12,7 @@ const HOEHE := 1.78
 const EINMAL := ["Death", "Roll", "Gun_Shoot", "HitRecieve", "HitRecieve_2"]
 
 static var _szenen := {}
+static var _grundmodell_vorhanden := ResourceLoader.exists("res://daten/modelle/Casual.fbx")
 
 var _anim: AnimationPlayer
 var _aktuell := ""
@@ -32,7 +33,7 @@ const VORNE_IM_SKELETT := Vector3(0, 0, -1)
 
 
 static func verfuegbar() -> bool:
-	return FileAccess.file_exists("res://daten/modelle/Casual.fbx.import")
+	return _grundmodell_vorhanden
 
 
 ## art: eines der zehn Grundmodelle (GRUNDMODELLE, umlaufend): 0 Mann, 1 Arbeiter, 2 Frau,
@@ -661,10 +662,43 @@ static var _bibliothek: AnimationLibrary
 static var _menschen_szenen := {}
 
 
+static var _menschen_verfuegbar := not "--altfiguren" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://daten/modelle/Menschen/Menschen_Animationen.glb")
+static var _angefordert := {}
+static var _ladeschritt := -1
+
+
 static func mensch_verfuegbar() -> bool:
-	if "--altfiguren" in OS.get_cmdline_user_args():   # Vergleich (Bildrate), alte Figuren
-		return false
-	return ResourceLoader.exists("res://daten/modelle/Menschen/Menschen_Animationen.glb")
+	return _menschen_verfuegbar
+
+
+## Die Straßenfigur wird erst in 55 m Entfernung detailliert. Die mehrere MB
+## großen Modelle schon davor einlesen, ohne den Physikschritt zu blockieren.
+static func mensch_bereit(nummer: int) -> bool:
+	if not _menschen_verfuegbar:
+		return true
+	var name: String = MENSCHEN[posmod(nummer, MENSCHEN.size())]
+	if _menschen_szenen.has(name):
+		return true
+	if Engine.get_physics_frames() != _ladeschritt:
+		_ladeschritt = Engine.get_physics_frames()
+		for angefragt: String in _angefordert.keys():
+			var pfad: String = _angefordert[angefragt]
+			match ResourceLoader.load_threaded_get_status(pfad):
+				ResourceLoader.THREAD_LOAD_LOADED:
+					_menschen_szenen[angefragt] = ResourceLoader.load_threaded_get(pfad)
+					_angefordert.erase(angefragt)
+				ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+					_menschen_szenen[angefragt] = null
+					_angefordert.erase(angefragt)
+	if _menschen_szenen.has(name):
+		return true
+	if not _angefordert.has(name) and _angefordert.size() < 2:
+		var pfad := "res://daten/modelle/Menschen/%s.glb" % name
+		if ResourceLoader.exists(pfad) and ResourceLoader.load_threaded_request(pfad, "PackedScene") == OK:
+			_angefordert[name] = pfad
+		else:
+			_menschen_szenen[name] = null
+	return false
 
 
 ## Ein echter Mensch: nummer waehlt umlaufend aus MENSCHEN.
@@ -1027,4 +1061,7 @@ func _process(delta: float) -> void:
 				w = _mund_jetzt[f]
 			else:
 				w = _gefuehl_jetzt.get(f, 0.0)
-			mi.set_blend_shape_value(d[f], w)
+			# Unveränderte Gesichtsformen benötigen keinen neuen Auftrag zum
+			# Verformen des gesamten Kopfnetzes.
+			if absf(mi.get_blend_shape_value(d[f]) - w) > 0.0001:
+				mi.set_blend_shape_value(d[f], w)

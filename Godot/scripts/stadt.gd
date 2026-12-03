@@ -9,6 +9,7 @@ signal sektor_bereit(id: String)
 const RADIUS := 2       ## Sektoren (Chebyshev) um den Fokus, die geladen werden
 const ENTLADEN := 3     ## Weiter entfernte Sektoren werden freigegeben
 const SICHTWEITE := 1100.0   ## dahinter Dunst (welt.gd); wie GTA nur zeichnen, was man sieht
+const Gebaeudegruppe := preload("res://scripts/haeuserblock.gd")
 const SHADER := preload("res://shader/stadt.gdshader")
 const SHADER_RAND := preload("res://shader/stadtrand.gdshader")
 const RAND_BIS := -2    ## Sektorspalten bis hierher (x < -500 m) im Stadtrand-Shader
@@ -30,6 +31,8 @@ var _in_arbeit := {}    # id -> true
 var _fertig: Array = []
 var _sperre := Mutex.new()
 var _materialien := {}
+var _blockmaterial: ShaderMaterial
+var _fernmaterial := ShaderMaterial.new()
 var _texturen := {}
 var _hartmann_belag: Texture2D
 var _katharinen_belag: Texture2D
@@ -46,6 +49,7 @@ var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
 
 
 func _ready() -> void:
+	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")
 	var verz = JSON.parse_string(text)
 	if verz == null:
@@ -143,6 +147,9 @@ func _aktualisiere() -> void:
 
 func _lese(e: Dictionary) -> void:
 	var abschnitte: Array = []
+	var bloecke := {}
+	var sektorindex := Vector2i(int(e.index[0]),int(e.index[1]))
+	var pruefmaterial := "--lod2rot" in OS.get_cmdline_user_args()
 	var f := FileAccess.open("res://daten/sektoren/%s.msh" % e["id"], FileAccess.READ)
 	if f == null:
 		push_error("Sektor fehlt: %s" % e["id"])
@@ -176,6 +183,22 @@ func _lese(e: Dictionary) -> void:
 		flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
 	var giebel := PackedFloat32Array()
 	flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+	# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
+	# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
+	if not pruefmaterial:
+		for i in abschnitte.size():
+			var a: Dictionary = e.abschnitte[i]
+			var abschnitt: Dictionary = abschnitte[i]
+			if abschnitt.idx.is_empty():
+				continue
+			# Geänderte Tor-, Brücken- und Marktflächen bleiben auf ihrem bestehenden
+			# Zuschnitt. Die anderen Stadtfassaden lassen sich direkt hier bündeln.
+			if Gebaeudegruppe.ARTEN.has(a.a) and (sektorindex.x > RAND_BIS or String(a.n).begins_with("LoD2_")) and \
+					not (sektorindex == Vector2i(-1,-1) and a.a in ["Wall","WandModern","Laden","Sockel","Gesims","Giebel","Lichtband"]) and \
+					not (e.has("karolinenbruecke") and a.a in ["Flachdach","WandBeton","Sockel"]) and \
+					not (sektorindex == Vector2i.ZERO and a.n in ["Roof_211","Sockel_432"]):
+				Gebaeudegruppe.sammle(bloecke, abschnitt, a)
+				abschnitt["im_block"] = true
 	var gb := FileAccess.open("res://daten/sektoren/%s.giebel" % e["id"], FileAccess.READ)
 	if gb != null and int(e.get("giebel", 0)) > 0:
 		giebel = gb.get_buffer(int(e["giebel"]) * Giebel.SPALTEN * 4).to_float32_array()
@@ -188,7 +211,7 @@ func _lese(e: Dictionary) -> void:
 	if bf != null and int(e.get("baumreihen", 0)) > 0:
 		baeume = bf.get_buffer(int(e["baumreihen"]) * Baeume.SPALTEN * 4).to_float32_array()
 	_sperre.lock()
-	_fertig.append({"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
+	_fertig.append({"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
 			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
 
@@ -306,8 +329,6 @@ func _baue_sektor(d: Dictionary) -> void:
 		# Jeder bereits vorhandene Materialabschnitt bekommt seine eigene Sichtbox.
 		# So erzwingt ein sichtbarer Straßenabschnitt keine Zeichnung aller
 		# Dächer und Häuser des kompletten Sektors im selben Bild.
-		var netz := ArrayMesh.new()
-		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var meta: Dictionary = e["abschnitte"][i]
 		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
 		# Toren entstehen die Durchgänge erst im Shader.
@@ -328,6 +349,10 @@ func _baue_sektor(d: Dictionary) -> void:
 				wandindizes.append(versatz+indizes[j])
 				wandindizes.append(versatz+indizes[j+1])
 				wandindizes.append(versatz+indizes[j+2])
+		if a.has("im_block"):
+			continue  # Gebäudeflächen tragen weder Gras noch Fahrbahnpflanzen.
+		var netz := ArrayMesh.new()
+		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
 				String(meta.get("n", "")).begins_with("LoD2_"))
 		netz.surface_set_material(0, material)
@@ -336,6 +361,8 @@ func _baue_sektor(d: Dictionary) -> void:
 		instanz.mesh = netz
 		instanz.visibility_range_end = SICHTWEITE
 		wurzel.add_child(instanz)
+	for block: Gebaeudegruppe in d.bloecke.values():
+		block.stelle(wurzel,_gebaeudestoff(),_fernmaterial,SICHTWEITE)
 	if not wandindizes.is_empty():
 		var deckung := ArrayOccluder3D.new()
 		deckung.set_arrays(sichtwaende, wandindizes)
@@ -394,12 +421,35 @@ func _baue_sektor(d: Dictionary) -> void:
 		for profil in e["lechbruecken"]:
 			bruecken.baue(wurzel, profil)
 	add_child(wurzel)
+	_begrenze_kleinteile(wurzel)
 	_geladen[id] = wurzel
 	# Das Grünsystem liest alle sichtbaren Bodenflächen aus den CPU-Daten.
 	# Nach den synchronen Lade-Ereignissen kann der Sektor die Arrays freigeben.
 	wurzel.set_meta(&"bodenabschnitte", bodenabschnitte)
 	sektor_bereit.emit(id)
 	wurzel.remove_meta(&"bodenabschnitte")
+
+
+## Reichweite nach der tatsächlichen Größe in Weltmetern, auch bei skalierten
+## Einheitswürfeln. Ganze Gebäude und sektorweite Sammelnetze behalten ihre Sichtweite.
+func _begrenze_kleinteile(wurzel: Node3D) -> void:
+	for teil: MeshInstance3D in wurzel.find_children("*", "MeshInstance3D", true, false):
+		if teil.mesh == null or teil.visibility_range_end > 0.0 or teil.visibility_parent != NodePath(""):
+			continue
+		var box := teil.global_transform * teil.get_aabb()
+		var groesse := box.size[box.size.max_axis_index()]
+		teil.visibility_range_end = clampf(groesse * 85.0, 100.0, SICHTWEITE)
+		teil.visibility_range_end_margin = teil.visibility_range_end * 0.08
+
+
+func _gebaeudestoff() -> ShaderMaterial:
+	if _blockmaterial == null:
+		_blockmaterial = _material_stadt("Wall",[0.7,0.7,0.7]).duplicate()
+		_blockmaterial.set_shader_parameter("gebaeudeblock",true)
+		_blockmaterial.set_shader_parameter("hat_wohndach",true)
+		_blockmaterial.set_shader_parameter("wohndachkarte",preload("res://scripts/frieda_weber.gd").dachkarte())
+		_belagrelief(_blockmaterial,"Roof",true)
+	return _blockmaterial
 
 
 ## Zwei Handschriften: die Innenstadt (shader/stadt.gdshader, alles aus der

@@ -7,6 +7,13 @@ const STRECKEN := [
 	["Bruecke", Vector2(-198.2, 258.3), Vector2(-96.5, 215.0)],
 	["Altstadt", Vector2(69.4, -10.8), Vector2(128.3, 37.1)],
 ]
+## Startpunkte liegen jeweils auf der Fahrbahn kurz hinter dem Brückenkopf.
+const WEST := Vector2(-199.2,259.0)
+const OST := Vector2(-102.4,217.51)
+const BRUECKENFAHRTEN := [
+	["Ost1", WEST, OST], ["West1", OST, WEST],
+	["Ost2", WEST, OST], ["West2", OST, WEST],
+]
 const HAUSANSICHTEN := [
 	["Gartenreihe", Vector2(-1623, -33), Vector2(-1605, -27)],
 	["Wohnhof", Vector2(-1655, -34), Vector2(-1649, -22)],
@@ -16,6 +23,7 @@ const HAUSANSICHTEN := [
 var welt: Node3D
 var wagen: VehicleBody3D
 var bildordner := ""
+var brueckenfahrt := false
 var ok := true
 var wiese_gesehen := false
 
@@ -31,6 +39,7 @@ func _pruefe() -> void:
 		printerr("Die Fahrmessung braucht Grafikausgabe, --kein-mausfang und --testkonto.")
 		quit(2)
 		return
+	brueckenfahrt = "--brueckenfahrt" in args
 	for arg in args:
 		if arg.begins_with("--bilder="):
 			bildordner = ProjectSettings.globalize_path(arg.trim_prefix("--bilder="))
@@ -54,7 +63,7 @@ func _pruefe() -> void:
 		return
 	wagen = welt.auto
 	welt._steige_ein(wagen)
-	for strecke in STRECKEN:
+	for strecke in (BRUECKENFAHRTEN if brueckenfahrt else STRECKEN):
 		await _fahre(strecke[0], strecke[1], strecke[2])
 	wagen.freeze = true
 	welt._aussteigen()
@@ -75,7 +84,7 @@ func _pruefe() -> void:
 	maus_frei = maus_frei and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 	print("FAHRTEST Ausstieg volle Aufloesung=", nativ, " Maus frei=", maus_frei)
 	print("FAHRTEST Gras an der Strecke=", wiese_gesehen)
-	ok = ok and nativ and maus_frei and wiese_gesehen
+	ok = ok and nativ and maus_frei and (brueckenfahrt or wiese_gesehen)
 	if not bildordner.is_empty():
 		await _fotografiere()
 	welt.stadt.fokus = null
@@ -122,6 +131,18 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	wagen.linear_velocity = Vector3.ZERO
 	wagen.angular_velocity = Vector3.ZERO
 	welt.kamera.yaw = wagen.rotation.y
+	if brueckenfahrt:
+		# Nach dem Versetzen von der Klinik an den Lech alle umliegenden Sektoren
+		# aufbauen. Die normale Stadtfahrt misst weiterhin während des Nachladens.
+		var frist := Time.get_ticks_msec() + 90000
+		while Time.get_ticks_msec() < frist:
+			welt.stadt._aktualisiere()
+			if welt.stadt._in_arbeit.is_empty():
+				break
+			await process_frame
+		if not welt.stadt._in_arbeit.is_empty():
+			printerr("Stadt lädt noch bei ", abschnitt)
+			ok = false
 	wagen.freeze = false
 	await create_timer(4.0).timeout
 	var start := Vector2(wagen.position.x, wagen.position.z)
@@ -130,23 +151,49 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var bildzeiten: Array[float] = []
 	var vorher := Time.get_ticks_usec()
 	Input.action_press("vorwaerts")
-	while weg < 54.0 and dauer < 11.0:
+	var spurfehler := 0.0
+	var quer := Vector2(-richtung.y, richtung.x)
+	var zielweg := 90.0 if brueckenfahrt else 54.0
+	while weg < zielweg and dauer < (16.0 if brueckenfahrt else 11.0):
 		await RenderingServer.frame_post_draw
 		var jetzt := Time.get_ticks_usec()
 		var sekunden := (jetzt - vorher) / 1000000.0
 		vorher = jetzt
 		dauer += sekunden
 		bildzeiten.append(sekunden)
-		weg = start.distance_to(Vector2(wagen.position.x, wagen.position.z))
+		var hier := Vector2(wagen.position.x, wagen.position.z)
+		weg = start.distance_to(hier)
+		if brueckenfahrt:
+			var versatz := (hier - a).dot(quer)
+			spurfehler = maxf(spurfehler, absf(versatz))
+			var voraus := maxf(6.0, wagen.linear_velocity.length() * 0.65)
+			var soll := (richtung * voraus - quer * versatz).normalized()
+			var nase := Vector2(-wagen.global_basis.z.x, -wagen.global_basis.z.z).normalized()
+			var lenkung := clampf(nase.angle_to(soll) * 2.7, -1.0, 1.0)
+			Input.action_release("links")
+			Input.action_release("rechts")
+			if absf(lenkung) > 0.005:
+				Input.action_press("rechts" if lenkung > 0.0 else "links", absf(lenkung))
 	Input.action_release("vorwaerts")
+	if brueckenfahrt:
+		Input.action_release("links")
+		Input.action_release("rechts")
 	var bueschel: int = welt.gras.bueschel_zahl
 	wiese_gesehen = wiese_gesehen or bueschel > 0
 	bildzeiten.sort()
 	var p95 := bildzeiten[ceili(bildzeiten.size() * 0.95) - 1]
+	var p99 := bildzeiten[ceili(bildzeiten.size() * 0.99) - 1]
+	var fps := bildzeiten.size() / dauer
 	print("FAHRTEST ", abschnitt, " Meter=", snappedf(weg, 0.1),
-			" FPS=", snappedf(bildzeiten.size() / dauer, 0.1), " P95_ms=", snappedf(p95 * 1000.0, 0.1),
-			" Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
-	ok = ok and weg >= 48.0
+			" FPS=", snappedf(fps, 0.1), " P95_ms=", snappedf(p95 * 1000.0, 0.1),
+			" P99_ms=", snappedf(p99 * 1000.0, 0.1), " Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
+	if brueckenfahrt:
+		var streckenfortschritt := (Vector2(wagen.position.x, wagen.position.z) - start).dot(richtung)
+		var stabil := streckenfortschritt >= 86.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
+		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " stabil=", stabil)
+		ok = ok and stabil
+	else:
+		ok = ok and weg >= 48.0
 	if not bildordner.is_empty():
 		_speichere("Fahrt-" + abschnitt)
 

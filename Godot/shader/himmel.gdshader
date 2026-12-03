@@ -13,26 +13,12 @@ uniform float wolken_menge : hint_range(0.0, 1.0) = 0.45;
 uniform float wolkenzeit = 0.0;
 uniform float wolken_licht = 1.0;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float rausch(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-}
+// Fünf vorberechnete Rauschebenen. Bewegung, Wolkenhöhe, Lichtkante
+// und Schlechtwetterfront werden weiterhin für die aktuelle Blickrichtung bestimmt.
+uniform sampler2D wolkenfeld : repeat_enable, filter_linear_mipmap;
 
 float fbm(vec2 p) {
-	float s = 0.0, a = 0.5;
-	for (int i = 0; i < 5; i++) {
-		s += a * rausch(p);
-		p = p * 2.03 + vec2(1.7, 9.2);
-		a *= 0.5;
-	}
-	return s;
+	return texture(wolkenfeld, p / 32.0).r;
 }
 
 vec3 wolkenhimmel(vec3 d) {

@@ -1,7 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+uniform sampler2D kleinlaub : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D breitlaub : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 varying vec3 ort;
+varying vec3 ausrichtung;
 
 float zufall(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -21,16 +24,41 @@ float rauschen(vec3 p) {
 }
 
 void vertex() {
+	ausrichtung = normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	ort = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 }
 
 void fragment() {
-	float zweig = rauschen(ort * vec3(7.0,3.8,7.0));
-	vec3 p = ort * vec3(30.0,18.0,30.0);
-	p.y += p.x * 0.42;
+	// Thuja trägt flache, senkrechte Fächer. Die Laubhecken haben breitere
+	// Blattgruppen und die Hainbuche einzelne helle, trockene Blattspitzen.
+	float thuja = 1.0-step(0.5,UV.x);
+	vec3 gruppe = ort * mix(vec3(5.9,4.2,5.9),vec3(8.5,2.3,8.5),thuja);
+	float zweig = rauschen(gruppe);
+	vec3 p = ort * mix(vec3(25.0,20.0,25.0),vec3(36.0,13.0,36.0),thuja);
+	p.y += (p.x+p.z)*mix(0.30,0.60,thuja);
 	float detail = 1.0 - smoothstep(0.22,1.0,length(fwidth(p)));
 	float blatt = mix(0.5,rauschen(p),detail);
-	ALBEDO = mix(vec3(0.047,0.083,0.027),vec3(0.22,0.32,0.080),
-		smoothstep(0.22,0.81,0.46 * zweig + 0.54 * blatt));
-	ROUGHNESS = 0.89;
+	float licht = smoothstep(0.24,0.78,0.58*zweig+0.42*blatt);
+	vec3 gewicht = pow(abs(ausrichtung),vec3(4.0));
+	gewicht /= max(0.0001,gewicht.x+gewicht.y+gewicht.z);
+	// Blattgröße in Weltmetern, auch auf den schrägen Schultern der Hecke.
+	vec3 koordinaten = ort*mix(0.94,1.48,thuja);
+	vec3 muster = texture(kleinlaub,koordinaten.zy).rgb*gewicht.x
+		+ texture(kleinlaub,koordinaten.xz).rgb*gewicht.y
+		+ texture(kleinlaub,koordinaten.xy).rgb*gewicht.z;
+	float buche = 1.0-smoothstep(0.1,0.5,abs(UV.x-2.0));
+	if (buche>0.5) {
+		vec3 buchendetail = texture(breitlaub,koordinaten.zy*2.1).rgb*gewicht.x
+			+ texture(breitlaub,koordinaten.xz*2.1).rgb*gewicht.y
+			+ texture(breitlaub,koordinaten.xy*2.1).rgb*gewicht.z;
+		muster=mix(muster,buchendetail,0.45);
+	}
+	float adern = dot(muster,vec3(0.24,0.65,0.11));
+	vec3 laub = (COLOR.rgb*(0.30+2.75*adern) + muster*0.18)*mix(0.80,1.18,licht);
+	laub += vec3(0.040,0.018,0.004)*buche*smoothstep(0.58,0.77,blatt)*detail;
+	float schulter = max(0.0,ausrichtung.y);
+	float saeule = rauschen(ort*vec3(1.9,0.8,1.9));
+	ALBEDO = laub * mix(0.68,1.02,0.38*schulter+0.62*saeule);
+	ROUGHNESS = mix(0.82,0.92,thuja);
+	BACKLIGHT = laub*0.20;
 }

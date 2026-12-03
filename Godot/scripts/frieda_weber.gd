@@ -21,6 +21,14 @@ const FRONTEN := [
 # bekamen im Lauf der Zeit aber unterschiedliche Fenster und Dachausbauten.
 enum Fenster { HOLZ, OBERLICHT, TEILUNG, PANORAMA, SPROSSEN, ALU }
 const FENSTERFOLGE := [0,3,1,5,2,4,3, 1,3,0,2,5,4,3,1, 2,1,5,0, 3,0,4,2, 1,5,0,3]
+# Anstrich, Körnung und Sockelhöhe der benachbarten Reihenhäuser.
+const PUTZFARBEN := ["#eee9df", "#e5bf93", "#f2e4c9", "#cead94", "#ddd6c9", "#d7c8ac", "#c4cdc2", "#e9cbb8", "#d4bfae"]
+const ANSTRICHE := [2,0,1,4,7,2,0, 3,8,0,5,2,1,4,6, 0,2,7,4, 1,5,0,8, 2,0,1,4]
+const KOERNUNG := [0,2,1,2,0,1,0,1,2]
+const SOCKELHOEHE := [0.24,0.43,0.32,0.54,0.28,0.38,0.31,0.46,0.35]
+const SOCKELTON := ["#a9aaa1","#ad9079","#c6bba7","#968c80","#b5b0a6","#a0947c","#959c91","#b3a092","#ab9889"]
+enum Hecke { THUJA, LIGUSTER, HAINBUCHE, MISCHUNG }
+const HECKENLAUB := [Color("#527039"),Color("#588043"),Color("#697740"),Color("#71874b")]
 const RAHMEN := ["#74533d","#f4efe1","#c4c8bb","#deded3","#8a9786","#5a6161"]
 const FALZ := ["#4c372c","#c3beb0","#999e92","#adaea6","#687565","#414849"]
 const SOLARFELDER := [Vector2(227,1454),Vector2(251,1496),Vector2(267,1519),
@@ -148,7 +156,9 @@ func _physics_process(_delta: float) -> void:
 		elif farbe.begins_with("Putz"):
 			var mineral := ShaderMaterial.new()
 			mineral.shader = preload("res://shader/reihenhausputz.gdshader")
-			mineral.set_shader_parameter("anstrich",Color(farbe.trim_prefix("Putz")))
+			var nummer := farbe.trim_prefix("Putz").to_int()
+			mineral.set_shader_parameter("anstrich", Color(PUTZFARBEN[nummer]))
+			mineral.set_shader_parameter("koernigkeit", float(KOERNUNG[nummer]))
 			mineral.set_shader_parameter("putz",preload("res://texturen/putz.jpg"))
 			_modell._sammelnetz(self,_gruppen[farbe],mineral)
 		elif farbe == "Holzschalung":
@@ -175,6 +185,8 @@ func _physics_process(_delta: float) -> void:
 	if _hat_hecke:
 		var laub := ShaderMaterial.new()
 		laub.shader = preload("res://shader/schnitthecke.gdshader")
+		laub.set_shader_parameter("kleinlaub",preload("res://texturen/laub.jpg"))
+		laub.set_shader_parameter("breitlaub",preload("res://texturen/laub2.jpg"))
 		_gartennetz(_hecken,laub)
 	if _hat_zwerchdach:
 		var ziegel := StandardMaterial3D.new()
@@ -266,11 +278,20 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	var ort := Transform3D(achse, Vector3(m.x, fuss, m.y))
 	var breite := a.distance_to(b)
 	var farbe: String = ["#88715f","#54716c","#905f53","#928675","#4d6069","#706346"][i % 6]
-	var putz: String = "Putz" + ["#e4d1b7","#e5dcc6","#c8b4a0","#e8ded1","#b7c6bb","#d8c2ae","#d4d6ca"][i % 7]
+	var anstrich: int = ANSTRICHE[i]
+	var putz := "Putz%d" % anstrich
 	var tuer := -breite * (0.22 if i % 3 else -0.21)
 	var fenster := -tuer * 0.84
 	_teil(ort,Vector3(0,1.33,0.065),Vector3(breite-0.07,3.03,0.14),putz)
-	_teil(ort,Vector3(0,0.20,0.13),Vector3(breite-0.07,0.42,0.14),"#a69d8c")
+	var sockel: float = SOCKELHOEHE[anstrich]
+	_teil(ort, Vector3(0,sockel*0.5-0.025,0.13), Vector3(breite-0.07,sockel+0.05,0.14), SOCKELTON[anstrich])
+	if i in [2,7,12,17,24,25]:
+		# Heller abgesetzte Eingangsfassung, wie bei den warm gestrichenen Häusern.
+		for seite: float in [-1.0,1.0]:
+			_teil(ort,Vector3(tuer+0.61*seite,1.11,0.152),Vector3(0.16,2.22,0.055),"Putz0")
+		_teil(ort,Vector3(tuer,2.22,0.152),Vector3(1.38,0.18,0.055),"Putz0")
+	if i in [1,4,9,14,20,24]:
+		_teil(ort,Vector3(0,2.76,0.144),Vector3(breite-0.07,0.105,0.055),"Putz2")
 	_teil(ort,Vector3(tuer,1.05,0.18),Vector3(1.04,2.13,0.17),"#625e54")
 	_teil(ort,Vector3(tuer,1.04,0.275),Vector3(0.89,2.04,0.05),farbe)
 	_teil(ort,Vector3(tuer-0.13,1.44,0.31),Vector3(0.30,0.65,0.03),"Tuerglas")
@@ -689,7 +710,7 @@ func _zwerchgiebel(ort: Transform3D, breite: float, traufe: float) -> void:
 	var hinten := _boden(Vector2(hinterkante.x,hinterkante.z))-ort.origin.y
 	if not is_finite(hinten) or hinten<traufe+0.42:
 		return
-	_teil(ort,Vector3(0,traufe-0.05,0.09),Vector3(halb*2,1.42,0.19),"Putz#e9dfcc")
+	_teil(ort,Vector3(0,traufe-0.05,0.09),Vector3(halb*2,1.42,0.19),"Putz2")
 	# Senkrechte Putzfläche bis unter die Sparren, als Giebeldreieck aus einem Stück.
 	var giebel := SurfaceTool.new()
 	giebel.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -767,8 +788,19 @@ func _vorgarten(ort: Transform3D, breite: float, tuer: float, i: int) -> void:
 	var r := maxf(tuer + seite * 0.72, seite * (breite * 0.5 - 0.16))
 	var tiefe := rng.randf_range(1.75,2.52)
 	var mitte := (l + r) * 0.5
-	if i in [2,3,4,5,6,15,17,19,21]:
-		_schnitthecke(ort,l,r,tiefe+0.54,1.35+0.12*(i%4),rng)
+	# Die Zugänge bleiben offen. Einige Gärten enden am Drahtzaun, andere
+	# haben eine niedrige Hainbuche oder eine fast mannshohe Thuja.
+	match i:
+		2, 6, 19, 24:
+			_schnitthecke(ort,l,r,tiefe+0.48,1.67 if i==2 else 1.48,Hecke.THUJA,rng)
+		3, 15, 21:
+			_schnitthecke(ort,l+0.12,r-0.18,tiefe+0.40,0.88 if i==3 else 1.14,Hecke.LIGUSTER,rng)
+		4, 11, 17, 25:
+			_schnitthecke(ort,l+0.18,r,tiefe+0.43,1.12 if i==4 else 1.28,Hecke.HAINBUCHE,rng)
+		5, 8, 23:
+			var luecke := lerpf(l,r,0.57)
+			_schnitthecke(ort,l,luecke-0.38,tiefe+0.31,0.99,Hecke.MISCHUNG,rng)
+			_schnitthecke(ort,luecke+0.32,r,tiefe+0.49,1.20,Hecke.LIGUSTER,rng)
 	# Bodengleiche Einzelplatten, wahlweise zweireihig oder mit größeren Grasfugen.
 	var stein: String = ["#b4a892","#ab9582","#beb9a7","#a6a399","#b59a86"][stil]
 	for j in (8 if i in [0,1,6,14,21] else 6):
@@ -941,12 +973,18 @@ func _dreieck(a: Vector3,b: Vector3,c: Vector3,farbe: Color) -> void:
 	_hat_stauden = true
 
 
-func _schnitthecke(ort: Transform3D, links: float, rechts: float, z: float, h: float, rng: RandomNumberGenerator) -> void:
+func _schnitthecke(ort: Transform3D, links: float, rechts: float, z: float, h: float, art: Hecke, rng: RandomNumberGenerator) -> void:
 	# Abgeschrägte Schultern und unregelmäßige Triebspitzen am geschnittenen Laubkörper.
 	var profil := PackedVector2Array([Vector2(-0.32,0.05),Vector2(-0.37,0.68),
 		Vector2(-0.29,0.94),Vector2(-0.16,1.0),Vector2(0.19,0.99),
 		Vector2(0.31,0.92),Vector2(0.38,0.62),Vector2(0.32,0.04)])
 	var laenge := rechts-links
+	if laenge < 0.32:
+		return
+	var phase := rng.randf() * TAU
+	var breite: float = [0.95,1.23,1.08,1.32][art]
+	var wuchs: float = [0.055,0.14,0.10,0.22][art]
+	var farbe: Color = HECKENLAUB[art].srgb_to_linear()
 	var segmente := maxi(2,ceili(laenge/0.23))
 	var vorher := PackedVector3Array()
 	for j in segmente+1:
@@ -956,29 +994,39 @@ func _schnitthecke(ort: Transform3D, links: float, rechts: float, z: float, h: f
 			vorher.clear()
 			continue
 		var ring := PackedVector3Array()
+		var u := float(j)/segmente
+		var saum := sin(PI*u)
+		var gipfel := sin((x-links)*3.7+phase)*wuchs + sin((x-links)*1.7+phase)*wuchs*0.42
+		var endhoehe := 1.0 if art==Hecke.THUJA else 0.80+0.20*minf(saum*2.5,1.0)
 		for ecke in profil:
-			ring.append(fuss + ort.basis.z*(ecke.x+rng.randf_range(-0.045,0.045))
-				+ Vector3.UP*(ecke.y*h+rng.randf_range(-0.035,0.035)))
+			var schulter := ecke.x * breite
+			if art!=Hecke.THUJA:
+				schulter *= 1.0-0.43*ecke.y*ecke.y + 0.11*sin(4.1*x+phase)
+			var hoehe := ecke.y * (h*endhoehe+gipfel)
+			ring.append(fuss + ort.basis.z*(schulter+rng.randf_range(-0.037,0.037))
+					+ Vector3.UP*(hoehe+rng.randf_range(-0.032,0.032)))
 		if j in [0,segmente]:
 			for k in range(1,ring.size()-1):
-				_heckenflaeche(ring[0],ring[k],ring[k+1],ort.basis.x*(-1 if j==0 else 1))
+				_heckenflaeche(ring[0],ring[k],ring[k+1],ort.basis.x*(-1 if j==0 else 1),farbe,art)
 		if not vorher.is_empty():
 			for k in range(profil.size()-1):
 				var normal := (ort.basis.z*((profil[k].x+profil[k+1].x)*1.4)
 					+Vector3.UP*maxf(0,(profil[k].y+profil[k+1].y)*0.5-0.65)).normalized()
-				_heckenflaeche(vorher[k],ring[k],ring[k+1],normal)
-				_heckenflaeche(vorher[k],ring[k+1],vorher[k+1],normal)
+				_heckenflaeche(vorher[k],ring[k],ring[k+1],normal,farbe,art)
+				_heckenflaeche(vorher[k],ring[k+1],vorher[k+1],normal,farbe,art)
 			for k in 7:
-				var ast := rng.randi_range(3,6)
+				var ast := rng.randi_range(2,6)
 				var p := vorher[ast].lerp(ring[ast],rng.randf()).lerp(ring[ast+1],rng.randf())
-				var blatt := ort.basis.x*rng.randf_range(0.022,0.043)
-				_dreieck(p-blatt,p+blatt,p+ort.basis.z*0.07+Vector3.UP*0.087,Color("#84944c").lerp(Color("#526b42"),rng.randf()))
+				var blatt := ort.basis.x*rng.randf_range(0.010,0.024)
+				_dreieck(p-blatt,p+blatt,p+ort.basis.z*0.035+Vector3.UP*0.045,HECKENLAUB[art].lerp(Color("#c5b96b"),rng.randf_range(0.07,0.35)))
 		vorher = ring
 
 
-func _heckenflaeche(a: Vector3,b: Vector3,c: Vector3,normal: Vector3) -> void:
+func _heckenflaeche(a: Vector3,b: Vector3,c: Vector3,normal: Vector3,farbe: Color,art: Hecke) -> void:
 	var ecken := [a,c,b] if (b-a).cross(c-a).dot(normal)>0.0 else [a,b,c]
 	for p: Vector3 in ecken:
+		_hecken.set_color(farbe)
+		_hecken.set_uv(Vector2(float(art),0))
 		_hecken.set_normal(normal)
 		_hecken.add_vertex(p)
 	_hat_hecke = true

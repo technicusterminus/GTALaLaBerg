@@ -15,7 +15,7 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 	var vor := auto.vorwaerts()
 	var ort := auto.position_jetzt()
 	var beste := ABSTAND_AUTO
-	for a: Verkehrsauto in auto.get_tree().get_nodes_in_group("verkehrsauto"):
+	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, ABSTAND_AUTO):
 		if a == auto or a.geparkt or a == ausser:
 			continue
 		var diff := a.position_jetzt() - ort
@@ -148,13 +148,12 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 	var ort := auto.position_jetzt()
 	var bestes: Node3D = null
 	var beste := 14.0
-	var kandidaten: Array = []
-	for a: Verkehrsauto in auto.get_tree().get_nodes_in_group("verkehrsauto"):
-		if a != auto and not a.geparkt:
-			kandidaten.append(a)
+	var kandidaten: Array = Verkehrsauto.umgebung(ort, 15.0) if absf(vor.y) < 0.000001 else auto.get_tree().get_nodes_in_group("verkehrsauto")
 	if Verkehrsauto.fokus != null:
 		kandidaten.append(Verkehrsauto.fokus)
 	for k: Node3D in kandidaten:
+		if k == auto or (k is Verkehrsauto and k.geparkt):
+			continue
 		var p: Vector3 = k.position_jetzt() if k is Verkehrsauto else k.global_position
 		var diff := p - ort
 		var voraus := diff.dot(vor)
@@ -175,7 +174,7 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 static func gegenverkehr(auto: Verkehrsauto, weite: float) -> bool:
 	var vor := auto.vorwaerts()
 	var ort := auto.position_jetzt()
-	for a: Verkehrsauto in auto.get_tree().get_nodes_in_group("verkehrsauto"):
+	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, weite):
 		if a == auto or a.geparkt:
 			continue
 		var diff := a.position_jetzt() - ort
