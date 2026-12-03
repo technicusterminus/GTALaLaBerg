@@ -20,6 +20,7 @@ var _wiese := {}                     ## Sektorwurzel -> {Vector2i: Array [a, b, 
 var _hart := {}                      ## Sektorwurzel -> {Vector2i: Array [a, b, c]}
 var _zellen := {}                    ## Vector2i -> MultiMeshInstance3D
 var _netz: ArrayMesh
+var _fernnetz: ArrayMesh
 var _material: ShaderMaterial
 var _uhr := 0.0
 
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_material = ShaderMaterial.new()
 	_material.shader = preload("res://shader/gras.gdshader")
 	_netz = _baue_bueschel()
+	_fernnetz = _baue_bueschel(true)
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
@@ -35,20 +37,10 @@ func _sektor_bereit(id: String) -> void:
 	var wurzel := stadt.wurzel_von(id)
 	if wurzel == null:
 		return
-	var inst: MeshInstance3D = null
-	for k in wurzel.get_children():
-		if k is MeshInstance3D:
-			inst = k
-			break
-	if inst == null or not inst.mesh is ArrayMesh:
-		return
 	var wiese := {}
 	var hart := {}
-	var netz := inst.mesh as ArrayMesh
-	for s in netz.get_surface_count():
-		var m := netz.surface_get_material(s) as ShaderMaterial
-		if m == null:
-			continue
+	for abschnitt: Array in wurzel.get_meta(&"bodenabschnitte", []):
+		var m: ShaderMaterial = abschnitt[0]
 		var stil = m.get_shader_parameter("stil")
 		var stil_i := 0 if stil == null else int(stil)
 		var farbe = m.get_shader_parameter("farbe")
@@ -66,9 +58,8 @@ func _sektor_bereit(id: String) -> void:
 		if not ist_wiese and not ist_hart:
 			continue
 		var fahrbahn: bool = m.get_shader_parameter("streckenfahrbahn") == true
-		var a := netz.surface_get_arrays(s)
-		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var pos: PackedVector3Array = abschnitt[1]
+		var idx: PackedInt32Array = abschnitt[2]
 		for i in range(0, idx.size() - 2, 3):
 			var p0 := pos[idx[i]]
 			var p1 := pos[idx[i + 1]]
@@ -130,12 +121,20 @@ func _process(_delta: float) -> void:
 	# Zu weit weg: raeumen.
 	for k: Vector2i in _zellen.keys():
 		var zm := (Vector2(k) + Vector2(0.5, 0.5)) * ZELLE
-		if zm.distance_to(Vector2(hier.x, hier.z)) > WEIT + ZELLE:
-			var mi: MultiMeshInstance3D = _zellen[k]
+		var abstand := zm.distance_to(Vector2(hier.x, hier.z))
+		var mi: MultiMeshInstance3D = _zellen[k]
+		if abstand > WEIT + ZELLE:
 			if is_instance_valid(mi):
 				bueschel_zahl -= mi.multimesh.instance_count
 				mi.queue_free()
 			_zellen.erase(k)
+		elif is_instance_valid(mi):
+			# Aus der Ferne bleibt die Silhouette jedes einzelnen Halms erhalten.
+			# Getrennte Schwellen verhindern ein Flackern beim Vorbeifahren.
+			if abstand > 17.0 and mi.multimesh.mesh != _fernnetz:
+				mi.multimesh.mesh = _fernnetz
+			elif abstand < 14.0 and mi.multimesh.mesh != _netz:
+				mi.multimesh.mesh = _netz
 	# Fehlende Zellen in der Naehe fuellen, die naechsten zuerst.
 	var neu: Array = []
 	for dx in range(-r, r + 1):
@@ -247,7 +246,7 @@ func _wiesenhoehe(p: Vector2) -> float:
 
 ## Ein Bueschel: zehn Halme, schmal zulaufend, nach aussen gebogen. Vertexfarbe r: 0 unten,
 ## 1 an der Spitze (fuer Farbverlauf und Wind im Shader). Hoehe um 0,18 m.
-func _baue_bueschel() -> ArrayMesh:
+func _baue_bueschel(fern := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
@@ -261,6 +260,11 @@ func _baue_bueschel() -> ArrayMesh:
 		var h := rng.randf_range(0.07, 0.17)
 		var neig := rng.randf_range(0.15, 0.55)
 		var breite := rng.randf_range(0.008, 0.014)
+		if fern:
+			var spitze := fuss + Vector3.UP * h + richtung * neig * h
+			_dreieck(st, fuss - quer * breite, fuss + quer * breite, spitze,
+					0.0, 0.0, 1.0, quer.cross(Vector3.UP).normalized())
+			continue
 		var punkte: Array[Vector3] = []
 		var t_werte := [0.0, 0.45, 0.8, 1.0]
 		for t: float in t_werte:

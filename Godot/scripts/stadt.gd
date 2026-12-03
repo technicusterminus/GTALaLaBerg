@@ -253,6 +253,7 @@ func _baue_sektor(d: Dictionary) -> void:
 
 	const Inselbad := preload("res://scripts/inselbad.gd")
 	var badwege := {}
+	var bodenabschnitte: Array = []
 	var sichtwaende := PackedVector3Array()
 	var wandindizes := PackedInt32Array()
 	for i in d["abschnitte"].size():
@@ -327,8 +328,10 @@ func _baue_sektor(d: Dictionary) -> void:
 				wandindizes.append(versatz+indizes[j])
 				wandindizes.append(versatz+indizes[j+1])
 				wandindizes.append(versatz+indizes[j+2])
-		netz.surface_set_material(0, _material(meta["a"], meta["c"], a.has("uv"), k,
-				String(meta.get("n", "")).begins_with("LoD2_")))
+		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
+				String(meta.get("n", "")).begins_with("LoD2_"))
+		netz.surface_set_material(0, material)
+		bodenabschnitte.append([material, a.pos, indizes])
 		var instanz := MeshInstance3D.new()
 		instanz.mesh = netz
 		instanz.visibility_range_end = SICHTWEITE
@@ -392,7 +395,11 @@ func _baue_sektor(d: Dictionary) -> void:
 			bruecken.baue(wurzel, profil)
 	add_child(wurzel)
 	_geladen[id] = wurzel
+	# Das Grünsystem liest alle sichtbaren Bodenflächen aus den CPU-Daten.
+	# Nach den synchronen Lade-Ereignissen kann der Sektor die Arrays freigeben.
+	wurzel.set_meta(&"bodenabschnitte", bodenabschnitte)
 	sektor_bereit.emit(id)
+	wurzel.remove_meta(&"bodenabschnitte")
 
 
 ## Zwei Handschriften: die Innenstadt (shader/stadt.gdshader, alles aus der

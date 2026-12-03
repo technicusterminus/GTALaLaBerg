@@ -17,6 +17,7 @@ var welt: Node3D
 var wagen: VehicleBody3D
 var bildordner := ""
 var ok := true
+var wiese_gesehen := false
 
 
 func _initialize() -> void:
@@ -73,7 +74,8 @@ func _pruefe() -> void:
 	welt._unhandled_input(klick)
 	maus_frei = maus_frei and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
 	print("FAHRTEST Ausstieg volle Aufloesung=", nativ, " Maus frei=", maus_frei)
-	ok = ok and nativ and maus_frei
+	print("FAHRTEST Gras an der Strecke=", wiese_gesehen)
+	ok = ok and nativ and maus_frei and wiese_gesehen
 	if not bildordner.is_empty():
 		await _fotografiere()
 	welt.stadt.fokus = null
@@ -137,11 +139,13 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 		bildzeiten.append(sekunden)
 		weg = start.distance_to(Vector2(wagen.position.x, wagen.position.z))
 	Input.action_release("vorwaerts")
+	var bueschel: int = welt.gras.bueschel_zahl
+	wiese_gesehen = wiese_gesehen or bueschel > 0
 	bildzeiten.sort()
 	var p95 := bildzeiten[ceili(bildzeiten.size() * 0.95) - 1]
 	print("FAHRTEST ", abschnitt, " Meter=", snappedf(weg, 0.1),
 			" FPS=", snappedf(bildzeiten.size() / dauer, 0.1), " P95_ms=", snappedf(p95 * 1000.0, 0.1),
-			" Skala=", root.scaling_3d_scale)
+			" Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
 	ok = ok and weg >= 48.0
 	if not bildordner.is_empty():
 		_speichere("Fahrt-" + abschnitt)
