@@ -3,12 +3,14 @@
 // Kraeftiges Blau im Zenit, heller am Horizont, Sonne mit Hof, Haufenwolken mit
 // heller Oberseite und grauerer Unterseite, die langsam ziehen.
 shader_type sky;
+render_mode use_half_res_pass;
 
 uniform vec3 zenit : source_color = vec3(0.12, 0.33, 0.78);
 uniform vec3 horizont : source_color = vec3(0.60, 0.75, 0.93);
 uniform vec3 boden : source_color = vec3(0.32, 0.30, 0.27);
 uniform float wolken_menge : hint_range(0.0, 1.0) = 0.45;
 // Helligkeit der Wolken (scripts/wetter.gd): 1 am Tag, dunkel bei Regen und in der Nacht.
+uniform float wolkenzeit = 0.0;
 uniform float wolken_licht = 1.0;
 
 float hash(vec2 p) {
@@ -33,28 +35,20 @@ float fbm(vec2 p) {
 	return s;
 }
 
-void sky() {
-	vec3 d = EYEDIR;
+vec3 wolkenhimmel(vec3 d) {
+	float sonnig = smoothstep(0.3, 1.2, LIGHT0_ENERGY);
 	float h = clamp(d.y, 0.0, 1.0);
 	vec3 c = mix(horizont, zenit, pow(h, 0.45));
 	if (d.y < 0.0) {
 		c = mix(horizont * 0.9, boden, clamp(-d.y * 5.0, 0.0, 1.0));
 	}
-	// Sonne: scharfe Scheibe und ein weicher Hof.
-	float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
-	vec3 sonne = LIGHT0_COLOR * LIGHT0_ENERGY;
-	// Der Hof gehoert zur Sonne; der Mond (schwaches Licht) bleibt eine kleine Scheibe.
-	float sonnig = smoothstep(0.3, 1.2, LIGHT0_ENERGY);
-	// Die Sonne als grosse, ueberstrahlte Scheibe; der Mond klein (ein halbes Grad) und klar.
-	c += sonne * (pow(s, mix(25000.0, 7000.0, sonnig)) * mix(9.0, 40.0, sonnig) + pow(s, 12.0) * 0.18 * sonnig);
-
 	// Wolken auf einer gedachten Ebene ueber der Stadt; zum Horizont hin
 	// gedraengt und blasser, wie in echt.
 	if (d.y > 0.0) {
 		// Hochliegende Schleier und niedrigere Haufenwolken ziehen verschieden schnell.
 		vec2 ebene = d.xz / (0.10 + d.y);
-		vec2 uv = ebene*1.42 + TIME*vec2(0.005,0.0021);
-		float schleier = fbm(ebene*vec2(0.61,2.62)+TIME*vec2(0.0011,0.0018)+17.3);
+		vec2 uv = ebene*1.42 + wolkenzeit*vec2(0.005,0.0021);
+		float schleier = fbm(ebene*vec2(0.61,2.62)+wolkenzeit*vec2(0.0011,0.0018)+17.3);
 		float hoch = smoothstep(0.49,0.73,schleier)*smoothstep(0.04,0.35,h);
 		c = mix(c,vec3(0.78,0.84,0.96)*wolken_licht,hoch*0.22);
 		float relief = fbm(uv);
@@ -68,5 +62,22 @@ void sky() {
 		dichte = max(dichte,smoothstep(0.80,1.0,wolken_menge)*(0.77+0.23*relief));
 		c = mix(c,wolke,dichte*smoothstep(0.01,0.18,h));
 	}
-	COLOR = c;
+	return c;
+}
+
+void sky() {
+	if (AT_HALF_RES_PASS) {
+		COLOR = wolkenhimmel(EYEDIR);
+	} else {
+		vec3 d = EYEDIR;
+		vec3 c = HALF_RES_COLOR.rgb;
+		// Sonne: scharfe Scheibe und ein weicher Hof.
+		float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
+		vec3 sonne = LIGHT0_COLOR * LIGHT0_ENERGY;
+		// Der Hof gehoert zur Sonne; der Mond (schwaches Licht) bleibt eine kleine Scheibe.
+		float sonnig = smoothstep(0.3, 1.2, LIGHT0_ENERGY);
+		// Die Sonne als grosse, ueberstrahlte Scheibe; der Mond klein (ein halbes Grad) und klar.
+		c += sonne * (pow(s, mix(25000.0, 7000.0, sonnig)) * mix(9.0, 40.0, sonnig) + pow(s, 12.0) * 0.18 * sonnig);
+		COLOR = c;
+	}
 }

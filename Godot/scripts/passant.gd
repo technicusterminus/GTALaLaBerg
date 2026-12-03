@@ -38,7 +38,9 @@ var _versatz := Vector3.ZERO   ## seitliches Ausweichen vor Autos
 var _takt_versatz := 0
 var _tempo_jetzt := 0.0   ## m/s, fuer Schritte (stadtklang.gd)
 var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
-static var _autos: Array = []
+const VERKEHRSZELLE := 24.0
+const AUSWEICHRADIUS := 9.0
+static var _autos_im_umfeld := {}
 static var _autos_schritt := -1
 var _versatz_ziel := Vector3.ZERO
 var _stolpert_bis := 0.0
@@ -350,33 +352,48 @@ func in_panik() -> bool:
 
 ## Naht ein Auto schnell, tritt die Figur zur Seite (weg von seiner Fahrlinie).
 func _weiche_aus() -> void:
-	# Nur alle vier Physikschritte, je Passant versetzt; die Wagenliste holt nur der erste
-	# Passant eines Schritts (sonst fragten 200 Passanten je Schritt alle 70 Autos ab).
 	if (Engine.get_physics_frames() + _takt_versatz) % 4 != 0:
 		return
 	if Engine.get_physics_frames() != _autos_schritt:
 		_autos_schritt = Engine.get_physics_frames()
-		_autos = get_tree().get_nodes_in_group("verkehrsauto") + get_tree().get_nodes_in_group("auto")
+		_autos_im_umfeld.clear()
+		# Pro Physikschritt einmal eintragen, welche bewegten Wagen man aus jeder
+		# Zelle erreichen kann. Ein Wagen am Zellrand ist auf beiden Seiten sichtbar.
+		for auto: Node3D in get_tree().get_nodes_in_group("verkehrsauto") + get_tree().get_nodes_in_group("auto"):
+			var v: Vector3 = auto.geschwindigkeit_ms()
+			if v.length_squared() < 9.0:
+				continue
+			var p := Vector2(auto.global_position.x, auto.global_position.z)
+			var rand := Vector2.ONE * AUSWEICHRADIUS
+			var anfang := Vector2i(((p - rand) / VERKEHRSZELLE).floor())
+			var ende := Vector2i(((p + rand) / VERKEHRSZELLE).floor())
+			for z in range(anfang.y, ende.y + 1):
+				for x in range(anfang.x, ende.x + 1):
+					var zelle := Vector2i(x, z)
+					if not _autos_im_umfeld.has(zelle):
+						_autos_im_umfeld[zelle] = []
+					_autos_im_umfeld[zelle].append(auto)
 	_versatz_ziel = Vector3.ZERO
 	var hier := global_position
-	for a: Node3D in _autos:
+	var eigene_zelle := Vector2i((Vector2(hier.x, hier.z) / VERKEHRSZELLE).floor())
+	if not _autos_im_umfeld.has(eigene_zelle):
+		return
+	for a: Node3D in _autos_im_umfeld[eigene_zelle]:
 		if not is_instance_valid(a):
 			continue
 		var zu_mir := hier - a.global_position
-		if absf(zu_mir.x) > 9.0 or absf(zu_mir.z) > 9.0 or absf(zu_mir.y) > 3.0:
+		if absf(zu_mir.y) > 3.0:
 			continue
 		var flach := Vector3(zu_mir.x, 0, zu_mir.z)
-		if flach.length() > 9.0:
+		if flach.length_squared() > AUSWEICHRADIUS * AUSWEICHRADIUS:
 			continue
 		var v: Vector3 = a.geschwindigkeit_ms()
-		if v.length() < 3.0:
+		var fahrt := Vector3(v.x, 0, v.z).normalized()
+		if fahrt.dot(flach.normalized()) < 0.3:
 			continue
-			var fahrt := Vector3(v.x, 0, v.z).normalized()
-			if fahrt.dot(flach.normalized()) < 0.3:
-				continue   # faehrt nicht auf mich zu
-			var quer := Vector3(-fahrt.z, 0, fahrt.x)
-			_versatz_ziel = quer * (1.8 if quer.dot(flach) >= 0.0 else -1.8)
-			return
+		var quer := Vector3(-fahrt.z, 0, fahrt.x)
+		_versatz_ziel = quer * (1.8 if quer.dot(flach) >= 0.0 else -1.8)
+		return
 
 
 func ist_ausgeschaltet() -> bool:

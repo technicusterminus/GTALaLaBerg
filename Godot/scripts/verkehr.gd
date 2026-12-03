@@ -5,7 +5,7 @@ extends Node3D
 ## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
 const PARKRASTER := 80.0
-const PARKNAH := 105.0
+const PARKNAH := 83.0
 const PARKSICHT := 380.0
 const PLATZWEGE := [
 	[Vector3(-25, 7.685, 31), Vector3(-24, 7.658, 20), Vector3(-15, 8.201, 11),

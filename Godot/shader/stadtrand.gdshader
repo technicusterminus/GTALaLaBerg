@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shader/stadtstrecke.gdshaderinc"
+#include "res://shader/wohndach.gdshaderinc"
 #include "res://shader/rueckweg.gdshaderinc"
 #include "res://shader/garagenasphalt.gdshaderinc"
 
@@ -616,6 +617,7 @@ void fragment() {
 	}
 
 	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
+	if (ist_dach) { c=deckung_im_wohnhof(c,welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);

@@ -34,6 +34,8 @@ var himmel: ShaderMaterial
 var _tropfen: GPUParticles3D
 var _klang: AudioStreamPlayer
 var _schatten := true
+var _lichttakt := 0.0
+var _wolkenzeit := 0.0
 
 
 func richte_ein(s: DirectionalLight3D, e: Environment, h: ShaderMaterial) -> void:
@@ -100,7 +102,13 @@ func _process(delta: float) -> void:
 		naesse = minf(1.0, naesse + delta * 0.02 * regen)
 	else:
 		naesse = maxf(0.0, naesse - delta * 0.004)
-	_stelle()
+	_wolkenzeit += delta
+	_lichttakt += delta
+	# Schatten, Umgebungslicht und Reflexionshimmel ändern sich viel langsamer
+	# als das Fahrzeug. Regentropfen folgen der Kamera weiterhin in jedem Bild.
+	if _lichttakt >= 0.25:
+		_lichttakt = fmod(_lichttakt,0.25)
+		_stelle()
 	_regen_folgen()
 
 
@@ -122,6 +130,7 @@ func sonnenstand() -> Array:
 func _stelle() -> void:
 	if sonne == null:
 		return
+	himmel.set_shader_parameter("wolkenzeit", _wolkenzeit)
 	var stand := sonnenstand()
 	var zur_sonne: Vector3 = stand[0]
 	var hoehe: float = stand[1]

@@ -49,6 +49,7 @@ var _rauchtest := false
 var _filmtest := false
 var _film_bilder := 0
 var _spielbild := false
+var _bildtempo := preload("res://scripts/bildtempo.gd").new()
 var _boden_y := 0.0
 var _bildpfad := ""
 var _rauch_zeit := 0.0
@@ -141,7 +142,7 @@ func _ready() -> void:
 	elif "--fpsmessung" in OS.get_cmdline_user_args():
 		_fps_messung()
 	else:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Kamera.mausfang(true)
 
 
 ## Wer gerade gesteuert wird (Figur oder Wagen): darauf schauen Stadt, Polizei,
@@ -289,7 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_aussteigen()
 	elif event is InputEventMouseButton and event.pressed and not karte.menue_offen \
 			and not karte.voll:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Kamera.mausfang(true)
 
 
 func _einsteigen() -> void:
@@ -462,6 +463,7 @@ func _aussteigen() -> void:
 
 
 func _process(delta: float) -> void:
+	_bildtempo.aktualisiere(get_viewport(), wetter, aktuelles_auto != null or aktuelles_sonder != null or not zugtuer.is_empty())
 	if not zugtuer.is_empty():
 		var vorwaerts: Vector3 = -bahn.wagen[0].global_basis.z
 		spieler.velocity = vorwaerts * bahn.richtung * bahn.tempo
@@ -637,6 +639,7 @@ func _umgebung() -> void:
 	var sky := Sky.new()
 	sky.sky_material = himmel
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -684,10 +687,11 @@ func _umgebung() -> void:
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
 	sonne.directional_shadow_max_distance = 140.0
 	sonne.directional_shadow_blend_splits = true
+	sonne.directional_shadow_split_1 = 0.30
 	sonne.light_color = Color(1.0, 0.96, 0.90)
 	sonne.light_energy = 1.75
-	# Harte, klare Schatten mit vier Kaskaden: scharf in der Naehe, bis 250 m.
-	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	# Zwei Schattenbereiche halten die Konturen auf Straßenhöhe bei 140 m Reichweite scharf.
+	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sonne.shadow_blur = 0.6
 	add_child(sonne)
 	# Tageszeit und Wetter stellen Sonne, Himmel und Umgebung von nun an selbst.

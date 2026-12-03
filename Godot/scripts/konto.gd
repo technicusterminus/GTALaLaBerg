@@ -21,6 +21,9 @@ func _ready() -> void:
 	_pruefung = "--rauchtest" in args or "--filmtest" in args
 	if _pruefung:
 		_pfad = "user://spielstand_test.json"
+	elif "--testkonto" in args:
+		_pruefung = true
+		_pfad = ""  # Verdeckte Fahrten laufen mit einem flüchtigen Konto.
 	_stand = _leer()
 	if not _pruefung and FileAccess.file_exists(_pfad):
 		var gelesen = JSON.parse_string(FileAccess.get_file_as_string(_pfad))
@@ -42,6 +45,8 @@ func _leer() -> Dictionary:
 
 
 func speichere() -> void:
+	if _pfad.is_empty():
+		return
 	var f := FileAccess.open(_pfad, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(_stand))

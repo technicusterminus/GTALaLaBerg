@@ -161,3 +161,19 @@ git lfs install
 ```
 
 ***
+
+## Godot unter Windows verdeckt testen
+
+Für einen Test mit echter Grafikausgabe startet dieser Aufruf das Spiel auf einem separaten, unsichtbaren Windows-Desktop. Die Maus bleibt im aktuellen Programm. Den Pfad zur eigenen Godot-4.5-Programmdatei anpassen.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "C:\Godot\Godot_v4.5.1-stable_win64.exe" --path Godot -- --fpsmessung
+```
+
+Für eine Fahrt über Breslauer Straße, Karolinenbrücke und Altstadt mit Bildzeiten und sechs Spielbildern:
+
+```powershell
+python Tools/teste_godot_verdeckt.py "C:\Godot\Godot_v4.5.1-stable_win64.exe" --path Godot --resolution 1280x720 -s res://pruefung/stadtfahrt.gd -- --bilder=user://fahrtbilder
+```
+
+Für reine Spielablauftests reicht Godots Option `--headless`. Beim normalen Spielstart bleibt die gewohnte Maussteuerung aktiv.

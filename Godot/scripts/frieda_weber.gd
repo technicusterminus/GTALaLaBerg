@@ -17,6 +17,48 @@ const FRONTEN := [
 	Vector4(-1694.99,30.56,-1692.64,37.67), Vector4(-1692.64,37.67,-1690.31,44.75),
 	Vector4(-1690.31,44.75,-1687.96,51.86), Vector4(-1687.96,51.86,-1685.59,59.01)
 ]
+# Reihenfolge wie FRONTEN. Benachbarte Haushälften teilen Traufe und Grundriss,
+# bekamen im Lauf der Zeit aber unterschiedliche Fenster und Dachausbauten.
+enum Fenster { HOLZ, OBERLICHT, TEILUNG, PANORAMA, SPROSSEN, ALU }
+const FENSTERFOLGE := [0,3,1,5,2,4,3, 1,3,0,2,5,4,3,1, 2,1,5,0, 3,0,4,2, 1,5,0,3]
+const RAHMEN := ["#74533d","#f4efe1","#c4c8bb","#deded3","#8a9786","#5a6161"]
+const FALZ := ["#4c372c","#c3beb0","#999e92","#adaea6","#687565","#414849"]
+const SOLARFELDER := [Vector2(227,1454),Vector2(251,1496),Vector2(267,1519),
+	Vector2(183,1631),Vector2(196,1656),Vector2(89,1686),Vector2(317,1602)]
+const DECKUNGEN := ["#b76c49","#976049","#be754e","#9e5541","#925740","#bc7855","#a25d47",
+	"#995c46","#b46b49","#a45d41","#b77a5d","#9b6d57","#996045","#b66648","#ac7158",
+	"#a65d43","#ad7154","#ad6550","#81584b","#ad6748","#b47652","#96553f","#ab6952",
+	"#ac7356","#815e52","#b66b49","#a15c45"]
+static var _dachkarte: ImageTexture
+
+
+static func dachkarte() -> Texture2D:
+	if _dachkarte != null:
+		return _dachkarte
+	const PIXEL := 0.25
+	const URSPRUNG := Vector2(-1712,-56)
+	var bild := Image.create(512,512,false,Image.FORMAT_RGBA8)
+	for i in FRONTEN.size():
+		var f: Vector4 = FRONTEN[i]
+		var a := Vector2(f.x,f.y)
+		var b := Vector2(f.z,f.w)
+		var weg := a.direction_to(b)
+		var innen := Vector2(weg.y,-weg.x)
+		var breite := a.distance_to(b)
+		var bereich := Rect2(a,Vector2.ZERO).expand(b).expand(a+innen*12.0).expand(b+innen*12.0).grow(0.6)
+		var farbe := Color(DECKUNGEN[i])
+		for z in range(maxi(0,floori((bereich.position.y-URSPRUNG.y)/PIXEL)),mini(512,ceili((bereich.end.y-URSPRUNG.y)/PIXEL))):
+			for x in range(maxi(0,floori((bereich.position.x-URSPRUNG.x)/PIXEL)),mini(512,ceili((bereich.end.x-URSPRUNG.x)/PIXEL))):
+				var rel := URSPRUNG+(Vector2(x,z)+Vector2(0.5,0.5))*PIXEL-a
+				var laengs := rel.dot(weg)
+				var tiefe := rel.dot(innen)
+				if laengs>=0.0 and laengs<breite and tiefe>=-0.44 and tiefe<11.75:
+					bild.set_pixel(x,z,farbe)
+	bild.generate_mipmaps()
+	_dachkarte=ImageTexture.create_from_image(bild)
+	return _dachkarte
+
+
 const GEHOELZ := [Vector2(109,1341),Vector2(136,1354),Vector2(163,1351),Vector2(190,1372),
 	Vector2(213,1352),Vector2(226,1387),Vector2(229,1338),Vector2(282,1371),Vector2(281,1409),
 	Vector2(298,1432),Vector2(314,1455),Vector2(326,1483),Vector2(332,1513),Vector2(345,1535),
@@ -92,12 +134,17 @@ func _physics_process(_delta: float) -> void:
 			if is_finite(y):
 				_busche(Vector3(p.x, y, p.y), 1.5 + i % 3 * 0.35, 1.4 + i % 4 * 0.28, i)
 	_dachmodule()
+	_bauteilfarben()
 	for farbe: String in _gruppen:
+		if farbe.begins_with("#"):
+			continue
 		if farbe in ["Fensterglas","Tuerglas"]:
 			var glas := ShaderMaterial.new()
 			glas.shader = preload("res://shader/wohnfenster.gdshader")
 			glas.set_shader_parameter("strukturglas",farbe == "Tuerglas")
 			_modell._sammelnetz(self, _gruppen[farbe], glas)
+		elif farbe == "Dachglas":
+			_modell._sammelnetz(self,_gruppen[farbe],Brueckenmodell._material("#647d86",0.16,0.28))
 		elif farbe.begins_with("Putz"):
 			var mineral := ShaderMaterial.new()
 			mineral.shader = preload("res://shader/reihenhausputz.gdshader")
@@ -239,13 +286,11 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 		_teil(ort,Vector3(tuer,2.20,0.26),Vector3(1.14,0.13,0.19),"#c6af92")
 	else:
 		_teil(ort,Vector3(tuer,2.27,0.46),Vector3(1.55,0.11,0.89),farbe)
-	var fw := clampf(breite * 0.30, 0.91, 1.80)
-	_teil(ort,Vector3(fenster,1.59,0.18),Vector3(fw,1.24,0.12),"#ede4cf")
-	_teil(ort,Vector3(fenster,1.59,0.257),Vector3(fw-0.13,1.10,0.05),"Fensterglas")
-	_teil(ort,Vector3(fenster+fw*0.12,1.59,0.301),Vector3(0.052,1.14,0.045),"#dbd7c7")
-	_teil(ort,Vector3(fenster,0.94,0.31),Vector3(fw+0.14,0.08,0.35),"#bcb4a4")
-	if i % 3 == 0:
-		_teil(ort,Vector3(fenster,1.99,0.30),Vector3(fw-0.10,0.26,0.063),"#c3b59c")
+	var typ: Fenster = FENSTERFOLGE[i]
+	var fw := minf(breite * 0.39, [1.42,1.28,1.77,2.02,1.48,1.62][typ])
+	var fh: float = [1.39,1.64,1.25,1.12,1.40,1.31][typ]
+	var bruestung := 0.91 if typ != Fenster.PANORAMA else 0.78
+	_wohnfenster(ort,fenster,bruestung+fh/2,fw,fh,typ)
 	_teil(ort,Vector3(tuer+0.68,1.12,0.26),Vector3(0.24,0.27,0.13),"#565e5b")
 	_vorgarten(ort,breite,tuer,i)
 	_obergeschoss(ort,breite,putz,i)
@@ -493,8 +538,15 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 	var hoehe := clampf(dach - ort.origin.y - 0.43, 3.0, 6.18)
 	if hoehe < 4.75:
 		return
-	if i in [0,2,5,15,19,21,23,25,26]:
+	if i in [0,5,15,21,23,26]:
 		_zwerchgiebel(ort,breite,dach-ort.origin.y)
+	elif i in [2,9,19,25]:
+		_schleppgaube(ort,breite)
+	elif i in [1,3,4,6,7,10,11,13,16,17,20,22,24]:
+		var paar := i in [3,10,16,24]
+		_dachfenster(ort,-0.52 if paar else breite*0.17)
+		if paar:
+			_dachfenster(ort,0.52)
 	_teil(ort,Vector3(0,hoehe+0.045,0.155),Vector3(breite,0.097,0.15),"#817c6e")
 	if i % 3 == 0:
 		var rohr := breite * 0.5 - 0.12
@@ -503,13 +555,21 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 			_teil(ort,Vector3(rohr,hoehe*anteil,0.217),Vector3(0.103,0.038,0.11),"#696c64")
 	var basis := 2.84
 	_teil(ort,Vector3(0,(basis+hoehe)*0.5,0.062),Vector3(breite-0.068,hoehe-basis,0.145),putz)
-	var anzahl := 3 if breite > 6.4 else 2
+	var typ: Fenster = FENSTERFOLGE[i]
+	var anzahl := 3 if breite > 6.4 and typ != Fenster.PANORAMA else 2
 	var spannweite := breite * 0.83
 	for j in anzahl:
 		var x := ((j+0.5)/anzahl-0.5)*spannweite
 		var y := basis + (hoehe-basis)*0.52
 		var fw := minf(1.42,spannweite/anzahl*0.67)
 		var fh := minf(1.48,(hoehe-basis)*0.65)
+		if typ == Fenster.PANORAMA or typ == Fenster.TEILUNG:
+			fw = minf(spannweite/anzahl-0.36,fw*(1.48 if j==1 else 1.06))
+			if j==1:
+				fh *= 0.86
+		elif typ == Fenster.OBERLICHT:
+			fw *= 0.88
+			fh = minf(1.64,(hoehe-basis)*0.70)
 		var balkon := j == 0 and i in [0,2,3,6,15,17,19,22,23,24,26] and hoehe-basis > 1.95
 		if balkon:
 			var sturz := y + fh * 0.5
@@ -524,10 +584,7 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 				_teil(ort,Vector3(x,basis+h,0.88),Vector3(bw,0.043,0.04),"#808b88")
 			for k in 12:
 				_teil(ort,Vector3(x+(k+0.5)*bw/12-bw/2,basis+0.64,0.88),Vector3(0.018,0.80,0.018),"#828b8a")
-		_teil(ort,Vector3(x,y,0.165),Vector3(fw+0.17,fh+0.13,0.10),"#ede5d8")
-		_teil(ort,Vector3(x,y,0.229),Vector3(fw,fh,0.055),"Fensterglas")
-		_teil(ort,Vector3(x+fw*0.07,y,0.286),Vector3(0.045,fh,0.045),"#dfdbca")
-		_teil(ort,Vector3(x,y-fh*0.5-0.07,0.240),Vector3(fw+0.24,0.07,0.24),"#b8afa0")
+		_wohnfenster(ort,x,y,fw,fh,typ,balkon)
 		if i % 6 in [1,5] and spannweite/anzahl-fw > 0.53:
 			var ladenfarbe := "#71807a" if i%6 == 1 else "#927664"
 			for seite: float in [-1.0,1.0]:
@@ -540,8 +597,87 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 			for k in 3:
 				_busche(ort*Vector3(x+(k-1)*fw*0.22,y-fh*0.5+0.055,0.41),fw*0.28,0.16+0.035*k,i+k)
 		elif (i+j)%4 == 2:
-			_teil(ort,Vector3(x,y+fh*0.33,0.288),Vector3(fw,fh*0.29,0.047),"#c1b6a0")
+			_teil(ort,Vector3(x,y+fh*0.33,0.331),Vector3(fw,fh*0.29,0.047),"#c1b6a0")
 
+
+
+func _wohnfenster(ort: Transform3D,x: float,y: float,b: float,h: float,typ: Fenster,balkon := false) -> void:
+	var rahmen: String = RAHMEN[typ]
+	_teil(ort,Vector3(x,y,0.172),Vector3(b+0.16,h+0.17,0.13),FALZ[typ])
+	_teil(ort,Vector3(x,y,0.240),Vector3(b+0.095,h+0.095,0.048),rahmen)
+	_teil(ort,Vector3(x,y,0.271),Vector3(b,h,0.028),"Fensterglas")
+	_teil(ort,Vector3(x,y-h/2-0.095,0.32),Vector3(b+0.24,0.065,0.35),"#b6afa2")
+	# Kämpfer und Flügel stehen vor der Scheibe, die Dichtung bleibt dahinter sichtbar.
+	var unten := y-h/2
+	var oben := y+h/2
+	if typ == Fenster.OBERLICHT or typ == Fenster.SPROSSEN:
+		var linie := oben-h*(0.24 if typ==Fenster.OBERLICHT else 0.35)
+		_teil(ort,Vector3(x,linie,0.300),Vector3(b,0.054,0.045),rahmen)
+		if typ==Fenster.OBERLICHT:
+			oben=linie
+	if typ == Fenster.TEILUNG or typ == Fenster.SPROSSEN:
+		for abstand: float in [-0.23,0.23]:
+			_teil(ort,Vector3(x+b*abstand,(oben+unten)/2,0.301),Vector3(0.046,oben-unten,0.048),rahmen)
+	elif typ != Fenster.PANORAMA or balkon:
+		var versatz: float = [0.0,0.06,0.0,0.26,0.0,-0.21][typ]
+		_teil(ort,Vector3(x+b*versatz,(oben+unten)/2,0.301),Vector3(0.055,oben-unten,0.048),rahmen)
+	if typ==Fenster.HOLZ:
+		_teil(ort,Vector3(x,y+h*0.38,0.30),Vector3(b,0.035,0.04),rahmen)
+
+
+func _dachfenster(ort: Transform3D,x: float) -> void:
+	var mitte := ort*Vector3(x,0,-2.38)
+	for raster: Vector2 in SOLARFELDER:
+		if _dop(raster).distance_to(Vector2(mitte.x,mitte.z)) < 2.6:
+			return
+	var q := PhysicsRayQueryParameters3D.create(mitte+Vector3.UP*22.0,mitte+Vector3.UP*3.2,1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var n: Vector3=hit.normal
+	if n.y<0.57 or n.y>0.985:
+		return
+	var quer := Vector3.UP.cross(n).normalized()
+	var t := Transform3D(Basis(quer,n,quer.cross(n)),hit.position)
+	for dx: float in [-0.43,0.43]:
+		for dz: float in [-0.62,0.62]:
+			var ecke := t*Vector3(dx,0,dz)
+			var y := _boden(Vector2(ecke.x,ecke.z))
+			if not is_finite(y) or absf(y-ecke.y)>0.10:
+				return
+	_teil(t,Vector3(0,0.045,0),Vector3(0.91,0.09,1.38),"#5c554f")
+	_teil(t,Vector3(0,0.10,0),Vector3(0.80,0.047,1.25),"#434a49")
+	_teil(t,Vector3(0,0.131,0),Vector3(0.70,0.027,1.12),"Dachglas")
+	_teil(t,Vector3(0,0.125,0.60),Vector3(0.81,0.053,0.065),"#89887e")
+
+
+func _schleppgaube(ort: Transform3D,breite: float) -> void:
+	var vorne := ort*Vector3(0,0,-0.58)
+	var hinten := ort*Vector3(0,0,-2.68)
+	var fuss := _boden(Vector2(vorne.x,vorne.z))-ort.origin.y
+	var anschluss := _boden(Vector2(hinten.x,hinten.z))-ort.origin.y
+	if not is_finite(fuss) or not is_finite(anschluss) or anschluss-fuss < 0.63:
+		return
+	var b := minf(breite*0.54,2.85)
+	var h := minf(1.31,anschluss-fuss+0.15)
+	var decke := fuss+h
+	var t := ort*Transform3D(Basis.IDENTITY,Vector3(0,0,-0.55))
+	_teil(t,Vector3(0,fuss+h/2-0.06,0),Vector3(b,h+0.12,0.22),"Holzschalung")
+	_wohnfenster(t,0,fuss+h*0.50,b-0.42,h-0.30,Fenster.ALU)
+	var seiten := SurfaceTool.new()
+	seiten.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for vorzeichen: float in [-1.0,1.0]:
+		var x := b*vorzeichen/2
+		var punkte := [Vector3(x,fuss-0.10,0),Vector3(x,decke,0),Vector3(x,anschluss+0.08,-2.13),
+			Vector3(x,fuss-0.10,0),Vector3(x,anschluss+0.08,-2.13),Vector3(x,anschluss-0.12,-2.13)]
+		for punkt: Vector3 in punkte:
+			seiten.set_normal(ort.basis.x*vorzeichen)
+			seiten.add_vertex(t*punkt)
+	_gartennetz(seiten,Brueckenmodell._material("#746f64"))
+	var auf := atan2(anschluss+0.08-decke,2.13)
+	var deck := t*Transform3D(Basis(Vector3.RIGHT,auf),Vector3(0,(decke+anschluss+0.08)/2,-1.065))
+	_teil(deck,Vector3(0,0.05,0.03),Vector3(b+0.25,0.11,2.38/cos(auf)),"#655d52")
+	_teil(t,Vector3(0,decke-0.005,0.13),Vector3(b+0.27,0.14,0.15),"#ac9b84")
 
 
 func _zwerchgiebel(ort: Transform3D, breite: float, traufe: float) -> void:
@@ -1001,8 +1137,7 @@ func _hangtreppe() -> void:
 
 func _dachmodule() -> void:
 	# Dunkle Felder im Luftbild. Nur auf getroffenen Dachschrägen aufsetzen.
-	for raster: Vector2 in [Vector2(227,1454),Vector2(251,1496),Vector2(267,1519),
-			Vector2(183,1631),Vector2(196,1656),Vector2(89,1686),Vector2(317,1602)]:
+	for raster: Vector2 in SOLARFELDER:
 		var punkt := _dop(raster)
 		if not _hier(punkt):
 			continue
@@ -1031,6 +1166,37 @@ func _busche(pos: Vector3, breit: float, hoch: float, i: int) -> void:
 	var basis := Basis(Vector3.UP, i * 1.73).scaled_local(skal)
 	var bodenmitte := Vector3(box.get_center().x, box.position.y, box.get_center().z)
 	_laub.append(Transform3D(basis, pos - basis * bodenmitte))
+
+
+## Lackierte Rahmen, Geländer und Gartenholz verwenden dasselbe matte Material.
+## Mit Instanzfarbe reichen pro Straßenabschnitt gemeinsame Zeichenaufrufe.
+func _bauteilfarben() -> void:
+	var zellen := {}
+	for code: String in _gruppen:
+		if not code.begins_with("#"):
+			continue
+		var farbe := Color(code).srgb_to_linear()
+		for t: Transform3D in _gruppen[code]:
+			var zelle := Vector2i(floori(t.origin.x/32.0),floori(t.origin.z/32.0))
+			if not zellen.has(zelle):
+				zellen[zelle] = []
+			zellen[zelle].append([t,farbe])
+	var stoff := Brueckenmodell._material("#ffffff")
+	stoff.vertex_color_use_as_albedo = true
+	for teile: Array in zellen.values():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _modell._schiene
+		mm.instance_count = teile.size()
+		for j in teile.size():
+			mm.set_instance_transform(j,teile[j][0])
+			mm.set_instance_color(j,teile[j][1])
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.material_override = stoff
+		inst.visibility_range_end = 210.0
+		add_child(inst)
 
 
 func _teil(t: Transform3D, p: Vector3, groesse: Vector3, farbe: String) -> void:

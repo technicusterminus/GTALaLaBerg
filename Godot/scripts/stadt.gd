@@ -251,10 +251,10 @@ func _baue_sektor(d: Dictionary) -> void:
 	wurzel.name = id
 	wurzel.set_meta("index", k)
 
-	var netz := ArrayMesh.new()
 	const Inselbad := preload("res://scripts/inselbad.gd")
 	var badwege := {}
-	var flaeche := 0
+	var sichtwaende := PackedVector3Array()
+	var wandindizes := PackedInt32Array()
 	for i in d["abschnitte"].size():
 		var a: Dictionary = d["abschnitte"][i]
 		var meta_art: String = e["abschnitte"][i]["a"]
@@ -302,15 +302,43 @@ func _baue_sektor(d: Dictionary) -> void:
 		felder[Mesh.ARRAY_INDEX] = indizes
 		if a.has("uv"):
 			felder[Mesh.ARRAY_TEX_UV] = a["uv"]
+		# Jeder bereits vorhandene Materialabschnitt bekommt seine eigene Sichtbox.
+		# So erzwingt ein sichtbarer Straßenabschnitt keine Zeichnung aller
+		# Dächer und Häuser des kompletten Sektors im selben Bild.
+		var netz := ArrayMesh.new()
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var meta: Dictionary = e["abschnitte"][i]
-		netz.surface_set_material(flaeche, _material(meta["a"], meta["c"], a.has("uv"), k,
+		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
+		# Toren entstehen die Durchgänge erst im Shader.
+		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton"]:
+			var positionen: PackedVector3Array = a.pos
+			var versatz := sichtwaende.size()
+			for j in range(0, indizes.size(), 3):
+				var p := positionen[indizes[j]]
+				var q := positionen[indizes[j+1]]
+				var r := positionen[indizes[j+2]]
+				if (q-p).cross(r-p).length_squared() < 100.0:
+					continue
+				var rechteck := Rect2(Vector2(p.x,p.z), Vector2.ZERO).expand(Vector2(q.x,q.z)).expand(Vector2(r.x,r.z))
+				if rechteck.intersects(Rect2(39,-30,22,23),true) or rechteck.intersects(Rect2(365,95,45,37),true):
+					continue
+				if sichtwaende.size() == versatz:
+					sichtwaende.append_array(positionen)
+				wandindizes.append(versatz+indizes[j])
+				wandindizes.append(versatz+indizes[j+1])
+				wandindizes.append(versatz+indizes[j+2])
+		netz.surface_set_material(0, _material(meta["a"], meta["c"], a.has("uv"), k,
 				String(meta.get("n", "")).begins_with("LoD2_")))
-		flaeche += 1
-	var instanz := MeshInstance3D.new()
-	instanz.mesh = netz
-	instanz.visibility_range_end = SICHTWEITE
-	wurzel.add_child(instanz)
+		var instanz := MeshInstance3D.new()
+		instanz.mesh = netz
+		instanz.visibility_range_end = SICHTWEITE
+		wurzel.add_child(instanz)
+	if not wandindizes.is_empty():
+		var deckung := ArrayOccluder3D.new()
+		deckung.set_arrays(sichtwaende, wandindizes)
+		var verdecker := OccluderInstance3D.new()
+		verdecker.occluder = deckung
+		wurzel.add_child(verdecker)
 
 	baeume += Baeume.stelle(wurzel, d["baeume"])
 	gauben += Gauben.stelle(wurzel, d["gauben"])
@@ -412,6 +440,9 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
+	if art in ["Roof","Echtdach"]:
+		m.set_shader_parameter("hat_wohndach",true)
+		m.set_shader_parameter("wohndachkarte",preload("res://scripts/frieda_weber.gd").dachkarte())
 	if art in ["Ground","Plaza","Road","Sidewalk","Gehweg"]:
 		m.set_shader_parameter("stadtgruen", preload("res://strecke/stadtgruen.png"))
 		m.set_shader_parameter("platzraster", art == "Plaza")
@@ -499,6 +530,9 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_RAND
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
+	if art in ["Roof","Echtdach"]:
+		m.set_shader_parameter("hat_wohndach",true)
+		m.set_shader_parameter("wohndachkarte",preload("res://scripts/frieda_weber.gd").dachkarte())
 	if art == "Ground":
 		m.set_shader_parameter("stadtgruen", preload("res://strecke/stadtgruen.png"))
 	if art in ["Ground","Road","Sidewalk","Gehweg","Plaza"]:

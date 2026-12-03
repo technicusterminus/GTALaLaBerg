@@ -8,7 +8,7 @@ static var _ferne := {}
 
 static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reichweite: float) -> void:
 	var box := modell.get_aabb()
-	var nah := 64.0 if art == "Strauch" else 132.0
+	var nah := 50.0 if art == "Strauch" else 99.0
 	var raster := 38.0 if art == "Strauch" else 84.0
 	var zellen := {}
 	for t: Transform3D in lagen:

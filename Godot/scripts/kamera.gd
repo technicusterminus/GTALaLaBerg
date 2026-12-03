@@ -16,6 +16,10 @@ var _arm := SpringArm3D.new()
 var _kamera := Camera3D.new()
 
 
+static func mausfang(aktiv: bool) -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if aktiv and not "--kein-mausfang" in OS.get_cmdline_user_args() else Input.MOUSE_MODE_VISIBLE
+
+
 func _ready() -> void:
 	top_level = true
 	_arm.spring_length = 4.5

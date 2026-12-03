@@ -93,7 +93,16 @@ func _sektor_bereit(id: String) -> void:
 
 
 func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3,fahrbahn := false) -> void:
-	var eintrag := [p0, p1, p2, basis, fahrbahn]
+	# Inverse Projektion einmal je Dreieck; pro Halm genügen danach zwei Skalarprodukte.
+	var a := Vector2(p0.x, p0.z)
+	var ab := Vector2(p1.x-p0.x, p1.z-p0.z)
+	var ac := Vector2(p2.x-p0.x, p2.z-p0.z)
+	var det := ab.cross(ac)
+	if absf(det) < 0.000001:
+		return
+	var koeff_b := Vector2(ac.y, -ac.x) / det
+	var koeff_c := Vector2(-ab.y, ab.x) / det
+	var eintrag := [a, koeff_b, koeff_c, basis, fahrbahn, Vector3(p0.y, p1.y-p0.y, p2.y-p0.y)]
 	var lo := Vector2i(floori(minf(p0.x, minf(p1.x, p2.x)) / ZELLE), floori(minf(p0.z, minf(p1.z, p2.z)) / ZELLE))
 	var hi := Vector2i(floori(maxf(p0.x, maxf(p1.x, p2.x)) / ZELLE), floori(maxf(p0.z, maxf(p1.z, p2.z)) / ZELLE))
 	if (hi.x - lo.x + 1) * (hi.y - lo.y + 1) > 400:
@@ -163,6 +172,8 @@ func _fuelle(k: Vector2i) -> void:
 	var n := int(ZELLE * ZELLE * DICHTE)
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
+	# 60-m-Mähfelder enthalten exakt fünf unserer 12-m-Zellen.
+	var maehfaktor := 0.75 + 0.5 * _wiesenhoehe(Vector2(x0+ZELLE*0.5,z0+ZELLE*0.5))
 	for i in n:
 		var p := Vector2(x0 + rng.randf() * ZELLE, z0 + rng.randf() * ZELLE)
 		var treffer = _hoehe(tris, p)
@@ -173,7 +184,7 @@ func _fuelle(k: Vector2i) -> void:
 		var hart = _hoehe(harte, p)
 		if hart != null and float(hart[0]) > y - 0.3:
 			continue
-		var hoch := rng.randf_range(0.55, 1.25) * (0.75 + 0.5 * _wiesenhoehe(p))
+		var hoch := rng.randf_range(0.55, 1.25) * maehfaktor
 		var breit := rng.randf_range(0.8, 1.3)
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(breit, hoch, breit))
 		lagen.append(Transform3D(b, Vector3(p.x, y - 0.02, p.y)))
@@ -204,17 +215,13 @@ static func _hoehe(tris: Array, p: Vector2, fahrbahn_y := NAN):
 	for t: Array in tris:
 		if is_finite(fahrbahn_y) and not t[4]:
 			continue
-		var a: Vector3 = t[0]
-		var b: Vector3 = t[1]
-		var c: Vector3 = t[2]
-		var a2 := Vector2(a.x, a.z)
-		var b2 := Vector2(b.x, b.z)
-		var c2 := Vector2(c.x, c.z)
-		if not Geometry2D.point_is_inside_triangle(p, a2, b2, c2):
+		var rel: Vector2 = p - t[0]
+		var b := rel.dot(t[1])
+		var c := rel.dot(t[2])
+		if b < 0.0 or c < 0.0 or b+c > 1.0:
 			continue
-		var bc := Geometry3D.get_triangle_barycentric_coords(Vector3(p.x, 0, p.y),
-				Vector3(a2.x, 0, a2.y), Vector3(b2.x, 0, b2.y), Vector3(c2.x, 0, c2.y))
-		var y := a.y * bc.x + b.y * bc.y + c.y * bc.z
+		var h: Vector3 = t[5]
+		var y := h.x + b*h.y + c*h.z
 		if is_finite(fahrbahn_y) and absf(y - fahrbahn_y) > 0.50:
 			continue
 		return [y, t[3]]

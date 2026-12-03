@@ -118,14 +118,14 @@ func oeffne_menue() -> void:
 	_gross.visible = false
 	_menue.visible = true
 	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Kamera.mausfang(false)
 
 
 func schliesse_menue() -> void:
 	menue_offen = false
 	_menue.visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Kamera.mausfang(true)
 
 
 func schalte_vollkarte(an: bool) -> void:
@@ -135,7 +135,7 @@ func schalte_vollkarte(an: bool) -> void:
 	_gross.visible = an
 	_gross.queue_redraw()
 	get_tree().paused = an
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if an else Input.MOUSE_MODE_CAPTURED
+	Kamera.mausfang(not an)
 
 
 func _unhandled_input(event: InputEvent) -> void:
