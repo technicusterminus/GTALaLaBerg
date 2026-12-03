@@ -76,7 +76,7 @@ func baue(eltern: Node3D, bodenhoehe: Callable) -> int:
 		_buergerhaus(breit, maxf(5.5, hoch), v[6], v[7], v[8], v[9], v[10], anschrift)
 		_abschliessen()
 	for farbe: String in _gesamt:
-		_modell._sammelnetz(eltern, _gesamt[farbe], _ton(farbe))
+		_modell._sammelnetz(eltern, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
 	_gesamt.clear()
 	return _fronten.size()
 
@@ -330,7 +330,7 @@ func _fenster(x: float, y: float, w: float, h: float, fasche: String, zeilen: in
 		holz := "#dad3c3") -> void:
 	_kasten(Vector3(x, y, 0.387), Vector3(w + 0.19, h + 0.23, 0.11), fasche)
 	_kasten(Vector3(x, y, 0.450), Vector3(w, h, 0.044), "#463e35")
-	_scheibe(Vector3(x, y, 0.476), Vector3(w - 0.096, h - 0.095, 0.027), roundi(x * 31 + y * 19))
+	_scheibe(Vector3(x, y, 0.476), Vector3(w - 0.096, h - 0.095, 0.027))
 	_kasten(Vector3(x, y, 0.501), Vector3(0.056, h - 0.028, 0.056), holz)
 	for i in range(1, zeilen):
 		var fy := y + (float(i) / zeilen - 0.5) * h
@@ -338,15 +338,14 @@ func _fenster(x: float, y: float, w: float, h: float, fasche: String, zeilen: in
 	_leiste(x, y - h * 0.5 - 0.075, w + 0.28, 0.083, 0.485, fasche)
 
 
-func _scheibe(p: Vector3, groesse: Vector3, variation: int) -> void:
-	var ton: String = ["#4c5b5f", "#68777a", "#51676b", "#657067", "#49585b"][posmod(variation, 5)]
-	_kasten(p, groesse, ton)
-	# Weich getönte obere Scheibe und ein heller Store in einzelnen Fenstern.
-	_kasten(p + Vector3(0, groesse.y * 0.28, 0.017),
-			Vector3(groesse.x - 0.019, groesse.y * 0.37, 0.009), "#6c7776")
-	if posmod(variation, 6) == 1:
-		_kasten(p + Vector3(-groesse.x * 0.31, 0, 0.020),
-				Vector3(groesse.x * 0.31, groesse.y - 0.035, 0.008), "#aaa192")
+func _scheibe(p: Vector3, groesse: Vector3) -> void:
+	_kasten(p, groesse, "Wohnfenster")
+
+
+func _fenstermaterial() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://shader/wohnfenster.gdshader")
+	return material
 
 
 func _portal(x: float, h: float, w: float, bogen: float, holz: String, rand: String, glas: bool) -> void:

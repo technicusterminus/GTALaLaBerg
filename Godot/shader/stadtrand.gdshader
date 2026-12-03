@@ -24,6 +24,7 @@ uniform bool hat_katharinenachse_belag = false;
 uniform sampler2D katharinenachse_belag : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 
 varying vec3 welt;
+varying vec3 zum_auge;
 varying vec3 blickposition;
 
 float hash21(vec2 p) {
@@ -40,6 +41,10 @@ float wert(vec2 p) {
 
 #include "res://shader/rasen.gdshaderinc"
 #include "res://shader/naesse.gdshaderinc"
+#include "res://shader/wohnraum.gdshaderinc"
+#include "res://shader/ladenraum.gdshaderinc"
+#include "res://shader/lechwasser.gdshaderinc"
+#include "res://shader/belagrelief.gdshaderinc"
 
 float rechteck(vec2 p, vec2 halb, float aa) {
 	vec2 d = abs(p) - halb;
@@ -155,7 +160,20 @@ vec3 klinikwand(vec2 uv, inout float rau, inout float glanz) {
 	return c;
 }
 
-vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout float glanz) {
+// Blickrichtung in der Fassadenebene; die Raumtiefe bleibt beim Vorbeigehen stabil.
+vec3 raumscheibe(vec2 feld, float variante, out vec3 licht) {
+	vec3 nw = normalize(cross(dFdx(zum_auge), dFdy(zum_auge)));
+	vec3 v = normalize(zum_auge);
+	if (dot(nw,v)<0.0) { nw=-nw; }
+	vec3 rechts = normalize(vec3(nw.z,0,-nw.x));
+	float frontal = max(0.25,dot(nw,v));
+	vec3 farbwert;
+	wohnraum(clamp(feld,vec2(0),vec2(1)),vec2(dot(v,rechts),v.y)/frontal,frontal,
+		reflect(-v,nw).y,variante,false,nacht,farbwert,licht);
+	return farbwert;
+}
+
+vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout float glanz, inout vec3 licht) {
 	float haus = hash21(floor(anker / 5.0 + 0.5));
 	vec2 p = fract(uv) - vec2(0.5, 0.49);
 	float aa = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 0.6, 0.004, 0.13);
@@ -173,7 +191,12 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
 	}
 	float sprosse = rechteck(p + vec2(0.055 - haus * 0.11, 0.0), vec2(0.017, 0.35), aa);
-	vec3 glas = mix(vec3(0.044, 0.073, 0.092), vec3(0.105, 0.156, 0.178), hash21(floor(uv)));
+	vec3 glas = vec3(0.13,0.17,0.18);
+	if (fenster > 0.0 && jalousie < 0.5) {
+		glas = raumscheibe(vec2(0.5)+p/(2.0*vec2(bruestung,0.265+0.09*moden)),
+			hash21(floor(uv)+floor(anker)),licht);
+		licht *= fenster*(1.0-sprosse);
+	}
 	glanz = mix(0.25, 0.42, fenster * (1.0 - jalousie));
 	rau = mix(rau, 0.40, fenster * (1.0 - jalousie));
 	vec3 c = mix(putz, vec3(0.245, 0.255, 0.237), rahmen);
@@ -206,7 +229,7 @@ vec3 katharinen_schulwand(vec2 schule, inout float rau, inout float glanz) {
 	return c;
 }
 
-vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz) {
+vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 licht) {
 	vec2 uv_dx = dFdx(uv);
 	vec2 uv_dy = dFdy(uv);
 	float det = uv_dx.x * uv_dy.y - uv_dx.y * uv_dy.x;
@@ -257,7 +280,7 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz) {
 		if (breslauer) {
 			modern = mix(0.22, 0.85, max(step(665.0, bres.y), step(16.0, bres.x) * 0.42));
 		}
-		return hartmann_fassade(uv, anker, modern, rau, glanz);
+		return hartmann_fassade(uv, anker, modern, rau, glanz, licht);
 	}
 	vec2 kennung = floor(anker / 4.0 + 0.5);
 	float typ = hash21(kennung);
@@ -323,8 +346,11 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz) {
 	}
 	float scheibe = glas * (1.0 - sprosse);
 	float fensterton = hash21(kennung + floor(koordinaten) * vec2(0.73, 1.24));
-	vec3 spiegelung = mix(vec3(0.029, 0.044, 0.050), vec3(0.103, 0.148, 0.170), fensterton);
-	spiegelung *= mix(1.25, 0.72, smoothstep(-halb.y, halb.y, p.y));
+	vec3 spiegelung = vec3(0.13,0.17,0.18);
+	if (scheibe > 0.0) {
+		spiegelung = raumscheibe(vec2(0.5)+vec2(p.x,-p.y)/(2.0*halb),fensterton,licht);
+		licht *= scheibe;
+	}
 	c = mix(c, rahmenfarbe, fasche * mix(0.62, 0.94, details));
 	c = mix(c, rahmenfarbe * 0.76, glas * sprosse);
 	c = mix(c, rahmenfarbe * 0.81, sims);
@@ -334,7 +360,7 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz) {
 	return c;
 }
 
-vec3 ladenzone(vec2 uv, inout float rau, inout float glanz) {
+vec3 ladenzone(vec2 uv, inout float rau, inout float glanz, inout vec3 raumlicht) {
 	float aa = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 0.6, 0.001, 0.105);
 	vec2 p = vec2(fract(uv.x) - 0.5, uv.y);
 	float ton = wert(welt.xz / 12.0);
@@ -356,6 +382,18 @@ vec3 ladenzone(vec2 uv, inout float rau, inout float glanz) {
 	vec3 scheibe = mix(vec3(0.024, 0.041, 0.046), vec3(0.104, 0.156, 0.168), licht);
 	scheibe += vec3(0.07, 0.048, 0.026) * ton * (1.0 - licht);
 	glas *= 1.0 - sprossen;
+	if (glas>0.0 && length(blickposition)<90.0) {
+		vec3 v = normalize(zum_auge);
+		vec3 nw = normalize(cross(dFdx(zum_auge),dFdy(zum_auge)));
+		if (dot(nw,v)<0.0) {nw=-nw;}
+		vec2 tangente=vec2(nw.z,-nw.x);
+		vec2 versatz=vec2(dot(tangente,v.xz),v.y)/max(0.25,dot(v,nw));
+		vec3 auslage;
+		ladenraum(vec2(0.5)+fenster/(vec2(0.373,halb)*2.0),versatz,ton,nacht,auslage,raumlicht);
+		float sichtbar=1.0-smoothstep(52.0,90.0,length(blickposition));
+		scheibe=mix(scheibe,auslage,sichtbar);
+		raumlicht*=glas*sichtbar;
+	}
 	rau = mix(0.82, 0.28, glas);
 	glanz = mix(0.19, 0.42, glas);
 	return mix(c, scheibe, glas);
@@ -363,6 +401,7 @@ vec3 ladenzone(vec2 uv, inout float rau, inout float glanz) {
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	zum_auge = CAMERA_POSITION_WORLD - welt;
 	blickposition = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (oben) {
 		// Auch der Schattenpass braucht eine Normale für seinen Normal-Bias.
@@ -381,6 +420,7 @@ void fragment() {
 	float rau = rauheit;
 	float glanz = 0.25;
 	float metallisch = 0.0;
+	vec3 raumlicht = vec3(0.0);
 	bool platanenschule = welt.x > -1214.0 && welt.x < -1099.0 && welt.z > -634.0 && welt.z < -475.0;
 
 	if (stil == 1) {
@@ -391,7 +431,7 @@ void fragment() {
 				* smoothstep(121.0, 150.0, welt.z) * (1.0 - smoothstep(214.0, 245.0, welt.z));
 		c = mix(c, vec3(0.113, 0.158, 0.067), ufer * 0.91);
 		if (c.g > c.r * 1.05 && c.g > c.b) {
-			c = rasen(c, welt.xz, length(blickposition));
+			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, length(blickposition));
 		} else {
 			c *= mix(0.72, 1.23, variation);
 		}
@@ -401,22 +441,7 @@ void fragment() {
 			c = schulhof(c, welt.xz);
 		}
 	} else if (stil == 2) {
-		// Die Dreiecke des Flussbetts sollen sich in der Spiegelung nicht abzeichnen.
-		vec2 p = welt.xz + vec2(0.0, TIME * 0.36);
-		float stroemung = wert(p * 0.088) * 0.68 + wert(p * 0.26) * 0.32;
-		float wirbel = wert(p * 0.36 + vec2(8.1, -3.7));
-		float phase1 = dot(p, vec2(1.18, 3.14)) + stroemung * 7.4;
-		float phase2 = dot(p, vec2(-2.23, 4.23)) + wirbel * 4.7;
-		float w1 = sin(phase1 + TIME * 1.12) * (1.0 - smoothstep(0.25, 1.3, fwidth(phase1)));
-		float w2 = sin(phase2 + TIME * 1.64) * (1.0 - smoothstep(0.25, 1.3, fwidth(phase2)));
-		float kraft = mix(0.27, 1.24, stroemung);
-		vec3 welle = vec3((w1 * 0.018 - w2 * 0.017) * kraft, 1.0, (w1 * 0.029 + w2 * 0.021) * kraft);
-		n = normalize(mat3(VIEW_MATRIX) * welle);
-		float fresnel = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 4.0);
-		c = mix(c * mix(0.70, 1.15, stroemung), vec3(0.093, 0.164, 0.179), fresnel * 0.86);
-		rau = mix(0.07, 0.13, stroemung);
-		glanz = 0.81;
-		metallisch = mix(0.17, 0.54, fresnel);
+		lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, c, n, rau, glanz);
 	} else if (stil == 4) {
 		float entlang = abs(wn.z) > abs(wn.x) ? welt.x : welt.z;
 		float reihe = floor(welt.y / 0.37);
@@ -428,12 +453,12 @@ void fragment() {
 		float stein = hash21(floor(mauer));
 		c *= mix(0.83, 1.16, stein) * mix(1.0, 0.74, fugen);
 	} else if (stil == 5 && abs(wn.y) < 0.65) {
-		c = ladenzone(UV, rau, glanz);
+		c = ladenzone(UV, rau, glanz, raumlicht);
 	}
 
 	if (hat_detail) {
 		if (stil == 3) {
-			c = fassade(c, UV, rau, glanz);
+			c = fassade(c, UV, rau, glanz, raumlicht);
 		} else {
 			vec3 muster = texture(detail, welt.xz / kachel_m).rgb;
 			float struktur = dot(muster, vec3(0.299, 0.587, 0.114));
@@ -590,11 +615,13 @@ void fragment() {
 		}
 	}
 
-	if (streckenfahrbahn) { c = strassenbelag(c,welt.xz); }
+	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);
 	}
+	EMISSION = raumlicht;
+	belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	NORMAL = n;
 	ALBEDO = OUTPUT_IS_SRGB ? pow(c, vec3(1.0 / 2.2)) : c;
 	ROUGHNESS = rau;

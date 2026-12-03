@@ -27,6 +27,9 @@ uniform bool oben = false;
 uniform int stil = 0;
 // Fassadenart der Waende (stil 3): 0 Buergerhaus, 1 modern, 2 Halle, 3 Garage/Schuppen, 4 Sichtbeton
 uniform int fassade = 0;
+uniform sampler2D torbild : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D dachstruktur : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D detail_putz : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D inselkarte : hint_default_black, filter_linear, repeat_disable;
 
 // Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
@@ -38,6 +41,8 @@ const vec2 SCHMALZTURM = vec2(49.5, -18.5);
 const float SCHMALZTURM_UHR = 26.3;     // Mitte des Zifferblatts (Wand reicht bis 29,9 m)
 const vec2 RATHAUS = vec2(-49.8, -30.6);
 
+uniform bool platzraster = false;
+varying float gitterpunkt;
 varying vec3 welt;
 // Dieselbe Lage relativ zur Kamera: kleine Zahlen, genaue Ableitungen (siehe fragment).
 varying vec3 relativ;
@@ -56,6 +61,10 @@ float wert(vec2 p) {
 
 #include "res://shader/rasen.gdshaderinc"
 #include "res://shader/naesse.gdshaderinc"
+#include "res://shader/wohnraum.gdshaderinc"
+#include "res://shader/ladenraum.gdshaderinc"
+#include "res://shader/lechwasser.gdshaderinc"
+#include "res://shader/belagrelief.gdshaderinc"
 
 float rauschen(vec2 p) {
 	return wert(p) * 0.5 + wert(p * 2.07) * 0.3 + wert(p * 4.3) * 0.2;
@@ -147,12 +156,19 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
 	z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
 	float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
-	return mix(ziegel * (0.88 + 0.18 * alt), z, nah);
+	float fusspunkt = max(fwidth(u / 0.18), fwidth(wp.y / 0.155));
+	float aufloesung = 1.0-smoothstep(0.20, 0.86, fusspunkt);
+	float brand = texture(dachstruktur,vec2(u,-wp.y)/vec2(3.6,2.1)).r;
+	float feld = wert(vec2(u*0.24,wp.y*0.14)+2.4);
+	vec3 verwittert = ziegel * (0.64 + 0.23 * alt + 0.18 * feld + 0.19 * (brand-0.50));
+	return mix(verwittert, z, nah * aufloesung);
 }
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	relativ = welt - CAMERA_POSITION_WORLD;
+	vec2 raster = (welt.xz-vec2(5.0,0.0))/10.0;
+	gitterpunkt = float(all(lessThan(abs(raster-round(raster)),vec2(0.0003))));
 	if (oben) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 	}
@@ -197,20 +213,14 @@ void fragment() {
 				+ wert(welt.xz / 1.9) * 0.15;
 		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
 		if (c.g > c.r * 1.05 && c.g > c.b) {
-			c = rasen(c, welt.xz, abstand);
+			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, abstand);
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}
 		float steil = smoothstep(0.93, 0.72, abs(wn.y));
 		c = mix(c, vec3(0.20, 0.13, 0.07) * (0.8 + 0.4 * g), steil);
 	} else if (stil == 2) {
-		float w1 = wert(welt.xz / 11.0 + vec2(TIME * 0.05, TIME * 0.03));
-		float w2 = wert(welt.xz / 2.6 - vec2(TIME * 0.11, TIME * 0.07));
-		c *= 0.78 + 0.45 * w1;
-		float rand = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
-		c = mix(c, vec3(0.30, 0.45, 0.65), rand * 0.65);
-		leuchten = vec3(0.9, 0.95, 1.0) * pow(w2, 9.0) * 0.55;
-		rau = 0.06;
+		lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, c, n, rau, spek);
 	} else if (stil == 3 && fassade > 0 && wohnung==0 && abs(wn.y) < 0.12) {
 		// === Fassaden nach Gebaeudeart ============================================
 		if (fassade == 1) {
@@ -300,7 +310,9 @@ void fragment() {
 		// Laufspuren vom Regen und nach oben hin unter der Traufe dunkler.
 		float putz = rauschen(vec2(u, welt.y) * 0.9);
 		c *= 0.86 + 0.18 * putz;
-		c *= 0.94 + 0.08 * wert(vec2(u, welt.y) * 31.0);
+		// Korn aus der Putzaufnahme, in Metern auf die Wand projiziert.
+		float korn = texture(detail_putz, vec2(u,welt.y) * 0.74).r;
+		c *= 0.95 + 0.45 * (korn-0.82);
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
 		c *= 1.0 - 0.10 * smoothstep(0.55, 0.85, laeufe);
 
@@ -310,7 +322,7 @@ void fragment() {
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
-		float h = hash21(nr + vec2(17.0, 3.0));
+		float h = hash21(nr + vec2(17.0,3.0) + floor(farbe.rg*73.0));
 		float hs = hash21(vec2(floor(u / 14.0), 9.0));     // je Hausbreite gleich
 		float nah = 1.0 - smoothstep(220.0, 380.0, abs(abstand));
 		// Kantenglaettung aus der Ableitung der Zelle selbst (fract springt an der
@@ -397,30 +409,14 @@ void fragment() {
 		// Die Oeffnung zeigt, was der Strahl in ihr trifft: Laibung, Rahmen oder Glas.
 		vec3 im_loch;
 		float loch_glas = 0.0;
-		// Glas: dunkel und spiegelnd; oben in der Laibung der Schatten des Sturzes,
-		// in einem Teil der Fenster ein heller Vorhang.
-		// Glas: dunkel, oben im Schatten des Sturzes; hinter manchen Scheiben ein
-		// heller Store, hinter anderen der Raum.
-		float sturz = smoothstep(0.75, 1.0, g.y);
-		vec3 scheibe = vec3(0.028, 0.034, 0.042) * (1.0 - 0.5 * sturz);
-		float vorhang = step(0.62, h) * smoothstep(0.05, 0.25, g.y) * 0.7;
-		scheibe = mix(scheibe, vec3(0.50, 0.48, 0.44), vorhang * (1.0 - sturz));
+		vec3 scheibe = vec3(0.14,0.17,0.18);
+		vec3 zimmerlicht = vec3(0.0);
+		if (oeffnung > 0.0 && !trifft_laibung && im_rahmen < 0.5) {
+			wohnraum(clamp(g,vec2(0),vec2(1)), -vec2(rt,ry)/max(0.25,-rn), -rn,
+				reflect(strahl,nach_aussen).y, h, false, nacht, scheibe, zimmerlicht);
+		}
 		vec3 profilfarbe = vec3(0.70,0.70,0.68);
 		if (wohnung>0) {
-			float ausstattung = hash21(nr+vec2(float(wohnung)*17.0,31.0));
-			float himmel = smoothstep(0.12,0.85,g.y+strahl.y*0.34);
-			scheibe = mix(vec3(0.095,0.13,0.13),vec3(0.29,0.41,0.49),himmel)*(1.0-0.73*nacht);
-			vec2 stoff = g+vec2(rt,ry)*0.09;
-			float falte = 0.85+0.15*cos(stoff.x*62.0);
-			float saum = min(stoff.x,1.0-stoff.x);
-			if (ausstattung<0.47) {
-				float zu = 1.0-smoothstep(0.12,0.15,saum-0.11*pow(stoff.y,2.0)-ausstattung*0.21);
-				scheibe=mix(scheibe,vec3(0.76,0.68,0.56)*falte*(1.0-0.58*nacht),zu*0.87);
-			} else if (ausstattung<0.81) {
-				float tiefe=0.30+1.65*(ausstattung-0.47);
-				float lamelle=0.84+0.16*cos(g.y*116.0)*(1.0-smoothstep(0.008,0.04,fwidth(zelle.y)));
-				scheibe=mix(scheibe,vec3(0.53,0.52,0.46)*lamelle*(1.0-0.72*nacht),smoothstep(tiefe,tiefe+0.018,g.y));
-			}
 			if (wohnung==2 || wohnung==4) { profilfarbe = wohnung==2 ? vec3(0.29,0.22,0.15) : vec3(0.19,0.23,0.23); }
 		}
 		if (trifft_laibung) {
@@ -433,6 +429,7 @@ void fragment() {
 		}
 		wand = mix(wand, im_loch, oeffnung);
 		glas = oeffnung * loch_glas;
+		leuchten += zimmerlicht * glas * nah;
 
 		// Rathaus: weisse Stuckpilaster zwischen den Achsen und geschwungene
 		// Fensterverdachungen ueber jedem Fenster.
@@ -453,9 +450,7 @@ void fragment() {
 		spek = mix(spek, 0.95, glas * nah);
 		// Nachts brennt in gut jedem dritten Fenster Licht: warm, verschieden hell, hinter
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
-		float licht_an = step(0.62, hash21(nr + vec2(5.0, 41.0)));
-		vec3 lampe = vec3(1.0, 0.64, 0.34) * (0.5 + 0.7 * hash21(nr + vec2(8.0, 2.0)));
-		leuchten += lampe * nacht * (glas * licht_an * nah * 0.55 + anteil_fenster * 0.08 * (1.0 - nah)) * (1.0 - turm);
+		leuchten += vec3(1.0,0.68,0.42) * nacht * anteil_fenster * 0.08 * (1.0-nah) * (1.0-turm);
 
 		// Schmalzturm: rotbrauner Backstein in Laeufern, oben das Zifferblatt.
 		if (turm > 0.0) {
@@ -578,6 +573,16 @@ void fragment() {
 		float sprosse = step(abs(fj - 0.56), 0.007) * step(hj, 0.5);
 		vec3 pfeilerfarbe = vec3(0.70, 0.66, 0.60) * (0.9 + 0.12 * rauschen(vec2(u, welt.y) * 3.0));
 		vec3 innen = mix(vec3(0.018, 0.022, 0.028), vec3(0.16, 0.11, 0.06), hj * 0.35);
+		vec3 auslagenlicht = vec3(0.0);
+		if (abstand<90.0 && abs(wn.y)<0.20 && fj>0.12) {
+			vec3 v = normalize(CAMERA_POSITION_WORLD-welt);
+			vec2 versatz = vec2(dot(v.xz,t),v.y)/max(0.25,abs(dot(v,wn)));
+			vec3 auslage;
+			ladenraum(vec2((fj-0.12)/0.88,UV.y),versatz,hj,nacht,auslage,auslagenlicht);
+			float sichtbar=1.0-smoothstep(52.0,90.0,abstand);
+			innen=mix(innen,auslage,sichtbar);
+			auslagenlicht*=sichtbar;
+		}
 		vec3 rahmenfarbe = mix(vec3(0.08, 0.08, 0.08), vec3(0.80, 0.80, 0.78), step(0.55, hj));
 		c = innen;
 		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse, 0.0, 1.0));
@@ -585,15 +590,7 @@ void fragment() {
 		float glas = (1.0 - pfeiler) * (1.0 - clamp(rahmen + sprosse, 0.0, 1.0));
 		rau = mix(0.85, 0.12, glas);
 		spek = mix(0.3, 0.5, glas);
-		leuchten += innen * glas * 0.15;
-		// Schaufenster sind abends beleuchtet.
-		// Abends beleuchtet ist nur ein Teil der Laeden, und auch dort kein Leuchtkasten:
-		// Regalboeden, Auslagen und Lichtinseln aus dem Raum dahinter.
-		float regal = smoothstep(0.0, 0.05, fract(welt.y / 0.55)) * smoothstep(1.0, 0.9, fract(welt.y / 0.55));
-		float waren = 0.35 + 0.65 * wert(vec2(u * 2.3, welt.y * 3.1) + hj * 17.0);
-		float insel = 0.55 + 0.45 * sin(fj * 6.2832 * 2.0 + hj * 9.0);
-		vec3 schein = mix(vec3(1.0, 0.70, 0.42), vec3(0.92, 0.95, 1.0), step(0.8, hj));
-		leuchten += schein * glas * nacht * step(0.55, hj) * 0.10 * mix(0.25, 1.0, regal * waren) * insel;
+		leuchten += auslagenlicht * glas;
 	} else if (stil == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================
 		float brett = fract(u / 0.13);
@@ -663,24 +660,72 @@ void fragment() {
 		float bogen=min(min(4.82-0.6163*quer,5.0168-0.8451*quer),min(6.065-1.5128*quer,10.133-3.5882*quer));
 		if (abs(lauf)<=5.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
 	}
-	if (!oben && welt.x>370.0 && welt.x<400.0 && welt.z>105.0 && welt.z<117.0) {
+	if (stil>=3 && stil!=5 && stil!=6 && welt.x>370.0 && welt.x<401.0 && welt.z>100.0 && welt.z<118.0) {
 		vec2 p=welt.xz-vec2(376.35,111.04);
 		float lauf=dot(p,vec2(0.9892,-0.1466));
 		float quer=abs(dot(p,vec2(0.1466,0.9892)));
 		float h=welt.y-55.82-0.035*lauf;
 		float bogen=min(min(4.82-0.6163*quer,5.0168-0.8451*quer),min(6.065-1.5128*quer,10.133-3.5882*quer));
-		if (lauf>=-5.0 && lauf<=23.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
-		if (abs(lauf)<4.62 && quer<4.65 && h>0.0 && (stil==3 || stil==7 || stil==8)) {
+		if (lauf>=-5.0 && lauf<=23.0 && quer<2.13 && h<bogen && (h>0.1 || abs(wn.y)<0.52)) { discard; }
+		bool turmwand = abs(lauf)<4.92 && quer<4.92 && h>0.0 && h<31.15;
+		bool vortor = lauf>17.5 && lauf<24.4 && quer<6.0 && h<7.2;
+		if ((turmwand || vortor) && (stil==3 || stil==7 || stil==8)) {
+			leuchten = vec3(0.0);
+			rau = 0.91;
+			spek = 0.2;
 			float fuge=smoothstep(0.87,0.97,fract(h/0.38));
 			float putz=wert(welt.xz*2.4+welt.y*1.3);
 			c=mix(vec3(0.66,0.55,0.39),vec3(0.76,0.68,0.52),putz);
 			c*=1.0-0.16*fuge*(1.0-smoothstep(0.0,1.0,h-1.5));
-			if(h>8.0 && h<28.4 && fract(h/6.0)>0.42 && fract(h/6.0)<0.64 && quer<0.18) {
+			if (turmwand && lauf>3.80 && h>=6.45 && abs(wn.y)<0.15) {
+				vec2 uv = vec2(0.5-dot(p,vec2(0.1466,0.9892))/8.93, (31.15-h)/24.70);
+				c=texture(torbild,vec2(clamp(uv.x,0.002,0.998),clamp(uv.y,0.001,0.999)*0.75)).rgb;
+			} else if(h>8.0 && h<28.4 && fract(h/6.0)>0.42 && fract(h/6.0)<0.64 && quer<0.18) {
 				c=vec3(0.105,0.103,0.086);
 			}
 		}
 	}
-	if (streckenfahrbahn) { c = strassenbelag(c,welt.xz); }
+	if (platzraster && gitterpunkt>0.999 && !am_hauptplatz(welt.xz)) {
+		float gruen = gruenanteil(welt.xz);
+		if (altstadt < 0.5) {
+			c = mix(c,vec3(0.235,0.214,0.181)*(0.84+0.23*wert(welt.xz*0.51)),0.62);
+		}
+		if (gruen>0.0) {
+			c = mix(c,rasen(vec3(0.105,0.158,0.058),welt.xz,abstand),gruen);
+			rau = mix(rau,0.97,gruen);
+		}
+	}
+	if (streckenfahrbahn) {
+		if (altstadt<0.5) { c = deckschicht(c,welt.xz); }
+		c = strassenbelag(c,welt.xz);
+	}
+	// Am Vorplatz treffen sich mehrere schmale Wege, die der Import als Asphalt
+	// über einen weißen Platz gelegt hat. Unter den Baumkronen bleibt die
+	// Achse vom Vortor zur östlichen Straße frei; die seitlichen Wiesen folgen dem DOP.
+	if ((platzraster || stil==5 || streckenfahrbahn) && welt.x>396.0 && welt.x<445.0 && welt.z>84.0 && welt.z<131.0) {
+		vec2 bezug = welt.xz-vec2(398.7,108.2);
+		float lauf = dot(bezug,vec2(0.9892,-0.1466));
+		float quer = abs(dot(bezug,vec2(0.1466,0.9892)));
+		float innen = smoothstep(-2.5,1.2,lauf)*(1.0-smoothstep(39.0,45.0,lauf))*(1.0-smoothstep(15.5,20.0,quer));
+		float strassenrand = 426.0+(welt.z-103.0)*0.26;
+		float fahrbahn = smoothstep(strassenrand-0.14,strassenrand+0.14,welt.x);
+		float spur = smoothstep(2.05,2.70,quer);
+		float gruen = gruenanteil(welt.xz)*spur*(1.0-fahrbahn);
+		float korn = wert(welt.xz*24.0)-0.5;
+		float schotter = wert(welt.xz*0.61);
+		vec3 vorplatz = vec3(0.254,0.226,0.187)*(0.87+0.21*schotter+0.20*korn);
+		float stein, fuge;
+		segmentbogen(welt.xz,stein,fuge);
+		float detail = 1.0-smoothstep(12.0,39.0,abstand);
+		vec3 torweg = vec3(0.193,0.183,0.165)*(0.86+0.23*schotter+detail*(0.20*(stein-0.5)-0.19*(1.0-fuge)));
+		vorplatz = mix(torweg,vorplatz,spur);
+		vorplatz = mix(vorplatz,rasen(vec3(0.098,0.146,0.052),welt.xz,abstand),gruen);
+		vec3 strasse = vec3(0.143,0.140,0.131)*(0.91+0.14*schotter+0.21*korn);
+		vorplatz = mix(vorplatz,strasse,fahrbahn);
+		float saum = 1.0-smoothstep(0.09,0.16,abs(welt.x-strassenrand));
+		vorplatz = mix(vorplatz,vec3(0.30,0.287,0.264)*(0.88+0.16*stein),saum);
+		c=mix(c,vorplatz,innen);
+	}
 	if (stil==1 && welt.x>-370.0 && welt.x< -150.0 && welt.z>-192.0 && welt.z<13.0) {
 		vec3 maske=texture(inselkarte,(welt.xz-vec2(-370.0,-192.0))/vec2(220.0,205.0)).rgb;
 		float korn=wert(welt.xz*26.0)-0.5;
@@ -703,5 +748,6 @@ void fragment() {
 	SPECULAR = spek;
 	METALLIC = 0.0;
 	EMISSION = leuchten;
+	belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	NORMAL = n;
 }

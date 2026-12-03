@@ -1,4 +1,5 @@
 uniform sampler2D streckenmaske : hint_default_black, filter_linear, repeat_disable;
+uniform sampler2D asphaltkorn : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool streckenfahrbahn = false;
 uniform bool bad_altweg = false;
 
@@ -13,6 +14,14 @@ float streckenkorn(vec2 p) {
 	vec3 h = fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));
 	h += dot(h,h.yzx+33.33);
 	return fract((h.x+h.y)*h.z);
+}
+
+// Die reparierte Fahrbahndecke behält ihre Markierungen und ihre örtliche Grundfarbe.
+vec3 deckschicht(vec3 grund,vec2 p) {
+	vec2 gedreht = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*p;
+	float fein = texture(asphaltkorn,p/2.8).r - 0.43;
+	float alt = texture(asphaltkorn,gedreht/11.7).r - 0.43;
+	return grund * clamp(1.0+fein*1.35+alt*1.02,0.70,1.24);
 }
 
 vec3 strassenbelag(vec3 alt,vec2 p) {

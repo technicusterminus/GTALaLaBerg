@@ -1237,8 +1237,9 @@ def main() -> int:
 
     texturen = ZIEL / "texturen"
     texturen.mkdir(parents=True, exist_ok=True)
-    for name in STADTTEXTUREN:
-        datei = f"T_{name}_D.png"
+    dateien = [f"T_{name}_D.png" for name in STADTTEXTUREN]
+    dateien.extend(f"T_{name}_N.png" for name in ("Asphalt_Real", "Gehweg", "Ziegel"))
+    for datei in dateien:
         shutil.copy(WURZEL / "Tools" / "Texturen" / datei, texturen / datei)
 
     # Klaenge (Schuesse, Motor, Sirene ...): gerechnet bzw. aus Tools/Sounds.

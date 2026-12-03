@@ -51,18 +51,22 @@ void sky() {
 	// Wolken auf einer gedachten Ebene ueber der Stadt; zum Horizont hin
 	// gedraengt und blasser, wie in echt.
 	if (d.y > 0.0) {
-		vec2 uv = d.xz / (d.y + 0.12) * 1.1 + TIME * vec2(0.006, 0.0025);
-		float w = fbm(uv * 1.6);
-		float dichte = smoothstep(0.62 - wolken_menge * 0.25, 0.82, w);
-		// Oberseite hell (Sonne), Unterseite grauer: zweimal versetzt abgetastet.
-		float licht = clamp((w - fbm(uv * 1.6 + LIGHT0_DIRECTION.xz * 0.06)) * 6.0 + 0.6, 0.0, 1.0);
-		vec3 wolke = mix(vec3(0.62, 0.66, 0.72), vec3(1.0, 0.98, 0.95), licht) * 1.15 * wolken_licht;
-		// Abends faerbt die tiefe Sonne die Wolken von unten.
-		wolke = mix(wolke, wolke * normalize(LIGHT0_COLOR + 0.001) * 1.6, smoothstep(0.35, 0.0, LIGHT0_DIRECTION.y) * step(0.0, LIGHT0_DIRECTION.y) * 0.5);
-		// Landregen: geschlossene Decke.
-		dichte = max(dichte, smoothstep(0.85, 1.0, wolken_menge) * (0.75 + 0.25 * w));
-		dichte *= smoothstep(0.0, 0.22, d.y);
-		c = mix(c, wolke, dichte * 0.95);
+		// Hochliegende Schleier und niedrigere Haufenwolken ziehen verschieden schnell.
+		vec2 ebene = d.xz / (0.10 + d.y);
+		vec2 uv = ebene*1.42 + TIME*vec2(0.005,0.0021);
+		float schleier = fbm(ebene*vec2(0.61,2.62)+TIME*vec2(0.0011,0.0018)+17.3);
+		float hoch = smoothstep(0.49,0.73,schleier)*smoothstep(0.04,0.35,h);
+		c = mix(c,vec3(0.78,0.84,0.96)*wolken_licht,hoch*0.22);
+		float relief = fbm(uv);
+		float dichte = smoothstep(0.62 - wolken_menge*0.24,0.71,relief);
+		float sonnenrand = clamp(0.55+5.6*(relief-fbm(uv+LIGHT0_DIRECTION.xz*0.16)),0.0,1.0);
+		float kern = smoothstep(0.52,0.76,relief);
+		vec3 schatten = mix(vec3(0.72,0.78,0.86),vec3(0.36,0.43,0.54),kern);
+		vec3 wolke = mix(schatten,vec3(1.20,1.16,1.08),sonnenrand)*wolken_licht;
+		float abend = (1.0-smoothstep(0.03,0.34,LIGHT0_DIRECTION.y))*sonnig;
+		wolke *= mix(vec3(1.0),vec3(1.17,0.78,0.65),abend*0.66);
+		dichte = max(dichte,smoothstep(0.80,1.0,wolken_menge)*(0.77+0.23*relief));
+		c = mix(c,wolke,dichte*smoothstep(0.01,0.18,h));
 	}
 	COLOR = c;
 }

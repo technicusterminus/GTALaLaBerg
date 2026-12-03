@@ -48,3 +48,14 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	c = mix(c, farbe_bluete, bluete);
 	return c;
 }
+
+
+// Im Flächenraster kam die gesamte Altstadt als versiegelter Platz an.
+// Das DOP40 liefert hier den Grünanteil (2,5 m/Pixel), nicht die Bodenfarbe:
+// Dächer, parkende Autos und fotografierte Schatten bleiben aus dem Material.
+uniform sampler2D stadtgruen : hint_default_black, filter_linear_mipmap, repeat_disable;
+float gruenanteil(vec2 p) {
+	vec2 uv = (p+vec2(3000.0,2500.0))/5000.0;
+	if (any(lessThan(uv,vec2(0.0))) || any(greaterThan(uv,vec2(1.0)))) { return 0.0; }
+	return smoothstep(0.26,0.80,texture(stadtgruen,uv).r);
+}

@@ -148,6 +148,9 @@ func _pruefe_ueberholen() -> bool:
 
 
 func _pruefe_kontakt() -> bool:
+	# Der vorherige Helikopterflug kann auf einem Dach oder hinter einem Zaun enden.
+	# Für den Laufkontakt starten beide Figuren auf derselben freien Platzfläche.
+	await _gehe_zu(Vector3(-10.0, 8.5, 1.0))
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
 	var p := Polizist.new()
@@ -431,7 +434,12 @@ func _pruefe_wirtschaft() -> bool:
 	# Die Streife war nicht in Sicht: die Fahndung ist vorbei.
 	ok = _pruefe("lackiererei_fahndung_weg", polizei.hole_sterne() == 0) and ok
 
-	# --- Verfolgung: einen fahrenden Wagen stellen
+	# Die zufällige Folgesäule der Lieferung kann auf einem Ladenbesuch liegen.
+	# Einen dort angenommenen Auftrag regulär verlassen und zuerst außerhalb
+	# der nächsten Säule stehen, wie beim Anfahren im Spiel.
+	auftraege.abbrechen()
+	auftraege.setze_start_ort(auto.global_position + Vector3.RIGHT * (Auftraege.ANNAHME_RADIUS + 20.0))
+	await get_tree().create_timer(0.4).timeout
 	var geld_v := Konto.geld()
 	auftraege.test_erzwinge(Auftraege.Art.VERFOLGUNG)
 	auftraege.setze_start_ort(auto.global_position)

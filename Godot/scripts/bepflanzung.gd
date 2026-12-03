@@ -59,11 +59,13 @@ const BAUM := [
 
 var _formen: Array[Mesh] = []
 var _teile: Array[Array]
+var _modellbaeume := {}
 var _zufall := RandomNumberGenerator.new()
 
 
 func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Array) -> void:
 	_teile = [[], [], [], [], [], [], [], []]
+	_modellbaeume.clear()
 	for i in HAUPTPLATZ.size():
 		var ort: Vector3 = HAUPTPLATZ[i]
 		if _im_sektor(ort, k, groesse):
@@ -97,10 +99,14 @@ func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Arr
 			_baumkrone(fuss + Vector3.UP * masse.y * 0.44, masse, false)
 			for i in 3:
 				_strauch(fuss + _versatz(1.45), _zufall.randf_range(0.55, 1.13))
+	Moebel.stelle_modelle(wurzel, _modellbaeume, 600.0)
 	if _teile.all(func(teile: Array) -> bool: return teile.is_empty()):
 		return
 	if _formen.is_empty():
 		_baue_formen()
+	if _formen.size() == Form.LAUB_BREIT and _teile.slice(Form.LAUB_BREIT).any(
+			func(liste: Array) -> bool: return not liste.is_empty()):
+		_formen.append_array(Baumkronen.formen())
 	for i in _formen.size():
 		if _teile[i].is_empty():
 			continue
@@ -166,6 +172,16 @@ func _baumkrone(mitte: Vector3, masse: Vector3, nadelbaum: bool) -> void:
 	var drehung := _zufall.randf() * TAU
 	var basis := Basis(Vector3.UP, drehung)
 	var wurzel := mitte - Vector3.UP * masse.y * 0.44
+	var name_art: String = ["Baum_Ahorn","Baum_Birke","Baum_Linde","Baum_Fichte"][art]
+	var modell := Moebel.modell(name_art)
+	if modell != null:
+		var box := modell.get_aabb()
+		var baum_basis := basis.scaled_local(masse / box.size)
+		var fuss := Vector3(box.get_center().x, box.position.y, box.get_center().z)
+		if not _modellbaeume.has(name_art):
+			_modellbaeume[name_art] = []
+		_modellbaeume[name_art].append(Transform3D(baum_basis, wurzel - baum_basis * fuss))
+		return
 	var farbe: Color = palette[0].lerp(palette[2], _zufall.randf_range(0.33, 0.77))
 	if nadelbaum:
 		var breite := _zufall.randf_range(1.14, 1.38)
@@ -266,7 +282,6 @@ func _baue_formen() -> void:
 	ast.bottom_radius = 0.50
 	ast.radial_segments = 6
 	_formen = [blatt, halm.commit(), topf, ast]
-	_formen.append_array(Baumkronen.formen())
 
 
 func _buendel(wurzel: Node3D, mesh: Mesh, teile: Array, schatten: bool, sichtweite: float) -> void:

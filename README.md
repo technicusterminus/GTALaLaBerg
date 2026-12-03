@@ -84,6 +84,10 @@ Gebäudehöhen und Dachformen basieren auf LoD2-Daten der Bayerischen Vermessung
 - Lizenz: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Die Daten wurden für GTALaLaBerg bearbeitet.
 
+### Bayertor und Grünflächen
+
+Die Ostfassade und das Wappen verwenden eine bearbeitete Fotografie von Ricardalovesmonuments. Der Grünanteil des Geländes ist aus dem DOP40 der Bayerischen Vermessungsverwaltung abgeleitet. Beide Quellen stehen unter CC BY 4.0. [Bildnachweise und Bearbeitungen](Godot/strecke/Stadtbild-Quellen.md)
+
 ### Schmalzturm
 
 Die Beschreibung orientiert sich an der [Wikipedia-Seite zum Schmalzturm](https://de.wikipedia.org/wiki/Schmalzturm_(Landsberg_am_Lech)).

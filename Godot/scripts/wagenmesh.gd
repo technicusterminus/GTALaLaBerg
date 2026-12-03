@@ -506,14 +506,29 @@ static func _halbring(dach: float, breite: float, schwelle: float, gurt: float,
 	return hp
 
 
+## Fernmodell eines geparkten Wagens. Silhouette, Achsstand, Lack und Scheiben
+## stammen aus demselben Profil und derselben Zeichnung wie in der Nahansicht.
+static func parkferne(modell: String) -> ArrayMesh:
+	var key := "parkferne/" + modell
+	if not _cache.has(key):
+		var profil := _profil(modell)
+		if profil.is_empty() or ist_einspurig(modell):
+			return netz(Color.WHITE, true, modell)
+		_cache[key] = _karosserie(Color.WHITE, true, profil, modell, true, true)
+	return _cache[key]
+
+
 static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: String,
-		mit_raedern: bool) -> ArrayMesh:
+		mit_raedern: bool, ferne := false) -> ArrayMesh:
 	var laenge: float = p["laenge"]
 	var dach: Array = p["dach"]
 	var breiten: Array = p["halbe_breite"]
 	# Geparkte Autos (Hunderte, instanziert) mit jedem zweiten Schnitt: halb so viele Dreiecke,
 	# auf Abstand nicht zu unterscheiden.
 	if instanziert:
+		dach = _jeder_zweite(dach)
+		breiten = _jeder_zweite(breiten)
+	if ferne:
 		dach = _jeder_zweite(dach)
 		breiten = _jeder_zweite(breiten)
 	var n := dach.size()
@@ -579,7 +594,7 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 				ziel = glasflaeche
 			elif (halb == 7 or halb == 8) and frontglas and not mit_zeichnung:
 				ziel = glasflaeche
-			var eingesetzt := mit_zeichnung and kabine \
+			var eingesetzt := mit_zeichnung and not ferne and kabine \
 					and (halb == 6 or halb == 7 or (halb == 8 and frontglas))
 			if eingesetzt:
 				ziel = scheiben
@@ -625,6 +640,9 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 	if not mit_zeichnung:
 		_anfuegen(netz, glasflaeche, _material(Color(0.02, 0.03, 0.04), false, false, true))
 	_anfuegen(netz, unterbau, _material(Color(0.02, 0.02, 0.022), false, false, false, 0.9))
+	if ferne:
+		_fernraeder(netz, modell)
+		return netz
 	if mit_zeichnung:
 		var glasmaterial := _material(lack, true, instanziert, false, 0.3)
 		glasmaterial.shader = GLAS_SHADER
@@ -633,6 +651,24 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		_anfuegen(netz, scheiben, glasmaterial)
 	_raeder_und_licht(netz, p, halbringe, modell, mit_raedern)
 	return netz
+
+
+static func _fernraeder(netz: ArrayMesh, modell: String) -> void:
+	var rad := SurfaceTool.new()
+	rad.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SEGMENTE := 12
+	for lage: Vector4 in radlagen(modell):
+		var mitte := Vector3(lage.x, lage.y, lage.z)
+		var aussen := Vector3(0, 0, signf(lage.z))
+		var deckel := mitte + aussen * RAD_BREITE * 0.5
+		var innen := mitte - aussen * RAD_BREITE * 0.5
+		for i in SEGMENTE:
+			var a := _polar(lage.w, TAU * i / SEGMENTE, 0)
+			var b := _polar(lage.w, TAU * (i+1) / SEGMENTE, 0)
+			_viereck(rad, deckel+a, innen+a, innen+b, deckel+b, a+b, 0)
+			_viereck(rad, deckel+a, deckel+b, deckel+b*0.56, deckel+a*0.56, aussen, 0)
+			_dreieck(rad, deckel, deckel+a*0.56, deckel+b*0.56, aussen, 1)
+	_anfuegen(netz, rad, _radmaterial(modell))
 
 
 ## Zweirad: der Rahmen als Scheibe mit den Umrissen der Seitenansicht (Ober- und Unterkante je

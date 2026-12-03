@@ -1,10 +1,11 @@
 class_name Verkehr
 extends Node3D
 ## Liest daten/verkehr.json und stellt KI-Autos, Passanten und geparkte Autos
-## in die Stadt. Geparkte Autos sind je Sektor ein MultiMesh (ein Zeichenaufruf
-## je Karosserieteil und Sektor, Lack aus der Instanzfarbe).
+## in die Stadt. Geparkte Autos teilen sich je Modell und Straßenabschnitt ein
+## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
-const SEKTOR_M := 500.0
+const PARKRASTER := 80.0
+const PARKNAH := 105.0
 const PARKSICHT := 380.0
 const PLATZWEGE := [
 	[Vector3(-25, 7.685, 31), Vector3(-24, 7.658, 20), Vector3(-15, 8.201, 11),
@@ -174,7 +175,7 @@ func _route(zahlen: Array) -> PackedVector3Array:
 func _stelle_geparkte(liste: Array) -> void:
 	var gruppen := {}  # [Vector2i, modell] -> Array
 	for g: Dictionary in liste:
-		var k := Vector2i(floori(g["x"] / 100.0 / SEKTOR_M), floori(g["y"] / 100.0 / SEKTOR_M))
+		var k := Vector2i(floori(g["x"] / 100.0 / PARKRASTER), floori(g["y"] / 100.0 / PARKRASTER))
 		var modell := waehle_modell(int(g["x"]) * 31 + int(g["y"]), false)
 		var schluessel := [k, modell]
 		if not gruppen.has(schluessel):
@@ -187,17 +188,47 @@ func _stelle_geparkte(liste: Array) -> void:
 		mm.use_colors = true
 		mm.mesh = Wagenmesh.netz(Color.WHITE, true, schluessel[1])
 		mm.instance_count = teil.size()
+		var fernmodell := Wagenmesh.parkferne(schluessel[1])
+		var fern: MultiMesh
+		if fernmodell != mm.mesh:
+			fern = MultiMesh.new()
+			fern.transform_format = MultiMesh.TRANSFORM_3D
+			fern.use_colors = true
+			fern.mesh = fernmodell
+			fern.instance_count = teil.size()
+		var einzelbox := mm.mesh.get_aabb()
+		var umfang := AABB()
 		for i in teil.size():
 			var g: Dictionary = teil[i]
 			var ort := Vector3(g["x"], g["z"], g["y"]) / 100.0
 			# Gier (Grad) dreht in Unreal +X Richtung +Y; auf Godots Achsen heisst das -Y-Drehung.
 			var basis := Basis(Vector3.UP, -deg_to_rad(float(g["gier"])))
-			mm.set_instance_transform(i, Transform3D(basis, ort))
+			var lage := Transform3D(basis, ort)
+			var box := lage * einzelbox
+			umfang = box if i == 0 else umfang.merge(box)
+			mm.set_instance_transform(i, lage)
 			var c: Array = g["lack"]
-			mm.set_instance_color(i, Color(c[0], c[1], c[2]))
-		var instanz := MultiMeshInstance3D.new()
-		instanz.multimesh = mm
-		instanz.visibility_range_end = PARKSICHT
-		instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-		add_child(instanz)
+			var lack := Color(c[0], c[1], c[2])
+			mm.set_instance_color(i, lack)
+			if fern != null:
+				fern.set_instance_transform(i, lage)
+				fern.set_instance_color(i, lack)
+		mm.custom_aabb = umfang
+		if fern == null:
+			_parkgruppe(mm, 0.0, PARKSICHT)
+		else:
+			# Derselbe Mittelpunkt hält die Entfernungsgrenzen lückenlos, auch
+			# wenn Spiegel oder Radkappen des Nahmodells etwas überstehen.
+			fern.custom_aabb = umfang
+			_parkgruppe(mm, 0.0, PARKNAH)
+			_parkgruppe(fern, PARKNAH, PARKSICHT)
 		geparkt += teil.size()
+
+
+func _parkgruppe(mm: MultiMesh, beginn: float, ende: float) -> void:
+	var instanz := MultiMeshInstance3D.new()
+	instanz.multimesh = mm
+	instanz.visibility_range_begin = beginn
+	instanz.visibility_range_end = ende
+	instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if beginn == 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instanz)

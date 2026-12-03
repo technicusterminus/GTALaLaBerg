@@ -124,11 +124,14 @@ func _turmschmuck(sektor: Node3D) -> void:
 			if j>0 and j<5:
 				_quader(turm,Vector3(abstand,31.77,seite*4.36),Vector3(0.93,0.91,0.57),kalk)
 				_quader(turm,Vector3(abstand,32.24,seite*4.36),Vector3(1.02,0.11,0.67),ziegel)
+		if seite > 0.0:
+			continue  # Ostwand mit fotografisch erfassten Öffnungen und Fassadenschmuck.
 		for hoehe: float in [7.1,17.7,25.5]:
 			var x := seite*4.53
 			_quader(turm,Vector3(x,hoehe,0),Vector3(0.27,1.28,0.57),kalk)
 			_quader(turm,Vector3(x+seite*0.16,hoehe+0.06,0),Vector3(0.07,0.91,0.22),fenster)
 			_quader(turm,Vector3(x+seite*0.09,hoehe-0.63,0),Vector3(0.42,0.15,0.78),ziegel)
+	_vortor(sektor,kalk)
 	var patina := _material("#778777",0.65,0.28)
 	var messing := _material("#b7995f",0.41,0.52)
 	# Spitzen und Traufhöhe der beiden Vortürme aus dem LoD2-Dach.
@@ -143,6 +146,51 @@ func _turmschmuck(sektor: Node3D) -> void:
 		kugel.radius=0.14
 		kugel.height=0.28
 		_modell(sektor,kugel,messing).position=Vector3(ort.x,67.90,ort.y)
+
+
+## Die Torblende sitzt zwischen den beiden vorhandenen Vortürmen. Innenkante wie
+## im Durchfahrtstest, mit sichtbarer Tiefe am Sturz und bis zur oberen Abdeckung.
+func _vortor(sektor: Node3D, putz: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const X := 21.70
+	const OBEN := 6.65
+	for i in range(1,PROFIL.size()-2):
+		var a: Vector2 = PROFIL[i]
+		var b: Vector2 = PROFIL[i+1]
+		_viereck(st,_ort(X,a.x,a.y),_ort(X,b.x,b.y),_ort(X,b.x,OBEN),_ort(X,a.x,OBEN))
+		_viereck(st,_ort(X-0.54,a.x,a.y),_ort(X-0.54,b.x,b.y),_ort(X,b.x,b.y),_ort(X,a.x,a.y))
+	for seite: float in [-1.0,1.0]:
+		var q := seite*2.13
+		_viereck(st,_ort(X,q,0),_ort(X,seite*3.22,0),_ort(X,seite*3.22,OBEN),_ort(X,q,OBEN))
+		_viereck(st,_ort(X-0.54,q,0),_ort(X,q,0),_ort(X,q,2.49),_ort(X-0.54,q,2.49))
+	st.generate_normals()
+	_modell(sektor,st.commit(),putz).name="OestlicherTorbogen"
+	var wappen := StandardMaterial3D.new()
+	wappen.cull_mode = BaseMaterial3D.CULL_DISABLED
+	wappen.albedo_texture = preload("res://texturen/bayertor_ost.jpg")
+	wappen.uv1_scale = Vector3(1,0.249,1)
+	wappen.uv1_offset = Vector3(0,0.7505,0)
+	wappen.roughness = 0.96
+	# Die Kontur folgt Krone, Helmdecken und Schild; der fotografierte Putzrand
+	# würde sich bei schräger Beleuchtung als helles Rechteck abzeichnen.
+	var umriss := PackedVector2Array([Vector2(0.50,0.00),Vector2(0.54,0.078),Vector2(0.64,0.075),
+		Vector2(0.69,0.15),Vector2(0.61,0.215),Vector2(0.78,0.31),Vector2(0.82,0.22),
+		Vector2(0.90,0.22),Vector2(0.91,0.31),Vector2(0.87,0.36),Vector2(0.92,0.73),
+		Vector2(0.89,0.73),Vector2(0.89,0.88),Vector2(0.71,0.97),Vector2(0.50,0.995),
+		Vector2(0.24,0.96),Vector2(0.09,0.89),Vector2(0.10,0.75),Vector2(0.05,0.71),
+		Vector2(0.11,0.36),Vector2(0.08,0.31),Vector2(0.095,0.25),Vector2(0.17,0.23),
+		Vector2(0.20,0.31),Vector2(0.39,0.225),Vector2(0.30,0.15),Vector2(0.32,0.08),
+		Vector2(0.46,0.08)])
+	var schild := SurfaceTool.new()
+	schild.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in Geometry2D.triangulate_polygon(umriss):
+		var uv := umriss[index]
+		schild.set_uv(uv)
+		schild.set_normal(ACHSE)
+		schild.add_vertex(_ort(X+0.026,(0.5-uv.x)*1.38,5.73+(0.5-uv.y)*1.38))
+	_modell(sektor,schild.commit(),wappen).name="Stadtwappen"
+
 
 
 func _steinfeld(st: SurfaceTool,ecken: Array,normal: Vector3,ton: Color) -> void:

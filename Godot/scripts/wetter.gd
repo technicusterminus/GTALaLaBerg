@@ -171,7 +171,10 @@ func _stelle() -> void:
 	env.tonemap_exposure = lerpf(1.45, 0.9, tag) * lerpf(1.0, 1.15, grau)
 	env.fog_light_color = Color(0.05, 0.06, 0.10).lerp(Color(0.66, 0.76, 0.90).lerp(Color(0.95, 0.70, 0.50), gold), tag).lerp(Color(0.55, 0.57, 0.60) * lerpf(0.1, 1.0, tag), grau)
 	env.fog_density = lerpf(0.0002, 0.0022, grau)
-	env.ssr_enabled = _schatten and naesse > 0.12
+	# Auch bei trockenem Wetter spiegeln sich sichtbare Uferpartien im Lech.
+	var kamera := get_viewport().get_camera_3d()
+	var am_fluss := kamera != null and absf(kamera.global_position.x + 170.0) < 430.0
+	env.ssr_enabled = _schatten and (am_fluss or naesse > 0.12)
 	RenderingServer.global_shader_parameter_set("naesse", naesse)
 	# Fenster gehen in der Daemmerung an, bei dunklem Regenwetter auch tagsueber ein paar.
 	var licht := maxf(smoothstep(4.0, -4.0, hoehe), grau * 0.3)

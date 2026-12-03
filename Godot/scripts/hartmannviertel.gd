@@ -49,9 +49,13 @@ func _rewe(sektor: Node3D) -> void:
 	_quader(front, Vector3(0, 0.18, 0.20), Vector3(54.82, 0.53, 0.30), _metall)
 	_quader(front, Vector3(0, 3.43, 0.78), Vector3(55.1, 0.25, 1.67), _metall)
 	_quader(front, Vector3(0, 3.43, 1.62), Vector3(55.1, 0.30, 0.12), _weiss)
+	var laden := ShaderMaterial.new()
+	laden.shader = preload("res://shader/marktglas.gdshader")
+	var tuer := laden.duplicate() as ShaderMaterial
+	tuer.set_shader_parameter("scheibenmass",Vector2(1.99,2.65))
 	for i in 10:
 		var x := -24.35 + i * 5.40
-		_quader(front, Vector3(x, 1.70, 0.22), Vector3(4.58, 2.50, 0.16), _glas)
+		_quader(front, Vector3(x, 1.70, 0.22), Vector3(4.58, 2.50, 0.16), laden)
 		for v in [-2.28, 0.0, 2.28]:
 			_quader(front, Vector3(x + v, 1.70, 0.33), Vector3(0.072, 2.55, 0.14), _metall)
 		_quader(front, Vector3(x, 2.83, 0.34), Vector3(4.60, 0.10, 0.16), _weiss)
@@ -60,7 +64,7 @@ func _rewe(sektor: Node3D) -> void:
 	var eingang := Vector3(7.55, 0.0, 0.0)
 	_quader(front, eingang + Vector3(0, 1.49, 0.38), Vector3(6.40, 2.95, 0.20), _metall)
 	for x in [-2.10, 0.0, 2.10]:
-		_quader(front, eingang + Vector3(x, 1.44, 0.52), Vector3(1.99, 2.65, 0.16), _glas)
+		_quader(front, eingang + Vector3(x, 1.44, 0.52), Vector3(1.99, 2.65, 0.16), tuer)
 	_quader(front, eingang + Vector3(0, 3.85, 1.63), Vector3(8.5, 1.11, 0.22), _rot)
 	_schrift(front, "REWE  Lischka", eingang + Vector3(0.0, 3.83, 1.78), 0.017, Color.WHITE)
 	var wagen := _gruppe(front, "Wagenunterstand", Vector3(-16.1, 0.40, 6.2), 0)

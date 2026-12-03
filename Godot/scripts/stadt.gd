@@ -40,6 +40,8 @@ var _hartmannviertel := Hartmannviertel.new()
 var _stadtstrecke := preload("res://scripts/stadtstrecke.gd").new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
 var _takt := 0.0
+
+
 var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
 
 
@@ -152,6 +154,21 @@ func _lese(e: Dictionary) -> void:
 			if a.get("uv", false):
 				var uv_bytes := f.get_buffer(int(a["v"]) * 8)
 				abschnitt["uv"] = _zu_vec2(uv_bytes)
+			elif a["a"] == "Laden":
+				# Die LoD2-Zone besteht aus senkrechten 2,30-m-Bändern mit Deckflächen.
+				# Aus den vollen Wanddreiecken die Höhe über der eigenen Brüstung
+				# übernehmen. So bleiben die Regale auch am Hang waagerecht.
+				var pos: PackedVector3Array = abschnitt["pos"]
+				var uv := PackedVector2Array()
+				uv.resize(pos.size())
+				for j in range(0,indizes.size(),3):
+					var unten := minf(pos[indizes[j]].y,minf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
+					var oben := maxf(pos[indizes[j]].y,maxf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
+					if oben-unten>0.30:
+						for k in 3:
+							var v := indizes[j+k]
+							uv[v] = Vector2(0,(pos[v].y-unten)/(oben-unten))
+				abschnitt["uv"] = uv
 			abschnitte.append(abschnitt)
 	var flaechen := PackedVector3Array()
 	var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
@@ -367,12 +384,37 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 	return _material_stadt(art, farbe)
 
 
+func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:
+	var nummer := 0
+	var name := ""
+	match art:
+		"Road", "Brueckenradweg":
+			nummer = 1
+			name = "Asphalt_Real"
+		"Sidewalk", "Gehweg":
+			nummer = 2
+			name = "Gehweg"
+		"Roof", "Echtdach":
+			if ziegel:
+				nummer = 3
+				name = "Ziegel"
+	if nummer > 0:
+		var karte := _textur(name, "N")
+		if karte != null:
+			m.set_shader_parameter("reliefart", nummer)
+			m.set_shader_parameter("reliefkarte", karte)
+
+
 func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 	var schluessel := "%s|%s|%s|%s" % [art, farbe[0], farbe[1], farbe[2]]
 	if _materialien.has(schluessel):
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
+	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
+	if art in ["Ground","Plaza","Road","Sidewalk","Gehweg"]:
+		m.set_shader_parameter("stadtgruen", preload("res://strecke/stadtgruen.png"))
+		m.set_shader_parameter("platzraster", art == "Plaza")
 	if art in ["Ground","Road","Sidewalk","Gehweg","Plaza"]:
 		m.set_shader_parameter("fusswegflaeche",true)
 		m.set_shader_parameter("fusswegkarte",preload("res://strecke/rueckweg.png"))
@@ -384,18 +426,15 @@ func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	if art == "Road":
 		m.set_shader_parameter("streckenfahrbahn",true)
+		m.set_shader_parameter("asphaltkorn",_textur("Asphalt_Real"))
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	m.set_shader_parameter("farbe", Vector3(farbe[0], farbe[1], farbe[2]))
-	if _altstadt_m != Vector4.ZERO:
-		m.set_shader_parameter("altstadt", _altstadt_m)
-	for t in ["a", "b", "c", "d"]:
-		var fpfad := "res://texturen/fachwerk_%s.jpg" % t
-		if ResourceLoader.exists(fpfad):
-			m.set_shader_parameter("fachwerk_" + t, load(fpfad))
-	for t in ["dach", "putz", "pflaster", "wiese"]:
-		var pfad := "res://texturen/%s.jpg" % t
-		if ResourceLoader.exists(pfad):
-			m.set_shader_parameter("detail_" + t, load(pfad))
+	if art in ["Echtdach","Roof","Wall","Giebel"]:
+		m.set_shader_parameter("dachstruktur", _textur("Ziegel"))
+	if art in ["Wall","Giebel","Laden","Sockel","Gesims","WandModern","WandBeton"]:
+		m.set_shader_parameter("torbild", preload("res://texturen/bayertor_ost.jpg"))
+	if art in ["Wall","Giebel","Gesims","WandModern"]:
+		m.set_shader_parameter("detail_putz",preload("res://texturen/putz.jpg"))
 	if art in ["Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Rail", "Water", "Roof"]:
 		m.set_shader_parameter("oben", true)
 	# Welche Oberflaeche der Shader daraus macht (siehe shader/stadt.gdshader):
@@ -459,6 +498,9 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER_RAND
+	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
+	if art == "Ground":
+		m.set_shader_parameter("stadtgruen", preload("res://strecke/stadtgruen.png"))
 	if art in ["Ground","Road","Sidewalk","Gehweg","Plaza"]:
 		m.set_shader_parameter("fusswegflaeche",true)
 		m.set_shader_parameter("fusswegkarte",preload("res://strecke/rueckweg.png"))
@@ -466,6 +508,7 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		m.set_shader_parameter("bad_altweg",true)
 	if art == "Road":
 		m.set_shader_parameter("streckenfahrbahn",true)
+		m.set_shader_parameter("asphaltkorn",_textur("Asphalt_Real"))
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	var grundfarbe := Vector3(farbe[0], farbe[1], farbe[2])
 	var rauheit := 0.86
@@ -567,8 +610,9 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 	return m
 
 
-func _textur(name: String) -> Texture2D:
-	if not _texturen.has(name):
-		var pfad := "res://daten/texturen/T_%s_D.png" % name
-		_texturen[name] = load(pfad) if ResourceLoader.exists(pfad, "Texture2D") else null
-	return _texturen[name]
+func _textur(name: String, kanal := "D") -> Texture2D:
+	var kennung := name + "_" + kanal
+	if not _texturen.has(kennung):
+		var pfad := "res://daten/texturen/T_%s.png" % kennung
+		_texturen[kennung] = load(pfad) if ResourceLoader.exists(pfad, "Texture2D") else null
+	return _texturen[kennung]

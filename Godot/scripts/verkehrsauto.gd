@@ -79,11 +79,11 @@ var _ueberholt: Node3D
 var _ueberhol_bis := 0.0
 var _blockiert := 0.0
 var _leuchten: Array[MeshInstance3D] = []
-var _blaulicht := OmniLight3D.new()
+var _blaulicht: OmniLight3D
 var _sirene: AudioStreamPlayer3D
 ## Zweiraeder (Motorrad, Fahrrad): alles haengt an einem Knoten, der sich in die Kurve legt.
 var _einspurig := false
-var _schraeg := Node3D.new()
+var _schraeg: Node3D
 var _traeger: Node3D = self
 var _vorne: Array[bool] = []
 var _schraeglage := 0.0
@@ -114,6 +114,7 @@ func _ready() -> void:
 	_aufbau.add_child(_netz)
 	_einspurig = Wagenmesh.ist_einspurig(modell)
 	if _einspurig:
+		_schraeg = Node3D.new()
 		add_child(_schraeg)
 		_traeger = _schraeg
 		_setze_fahrer()
@@ -361,6 +362,7 @@ func _waehle_blinker() -> void:
 ## Dachbalken: zwei flache Leuchten links und rechts, darueber ein Punktlicht, das
 ## im selben Takt blau und rot blitzt und die Strasse anstrahlt.
 func _baue_blaulicht() -> void:
+	_blaulicht = OmniLight3D.new()
 	for i in 2:
 		var m := MeshInstance3D.new()
 		var b := BoxMesh.new()

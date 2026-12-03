@@ -151,7 +151,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var altstadt_d := mitte_xz.distance_to(ALTSTADT_MITTE)
 	if HauptplatzDaten.hat_eigene_front(mitte_xz, t):
 		return
-	if mitte_xz.distance_to(RATHAUS) < 14.0 or mitte_xz.distance_to(SCHMALZTURM) < 8.0:
+	if mitte_xz.distance_to(RATHAUS) < 14.0 or mitte_xz.distance_to(SCHMALZTURM) < 8.0 \
+			or mitte_xz.distance_to(Vector2(376.35,111.04)) < 7.0 \
+			or mitte_xz.distance_to(Vector2(398.7,108.2)) < 6.0:
 		return
 	# Im Uebergang zwischen Altstadt- und Vorstadtraster stimmt das Raster nicht sicher.
 	if absf(altstadt_d - ALTSTADT_R) < 45.0:

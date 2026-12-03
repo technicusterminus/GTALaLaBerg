@@ -40,8 +40,8 @@ var _licht_uhr := 0.0
 func _ready() -> void:
 	_netz_historisch = _baue_historisch()
 	_netz_modern = _baue_modern()
-	_netz_linde = _lade_baum("res://daten/modelle/Baum_Linde.glb")
-	_netz_fichte = _lade_baum("res://daten/modelle/Baum_Fichte.glb")
+	_netz_linde = modell("Baum_Linde")
+	_netz_fichte = modell("Baum_Fichte")
 	stadt.baeume_als_modell = _netz_linde != null and _netz_fichte != null
 	_setze_brunnen()
 	_lese_netz()
@@ -330,26 +330,8 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 			ahorne.append(lage)
 		else:
 			laub.append(lage)
-	_baum_menge(wurzel, _netz_linde, laub, "Linden")
-	_baum_menge(wurzel, _netz_fichte, nadel, "Fichten")
-	baeume += laub.size() + nadel.size()
-	baeume += stelle_modelle(wurzel, {"Baum_Ahorn": ahorne, "Baum_Birke": birken})
-
-
-func _baum_menge(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], name: String) -> void:
-	if lagen.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = netz
-	mm.instance_count = lagen.size()
-	for i in lagen.size():
-		mm.set_instance_transform(i, lagen[i])
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = mm
-	inst.name = name
-	inst.visibility_range_end = 600.0
-	wurzel.add_child(inst)
+	baeume += stelle_modelle(wurzel, {"Baum_Linde": laub,"Baum_Fichte": nadel,
+			"Baum_Ahorn": ahorne,"Baum_Birke": birken})
 
 
 ## Das Netz aus dem GLB; das Laub bekommt Alpha-Schnitt und beidseitige Flaechen,
@@ -367,15 +349,15 @@ static func _lade_baum(pfad: String) -> Mesh:
 	for i in netz.get_surface_count():
 		var m := netz.surface_get_material(i)
 		if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture != null:
-			var laub := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
-			laub.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			laub.alpha_scissor_threshold = 0.45
-			laub.cull_mode = BaseMaterial3D.CULL_DISABLED
-			laub.roughness = 0.85
-			# Licht scheint durch das Laub: von hinten beleuchtete Blaetter gruen
-			# aufhellen statt schwarz.
-			laub.backlight_enabled = true
-			laub.backlight = Color(0.25, 0.35, 0.10)
+			var laub := ShaderMaterial.new()
+			laub.shader = preload("res://shader/kronenlaub.gdshader")
+			laub.set_shader_parameter("zweig", (m as BaseMaterial3D).albedo_texture)
+			var grenzen := netz.get_aabb()
+			var mitte := grenzen.get_center()
+			mitte.y = grenzen.position.y + grenzen.size.y * 0.58
+			laub.set_shader_parameter("kronenmitte", mitte)
+			laub.set_shader_parameter("kronenhoehe", maxf(0.1, grenzen.size.y))
+			laub.set_shader_parameter("nadeln", pfad.ends_with("Fichte.glb"))
 			netz.surface_set_material(i, laub)
 	szene.free()
 	return netz
@@ -483,8 +465,15 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 	var n := 0
 	for name: String in lagen:
 		var liste: Array = lagen[name]
+		if liste.is_empty():
+			continue
 		var netz := modell(name)
-		if liste.is_empty() or netz == null:
+		if netz == null:
+			continue
+		const Staffel := preload("res://scripts/baumstaffel.gd")
+		if name in Staffel.ARTEN:
+			Staffel.stelle(wurzel,name,netz,liste,sicht)
+			n += liste.size()
 			continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
