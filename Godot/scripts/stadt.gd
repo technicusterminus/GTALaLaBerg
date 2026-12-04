@@ -752,6 +752,8 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shader/stadtboden.gdshader") if boden else SHADER
+	if boden and art == "Water":
+		m.shader = preload("res://shader/stadtwasser.gdshader")
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
 	if art in ["Roof","Echtdach"]:
 		m.set_shader_parameter("hat_wohndach",true)

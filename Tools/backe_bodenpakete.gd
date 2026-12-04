@@ -28,7 +28,10 @@ func _backe() -> void:
 	stadt.brunnen_als_modell = true
 	for k: Vector2i in stadt._eintraege:
 		var e: Dictionary = stadt._eintraege[k]
-		if int(e.kollision_ecken) < 95000:
+		# Vom Westufer reicht der Blick bis in den Altstadthang. Auch
+		# benachbarte kleine Sektoren würden hier während der Fahrt bauen.
+		var ostzugang := k.x >= -3 and k.x <= 1 and k.y >= -2 and k.y <= 2
+		if int(e.kollision_ecken) < 95000 and not ostzugang:
 			continue
 		stadt._lese(e,false)
 		var d: Dictionary = stadt._fertig.pop_back()

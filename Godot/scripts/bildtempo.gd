@@ -96,10 +96,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	_setze_schattenatlas(ziel >= 3)
 	port.mesh_lod_threshold = _detailgrenze * (1.0 + 0.4 * ziel)
 	wetter.sonne.directional_shadow_max_distance = _schattenweite * (1.0 - 0.15 * ziel)
-	# Kurze Reflexionsstrahlen halten Wasser und nassen Asphalt in der
-	# Fahransicht sichtbar. Auflösung und Schärfung laufen davon unabhängig.
-	var spiegelbudget := mini(16, _spiegelschritte) if ziel >= 3 else roundi(_spiegelschritte * (1.0 - 0.17 * ziel))
-	wetter.env.ssr_max_steps = maxi(1, spiegelbudget)
+	wetter.env.ssr_max_steps = maxi(1, roundi(_spiegelschritte * (1.0 - 0.17 * ziel)))
 
 	# Ein Nahschatten-Pass entlastet die Fahrt bei weitem Blick über den Lech.
 	wetter.env.ssao_enabled = _kontaktschatten and ziel < 2

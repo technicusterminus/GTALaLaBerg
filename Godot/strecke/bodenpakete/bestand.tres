@@ -10,7 +10,7 @@ metadata/quellen = {
 "res://scripts/inselbad.gd": "3a9f56cdf83d7d09091abe776b08f00c",
 "res://scripts/karolinenbruecke.gd": "188e232b0f63d4fa54f5f2def03772fc",
 "res://scripts/rueckweg.gd": "501d7d7f96d6fe2105190b3ec24aa612",
-"res://scripts/stadt.gd": "6b373c72aa801a49ebd3a7f752b0ee0e",
+"res://scripts/stadt.gd": "a9aadd02ffe0bb91d5a368a3f6563c2f",
 "res://strecke/einschnitt.json": "95c272140e0aebe7aa2b226911a5cc9b"
 }
 metadata/sektoren = {
@@ -19,6 +19,8 @@ metadata/sektoren = {
 "S_N1_N3": true,
 "S_N1_P0": true,
 "S_N1_P1": true,
+"S_N1_P2": true,
+"S_N2_N1": true,
 "S_N2_N2": true,
 "S_N2_N3": true,
 "S_N2_P0": true,
@@ -31,7 +33,13 @@ metadata/sektoren = {
 "S_N3_P2": true,
 "S_N3_P3": true,
 "S_P0_N1": true,
+"S_P0_N2": true,
 "S_P0_P0": true,
 "S_P0_P1": true,
-"S_P1_P0": true
+"S_P0_P2": true,
+"S_P1_N1": true,
+"S_P1_N2": true,
+"S_P1_P0": true,
+"S_P1_P1": true,
+"S_P1_P2": true
 }

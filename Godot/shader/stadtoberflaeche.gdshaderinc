@@ -171,6 +171,17 @@ void vertex() {
 	}
 }
 
+#ifdef STADTWASSER
+void fragment() {
+	vec3 farbe_wasser, normale;
+	float rau, spiegel;
+	lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, farbe_wasser, normale, rau, spiegel);
+	ALBEDO = rueckwegbelag(farbe_wasser, welt.xz);
+	NORMAL = normale;
+	ROUGHNESS = rau;
+	SPECULAR = spiegel;
+}
+#else
 void fragment() {
 #ifdef STADTBODEN
 	int art = stil;
@@ -789,3 +800,4 @@ void fragment() {
 	}
 	NORMAL = n;
 }
+#endif
