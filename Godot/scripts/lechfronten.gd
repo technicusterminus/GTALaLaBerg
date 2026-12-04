@@ -1,0 +1,34 @@
+extends HauptplatzFronten
+## Fassadenachsen aus dem Stadtmodell am östlichen Ende der Karolinenbrücke.
+## Details nach dem Lechpanorama und den historischen Aufnahmen des Brückenkopfs.
+const FRONTEN := [
+	[Vector2(-92.44,226.23), Vector2(-90.83,235.05), 5.75, 11.54, "#e2d4b8", "#a39b87", 1, 4, "Cafe", "Am Lech"],
+	[Vector2(-88.73,224.18), Vector2(-92.44,226.23), 6.27, 11.53, "#e2d4b8", "#a39b87", 1, 2, "Wohnung", ""],
+	[Vector2(-77.79,213.53), Vector2(-83.21,216.25), 6.22, 15.98, "#d5baa2", "#e6dcce", 2, 3, "Buch", "Bücher"],
+	[Vector2(-83.21,216.25), Vector2(-81.67,221.58), 6.22, 16.01, "#d5baa2", "#e6dcce", 2, 2, "Wohnung", ""],
+	[Vector2(-81.67,221.58), Vector2(-79.52,228.31), 5.95, 15.84, "#d6c7ad", "#a89a85", 3, 3, "Wohnung", ""],
+	[Vector2(-79.52,228.31), Vector2(-78.50,231.48), 5.85, 15.85, "#c5baa3", "#eee5d3", 3, 1, "Wohnung", ""],
+	[Vector2(-90.83,191.49), Vector2(-90.09,196.30), 4.55, 12.15, "#e3dfd0", "#c1b5a1", 2, 2, "Wohnung", ""],
+]
+
+func stelle(eltern: Node3D) -> void:
+	var gruppe := Node3D.new()
+	gruppe.name = "Fassaden am östlichen Brückenkopf"
+	eltern.add_child(gruppe)
+	for f: Array in FRONTEN:
+		var a: Vector2 = f[0]
+		var b: Vector2 = f[1]
+		var achse := a.direction_to(b)
+		var ort := (a + b) * 0.5
+		_haus = Node3D.new()
+		_haus.position = Vector3(ort.x, f[2], ort.y)
+		_haus.rotation.y = -achse.angle()
+		gruppe.add_child(_haus)
+		var breite := a.distance_to(b)
+		var hoehe: float = f[3] - f[2]
+		_buergerhaus(breite, hoehe, f[4], f[5], f[6], f[7], f[8], f[9])
+		# Traufblech und Dachrinne folgen jeder einzelnen Gebäudekante.
+		_leiste(0.0, hoehe + 0.025, breite, 0.075, 0.43, "#67594e")
+		_abschliessen()
+	for farbe: String in _gesamt:
+		_modell._sammelnetz(gruppe, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))

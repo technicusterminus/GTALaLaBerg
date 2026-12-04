@@ -662,6 +662,8 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
 	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
 	add_child(wurzel)
+	if k == Vector2i(-1, 0):
+		preload("res://scripts/lechfronten.gd").new().stelle(wurzel)
 	_begrenze_kleinteile(wurzel)
 	_geladen[id] = wurzel
 	sektor_bereit.emit(id)

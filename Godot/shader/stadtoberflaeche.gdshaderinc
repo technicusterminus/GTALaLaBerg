@@ -128,6 +128,16 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 // Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
 // gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
 vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
+	// Am Lech wechseln ältere dunkelrote und jüngere orange Deckungen.
+	if (wp.x > -97.0 && wp.x < -64.0 && wp.z > 184.0 && wp.z < 248.0) {
+		vec3 ton = vec3(0.29, 0.083, 0.047);
+		if (wp.z >= 210.0 && wp.z < 224.0) {
+			ton = vec3(0.45, 0.146, 0.074);
+		} else if (wp.z >= 224.0 && wp.z < 238.0 && wp.x < -85.0) {
+			ton = vec3(0.30, 0.111, 0.065);
+		}
+		ziegel = mix(ziegel, ton, 0.50) * (0.92 + 0.18 * rauschen(wp.xz * 0.48));
+	}
 	float reihe = wp.y / 0.155;
 	float rn = floor(reihe);
 	float spalte = u / 0.18 + 0.5 * mod(rn, 2.0);
