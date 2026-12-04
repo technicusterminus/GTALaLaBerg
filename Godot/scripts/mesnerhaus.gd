@@ -101,6 +101,11 @@ static func _hof(sektor: Node3D, haus: Node3D, halb: float) -> void:
 		return
 	_belag(sektor, haus, Rect2(-halb, 0.38, halb * 2.0, 3.75), "Kieshof", false)
 	_belag(sektor, haus, Rect2(TUER - 0.53, 0.38, 1.06, 3.75), "Roter Ziegelweg", true)
+	if DisplayServer.get_name() != "headless":
+		var modell := Brueckenmodell.new()
+		_metallzaun(haus, modell)
+		_bank(haus, modell)
+		_mauerbeet(sektor, haus, modell)
 
 
 static func _belag(sektor: Node3D, haus: Node3D, flaeche: Rect2, titel: String, ziegel: bool) -> void:
@@ -134,3 +139,118 @@ static func _belag(sektor: Node3D, haus: Node3D, flaeche: Rect2, titel: String, 
 	var belag := modell._modell(haus, netz.commit(), material)
 	belag.name = titel
 	belag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static func _tiefe_am_boden(haus: Node3D, punkt: Vector2) -> float:
+	var ort := haus.to_global(Vector3(punkt.x, 0.0, punkt.y))
+	var frage := PhysicsRayQueryParameters3D.create(ort + Vector3.UP * 1.0, ort - Vector3.UP * 1.3, 1)
+	var treffer := haus.get_world_3d().direct_space_state.intersect_ray(frage)
+	return haus.to_local(treffer.position).y if not treffer.is_empty() else NAN
+
+
+static func _metallzaun(haus: Node3D, modell: Brueckenmodell) -> void:
+	var gruppe := Node3D.new()
+	gruppe.name = "Niedriger Metallzaun"
+	haus.add_child(gruppe)
+	const Z := 3.43
+	const HOEHE := 0.77
+	var eisen := Brueckenmodell._material("#3e4540", 0.62, 0.35)
+	var draht := Brueckenmodell._material("#545c52", 0.67, 0.30)
+	var sockel := Brueckenmodell._material("#706c60")
+	var pfosten: Array[Transform3D] = []
+	var gitter: Array[Transform3D] = []
+	var leisten: Array[Transform3D] = []
+	# Der Zaun auf der Kapellenseite beginnt rechts vom roten Weg.
+	# Links steht, wie auf dem Foto, ein einzelner Pfosten an der Einfahrt.
+	var links := TUER - 0.67
+	var y_links := _tiefe_am_boden(haus, Vector2(links, Z))
+	if is_finite(y_links):
+		pfosten.append(modell._stab(Vector3(links,y_links,Z), Vector3(links,y_links+HOEHE,Z), 0.057, 0.057))
+	var vorher := Vector3.ZERO
+	for i in 4:
+		var x := TUER + 0.67 + i * 1.39
+		var y := _tiefe_am_boden(haus, Vector2(x, Z))
+		if not is_finite(y):
+			break
+		var fuss := Vector3(x, y, Z)
+		pfosten.append(modell._stab(fuss, fuss + Vector3.UP * HOEHE, 0.066, 0.066))
+		if i > 0:
+			leisten.append(modell._stab(vorher + Vector3.UP * 0.043, fuss + Vector3.UP * 0.043, 0.12, 0.086))
+			for h: float in [0.12, 0.29, 0.48, 0.68]:
+				gitter.append(modell._stab(vorher + Vector3.UP * h, fuss + Vector3.UP * h, 0.012, 0.012))
+			for j in range(1, 18):
+				var ort := vorher.lerp(fuss, j / 18.0)
+				gitter.append(modell._stab(ort + Vector3.UP * 0.09, ort + Vector3.UP * 0.69, 0.010, 0.010))
+			var koerper := StaticBody3D.new()
+			var form := BoxShape3D.new()
+			form.size = Vector3(fuss.x - vorher.x, 0.70, 0.085)
+			var kollision := CollisionShape3D.new()
+			kollision.shape = form
+			kollision.position = (vorher + fuss) * 0.5 + Vector3.UP * 0.35
+			koerper.add_child(kollision)
+			gruppe.add_child(koerper)
+		vorher = fuss
+	if not pfosten.is_empty():
+		modell._sammelnetz(gruppe, pfosten, eisen)
+	if not gitter.is_empty():
+		modell._sammelnetz(gruppe, gitter, draht)
+		modell._sammelnetz(gruppe, leisten, sockel)
+
+
+static func _bank(haus: Node3D, modell: Brueckenmodell) -> void:
+	var ort := Vector2(4.04, 0.83)
+	var hoehe := _tiefe_am_boden(haus, ort)
+	if not is_finite(hoehe):
+		return
+	var bank := StaticBody3D.new()
+	bank.name = "Holzbank am Mesnerhaus"
+	bank.position = Vector3(ort.x, hoehe, ort.y)
+	haus.add_child(bank)
+	var holz := Brueckenmodell._material("#694e3b")
+	var eisen := Brueckenmodell._material("#41413a", 0.78, 0.2)
+	for i in 4:
+		modell._quader(bank, Vector3(0, 0.445, -0.19 + i * 0.10), Vector3(1.46, 0.053, 0.085), holz)
+	for i in 3:
+		modell._quader(bank, Vector3(0, 0.61 + i * 0.10, -0.23), Vector3(1.46, 0.078, 0.046), holz)
+	for x: float in [-0.56,0.56]:
+		modell._quader(bank, Vector3(x, 0.225, 0.12), Vector3(0.051, 0.45, 0.066), eisen)
+		modell._quader(bank, Vector3(x, 0.46, -0.23), Vector3(0.055, 0.92, 0.063), eisen)
+	var form := BoxShape3D.new()
+	form.size = Vector3(1.46, 0.56, 0.43)
+	var kollision := CollisionShape3D.new()
+	kollision.shape = form
+	kollision.position.y = 0.28
+	bank.add_child(kollision)
+
+
+static func _mauerbeet(sektor: Node3D, haus: Node3D, modell: Brueckenmodell) -> void:
+	var strauch := Moebel.modell("Strauch")
+	if strauch == null:
+		return
+	var gruppe := Node3D.new()
+	gruppe.name = "Pflanzen an der Kapellenmauer"
+	haus.add_child(gruppe)
+	var blattbox := strauch.get_aabb()
+	var blume := SphereMesh.new()
+	blume.radial_segments = 6
+	blume.rings = 3
+	var farben := [Brueckenmodell._material("#b85461"), Brueckenmodell._material("#e2d9ba")]
+	for i in 9:
+		var x := -380.55 - i * 0.74
+		var z := 363.10 + (x + 379.0) * -0.484 - 0.61 - (i % 2) * 0.24
+		var lokal := haus.to_local(Vector3(x, haus.global_position.y, z))
+		var y := _tiefe_am_boden(haus, Vector2(lokal.x, lokal.z))
+		var aussen := Vector3(x, haus.global_position.y + y, z)
+		if not is_finite(y) or Gras.auf_fahrbahn(sektor, aussen):
+			continue
+		var fuss := Vector3(lokal.x, y + 0.01, lokal.z)
+		var mass := Vector3(0.71 + (i % 3) * 0.17, 0.42 + (i % 4) * 0.19, 0.53 + (i % 2) * 0.20)
+		var pflanze := modell._modell(gruppe, strauch, null)
+		pflanze.scale = mass / blattbox.size
+		pflanze.position = fuss - Vector3(blattbox.get_center().x, blattbox.position.y, blattbox.get_center().z) * pflanze.scale
+		pflanze.rotation.y = i * 1.14
+		if i % 2 == 0:
+			for j in 5:
+				var pos := fuss + Vector3(sin(j * 2.4) * 0.19, mass.y * (0.67 + j * 0.043), cos(j * 2.4) * 0.21)
+				var bluete := modell._modell(gruppe, blume, farben[(i / 2) % farben.size()])
+				bluete.position = pos
+				bluete.scale = Vector3(0.066, 0.045, 0.066)
