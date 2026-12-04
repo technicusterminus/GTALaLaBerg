@@ -24,6 +24,10 @@ func stelle(eltern: Node3D) -> void:
 		var b: Vector2 = f[1]
 		var achse := a.direction_to(b)
 		var ort := (a + b) * 0.5
+		if a == Vector2(-88.73, 224.18):
+			# Die alte Mauer springt am Eck vor. Die neue Putzfläche liegt
+			# durchgehend davor und endet mit einer schmalen Ecklaibung.
+			ort += Vector2(-achse.y, achse.x) * 0.32
 		_haus = Node3D.new()
 		_haus.position = Vector3(ort.x, f[2], ort.y)
 		_haus.rotation.y = -achse.angle()
@@ -31,6 +35,11 @@ func stelle(eltern: Node3D) -> void:
 		var breite := a.distance_to(b)
 		var hoehe: float = f[3] - f[2]
 		_buergerhaus(breite, hoehe, f[4], f[5], f[6], f[7], f[8], f[9])
+		if a == Vector2(-88.73, 224.18):
+			var putz := _putz(f[4])
+			for seite in [-1.0, 1.0]:
+				_modell._quader(_haus, Vector3(seite * breite * 0.5, hoehe * 0.5 - 0.3, -0.01),
+						Vector3(0.044, hoehe + 0.6, 0.69), putz)
 		# Traufblech und Dachrinne folgen jeder einzelnen Gebäudekante.
 		_leiste(0.0, hoehe + 0.025, breite, 0.075, 0.43, "#67594e")
 		_abschliessen()

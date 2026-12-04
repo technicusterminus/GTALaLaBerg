@@ -6,7 +6,7 @@ extends Node
 ## in der Innenstadt wie am Stadtrand. Beim Laden eines Sektors merkt sich dieses Skript
 ## deren Dreiecke in einem Raster aus 12-m-Zellen, dazu die harten Flaechen (Strasse, Platz,
 ## Gehweg, Wasser) - unter ihnen waechst kein Gras, auf Pflaster und Gehweg aber in den Fugen
-## etwas Unkraut. Um die Kamera werden bis 36 m Zellen gefuellt (hoechstens zwei je Bild),
+## etwas Unkraut. Um die Kamera werden bis 36 m Zellen schrittweise gefuellt,
 ## entfernte geraeumt. Die Hoehe kommt aus dem Dreieck selbst, kein Strahl noetig.
 ##
 ## - Gras: Bueschel auf einem Raster mit Zufallsversatz (gleichmaessig, ohne Luecken);
@@ -19,7 +19,6 @@ const ZELLE := 12.0
 const WEIT := 36.0
 const DICHTE := 10.0                 ## Grasbueschel je Quadratmeter Wiese
 const UNKRAUT := 0.35                ## Unkraut je Quadratmeter Pflaster (in Gruppen)
-const JE_BILD := 2                   ## neue Zellen je Bild (Ruckeln beim Fahren vermeiden)
 const BAUMNAMEN := ["Linden", "Fichten", "Baum_", "Strauch"]
 ## Blumen: Name, Anteil, Bluetenfarbe
 const BLUMEN := [["gaense", 0.38, Color(0.96, 0.95, 0.92)], ["loewenzahn", 0.24, Color(0.98, 0.78, 0.08)],
@@ -27,6 +26,8 @@ const BLUMEN := [["gaense", 0.38, Color(0.96, 0.95, 0.92)], ["loewenzahn", 0.24,
 		["mohn", 0.04, Color(0.85, 0.10, 0.06)]]
 
 var stadt: Stadt
+const AUFBAU_US := 1100
+var _zelle_im_aufbau := false
 var bueschel_zahl := 0               ## gerade stehende Pflanzen, fuer Rauchtest und Messung
 var _wiese := {}                     ## Sektorwurzel -> {Vector2i: Array [a, b, c, farbe, Rect2]}
 var _hart := {}                      ## Sektorwurzel -> {Vector2i: Array [a, b, c, pflaster, Rect2]}
@@ -202,6 +203,8 @@ func _process(_delta: float) -> void:
 				bueschel_zahl -= int(n.get_meta("zahl", 0))
 				n.queue_free()
 			_zellen.erase(k)
+	if _zelle_im_aufbau:
+		return
 	var neu: Array = []
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
@@ -213,8 +216,10 @@ func _process(_delta: float) -> void:
 			if d <= reichweite + ZELLE * 0.5:
 				neu.append([d, k])
 	neu.sort_custom(func(a, b): return a[0] < b[0])
-	for i in mini(1 if fahrend else JE_BILD, neu.size()):
-		_fuelle(neu[i][1])
+	if not neu.is_empty():
+		_zelle_im_aufbau = true
+		await _fuelle(neu[0][1])
+		_zelle_im_aufbau = false
 
 
 func _fuelle(k: Vector2i) -> void:
@@ -225,18 +230,19 @@ func _fuelle(k: Vector2i) -> void:
 		var z: Dictionary = _wiese[w]
 		if z.has(k):
 			tris.append_array(z[k])
+			var b := _baeume_von(w)
+			if b.has(k):
+				baeume.append_array(b[k])
 		var h: Dictionary = _hart[w]
 		if h.has(k):
 			harte.append_array(h[k])
-		var b := _baeume_von(w)
-		if b.has(k):
-			baeume.append_array(b[k])
 	if tris.is_empty() and harte.is_empty():
 		_zellen[k] = null
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(k)
 	var lagen := {}       # Sorte -> [Array[Transform3D], Array[Color]]
+	var arbeitsbeginn := Time.get_ticks_usec()
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
 	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
@@ -244,6 +250,9 @@ func _fuelle(k: Vector2i) -> void:
 		var schritt := 1.0 / sqrt(DICHTE)
 		var n := int(ZELLE / schritt)
 		for ix in n:
+			if Time.get_ticks_usec() - arbeitsbeginn >= AUFBAU_US:
+				await get_tree().process_frame
+				arbeitsbeginn = Time.get_ticks_usec()
 			for iz in n:
 				var p := Vector2(x0 + (ix + rng.randf()) * schritt, z0 + (iz + rng.randf()) * schritt)
 				var treffer = _hoehe(tris, p)
@@ -257,6 +266,9 @@ func _fuelle(k: Vector2i) -> void:
 				_bewuchs(lagen, rng, p, y, grund, baeume)
 	# Pflaster: Unkraut in den Fugen, in Gruppen (vor allem an Raendern und wenig betretenen Stellen).
 	for t: Array in harte:
+		if Time.get_ticks_usec() - arbeitsbeginn >= AUFBAU_US:
+			await get_tree().process_frame
+			arbeitsbeginn = Time.get_ticks_usec()
 		if t.size() < 7 or not t[6]:
 			continue
 		var b_koeff: Vector2 = t[1]
