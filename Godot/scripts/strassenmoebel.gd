@@ -167,6 +167,9 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 				raum = wurzel.get_world_3d().direct_space_state
 				beginn = Time.get_ticks_usec()
 			var ort: Vector3 = p["ort"]
+			var vorplatz: Rect2 = wurzel.get_meta("kapellenvorplatz", Rect2())
+			if art == "zaeune" and vorplatz.has_point(Vector2(ort.x, ort.z)):
+				continue
 			if art=="zaeune" and _versperrt_hausweg(ort,p["richtung"],zugaenge):
 				continue
 			var abfrage := PhysicsRayQueryParameters3D.create(

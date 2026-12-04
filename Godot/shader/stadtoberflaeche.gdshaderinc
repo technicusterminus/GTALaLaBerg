@@ -255,6 +255,18 @@ void fragment() {
 		float korn = rauschen(vec2(u * 8.0, welt.y * 11.0));
 		c = vec3(0.53, 0.46, 0.35) * (0.94 + 0.10 * korn);
 		rau = 0.88;
+	} else if (art == 3 && abs(wn.y) < 0.12 && welt.x > -396.72 && welt.x < -379.9
+			&& welt.z > 372.85 && welt.z < 388.29) {
+		// Dünner Kalkputz und stellenweise freiliegende Ziegel an der Kapelle.
+		vec2 lage = vec2(u / 0.29, welt.y / 0.096);
+		lage.x += 0.5 * mod(floor(lage.y), 2.0);
+		vec2 ecke = min(fract(lage), 1.0 - fract(lage));
+		float stein = smoothstep(0.06, 0.12, min(ecke.x, ecke.y));
+		float offen = step(0.65, wert(vec2(u, welt.y) * 1.27)) * step(0.54, hash21(floor(lage))) * (1.0 - step(15.3, welt.y) * step(-382.6, welt.x));
+		float korn = 0.91 + 0.16 * wert(vec2(u, welt.y) * 15.0);
+		c = mix(vec3(0.51, 0.463, 0.375), vec3(0.26, 0.127, 0.078),
+				stein * offen * (1.0 - smoothstep(28.0, 75.0, abstand))) * korn;
+		rau = 0.91;
 	} else if (art == 3 && wandart > 0 && wohnung==0 && abs(wn.y) < 0.12) {
 		// === Fassaden nach Gebaeudeart ============================================
 		if (wandart == 1) {
@@ -786,6 +798,18 @@ void fragment() {
 		c=mix(c,vec3(0.29,0.28,0.26)*(0.93+0.22*korn+0.09*wert(floor(stein))*(nah)-0.21*fuge*nah),maske.b);
 	}
 	if (art==4 || art==10) { c=deckung_im_wohnhof(c,welt.xz); }
+	if ((art == 4 || art == 10) && abs(wn.y) < 0.96 && welt.x > -396.74 && welt.x < -379.9
+			&& welt.z > 372.48 && welt.z < 388.50 && welt.y > 11.5 && welt.y < 19.7) {
+		c = dachziegel(vec3(0.35, 0.094, 0.053), u, welt, abstand, altstadt);
+		rau = 0.78;
+	}
+	if ((art == 4 || art == 10) && welt.x > -382.55 && welt.x < -380.35
+			&& welt.z > 373.45 && welt.z < 375.54 && welt.y > 20.18 && welt.y < 25.75) {
+		// Dunkler Turmhelm mit feinen Stehfalzen auf den schrägen Bahnen.
+		float falz = min(fract(u / 0.36), 1.0 - fract(u / 0.36));
+		c = vec3(0.049, 0.074, 0.068) * (0.82 + 0.28 * smoothstep(0.012, 0.053, falz));
+		rau = 0.54;
+	}
 	c=rueckwegbelag(c,welt.xz);
 	if (art != 2) {
 		nass(c, rau, spek, welt, wn);
