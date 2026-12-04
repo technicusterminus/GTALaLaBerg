@@ -5,7 +5,7 @@
 
 Liest Content/SourceData/Story/drehbuch.json (nach Tools/drehbuch/schreibe.py: jede Zeile hat
 eine Kennung), spricht jede Zeile in der Stimme ihrer Figur und schreibt Ogg-Dateien nach
-Godot/daten/sprache/<Kennung>.ogg. Vorhandene Dateien werden nicht neu erzeugt. Braucht
+Content/SourceData/Generiert/sprache/<Kennung>.ogg (im Repository, LFS; der Converter kopiert nach Godot/daten). Vorhandene Dateien werden nicht neu erzeugt. Braucht
 ffmpeg. Der Schluessel kommt vom Proxy (Platzhalter) oder aus OPENROUTER_API_KEY. Kosten:
 rund 0,0005 USD je Zeile mit gpt-audio-mini.
 """
@@ -20,7 +20,7 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parent.parent
 QUELLE = WURZEL / "Content" / "SourceData" / "Story" / "drehbuch.json"
-ZIEL = WURZEL / "Godot" / "daten" / "sprache"
+ZIEL = WURZEL / "Content" / "SourceData" / "Generiert" / "sprache"
 
 # Figur -> (Stimme, Sprechweise)
 STIMMEN = {

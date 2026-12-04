@@ -47,6 +47,10 @@ var _motor: AudioStreamPlayer3D
 var _karosserie: MeshInstance3D
 var _bremse_an := -1.0
 var _bremsen: Array = []   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht mit dem Rad
+var _huelle: Node3D
+var _zweirad_fahrer: Zweiradfahrer   ## nur bei Zweiraedern: sichtbar, solange jemand faehrt
+var _schraeg := 0.0
+var _scheinwerfer: Array[SpotLight3D] = []   ## nachts mit Fahrer: zwei echte Lichtkegel
 
 
 func _ready() -> void:
@@ -80,6 +84,15 @@ func _ready() -> void:
 	huelle.position.y = -radius
 	huelle.add_child(_baue_karosserie())
 	add_child(huelle)
+	_huelle = huelle
+	if einspurig:
+		_zweirad_fahrer = Zweiradfahrer.new()
+		huelle.add_child(_zweirad_fahrer)
+		if not _zweirad_fahrer.richte_ein(modell, get_instance_id()):
+			_zweirad_fahrer.queue_free()
+			_zweirad_fahrer = null
+		else:
+			_zweirad_fahrer.visible = false
 
 	# Radstand und Spur aus dem Profil des Modells (sonst die alten Werte: +-131 cm, 76 cm).
 	for k in 4:
@@ -216,6 +229,8 @@ func _physics_process(delta: float) -> void:
 	_motorklang()
 	_pruefe_zusammenstoss()
 	var vorwaerts_ms := -global_basis.z.dot(linear_velocity)
+	_zweirad(delta, vorwaerts_ms)
+	_licht()
 	if fahrer == null:
 		engine_force = 0.0
 		brake = BREMSE * 0.2
@@ -248,6 +263,39 @@ func _physics_process(delta: float) -> void:
 	var maximal := lerpf(0.5, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
 	steering = _lenkung
+
+
+## Zweirad: Fahrer zeigen, solange jemand faehrt, treten lassen und den Aufbau in die Kurve
+## legen (tan Neigung = v * Gierrate / g; die Physik faehrt auf vier eng stehenden Raedern).
+func _zweirad(delta: float, vorwaerts_ms: float) -> void:
+	if _zweirad_fahrer == null:
+		return
+	_zweirad_fahrer.visible = fahrer != null
+	_zweirad_fahrer.bewege(delta, vorwaerts_ms)
+	var soll := clampf(atan(vorwaerts_ms * angular_velocity.y / 9.81), -0.45, 0.45)
+	_schraeg = lerpf(_schraeg, soll, minf(4.0 * delta, 1.0))
+	_huelle.transform.basis = Basis(Vector3.BACK, _schraeg) * Basis(Vector3.UP, PI / 2.0)
+
+
+## Abblendlicht wie im Verkehr; mit Fahrer werfen zwei Scheinwerfer echtes Licht nach vorn.
+func _licht() -> void:
+	var an := Wetter.nachtwert > 0.3 and fahrer != null and modell != "fahrrad"
+	if an and _scheinwerfer.is_empty():
+		var seiten := [0.0] if Wagenmesh.ist_einspurig(modell) else [-0.6, 0.6]
+		var vorn := Wagenmesh.masse(modell).x * 0.5
+		for x in seiten:
+			var l := SpotLight3D.new()
+			l.position = Vector3(x, 0.35, -vorn)
+			l.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
+			l.spot_range = 45.0
+			l.spot_angle = 32.0
+			l.light_energy = 3.0
+			l.light_color = Color(1.0, 0.96, 0.88)
+			l.shadow_enabled = false
+			add_child(l)
+			_scheinwerfer.append(l)
+	for l in _scheinwerfer:
+		l.visible = an
 
 
 func _bremslicht(an: float) -> void:

@@ -5,7 +5,7 @@
 # Der API-Schluessel kommt aus der Umgebung (OPENROUTER_API_KEY); fehlt er, wird ein
 # Platzhalter geschickt, den ein vorgeschalteter Proxy ersetzt. Ein voller Song
 # (google/lyria-3-pro-preview) kostet etwa 0,08 USD, ein 30-Sekunden-Clip
-# (google/lyria-3-clip-preview) 0,04 USD. Die MP3-Dateien landen in Godot/daten/radio und
+# (google/lyria-3-clip-preview) 0,04 USD. Die MP3-Dateien landen in Content/SourceData/Generiert/radio (LFS) und
 # gehoeren nicht ins Repository (siehe .gitignore); wer eine Datei schon hat, erzeugt
 # sie nicht neu. Ohne diese Dateien spielt das Radio die gerechneten Schleifen aus
 # Tools/Sounds.
@@ -16,7 +16,7 @@ import sys
 import urllib.request
 
 HIER = os.path.dirname(os.path.abspath(__file__))
-ZIEL = os.path.join(HIER, "..", "Godot", "daten", "radio")
+ZIEL = os.path.join(HIER, "..", "Content", "SourceData", "Generiert", "radio")
 URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # Pro Sender mehrere Stimmungen; jeder Auftrag ergibt einen Titel.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Erzeugt die Spielmusik (Menue, Fahrt, Hubschrauber, Verfolgung) mit Googles Lyria 3 ueber
-OpenRouter nach Godot/daten/musik/<Name>.mp3 (nicht im Repository; vorhandene Dateien bleiben).
+OpenRouter nach Content/SourceData/Generiert/musik/<Name>.mp3 (im Repository, LFS; vorhandene Dateien bleiben).
 
   python3 Tools/erzeuge_musik.py [Modell]
 
@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from erzeuge_radio import erzeuge  # noqa: E402
 
-ZIEL = Path(__file__).resolve().parent.parent / "Godot" / "daten" / "musik"
+ZIEL = Path(__file__).resolve().parent.parent / "Content" / "SourceData" / "Generiert" / "musik"
 STUECKE = {
     "menue": "Instrumental warm and inviting game menu theme: Bavarian zither, accordion and "
              "soft acoustic guitar over gentle strings, relaxed and nostalgic, seamlessly loopable, "
