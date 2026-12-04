@@ -555,6 +555,9 @@ const FOTOS := {
 	"brunnen": [Vector2(9.5, -13.0), 1.7, Vector2(0.3, -5.2), 2.8],         # Marienbrunnen aus der Naehe
 	"fassade_nah": [Vector2(-8, -26), 1.7, Vector2(-30, -16), 6.0],         # Westseite des Platzes von nah (Fassadendetails)
 	"fassade_ganz_nah": [Vector2(-22, -31), 1.7, Vector2(-33, -25), 7.0],  # wenige Meter vor einer Fassade
+	"wiese_nah": [Vector2(-1638, 58), 1.5, Vector2(-1633.5, 60.0), -0.7],     # Gras, Blumen schraeg von oben
+	"baum_nah": [Vector2(-1627.5, 57), 1.5, Vector2(-1623.5, 54.4), -0.5],    # Bodendecker unter dem Busch
+	"pflaster_nah": [Vector2(-2, -12), 1.5, Vector2(3, -18), -0.6],           # Fugen am Hauptplatz
 	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
