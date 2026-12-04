@@ -1,5 +1,7 @@
 class_name Auto
 extends VehicleBody3D
+
+const RadfahrerModell := preload("res://scripts/zweiradfahrer.gd")
 ## Ein fahrbares Auto. Die Karosserie kommt aus Fahrzeug/wagen.json (Quelle der
 ## Unreal-Version); die Fahrphysik ist Godots VehicleBody3D.
 ## Vorwaerts ist in Godot -Z, die Quelldaten schauen nach +X: die Huelle ist
@@ -48,7 +50,7 @@ var _karosserie: MeshInstance3D
 var _bremse_an := -1.0
 var _bremsen: Array = []   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht mit dem Rad
 var _huelle: Node3D
-var _zweirad_fahrer: Zweiradfahrer   ## nur bei Zweiraedern: sichtbar, solange jemand faehrt
+var _zweirad_fahrer: RadfahrerModell   ## nur bei Zweiraedern: sichtbar, solange jemand faehrt
 var _schraeg := 0.0
 var _scheinwerfer: Array[SpotLight3D] = []   ## nachts mit Fahrer: zwei echte Lichtkegel
 
@@ -86,7 +88,7 @@ func _ready() -> void:
 	add_child(huelle)
 	_huelle = huelle
 	if einspurig:
-		_zweirad_fahrer = Zweiradfahrer.new()
+		_zweirad_fahrer = RadfahrerModell.new()
 		huelle.add_child(_zweirad_fahrer)
 		if not _zweirad_fahrer.richte_ein(modell, get_instance_id()):
 			_zweirad_fahrer.queue_free()
