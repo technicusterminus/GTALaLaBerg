@@ -37,29 +37,55 @@ func _sektor_bereit(id: String) -> void:
 	var wurzel := stadt.wurzel_von(id)
 	if wurzel == null:
 		return
+	var wiese: Dictionary = wurzel.get_meta(&"wiesenraster", {})
+	var hart: Dictionary = wurzel.get_meta(&"harte_bodenflaechen", {})
+	# Die Straßenmöbel nutzen dasselbe Höhenraster wie die Grashalme.
+	var fronten := wurzel.get_node_or_null("Strassenfronten")
+	if fronten!=null:
+		for e: PackedVector3Array in fronten.get_meta("gartenbelaege",[]):
+			_eintragen(hart,e[0],e[1],e[2],Vector3.ZERO)
+			_eintragen(hart,e[0],e[2],e[3],Vector3.ZERO)
+	if not wiese.is_empty():
+		# Eine Zelle kann während der Anfahrt schon vor ihrem Gelände geprüft worden sein.
+		for zelle: Vector2i in _zellen.keys():
+			if _zellen[zelle] == null and wiese.has(zelle):
+				_zellen.erase(zelle)
+		_wiese[wurzel] = wiese
+		_hart[wurzel] = hart
+
+
+## Materialeigenschaften werden auf dem Hauptthread gelesen. Der Ladethread
+## bekommt ausschließlich Werte und die endgültigen, zugeschnittenen Dreiecke.
+static func bodenauftrag(m: ShaderMaterial, pos: PackedVector3Array, idx: PackedInt32Array) -> Array:
+	var stil = m.get_shader_parameter("stil")
+	var stil_i := 0 if stil == null else int(stil)
+	var farbe = m.get_shader_parameter("farbe")
+	var rand := m.shader.resource_path.ends_with("stadtrand.gdshader")
+	var ist_wiese := false
+	var basis := Vector3.ZERO
+	if stil_i == 1 and farbe is Vector3:
+		# stadt.gdshader rechnet sRGB -> linear, stadtrand.gdshader nimmt die Farbe linear.
+		var f: Vector3 = farbe
+		var lin := f if rand else Vector3(pow(f.x, 2.2), pow(f.y, 2.2), pow(f.z, 2.2))
+		ist_wiese = lin.y > lin.x * 1.05 and lin.y > lin.z
+		basis = lin
+	# Hart: Wasser, Pflaster, Strasse (Innenstadt); am Stadtrand alles Waagerechte ausser Gelaende.
+	var ist_hart: bool = stil_i in [2, 5, 6] if not rand else (m.get_shader_parameter("oben") == true and stil_i != 1)
+	if not ist_wiese and not ist_hart:
+		return []
+	var fahrbahn: bool = m.get_shader_parameter("streckenfahrbahn") == true
+	return [pos, idx, ist_wiese, basis, fahrbahn]
+
+
+static func rastere(auftraege: Array) -> Dictionary:
 	var wiese := {}
 	var hart := {}
-	for abschnitt: Array in wurzel.get_meta(&"bodenabschnitte", []):
-		var m: ShaderMaterial = abschnitt[0]
-		var stil = m.get_shader_parameter("stil")
-		var stil_i := 0 if stil == null else int(stil)
-		var farbe = m.get_shader_parameter("farbe")
-		var rand := m.shader.resource_path.ends_with("stadtrand.gdshader")
-		var ist_wiese := false
-		var basis := Vector3.ZERO
-		if stil_i == 1 and farbe is Vector3:
-			# stadt.gdshader rechnet sRGB -> linear, stadtrand.gdshader nimmt die Farbe linear.
-			var f: Vector3 = farbe
-			var lin := f if rand else Vector3(pow(f.x, 2.2), pow(f.y, 2.2), pow(f.z, 2.2))
-			ist_wiese = lin.y > lin.x * 1.05 and lin.y > lin.z
-			basis = lin
-		# Hart: Wasser, Pflaster, Strasse (Innenstadt); am Stadtrand alles Waagerechte ausser Gelaende.
-		var ist_hart: bool = stil_i in [2, 5, 6] if not rand else (m.get_shader_parameter("oben") == true and stil_i != 1)
-		if not ist_wiese and not ist_hart:
-			continue
-		var fahrbahn: bool = m.get_shader_parameter("streckenfahrbahn") == true
-		var pos: PackedVector3Array = abschnitt[1]
-		var idx: PackedInt32Array = abschnitt[2]
+	for abschnitt: Array in auftraege:
+		var pos: PackedVector3Array = abschnitt[0]
+		var idx: PackedInt32Array = abschnitt[1]
+		var ist_wiese: bool = abschnitt[2]
+		var basis: Vector3 = abschnitt[3]
+		var fahrbahn: bool = abschnitt[4]
 		for i in range(0, idx.size() - 2, 3):
 			var p0 := pos[idx[i]]
 			var p1 := pos[idx[i + 1]]
@@ -71,19 +97,10 @@ func _sektor_bereit(id: String) -> void:
 				continue          # steile Boeschung: keine Halme
 			var ziel := wiese if ist_wiese else hart
 			_eintragen(ziel,p0,p1,p2,basis,fahrbahn)
-	# Die Straßenmöbel nutzen dasselbe Höhenraster wie die Grashalme.
-	wurzel.set_meta("harte_bodenflaechen", hart)
-	var fronten := wurzel.get_node_or_null("Strassenfronten")
-	if fronten!=null:
-		for e: PackedVector3Array in fronten.get_meta("gartenbelaege",[]):
-			_eintragen(hart,e[0],e[1],e[2],Vector3.ZERO)
-			_eintragen(hart,e[0],e[2],e[3],Vector3.ZERO)
-	if not wiese.is_empty():
-		_wiese[wurzel] = wiese
-		_hart[wurzel] = hart
+	return {"wiese": wiese, "hart": hart}
 
 
-func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3,fahrbahn := false) -> void:
+static func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basis: Vector3,fahrbahn := false) -> void:
 	# Inverse Projektion einmal je Dreieck; pro Halm genügen danach zwei Skalarprodukte.
 	var a := Vector2(p0.x, p0.z)
 	var ab := Vector2(p1.x-p0.x, p1.z-p0.z)
@@ -171,10 +188,14 @@ func _fuelle(k: Vector2i) -> void:
 	var n := int(ZELLE * ZELLE * DICHTE)
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
+	const Hof := preload("res://scripts/frieda_weber.gd")
+	var am_hof := Hof.HOFBEREICH.intersects(Rect2(x0,z0,ZELLE,ZELLE))
 	# 60-m-Mähfelder enthalten exakt fünf unserer 12-m-Zellen.
 	var maehfaktor := 0.75 + 0.5 * _wiesenhoehe(Vector2(x0+ZELLE*0.5,z0+ZELLE*0.5))
 	for i in n:
 		var p := Vector2(x0 + rng.randf() * ZELLE, z0 + rng.randf() * ZELLE)
+		if am_hof and Hof.in_der_fahrgasse(p):
+			continue
 		var treffer = _hoehe(tris, p)
 		if treffer == null:
 			continue

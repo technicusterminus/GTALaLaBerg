@@ -311,6 +311,12 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	var fw := minf(breite * 0.39, [1.42,1.28,1.77,2.02,1.48,1.62][typ])
 	var fh: float = [1.39,1.64,1.25,1.12,1.40,1.31][typ]
 	var bruestung := 0.91 if typ != Fenster.PANORAMA else 0.78
+	if i in [2,7,13,17,25]:
+		_fensterfasche(ort,fenster,bruestung+fh/2,fw,fh,i)
+	if i in [3,14,18,24]:
+		# Ein schmaler, frisch gekalkter Eckstreifen an der freien Hauskante.
+		var seite := -1.0 if i in [3,18] else 1.0
+		_teil(ort,Vector3(seite*(breite*0.5-0.145),1.52,0.143),Vector3(0.22,2.63,0.032),"Putz0")
 	_wohnfenster(ort,fenster,bruestung+fh/2,fw,fh,typ)
 	_teil(ort,Vector3(tuer+0.68,1.12,0.26),Vector3(0.24,0.27,0.13),"#565e5b")
 	_vorgarten(ort,breite,tuer,i)
@@ -520,6 +526,64 @@ func _garten_am_strasseneck() -> void:
 			_busche(busch,1.8+0.29*(i%3),1.0+0.32*(i%4),31+i)
 
 
+const HOFANFANG := Vector2(-1645.58,-36.98)
+const HOFRICHTUNG := Vector2(0.96815,-0.25039)
+const HOFQUER := Vector2(0.25039,0.96815)
+const HOFBEREICH := Rect2(-1653,-47,40,22)
+
+static func hofmeter(p: Vector2) -> Vector2:
+	return Vector2((p-HOFANFANG).dot(HOFRICHTUNG),(p-HOFANFANG).dot(HOFQUER))
+
+
+static func in_der_fahrgasse(p: Vector2) -> bool:
+	var m := hofmeter(p)
+	return m.x > -2.9 and m.x < 27.05 and m.y > 0.25 and m.y < 7.6+0.017*m.x
+
+
+## Der Straßenimport hat vor den Garagentoren einen durchgehenden Bordstein
+## extrudiert. Die realen Torzufahrten münden eben in die Fahrgasse. Die
+## Bezugshöhen stammen von der Fahrbahn im selben Sektor.
+static func ebne_garagenzufahrten(e: Dictionary, teile: Array, koll: PackedVector3Array) -> PackedVector3Array:
+	var strasse := PackedVector3Array()
+	for i in teile.size():
+		if e.abschnitte[i].a == "Road":
+			for p: Vector3 in teile[i].pos:
+				if HOFBEREICH.has_point(Vector2(p.x,p.z)):
+					strasse.append(p)
+	if strasse.is_empty():
+		return koll
+	var ersatz := {}
+	for i in teile.size():
+		if e.abschnitte[i].a not in ["Gehweg","Sidewalk","Bordstein"]:
+			continue
+		var pos: PackedVector3Array = teile[i].pos
+		for j in pos.size():
+			var p := pos[j]
+			var ort := Vector2(p.x,p.z)
+			if not HOFBEREICH.has_point(ort):
+				continue
+			var m := hofmeter(ort)
+			var kante := minf(minf(m.x+3.2,27.1-m.x),minf(m.y+0.08,6.75-m.y))
+			if kante <= 0.0:
+				continue
+			var abstand := 3.2*3.2
+			var h := p.y
+			for q: Vector3 in strasse:
+				var d := ort.distance_squared_to(Vector2(q.x,q.z))
+				if d < abstand:
+					abstand = d
+					h = q.y
+			var ziel := p
+			ziel.y = lerpf(p.y,minf(p.y,h+0.005),smoothstep(0.0,0.65,kante))
+			ersatz[p] = ziel
+			pos[j] = ziel
+		teile[i].pos = pos
+	for i in koll.size():
+		if ersatz.has(koll[i]):
+			koll[i] = ersatz[koll[i]]
+	return koll
+
+
 func _garagenzeile() -> void:
 	# Südliche Torflucht der neun LoD2-Einzelgaragen am nördlichen Wohnhof.
 	var a := Vector2(-1645.58,-36.98)
@@ -540,7 +604,7 @@ func _garagenzeile() -> void:
 		_teil(t,Vector3(0,h+0.008,0.10),Vector3(breite,0.085,0.29),"#a4a69f")
 		var tor := t.translated_local(Vector3(0,0,0.18))
 		_garagentor(tor,[0,0,1,0,2,0,1,0,0][j])
-		_befestigung(t,breite,0.30,3.1,Color.BLUE)
+		_befestigung(t,breite,0.30,3.1,Color.BLUE,true)
 		for k in 21:
 			var x := (k-10)*breite/21
 			_teil(t,Vector3(x,(h+2.28)/2,0.218),Vector3(0.016,maxf(h-2.28,0.08),0.030),"#b9bab2")
@@ -549,6 +613,31 @@ func _garagenzeile() -> void:
 			var p := _gartenpunkt(t,x,0.54)
 			if is_finite(p.y):
 				_teil(Transform3D(basis,p),Vector3(0,0.015,0),Vector3(breite/13-0.008,0.04,0.18),"#b3afa2")
+
+	# Rechts der Gasse liegen ebenfalls Garagen. Nur die zwei tatsächlich freien
+	# Gartenkanten bepflanzen, damit Tore, Pflasterzufahrten und Gehlinie frei bleiben.
+	var grund := _boden(a+n*4.0)
+	if not is_finite(grund):
+		return
+	var hof := Transform3D(basis,Vector3(a.x,grund,a.y))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 391207
+	_schnitthecke(hof,-7.35,-3.95,8.15,1.98,Hecke.THUJA,rng)
+	_schnitthecke(hof,11.25,15.80,9.35,1.62,Hecke.LIGUSTER,rng)
+	# Die kurze Stirnseite unter dem Blechabschluss liegt am Einbiegen im Blick.
+	# Gedämpftes Weiß und versetzte Brettfugen statt einer glatten dunklen Wand.
+	var stirn := hof.translated_local(Vector3(-0.065,0.0,-2.75))
+	var dach := _boden(a+r*0.25-n*2.75)
+	var fuss := _boden(a-r*0.22-n*2.75)
+	if is_finite(dach) and is_finite(fuss) and dach-fuss>2.05:
+		stirn.origin.y = fuss
+		var h := dach-fuss
+		_teil(stirn,Vector3(-0.02,h*0.5,0),Vector3(0.085,h,5.32),"#adafa6")
+		var weiss := ["#dadbd2","#e1e1d8","#d2d3ca","#dfe0d5","#d8dad2"]
+		for j in 39:
+			var z := (j-19)*0.136
+			_teil(stirn,Vector3(-0.071,h*0.5+0.045,z),Vector3(0.037,h-0.12,0.132),weiss[(j*7+j/4)%weiss.size()])
+		_teil(stirn,Vector3(-0.085,h+0.015,0),Vector3(0.19,0.085,5.42),"#9ba29d")
 
 
 func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> void:
@@ -605,6 +694,8 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 				_teil(ort,Vector3(x,basis+h,0.88),Vector3(bw,0.043,0.04),"#808b88")
 			for k in 12:
 				_teil(ort,Vector3(x+(k+0.5)*bw/12-bw/2,basis+0.64,0.88),Vector3(0.018,0.80,0.018),"#828b8a")
+		if i in [2,7,13,17,25] and not balkon:
+			_fensterfasche(ort,x,y,fw,fh,i)
 		_wohnfenster(ort,x,y,fw,fh,typ,balkon)
 		if i % 6 in [1,5] and spannweite/anzahl-fw > 0.53:
 			var ladenfarbe := "#71807a" if i%6 == 1 else "#927664"
@@ -620,6 +711,16 @@ func _obergeschoss(ort: Transform3D, breite: float, putz: String, i: int) -> voi
 		elif (i+j)%4 == 2:
 			_teil(ort,Vector3(x,y+fh*0.33,0.331),Vector3(fw,fh*0.29,0.047),"#c1b6a0")
 
+
+
+## Die Fasche ist auf die Putzfläche gestrichen. Rahmen, Fensterblech und
+## Rollladenkasten springen weiterhin davor und werfen ihren eigenen Schatten.
+func _fensterfasche(ort: Transform3D,x: float,y: float,b: float,h: float,haus: int) -> void:
+	var streifen := 0.10 if haus in [2,17] else 0.16
+	var ton := "Putz2" if haus in [7,25] else "Putz0"
+	for seite: float in [-1.0,1.0]:
+		_teil(ort,Vector3(x+seite*(b*0.5+0.07+streifen*0.5),y,0.147),Vector3(streifen,h+0.20,0.028),ton)
+	_teil(ort,Vector3(x,y+h*0.5+0.10+streifen*0.5,0.147),Vector3(b+0.14+2*streifen,streifen,0.028),ton)
 
 
 func _wohnfenster(ort: Transform3D,x: float,y: float,b: float,h: float,typ: Fenster,balkon := false) -> void:
@@ -1032,7 +1133,13 @@ func _heckenflaeche(a: Vector3,b: Vector3,c: Vector3,normal: Vector3,farbe: Colo
 	_hat_hecke = true
 
 
-func _befestigung(t: Transform3D,breite: float,von: float,bis: float,belag: Color) -> void:
+func _befestigung(t: Transform3D,breite: float,von: float,bis: float,belag: Color,garagentor := false) -> void:
+	var rampenprofil := PackedVector2Array()
+	var kontakt := PackedVector3Array()
+	if garagentor:
+		for i in 5:
+			var x := (i/4.0-0.5)*breite
+			rampenprofil.append(Vector2(_gartenpunkt(t,x,von).y,_gartenpunkt(t,x,1.65).y))
 	var reihen := ceili((bis-von)/0.28)
 	for j in reihen:
 		for spalte in 4:
@@ -1043,15 +1150,33 @@ func _befestigung(t: Transform3D,breite: float,von: float,bis: float,belag: Colo
 				var p := _gartenpunkt(t,x,z)
 				if not is_finite(p.y) or absf(p.y-t.origin.y)>0.55:
 					break
+				if garagentor and z < 1.65:
+					var h := rampenprofil[spalte+int(e.x)]
+					if is_finite(h.x) and is_finite(h.y):
+						var fortschritt := inverse_lerp(von,1.65,z)
+						# Früh vom tieferen Toranschluss ansteigen und vor dem
+						# vorhandenen Gehwegrand flach in die Fahrgasse auslaufen.
+						p.y = maxf(p.y,lerpf(h.x,h.y,1.0-pow(1.0-fortschritt,3)))
 				ecken.append(p+Vector3.UP*0.038)
 			if ecken.size()!=4:
 				continue
 			for k: int in [0,1,2,1,3,2]:
+				if garagentor:
+					kontakt.append(ecken[k]-Vector3.UP*0.032)
 				_beete.set_color(belag)
 				_beete.set_normal(Vector3.UP)
 				_beete.set_uv(Vector2(ecken[k].x,ecken[k].z))
 				_beete.add_vertex(ecken[k])
 			_hat_beet = true
+	if not kontakt.is_empty():
+		var form := ConcavePolygonShape3D.new()
+		form.set_faces(kontakt)
+		var kollision := CollisionShape3D.new()
+		kollision.shape = form
+		var koerper := StaticBody3D.new()
+		koerper.name = "Garagenrampe"
+		koerper.add_child(kollision)
+		add_child(koerper)
 
 
 func _hangbewuchs(t: Transform3D) -> void:

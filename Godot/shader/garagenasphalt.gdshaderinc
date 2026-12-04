@@ -23,12 +23,13 @@ float hof_rechteck(vec2 p,vec2 halb) {
 	return length(max(q,vec2(0)))+min(max(q.x,q.y),0.0);
 }
 
-vec3 hof_asphalt(vec2 p,bool vorflaeche) {
+vec3 hof_asphalt(vec2 p) {
 	float aa = clamp(length(fwidth(p))*0.7,0.009,0.18);
 	float grob = hof_korn(p*1.4);
 	float splitt = hof_korn(p*30.0);
 	float korn = mix(splitt,0.5,smoothstep(0.018,0.10,aa));
-	vec3 alt = (vorflaeche ? vec3(0.231,0.214,0.190) : vec3(0.155,0.149,0.142))
+	float vorfeld = 1.0-smoothstep(2.6,3.5,p.y+0.18*(grob-0.5));
+	vec3 alt = mix(vec3(0.202,0.188,0.164),vec3(0.238,0.220,0.192),vorfeld)
 		*(0.81+0.17*grob+0.19*korn);
 	// Ein schräg gesägter Graben, ein älterer Belagswechsel vor den Toren
 	// und ein kleiner, unregelmäßig ausgebesserter Ausbruch in der Fahrspur.
@@ -47,8 +48,31 @@ vec3 hof_asphalt(vec2 p,bool vorflaeche) {
 	float riss = (1.0-smoothstep(0.006,0.016+aa,abs(p.y-verlauf)))
 		*smoothstep(10.8,11.5,p.x)*(1.0-smoothstep(16.0,16.7,p.x));
 	ton *= 1.0-riss*(1.0-frisch)*0.51;
-	float rand = vorflaeche ? min(abs(p.y-0.55),abs(p.y-3.1)) : abs(p.y-3.1);
+	float rand = min(abs(p.y-0.55),abs(p.y-7.65));
 	float kiesnest = hof_korn(vec2(p.x*0.88,p.y*2.6));
 	float abrieb = (1.0-smoothstep(0.025,0.06+0.40*kiesnest,rand))*(0.18+0.78*kiesnest);
-	return mix(ton,vec3(0.279,0.253,0.205)*(0.69+0.59*korn),abrieb*(1.0-frisch));
+	ton = mix(ton,vec3(0.279,0.253,0.205)*(0.69+0.59*korn),abrieb*(1.0-frisch));
+	// Eine Querzeile aus einzeln gefassten Granitsteinen im alten Einmündungsbelag.
+	float achse = p.x-0.74+0.055*(p.y-4.0);
+	vec2 raster = vec2(achse/0.205,p.y/0.163);
+	float stein = hof_hash(vec2(4.0,floor(raster.y)));
+	float querfuge = abs(fract(raster.y)-0.5)*0.163;
+	float bandkante = 0.105 + (stein-0.5)*0.025;
+	float band = 1.0-smoothstep(bandkante-aa,bandkante+aa,abs(achse));
+	float kern = (1.0-smoothstep(bandkante-0.022-aa,bandkante-0.009+aa,abs(achse)))
+		* (1.0-smoothstep(0.069-aa,0.079+aa,querfuge));
+	vec3 granit = mix(vec3(0.30,0.275,0.235),vec3(0.49,0.456,0.394),stein)*(0.89+0.22*korn);
+	ton = mix(ton,mix(vec3(0.115,0.108,0.087),granit,kern),band);
+	// Gussring und heller Betoneinsatz wie an der fotografierten Hofeinfahrt.
+	vec2 deckel = p-vec2(3.32,4.47);
+	float radius = length(deckel);
+	float aussen = 1.0-smoothstep(0.365-aa,0.365+aa,radius);
+	float beton = 1.0-smoothstep(0.279-aa,0.279+aa,radius);
+	vec3 eisen = mix(vec3(0.12,0.071,0.043),vec3(0.215,0.139,0.088),splitt);
+	float innenfuge = 1.0-smoothstep(0.009,0.017+aa,abs(radius-0.293));
+	eisen *= 1.0-0.48*innenfuge;
+	float griff = min(length((deckel-vec2(0.317,0.005))*vec2(1.4,0.70)),
+			length((deckel+vec2(0.317,0.005))*vec2(1.4,0.70)));
+	eisen *= 0.35+0.65*smoothstep(0.013-aa,0.023+aa,griff);
+	return mix(ton,mix(eisen,vec3(0.33,0.306,0.261)*(0.87+0.24*korn),beton),aussen);
 }

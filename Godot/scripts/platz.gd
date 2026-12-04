@@ -30,11 +30,14 @@ func _sektor_bereit(_id: String) -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_raum = stadt.get_world_3d().direct_space_state
-	_wurzel = Node3D.new()
-	_wurzel.name = "Hauptplatz"
-	stadt.add_child(_wurzel)
+	var gruppe := Node3D.new()
+	gruppe.name = "Hauptplatz"
+	stadt.add_child(gruppe)
 	var fronten := HauptplatzFronten.new()
-	var anzahl := fronten.baue(_wurzel, boden)
+	var anzahl := await fronten.baue(gruppe, boden)
+	if anzahl == 0 or not is_inside_tree():
+		return
+	_wurzel = gruppe
 	schaufenster = fronten.schaufenster
 	_ausstatten()
 	for licht: OmniLight3D in _wurzel.find_children("*", "OmniLight3D", true, false):

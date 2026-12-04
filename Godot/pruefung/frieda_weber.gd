@@ -52,6 +52,25 @@ func _pruefe() -> void:
 					lampen.append(kind)
 	var ok := anzahl == 27
 	var raum := szene.get_world_3d().direct_space_state
+	const Hof := preload("res://scripts/frieda_weber.gd")
+	var stufe := 0.0
+	var proben := 0
+	for tor in 9:
+		var vorher := NAN
+		for i in 17:
+			var p: Vector2 = Hof.HOFANFANG + Hof.HOFRICHTUNG*((tor+0.5)*3.0) + Hof.HOFQUER*(0.8+i*0.25)
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(p.x,29,p.y),Vector3(p.x,26,p.y),1)
+			var kontakt := raum.intersect_ray(ray)
+			if kontakt.is_empty():
+				ok = false
+				continue
+			var hoehe: float = kontakt.position.y
+			if is_finite(vorher):
+				stufe = maxf(stufe,absf(hoehe-vorher))
+			vorher = hoehe
+			proben += 1
+	ok = ok and proben == 153 and stufe < 0.065
+	print("GARAGENHOF Tore=9 Bodenproben=",proben," Hoehensprung_cm=",snappedf(stufe*100,0.1))
 	for name: String in TEILSTRECKEN:
 		var punkte: Array = TEILSTRECKEN[name]
 		var fehler := 0
@@ -83,10 +102,15 @@ func _pruefe() -> void:
 	welt.wetter.stunde = 23.0
 	await create_timer(1.25).timeout
 	var abend := lampen.all(func(l: SpotLight3D) -> bool: return l.visible and l.light_energy > 0.5)
-	var laufen := 0
-	for person: Passant in startorte:
-		if person.global_position.distance_to(startorte[person]) > 0.4:
-			laufen += 1
+	# Auch die beiden Nachbarn am Zaun haben echte Stand- und Gesprächsphasen.
+	# Für jeden der fünf Wege Bewegung über den gesamten Besuch beobachten.
+	var bewegt := {}
+	var beobachte := func() -> void:
+		for person: Passant in startorte:
+			if person.global_position.distance_to(startorte[person]) > 0.4:
+				bewegt[person] = true
+	beobachte.call()
+	physics_frame.connect(beobachte)
 	var gespraech := false
 	var normaler := startorte.keys().filter(func(p: Passant) -> bool: return not paar.has(p))
 	if not normaler.is_empty():
@@ -140,6 +164,8 @@ func _pruefe() -> void:
 				break
 	print("ZAUN_TEST WechselUndRueckweg=",plausch," Einfahrten=",einfahrten)
 	var treppe_ok := await _laufe_hangtreppe(welt.spieler)
+	physics_frame.disconnect(beobachte)
+	var laufen := bewegt.size()
 	ok = ok and treppe_ok
 	ok = ok and lampen.size()==9 and tag and abend and laufen==5 and gespraech and plausch and einfahrten==3
 	print("WOHNHOF_TEST Eingaenge=", anzahl, " NachbarnInBewegung=",laufen," Lampen=",lampen.size()," Tag=",tag," Abend=",abend," ok=",ok)

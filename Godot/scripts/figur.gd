@@ -26,6 +26,7 @@ var _rollstuhl: Node3D
 var _raeder: Array[Node3D] = []
 var grundmodell := 0   ## Index in GRUNDMODELLE
 static var _stoffe := {}
+static var _haarmaterialien := {}
 ## Lage am Kopf in Kopflaengen und die Blickrichtung im Skelettraum (aus dem Rig ermittelt).
 const KOPF_MITTE := 0.5
 const KOPF_RADIUS := 0.52
@@ -771,11 +772,13 @@ static func _haare_schneiden(modell: Node) -> void:
 			if mat == null:
 				continue
 			if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-				var neu := mat.duplicate() as BaseMaterial3D
-				neu.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				neu.alpha_scissor_threshold = 0.42
-				neu.cull_mode = BaseMaterial3D.CULL_DISABLED
-				mi.set_surface_override_material(i, neu)
+				if not _haarmaterialien.has(mat):
+					var neu := mat.duplicate() as BaseMaterial3D
+					neu.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+					neu.alpha_scissor_threshold = 0.42
+					neu.cull_mode = BaseMaterial3D.CULL_DISABLED
+					_haarmaterialien[mat] = neu
+				mi.set_surface_override_material(i,_haarmaterialien[mat])
 
 
 var _hand_sk: Skeleton3D
@@ -970,6 +973,10 @@ func rolle(strecke: float) -> void:
 const MIMIK_FORMEN := ["Blinzeln", "MundAuf", "Laecheln", "Lachen", "Angst", "Wut", "Traurig",
 		"Staunen", "LippenO", "LippenE", "LippenM"]
 const MIMIK_NAH := 30.0          ## weiter weg sieht niemand ein Gesicht: dann nicht rechnen
+## Bei kleinen Passanten genügt ein gröberer Takt für die Skelettpose.
+## Bewegung, Wegfindung und Kontakt mit dem Spieler laufen weiterhin in der Physik.
+var strassenanimation := false
+var _posenrest := 0.0
 var _mimik: Array = []           ## [MeshInstance3D, {Form: Index}]
 var _gefuehl_ziel := {}
 var _gefuehl_jetzt := {}
@@ -1014,10 +1021,27 @@ func augen_zu(zu: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	if _mimik.is_empty():
-		return
 	var kam := get_viewport().get_camera_3d()
-	if kam == null or kam.global_position.distance_squared_to(global_position) > MIMIK_NAH * MIMIK_NAH:
+	if kam == null:
+		return
+	var distanz := kam.global_position.distance_squared_to(global_position)
+	var ausser_sicht := strassenanimation and distanz > 14.0**2 and not kam.is_position_in_frustum(global_position+Vector3.UP)
+	if strassenanimation and _anim != null:
+		var takt := 1.0/15.0 if distanz > 42.0**2 else (1.0/24.0 if distanz > 18.0**2 else 0.0)
+		if ausser_sicht:
+			takt = 0.18
+		if takt > 0.0:
+			if _anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+				_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			_posenrest += delta
+			if _posenrest >= takt:
+				_anim.advance(_posenrest)
+				_posenrest = 0.0
+		elif _anim.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			_anim.advance(_posenrest)
+			_posenrest = 0.0
+			_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	if ausser_sicht or _mimik.is_empty() or distanz > MIMIK_NAH*MIMIK_NAH:
 		return
 	var jetzt := Time.get_ticks_msec() / 1000.0
 	# Blinzeln: alle 2 bis 6 Sekunden, ein Lidschlag dauert gut eine Zehntelsekunde.

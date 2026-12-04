@@ -250,6 +250,7 @@ func _pruefe_figur(delta: float) -> void:
 		_figur = Figur.mensch(modellnummer)
 		if _figur == null:
 			return
+		_figur.strassenanimation = true
 		add_child(_figur)
 		_figur.passe_an()
 		if not _figur.echt:

@@ -56,6 +56,10 @@ var _rauch_zeit := 0.0
 var _fotomodus := false
 
 
+func _exit_tree() -> void:
+	_bildtempo.aktualisiere(get_viewport(), wetter, false)
+
+
 func _ready() -> void:
 	add_to_group("welt")
 	_eingaben()

@@ -12,6 +12,8 @@ var ruhende: Array[Node3D]=[]
 var _plaetze := PackedVector3Array()
 var _rundweg := Curve3D.new()
 var _sport: Dictionary
+var _kassenort := Vector3.ZERO
+var _kasse_angefragt := false
 var _zeit := 0.0
 var _rest := 0.0
 var _koerper := SphereMesh.new()
@@ -24,20 +26,12 @@ func _punkt(p: Array) -> Vector3:
 
 func oeffne(d: Dictionary) -> void:
 	name="Badbetrieb"
+	_kassenort = _punkt(d.kasse)
 	_sport=d.becken.Sport
 	for p: Array in d.kassenplaetze:
 		_plaetze.append(_punkt(p))
 	for p: Array in d.kassenumlauf:
 		_rundweg.add_point(_punkt(p))
-	var lage := Transform3D(Basis(Vector3.UP,2.395),_punkt(d.kasse))
-	schalter=_person(1,"Kassiererin")
-	if schalter:
-		schalter.position=lage*Vector3(-0.83,0.98,0.69)
-		schalter.rotation.y=2.395+PI
-	for n: int in [0,9,6,15]:
-		var gast := _person(n,"Kassengast%d"%kundschaft.size())
-		if gast:
-			kundschaft.append(gast)
 	_koerper.radius=0.5
 	_koerper.height=1.0
 	_koerper.radial_segments=12
@@ -70,10 +64,34 @@ func oeffne(d: Dictionary) -> void:
 		ruhende.append(platz)
 	_aktualisiere()
 
+## Die fünf unterschiedlichen Kassenfiguren sind große Modelle. Spielbare
+## Wege und Becken können bereits erscheinen, während ihre Szenen einlesen.
+func _besetze_kasse() -> void:
+	for modell: int in [1,0,9,6,15]:
+		while not Figur.mensch_bereit(modell):
+			await get_tree().process_frame
+			if not is_inside_tree():
+				return
+		if modell == 1:
+			schalter = _person(modell,"Kassiererin")
+			if schalter:
+				schalter.position = Transform3D(Basis(Vector3.UP,2.395),_kassenort)*Vector3(-0.83,0.98,0.69)
+				schalter.rotation.y = 2.395+PI
+		else:
+			var gast := _person(modell,"Kassengast%d"%kundschaft.size())
+			if gast:
+				kundschaft.append(gast)
+		_anstellen()
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+
+
 func _person(modell: int,titel: String) -> Figur:
 	var person := Figur.mensch(modell)
 	if person:
 		person.name=titel
+		person.process_mode = Node.PROCESS_MODE_INHERIT if visible else Node.PROCESS_MODE_DISABLED
 		add_child(person)
 		person.passe_an()
 	return person
@@ -85,7 +103,20 @@ func _process(delta: float) -> void:
 		return
 	_rest=0.0
 	var kamera := get_viewport().get_camera_3d()
-	if kamera!=null and kamera.global_position.distance_squared_to(_plaetze[0])>200.0*200.0:
+	var entfernung := 0.0 if kamera == null else kamera.global_position.distance_squared_to(_kassenort)
+	var in_sicht := entfernung < (250.0 if visible else 225.0)**2
+	if visible != in_sicht:
+		visible = in_sicht
+		for person in kundschaft:
+			person.process_mode = Node.PROCESS_MODE_INHERIT if in_sicht else Node.PROCESS_MODE_DISABLED
+		if schalter:
+			schalter.process_mode = Node.PROCESS_MODE_INHERIT if in_sicht else Node.PROCESS_MODE_DISABLED
+	if not in_sicht:
+		return
+	if not _kasse_angefragt:
+		_kasse_angefragt = true
+		_besetze_kasse()
+	if entfernung > 200.0**2:
 		return
 	_aktualisiere()
 

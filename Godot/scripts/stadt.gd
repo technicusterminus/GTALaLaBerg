@@ -1,8 +1,8 @@
 class_name Stadt
 extends Node3D
 ## Laedt die Stadtsektoren rund um einen Fokus nach und gibt entfernte wieder frei.
-## Das Einlesen laeuft in Arbeitsthreads, im Hauptthread werden pro Bild nur
-## ein Netz und eine Kollisionsform zusammengesetzt.
+## Ladethreads bereiten Dreiecke, Kollision und Bodenraster vor. Der Aufbau der
+## sichtbaren Stadt verteilt sich auf mehrere Bilder.
 
 signal sektor_bereit(id: String)
 
@@ -29,6 +29,14 @@ var _eintraege := {}    # Vector2i -> Verzeichniseintrag
 var _geladen := {}      # id -> Node3D
 var _in_arbeit := {}    # id -> true
 var _fertig: Array = []
+class Kollisionsfeld extends RefCounted:
+	var ecken := PackedVector3Array()
+
+const AUFBAU_US := 2300
+var _baubild := -1
+var _baubeginn := 0
+var _aufbau := {}  # Bereits erzeugte, noch nicht in der Spielwelt registrierte Sektoren.
+var _ladejobs := {}  # Sektor-ID -> WorkerThreadPool-Auftrag.
 var _sperre := Mutex.new()
 var _materialien := {}
 var _blockmaterial: ShaderMaterial
@@ -42,6 +50,7 @@ var _bepflanzung := Bepflanzung.new()
 var _hartmannviertel := Hartmannviertel.new()
 var _stadtstrecke := preload("res://scripts/stadtstrecke.gd").new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
+var _fernladen_ab := 0
 var _takt := 0.0
 
 
@@ -90,7 +99,13 @@ func _process(delta: float) -> void:
 	var daten = _fertig.pop_front() if not _fertig.is_empty() else null
 	_sperre.unlock()
 	if daten != null:
-		_baue_sektor(daten)
+		var id: String = daten.eintrag.id
+		WorkerThreadPool.wait_for_task_completion(_ladejobs[id])
+		_ladejobs.erase(id)
+		if daten.has("boden"):
+			_veroeffentliche_sektor(daten)
+		else:
+			_baue_sektor(daten)
 
 
 func sektor_an(pos: Vector3) -> Vector2i:
@@ -124,8 +139,15 @@ func _aktualisiere() -> void:
 			var k := mitte + Vector2i(dx, dy)
 			if _eintraege.has(k):
 				gewuenscht.append(k)
+	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
+	var blick := ort
+	var fahrend := fokus is VehicleBody3D
+	if fahrend:
+		var tempo := (fokus as VehicleBody3D).linear_velocity
+		blick += Vector2(tempo.x,tempo.z).limit_length(38.0)*3.0
 	gewuenscht.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return (a - mitte).length_squared() < (b - mitte).length_squared())
+		return _entfernung_zum_sektor(a,blick) < _entfernung_zum_sektor(b,blick))
+	var jetzt := Time.get_ticks_msec()
 	for k: Vector2i in gewuenscht:
 		var e: Dictionary = _eintraege[k]
 		var id: String = e["id"]
@@ -133,14 +155,40 @@ func _aktualisiere() -> void:
 			continue
 		if _in_arbeit.size() >= 2:
 			break
+		# Fahrbahn und Nachbarsektoren in Fahrtrichtung sofort laden. Fernere
+		# Stadtblöcke zeitversetzt einspielen, damit ihre großen Netze und
+		# Kollisionskörper nicht im selben Physikschritt registriert werden.
+		if fahrend and _entfernung_zum_sektor(k,blick) > 180.0:
+			if jetzt < _fernladen_ab:
+				continue
+			_fernladen_ab = jetzt + 1050
 		_in_arbeit[id] = true
-		WorkerThreadPool.add_task(_lese.bind(e))
+		_ladejobs[id] = WorkerThreadPool.add_task(_lese.bind(e))
 	for id: String in _geladen.keys():
 		var knoten: Node3D = _geladen[id]
 		var k: Vector2i = knoten.get_meta("index")
 		if maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
 			knoten.queue_free()
 			_geladen.erase(id)
+
+
+func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
+	var unten := Vector2(k)*sektorgroesse
+	return ort.distance_to(ort.clamp(unten, unten + Vector2.ONE*sektorgroesse))
+
+
+## Auch in den Pausen zwischen zwei Fernladungen ist die Umgebung erst
+## vollständig, wenn jeder angeforderte Sektor tatsächlich spielbereit ist.
+func umgebung_geladen() -> bool:
+	if fokus == null:
+		return false
+	var mitte := sektor_an(fokus.global_position)
+	for dx in range(-RADIUS,RADIUS+1):
+		for dz in range(-RADIUS,RADIUS+1):
+			var eintrag: Dictionary = _eintraege.get(mitte+Vector2i(dx,dz), {})
+			if not eintrag.is_empty() and not _geladen.has(eintrag.id):
+				return false
+	return true
 
 
 # --- Arbeitsthread ---------------------------------------------------------
@@ -181,6 +229,8 @@ func _lese(e: Dictionary) -> void:
 	var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
 	if c != null and int(e["kollision_ecken"]) > 0:
 		flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
+	if sektorindex == Vector2i(-4,-1):
+		flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
 	var giebel := PackedFloat32Array()
 	flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 	# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
@@ -262,15 +312,26 @@ func _pruefe_schnellen_weg() -> int:
 
 # --- Hauptthread -----------------------------------------------------------
 
+## Beide gleichzeitig ladenden Sektoren teilen sich das Zeitfenster eines Bildes.
+func _ladepause() -> void:
+	var bild := Engine.get_process_frames()
+	if bild != _baubild:
+		_baubild = bild
+		_baubeginn = Time.get_ticks_usec()
+	elif Time.get_ticks_usec() - _baubeginn >= AUFBAU_US:
+		await get_tree().process_frame
+
+
 func _baue_sektor(d: Dictionary) -> void:
 	var e: Dictionary = d["eintrag"]
 	var id: String = e["id"]
-	_in_arbeit.erase(id)
 	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
 	var k := Vector2i(int(e["index"][0]), int(e["index"][1]))
-	if maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
+	if fokus == null or maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
+		_in_arbeit.erase(id)
 		return  # Fokus ist inzwischen weitergezogen
 	var wurzel := Node3D.new()
+	_aufbau[id] = wurzel
 	wurzel.name = id
 	wurzel.set_meta("index", k)
 
@@ -280,6 +341,9 @@ func _baue_sektor(d: Dictionary) -> void:
 	var sichtwaende := PackedVector3Array()
 	var wandindizes := PackedInt32Array()
 	for i in d["abschnitte"].size():
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		var a: Dictionary = d["abschnitte"][i]
 		var meta_art: String = e["abschnitte"][i]["a"]
 		# Die Kegelbaeume der Daten weichen den Modellen aus moebel.gd.
@@ -356,12 +420,23 @@ func _baue_sektor(d: Dictionary) -> void:
 		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
 				String(meta.get("n", "")).begins_with("LoD2_"))
 		netz.surface_set_material(0, material)
-		bodenabschnitte.append([material, a.pos, indizes])
+		var bodenauftrag := Gras.bodenauftrag(material, a.pos, indizes)
+		if not bodenauftrag.is_empty():
+			bodenabschnitte.append(bodenauftrag)
 		var instanz := MeshInstance3D.new()
 		instanz.mesh = netz
+		# Deckschichten liegen Zentimeter übereinander. Ihr Untergrund und die
+		# Brückentragwerke werfen den Geländeschatten, der Belag empfängt ihn.
+		if meta_art in ["Road","Sidewalk","Gehweg","Markierung","Plaza","Rail","Water","Brueckenradweg"]:
+			instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if k == Vector2i(-4,-1) and material.shader == SHADER_RAND:
+			instanz.set_instance_shader_parameter("garagenhof",true)
 		instanz.visibility_range_end = SICHTWEITE
 		wurzel.add_child(instanz)
 	for block: Gebaeudegruppe in d.bloecke.values():
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		block.stelle(wurzel,_gebaeudestoff(),_fernmaterial,SICHTWEITE)
 	if not wandindizes.is_empty():
 		var deckung := ArrayOccluder3D.new()
@@ -374,29 +449,12 @@ func _baue_sektor(d: Dictionary) -> void:
 	gauben += Gauben.stelle(wurzel, d["gauben"])
 	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
 
-	var flaechen: PackedVector3Array = d["flaechen"]
-	if not badwege.is_empty():
-		flaechen=Inselbad.freier_platz(flaechen,badwege)
-	if e.has("karolinenbruecke"):
-		flaechen=Karolinenbruecke.freie_kollision(flaechen)
-	# Die importierte Stadtmauer ragt aus dem nördlichen Nachbarsektor in den Torbau.
-	if k in [Vector2i.ZERO,Vector2i(0,-1)]:
-		const Torbau := preload("res://scripts/bayertor.gd")
-		flaechen = Torbau.durchfahrt(flaechen)
-		if k==Vector2i.ZERO:
-			Torbau.new().baue(wurzel)
-		else:
-			flaechen = Torbau.durchfahrt(flaechen,true)
-			Torbau.new().baue(wurzel,true)
-	if flaechen.size() > 0:
-		var form := ConcavePolygonShape3D.new()
-		form.set_faces(flaechen)
-		var koerper := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		cs.shape = form
-		koerper.add_child(cs)
-		wurzel.add_child(koerper)
+	if k in [Vector2i.ZERO, Vector2i(0,-1)]:
+		preload("res://scripts/bayertor.gd").new().baue(wurzel,k != Vector2i.ZERO)
 
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	_bepflanzung.baue(wurzel, k, sektorgroesse, e.get("wiese", []), e.get("kronen", []))
 	if k == Klinikum.SEKTOR and DisplayServer.get_name() != "headless":
 		Klinikum.new().baue(wurzel)
@@ -406,28 +464,111 @@ func _baue_sektor(d: Dictionary) -> void:
 		JvaTorbau.new().baue_dachlaterne(wurzel)
 	if k == Platanenschule.SEKTOR and DisplayServer.get_name() != "headless":
 		Platanenschule.new().baue(wurzel)
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	_hartmannviertel.baue(wurzel, k, e.get("breslauer_objekte", []))
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	_stadtstrecke.baue(wurzel,k)
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	if k.x>=-4 and k.x<=-1 and k.y>=-3 and k.y<=0:
 		preload("res://scripts/rueckweg.gd").new().baue(wurzel,k)
 	if k == Katharinenschule.SEKTOR:
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
 		Karolinenbruecke.new().baue(wurzel, e["karolinenbruecke"])
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	if k==Vector2i(-1,-1):
 		Inselbad.new().baue(wurzel,_material_stadt("Ground",[0.46,0.45,0.34]))
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	if e.has("lechbruecken"):
 		var bruecken := Lechbruecken.new()
 		for profil in e["lechbruecken"]:
 			bruecken.baue(wurzel, profil)
+	_ladejobs[id] = WorkerThreadPool.add_task(_bereite_boden.bind(e, k, d.flaechen, badwege, bodenabschnitte))
+
+
+func _bereite_boden(e: Dictionary, k: Vector2i, flaechen: PackedVector3Array, badwege: Dictionary, auftraege: Array) -> void:
+	if not badwege.is_empty():
+		flaechen = preload("res://scripts/inselbad.gd").freier_platz(flaechen, badwege)
+	if e.has("karolinenbruecke"):
+		flaechen = Karolinenbruecke.freie_kollision(flaechen)
+	if k in [Vector2i.ZERO, Vector2i(0,-1)]:
+		const Torbau := preload("res://scripts/bayertor.gd")
+		flaechen = Torbau.durchfahrt(flaechen)
+		if k != Vector2i.ZERO:
+			flaechen = Torbau.durchfahrt(flaechen,true)
+	# Eine Form pro räumlich zusammenhängender Gruppe. So kann die Physik
+	# die Suchbäume in kurzen Schritten bauen und entfernte Gruppen überspringen.
+	var felder := {}
+	for i in range(0,flaechen.size(),3):
+		var a := flaechen[i]
+		var b := flaechen[i+1]
+		var c := flaechen[i+2]
+		var mitte := (a+b+c)/3.0
+		var zelle := Vector2i(floori(mitte.x/84.0),floori(mitte.z/84.0))
+		var feld: Kollisionsfeld = felder.get(zelle)
+		if feld == null:
+			feld = Kollisionsfeld.new()
+			felder[zelle] = feld
+		feld.ecken.append(a)
+		feld.ecken.append(b)
+		feld.ecken.append(c)
+	var boden := Gras.rastere(auftraege)
+	_sperre.lock()
+	_fertig.append({"eintrag":e, "boden":boden, "felder":felder})
+	_sperre.unlock()
+
+
+func _veroeffentliche_sektor(d: Dictionary) -> void:
+	var id: String = d.eintrag.id
+	var wurzel: Node3D = _aufbau[id]
+	if not d.felder.is_empty():
+		var koerper := StaticBody3D.new()
+		wurzel.add_child(koerper)
+		for feld: Kollisionsfeld in d.felder.values():
+			await _ladepause()
+			if not _aufbau.has(id):
+				return
+			var form := ConcavePolygonShape3D.new()
+			form.set_faces(feld.ecken)
+			var cs := CollisionShape3D.new()
+			cs.shape = form
+			koerper.add_child(cs)
+	_aufbau.erase(id)
+	_in_arbeit.erase(id)
+	var k: Vector2i = wurzel.get_meta("index")
+	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
+	if fokus == null or maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN:
+		wurzel.free()
+		return
+	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
+	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
 	add_child(wurzel)
 	_begrenze_kleinteile(wurzel)
 	_geladen[id] = wurzel
-	# Das Grünsystem liest alle sichtbaren Bodenflächen aus den CPU-Daten.
-	# Nach den synchronen Lade-Ereignissen kann der Sektor die Arrays freigeben.
-	wurzel.set_meta(&"bodenabschnitte", bodenabschnitte)
 	sektor_bereit.emit(id)
-	wurzel.remove_meta(&"bodenabschnitte")
+	wurzel.remove_meta(&"wiesenraster")
+
+
+func _exit_tree() -> void:
+	# Arbeitsthreads greifen bis zum Ende ihres Auftrags auf Mutex und Warteschlange zu.
+	for job: int in _ladejobs.values():
+		WorkerThreadPool.wait_for_task_completion(job)
+	for wurzel: Node3D in _aufbau.values():
+		wurzel.free()
+	_aufbau.clear()
+	_ladejobs.clear()
+	_fertig.clear()
+	_in_arbeit.clear()
 
 
 ## Reichweite nach der tatsächlichen Größe in Weltmetern, auch bei skalierten

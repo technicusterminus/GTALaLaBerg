@@ -1,7 +1,7 @@
 extends RefCounted
 ## Beim Fahren kann die 3D-Ansicht bei länger hoher Bildzeit in Stufen
 ## skalieren. HUD und Karte werden stets in Fensterauflösung gezeichnet.
-const STUFEN := [1.0, 0.88, 0.77, 0.68]
+const STUFEN := [1.0, 0.88, 0.77, 0.68, 0.61]
 var _stufe := 0
 var _bilder := 0
 var _langsame_bilder := 0
@@ -15,11 +15,24 @@ var _spiegelschritte := 0
 var _kontaktschatten := true
 var _schattenmodus: DirectionalLight3D.ShadowMode
 var _detailgrenze := 1.0
+var _schattenatlas := 2048
+var _atlas_16_bit := true
+var _schattenfilter := RenderingServer.SHADOW_QUALITY_SOFT_LOW
+var _kleiner_atlas := false
+
+func _setze_schattenatlas(klein: bool) -> void:
+	if klein == _kleiner_atlas:
+		return
+	_kleiner_atlas = klein
+	RenderingServer.directional_soft_shadow_filter_set_quality(mini(_schattenfilter,RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW) if klein else _schattenfilter)
+	RenderingServer.directional_shadow_atlas_set_size(mini(1024,_schattenatlas) if klein else _schattenatlas, _atlas_16_bit)
+
 
 func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	if not faehrt:
 		if _aktiv:
 			if _stufe > 0:
+				_setze_schattenatlas(false)
 				port.scaling_3d_scale = 1.0
 				port.scaling_3d_mode = _voriger_modus
 				wetter.env.ssao_enabled = _kontaktschatten
@@ -34,6 +47,9 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	if not _aktiv:
 		if not is_equal_approx(port.scaling_3d_scale, 1.0) or DisplayServer.get_name() == "headless" or wetter.sonne == null:
 			return
+		_schattenatlas = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",2048)
+		_schattenfilter = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality",2)
+		_atlas_16_bit = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits",true)
 		_kontaktschatten = wetter.env.ssao_enabled
 		_schattenmodus = wetter.sonne.directional_shadow_mode
 		_schattenweite = wetter.sonne.directional_shadow_max_distance
@@ -52,7 +68,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	_letztes_bild = jetzt
 	_bilder += 1
 	var ms := jetzt - _messbeginn
-	if ms < 1800:
+	if ms < 1000:
 		return
 	var fps := _bilder * 1000.0 / ms
 	var spaet := float(_langsame_bilder) / _bilder
@@ -63,7 +79,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	var ziel := _stufe
 	if fps < 32.0 or spaet > 0.05:
 		ziel = mini(_stufe + 1, STUFEN.size() - 1)
-	elif _schnelle_fenster >= 5:
+	elif _schnelle_fenster >= 9:
 		ziel = maxi(_stufe - 1, 0)
 	if ziel == _stufe:
 		return
@@ -71,6 +87,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	_schnelle_fenster = 0
 	port.scaling_3d_mode = _voriger_modus if ziel == 0 else Viewport.SCALING_3D_MODE_FSR
 	port.scaling_3d_scale = STUFEN[ziel]
+	_setze_schattenatlas(ziel >= 3)
 	port.mesh_lod_threshold = _detailgrenze * (1.0 + 0.4 * ziel)
 	wetter.sonne.directional_shadow_max_distance = _schattenweite * (1.0 - 0.15 * ziel)
 	wetter.env.ssr_max_steps = maxi(1, roundi(_spiegelschritte * (1.0 - 0.17 * ziel)))

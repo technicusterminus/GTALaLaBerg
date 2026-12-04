@@ -63,10 +63,16 @@ func baue(eltern: Node3D, bodenhoehe: Callable) -> int:
 	_oval.height = 1.0
 	_oval.radial_segments = 9
 	_oval.rings = 5
+	var baubeginn := Time.get_ticks_usec()
 	_rathaus(eltern, bodenhoehe)
 	_haus151(eltern, bodenhoehe)
 	_torturm(eltern, bodenhoehe)
 	for v: Array in HauptplatzDaten.FRONTEN:
+		if Time.get_ticks_usec()-baubeginn >= 2400:
+			await eltern.get_tree().process_frame
+			if not is_instance_valid(eltern) or not eltern.is_inside_tree():
+				return 0
+			baubeginn = Time.get_ticks_usec()
 		var a := Vector2(v[1], v[2])
 		var b := Vector2(v[3], v[4])
 		_front(eltern, v[0], a, b, bodenhoehe)
@@ -76,6 +82,11 @@ func baue(eltern: Node3D, bodenhoehe: Callable) -> int:
 		_buergerhaus(breit, maxf(5.5, hoch), v[6], v[7], v[8], v[9], v[10], anschrift)
 		_abschliessen()
 	for farbe: String in _gesamt:
+		if Time.get_ticks_usec()-baubeginn >= 2400:
+			await eltern.get_tree().process_frame
+			if not is_instance_valid(eltern) or not eltern.is_inside_tree():
+				return 0
+			baubeginn = Time.get_ticks_usec()
 		_modell._sammelnetz(eltern, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
 	_gesamt.clear()
 	return _fronten.size()

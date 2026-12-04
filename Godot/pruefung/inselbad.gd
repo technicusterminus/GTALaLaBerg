@@ -86,6 +86,14 @@ func _lauf() -> void:
 			bewegen+=1
 	var ok: bool = fehler==0 and bewegen==gaeste.size() and gaeste.size()==daten.wege.size() and gaeste.size()==5
 	var betrieb := bad.get_node("Badbetrieb")
+	# Die Modelle an der Kasse werden beim Annähern nebenläufig geladen.
+	var kassenfrist := Time.get_ticks_msec()+15000
+	while betrieb.kundschaft.size()<4 and Time.get_ticks_msec()<kassenfrist:
+		await process_frame
+	if betrieb.kundschaft.size()!=4 or betrieb.schalter == null:
+		printerr("INSELBAD Kasse unvollständig: ",betrieb.kundschaft.size()," Gäste")
+		quit(1)
+		return
 	var anzahl: int=betrieb.schwimmer.size()
 	var vorher: Vector3=betrieb.schwimmer[0].position
 	var wartend: Vector3=betrieb.kundschaft[1].position

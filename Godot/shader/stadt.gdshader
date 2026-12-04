@@ -545,13 +545,20 @@ void fragment() {
 			c = hauptplatz_granit(welt.xz, abstand);
 			rau = 0.83;
 		} else if (altstadt > 0.5) {
-			float stein, fuge;
-			segmentbogen(welt.xz, stein, fuge);
-			vec3 s = granit * (0.62 + 0.55 * stein);
-			s = mix(s * 0.35, s, fuge);
-			s *= 0.88 + 0.22 * rauschen(welt.xz * 0.35);
-			c = mix(granit * (0.80 + 0.20 * rauschen(welt.xz * 0.35)), s, nah);
-			rau = mix(0.9, 0.55, fuge * stein * nah);
+			// Bei flachem Blick über die Brücke deckt ein Pixel mehrere
+			// Granitsteine ab. Dann nur die gemittelte Steinfarbe zeichnen.
+			float footprint = max(length(dFdx(welt.xz)),length(dFdy(welt.xz)));
+			float detail = nah * (1.0-smoothstep(0.018,0.115,footprint));
+			vec3 mittel = granit * (0.74 + 0.12*wert(welt.xz*0.35));
+			c = mittel;
+			rau = 0.83;
+			if (detail > 0.001) {
+				float stein, fuge;
+				segmentbogen(welt.xz,stein,fuge);
+				vec3 einzel = granit*(0.73+0.39*stein)*mix(0.58,1.0,fuge);
+				c = mix(mittel,einzel,detail);
+				rau = mix(rau,0.91-0.22*fuge*stein,detail);
+			}
 		} else {
 			vec2 p = welt.xz / 0.30;
 			vec2 fs = fract(p);

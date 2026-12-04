@@ -26,7 +26,7 @@ void fragment() {
 	vec3 kies = mix(vec3(0.27,0.24,0.19),vec3(0.53,0.49,0.40), 0.35 + (korn*(0.6+samen*0.4)-0.30)*detail);
 	ALBEDO = mix(erde,kies,COLOR.r);
 	if (COLOR.b > 0.75 && COLOR.r < 0.1) {
-		ALBEDO = hof_asphalt(hof_meter(meter),true);
+		ALBEDO = hof_asphalt(hof_meter(meter));
 	}
 	if (COLOR.g > 0.25 && COLOR.b < 0.2) {
 		vec2 raster = UV / (COLOR.g < 0.5 ? vec2(0.22,0.11) : vec2(0.40,0.32));

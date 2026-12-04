@@ -14,7 +14,12 @@ const BRUECKENFAHRTEN := [
 	["Ost1", WEST, OST], ["West1", OST, WEST],
 	["Ost2", WEST, OST], ["West2", OST, WEST],
 ]
+## 38 m Katharinenstraße vor dem westlichen Brückenkopf, dann über den Lech.
+const ZUFAHRT := [["Zufahrt", Vector2(-237.4,275.74), OST]]
 const HAUSANSICHTEN := [
+	["Garagenzufahrt", Vector2(-1651.64,-32.0), Vector2(-1624.24,-38.5)],
+	["Garagengasse", Vector2(-1646.75,-32.41), Vector2(-1625.8,-39.35)],
+	["Hofeinfahrt", Vector2(-1616.43,-39.04), Vector2(-1634.6,-37.38)],
 	["Gartenreihe", Vector2(-1623, -33), Vector2(-1605, -27)],
 	["Wohnhof", Vector2(-1655, -34), Vector2(-1649, -22)],
 	["Frieda", Vector2(-1701, 45), Vector2(-1690, 48)],
@@ -24,6 +29,8 @@ var welt: Node3D
 var wagen: VehicleBody3D
 var bildordner := ""
 var brueckenfahrt := false
+var zufahrt := false
+var sektorzahl := 0
 var ok := true
 var wiese_gesehen := false
 
@@ -39,7 +46,8 @@ func _pruefe() -> void:
 		printerr("Die Fahrmessung braucht Grafikausgabe, --kein-mausfang und --testkonto.")
 		quit(2)
 		return
-	brueckenfahrt = "--brueckenfahrt" in args
+	zufahrt = "--brueckenzufahrt" in args
+	brueckenfahrt = zufahrt or "--brueckenfahrt" in args
 	for arg in args:
 		if arg.begins_with("--bilder="):
 			bildordner = ProjectSettings.globalize_path(arg.trim_prefix("--bilder="))
@@ -63,7 +71,9 @@ func _pruefe() -> void:
 		return
 	wagen = welt.auto
 	welt._steige_ein(wagen)
-	for strecke in (BRUECKENFAHRTEN if brueckenfahrt else STRECKEN):
+	welt.stadt.sektor_bereit.connect(func(_id: String): sektorzahl += 1)
+	var strecken := BRUECKENFAHRTEN if brueckenfahrt else STRECKEN
+	for strecke in (ZUFAHRT if zufahrt else strecken):
 		await _fahre(strecke[0], strecke[1], strecke[2])
 	wagen.freeze = true
 	welt._aussteigen()
@@ -131,30 +141,31 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	wagen.linear_velocity = Vector3.ZERO
 	wagen.angular_velocity = Vector3.ZERO
 	welt.kamera.yaw = wagen.rotation.y
-	if brueckenfahrt:
+	if brueckenfahrt and not zufahrt:
 		# Nach dem Versetzen von der Klinik an den Lech alle umliegenden Sektoren
 		# aufbauen. Die normale Stadtfahrt misst weiterhin während des Nachladens.
 		var frist := Time.get_ticks_msec() + 90000
 		while Time.get_ticks_msec() < frist:
 			welt.stadt._aktualisiere()
-			if welt.stadt._in_arbeit.is_empty():
+			if welt.stadt.umgebung_geladen():
 				break
 			await process_frame
-		if not welt.stadt._in_arbeit.is_empty():
+		if not welt.stadt.umgebung_geladen():
 			printerr("Stadt lädt noch bei ", abschnitt)
 			ok = false
 	wagen.freeze = false
-	await create_timer(4.0).timeout
+	await create_timer(0.4 if zufahrt else 4.0).timeout
 	var start := Vector2(wagen.position.x, wagen.position.z)
 	var weg := 0.0
 	var dauer := 0.0
 	var bildzeiten: Array[float] = []
+	var sektoren_vorher := sektorzahl
 	var vorher := Time.get_ticks_usec()
 	Input.action_press("vorwaerts")
 	var spurfehler := 0.0
 	var quer := Vector2(-richtung.y, richtung.x)
-	var zielweg := 90.0 if brueckenfahrt else 54.0
-	while weg < zielweg and dauer < (16.0 if brueckenfahrt else 11.0):
+	var zielweg := 140.0 if zufahrt else (90.0 if brueckenfahrt else 54.0)
+	while weg < zielweg and dauer < (35.0 if zufahrt else (16.0 if brueckenfahrt else 11.0)):
 		await RenderingServer.frame_post_draw
 		var jetzt := Time.get_ticks_usec()
 		var sekunden := (jetzt - vorher) / 1000000.0
@@ -189,9 +200,9 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 			" P99_ms=", snappedf(p99 * 1000.0, 0.1), " Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
 	if brueckenfahrt:
 		var streckenfortschritt := (Vector2(wagen.position.x, wagen.position.z) - start).dot(richtung)
-		var stabil := streckenfortschritt >= 86.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
-		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " stabil=", stabil)
-		ok = ok and stabil
+		var stabil := streckenfortschritt >= zielweg - 4.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
+		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " NeueSektoren=", sektorzahl - sektoren_vorher, " Max_ms=", snappedf(bildzeiten[-1]*1000,0.1), " stabil=", stabil)
+		ok = ok and stabil and (not zufahrt or sektorzahl > sektoren_vorher)
 	else:
 		ok = ok and weg >= 48.0
 	if not bildordner.is_empty():
@@ -218,7 +229,8 @@ func _fotografiere() -> void:
 			ok = false
 			continue
 		kamera.position.y = y + 1.75
-		kamera.look_at(Vector3(ziel.x, y + 4.3, ziel.y))
+		var hof: bool = ansicht[0] in ["Garagenzufahrt","Garagengasse","Hofeinfahrt"]
+		kamera.look_at(Vector3(ziel.x, y + (1.55 if hof else 4.3), ziel.y))
 		await create_timer(2.5).timeout
 		await RenderingServer.frame_post_draw
 		_speichere(ansicht[0])

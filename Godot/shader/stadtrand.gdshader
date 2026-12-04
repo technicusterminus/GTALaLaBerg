@@ -6,6 +6,7 @@ render_mode cull_disabled;
 #include "res://shader/garagenasphalt.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.4);
+instance uniform bool garagenhof = false;
 uniform float rauheit = 0.86;
 uniform bool oben = false;
 // 0 = fest, 1 = Gelände, 2 = Wasser, 3 = Fassade, 4 = Sockel, 5 = Ladenzone.
@@ -608,23 +609,29 @@ void fragment() {
 		}
 	}
 
-	if (wohnweg_belag == 2 && welt.x > -1649.0 && welt.x < -1615.0 && welt.z > -46.0 && welt.z < -27.0) {
-		vec2 hof = hof_meter(welt.xz);
-		float innen = min(min(hof.x,27.0-hof.x),min(hof.y-0.30,8.9-hof.y));
-		if (innen > 0.0) {
-			c = mix(c,hof_asphalt(hof,false),smoothstep(0.0,0.60,innen));
-		}
-	}
-
 	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
 	if (ist_dach) { c=deckung_im_wohnhof(c,welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
+	// Auch die angeschnittenen Gehweg- und Geländedreiecke tragen im Hof
+	// denselben Belag. Der Rand folgt den Garagenfluchten und bleibt bodennah.
+	float hofanteil = 0.0;
+	if (garagenhof && welt.x > -1652.0 && welt.x < -1614.0 && welt.z > -46.0 && welt.z < -26.0 && welt.y < 27.85 && abs(wn.y)>0.60) {
+		vec2 hof = hof_meter(welt.xz);
+		float innen = min(min(hof.x+3.2,27.2-hof.x),min(hof.y-0.24,7.65+0.017*hof.x-hof.y));
+		if (innen > 0.0) {
+			float kante = 0.08 + 0.24*hof_korn(hof*3.2);
+			hofanteil = smoothstep(0.0,kante,innen)*smoothstep(-3.35,-1.12,hof.x);
+			c = mix(c,hof_asphalt(hof),hofanteil);
+			rau = mix(rau,0.92,hofanteil);
+			glanz = mix(glanz,0.14,hofanteil);
+		}
+	}
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);
 	}
 	EMISSION = raumlicht;
 	belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
-	NORMAL = n;
+	NORMAL = normalize(mix(n,mat3(VIEW_MATRIX)*vec3(0.0,1.0,0.0),hofanteil*0.90));
 	ALBEDO = OUTPUT_IS_SRGB ? pow(c, vec3(1.0 / 2.2)) : c;
 	ROUGHNESS = rau;
 	SPECULAR = glanz;
