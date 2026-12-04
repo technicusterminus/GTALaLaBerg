@@ -93,13 +93,13 @@ func _mauer(gruppe: Node3D) -> void:
 
 func _pflaster(gruppe: Node3D) -> void:
 	var start := Vector3(-394.59, 9.19, 375.30)
-	var ende := Vector3(-397.72, 9.15, 371.60)
+	var ende := Vector3(-395.77, 9.16, 373.91)
 	var achse := start.direction_to(ende)
 	var quer := achse.cross(Vector3.UP).normalized()
 	var steine: Array[Transform3D] = []
-	for reihe in 17:
+	for reihe in 7:
 		for spalte in 6:
-			var mitte := start.lerp(ende, (reihe + 0.5) / 17.0) + quer * (spalte - 2.5) * 0.31
+			var mitte := start.lerp(ende, (reihe + 0.5) / 7.0) + quer * (spalte - 2.5) * 0.31
 			mitte += achse * (0.027 if spalte % 2 == 0 else -0.027)
 			steine.append(_modell._stab(mitte - achse * 0.132, mitte + achse * 0.132, 0.297, 0.035))
 	_modell._sammelnetz(gruppe, steine, _ton("#a69c89"))
