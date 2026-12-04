@@ -25,9 +25,17 @@ const KATHARINENSTRASSE := [
 	[Vector2(-308.72,319.31), Vector2(-318.19,323.80), 4.5, 15.01, "#ded0aa", "#a49579", 2, 4, "Wohnung", ""],
 ]
 
+# Die niedrige Zeile zum Kapellenbereich bekommt schmale Faschen,
+# abgesetzte Ortgänge und Naturstein an den Hauseingängen.
+const KAPELLENWEG := [
+	[Vector2(-345.23,356.42), Vector2(-356.03,361.70), 8.48, 13.95, "#d3b7a2", "#e6d9c4", 2, 4, "Wohnung", "", 6.03],
+	[Vector2(-352.73,341.14), Vector2(-363.51,346.42), 8.23, 13.95, "#dfd7bd", "#b6a693", 2, 4, "Wohnung", "", 6.03],
+]
+
 func stelle(eltern: Node3D) -> void:
 	_stelle_zeile(eltern, "Fassaden am östlichen Brückenkopf", FRONTEN)
 	_stelle_zeile(eltern, "Katharinenvorstadt", KATHARINENSTRASSE)
+	_stelle_zeile(eltern, "Häuser am Kapellenweg", KAPELLENWEG)
 
 func _stelle_zeile(eltern: Node3D, titel: String, fronten: Array) -> void:
 	var gruppe := Node3D.new()
@@ -56,7 +64,57 @@ func _stelle_zeile(eltern: Node3D, titel: String, fronten: Array) -> void:
 						Vector3(0.044, hoehe + 0.6, 0.69), putz)
 		# Traufblech und Dachrinne folgen jeder einzelnen Gebäudekante.
 		_leiste(0.0, hoehe + 0.025, breite, 0.075, 0.43, "#67594e")
+		if f.size() > 10:
+			var giebelhoehe: float = f[10]
+			if giebelhoehe > 0.0:
+				_giebelkante(breite, hoehe, giebelhoehe, f[4])
+			_eingangspflaster(_haus, breite * 0.23, eltern)
 		_abschliessen()
 	for farbe: String in _gesamt:
 		_modell._sammelnetz(gruppe, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
 	_gesamt.clear()
+
+func _giebelkante(breite: float, tra_hoehe: float, giebelhoehe: float, putz: String) -> void:
+	_polygon(PackedVector2Array([Vector2(-breite * 0.5, tra_hoehe - 0.025),
+			Vector2(breite * 0.5, tra_hoehe - 0.025), Vector2(0.0, tra_hoehe + giebelhoehe)]),
+			0.24, _putz(putz))
+	var first := Vector3(0.0, tra_hoehe + giebelhoehe, 0.23)
+	for seite: float in [-1.0, 1.0]:
+		var traufe := Vector3(seite * breite * 0.5, tra_hoehe, 0.23)
+		var leiste := _modell._stab(traufe, first, 0.09, 0.08)
+		_modell._sammelnetz(_haus, [leiste], _ton("#705c49"))
+	_fenster(0.0, tra_hoehe + 0.63, 0.58, 0.76, "#c8b496", 2, "#d5c5ac")
+
+
+static func _eingangspflaster(haus: Node3D, tuer: float, sektor: Node3D) -> void:
+	# Erst nach Registrierung der Bodenformen messen. Die Platten legen
+	# sich auf den bestehenden Untergrund und verändern dessen Kollision nicht.
+	var baum := haus.get_tree()
+	await baum.physics_frame
+	await baum.physics_frame
+	if not is_instance_valid(haus) or not haus.is_inside_tree() or sektor.is_queued_for_deletion():
+		return
+	var raum := haus.get_world_3d().direct_space_state
+	var netz := SurfaceTool.new()
+	netz.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bauteil := Brueckenmodell.new()
+	var platten := 0
+	for reihe in 4:
+		for spalte in 3:
+			var x := tuer + (spalte - 1) * 0.43
+			var z := 0.52 + reihe * 0.42
+			var ecken := PackedVector3Array()
+			for ecke: Vector2 in [Vector2(-0.208,-0.202),Vector2(0.208,-0.202),Vector2(0.208,0.202),Vector2(-0.208,0.202)]:
+				var ort := haus.to_global(Vector3(x + ecke.x, 0.0, z + ecke.y))
+				var abfrage := PhysicsRayQueryParameters3D.create(ort + Vector3.UP * 1.1, ort - Vector3.UP * 5.0, 1)
+				var treffer := raum.intersect_ray(abfrage)
+				if treffer.is_empty() or Gras.auf_fahrbahn(sektor, treffer.position):
+					break
+				ecken.append(haus.to_local(treffer.position + Vector3.UP * 0.024))
+			if ecken.size() == 4:
+				bauteil._viereck(netz, ecken[0], ecken[1], ecken[2], ecken[3])
+				platten += 1
+	if platten:
+		netz.generate_normals()
+		var pflaster := bauteil._modell(haus, netz.commit(), Brueckenmodell._material("#948b7b"))
+		pflaster.name = "Pflaster am Hauseingang"
