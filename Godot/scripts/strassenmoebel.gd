@@ -10,7 +10,7 @@ const LAMPE_ABSTAND := 32.0
 const BAUM_ABSTAND := 12.0
 const BUSCH_ABSTAND := 4.5
 const BANK_ABSTAND := 55.0
-const PRUEFE_JE_BILD := 160
+const BODENPRUEFUNG_US := 850
 
 var stadt: Stadt
 var polizei: Polizei
@@ -156,14 +156,16 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	var gueltig := _leer()
 	var fronten := wurzel.get_node_or_null("Strassenfronten")
 	var zugaenge: Array = fronten.get_meta("hauszugaenge",[]) if fronten!=null else []
-	var zaehler := 0
+	var beginn := Time.get_ticks_usec()
 	for art: String in plaetze:
 		for p: Dictionary in plaetze[art]:
-			zaehler += 1
-			if zaehler % PRUEFE_JE_BILD == 0:
+			if Time.get_ticks_usec() - beginn >= BODENPRUEFUNG_US:
 				await get_tree().process_frame
-				if not is_instance_valid(wurzel):
+				await get_tree().physics_frame
+				if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
 					return
+				raum = wurzel.get_world_3d().direct_space_state
+				beginn = Time.get_ticks_usec()
 			var ort: Vector3 = p["ort"]
 			if art=="zaeune" and _versperrt_hausweg(ort,p["richtung"],zugaenge):
 				continue

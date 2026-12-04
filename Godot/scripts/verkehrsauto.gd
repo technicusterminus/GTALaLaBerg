@@ -28,7 +28,25 @@ var polizei := false   ## Streifenwagen: Treffer melden sich bei der Polizei
 var breiten := PackedFloat32Array()  ## Fahrbahnbreite je Wegpunkt in Metern
 var klasse := 3                      ## Strassenklasse, niedriger heisst wichtiger
 var klassen := PackedInt32Array()    ## Klasse je Wegpunkt (die Route verkettet Strassen)
-var kreuzungen := PackedInt32Array() ## Kreuzungen auf der Route
+var kreuzungen := PackedInt32Array():
+	set(wert):
+		kreuzungen = wert
+		_kreuzungsfelder.clear()
+		for k in wert:
+			if k < 0 or k >= kreuzung_orte.size():
+				continue
+			var ort := kreuzung_orte[k]
+			var radius := kreuzung_breiten[k] * 0.5 + 13.1
+			var von := Vector2i(((ort - Vector2.ONE * radius) / ZELLGROESSE).floor())
+			var bis := Vector2i(((ort + Vector2.ONE * radius) / ZELLGROESSE).floor())
+			for z in range(von.y, bis.y + 1):
+				for x in range(von.x, bis.x + 1):
+					var feld := Vector2i(x,z)
+					if not _kreuzungsfelder.has(feld):
+						_kreuzungsfelder[feld] = []
+					_kreuzungsfelder[feld].append(k)
+var _kreuzungsfelder := {}
+
 var lack := Color(0.5, 0.5, 0.5)
 var karosserie := Vector3.ONE   ## Laenge, Breite, Hoehe gegenueber dem Grundmodell
 var modell := "klein"          ## Fahrzeugmodell (Wagenmesh.MODELLE)
@@ -647,6 +665,11 @@ func _verlasse_zelle() -> void:
 
 func _exit_tree() -> void:
 	_verlasse_zelle()
+
+
+## Alle Einzugsbereiche der eigenen Route, die diese Zelle berühren.
+func kreuzungen_am(ort: Vector2) -> Array:
+	return _kreuzungsfelder.get(Vector2i((ort / ZELLGROESSE).floor()), [])
 
 
 static func umgebung(ort: Vector3, radius: float) -> Array:

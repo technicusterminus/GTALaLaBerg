@@ -1,0 +1,37 @@
+[gd_resource type="Resource" format=3]
+
+[resource]
+metadata/quellen = {
+"res://scripts/bayertor.gd": "3aea3a1dd4908006919f626f61aae97c",
+"res://scripts/frieda_weber.gd": "def507721644dd88fbb7540401d34466",
+"res://scripts/gras.gd": "bfaab0cf7dd27482818231a90c5b41ac",
+"res://scripts/haeuserblock.gd": "565086a0f0b6832ae8211f7143130b05",
+"res://scripts/hauptplatz_fronten.gd": "5d274e3b6a047775114b7c29c265bd1a",
+"res://scripts/inselbad.gd": "3a9f56cdf83d7d09091abe776b08f00c",
+"res://scripts/karolinenbruecke.gd": "188e232b0f63d4fa54f5f2def03772fc",
+"res://scripts/rueckweg.gd": "501d7d7f96d6fe2105190b3ec24aa612",
+"res://scripts/stadt.gd": "24736fe74572f0c1d8f9bf6c88142ab0",
+"res://strecke/einschnitt.json": "95c272140e0aebe7aa2b226911a5cc9b"
+}
+metadata/sektoren = {
+"S_N1_N1": true,
+"S_N1_N2": true,
+"S_N1_N3": true,
+"S_N1_P0": true,
+"S_N1_P1": true,
+"S_N2_N2": true,
+"S_N2_N3": true,
+"S_N2_P0": true,
+"S_N2_P1": true,
+"S_N2_P2": true,
+"S_N3_N1": true,
+"S_N3_N2": true,
+"S_N3_P0": true,
+"S_N3_P1": true,
+"S_N3_P2": true,
+"S_N3_P3": true,
+"S_P0_N1": true,
+"S_P0_P0": true,
+"S_P0_P1": true,
+"S_P1_P0": true
+}

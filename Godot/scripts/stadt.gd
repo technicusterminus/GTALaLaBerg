@@ -32,6 +32,13 @@ var _fertig: Array = []
 class Kollisionsfeld extends RefCounted:
 	var ecken := PackedVector3Array()
 
+const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
+const BODENORDNER := "res://strecke/bodenpakete"
+const FRONTORDNER := "res://strecke/strassenmodelle"
+var _bodenbestand: Dictionary
+var _frontbestand: Dictionary
+const Strassenfronten := preload("res://scripts/stadtstrecke.gd")
+var _strassenfronten: Strassenfronten
 const AUFBAU_US := 2300
 var _baubild := -1
 var _baubeginn := 0
@@ -48,7 +55,6 @@ var _breslauer_belag: Texture2D
 var _katharinenachse_belag: Texture2D
 var _bepflanzung := Bepflanzung.new()
 var _hartmannviertel := Hartmannviertel.new()
-var _stadtstrecke := preload("res://scripts/stadtstrecke.gd").new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
 var _fernladen_ab := 0
 var _takt := 0.0
@@ -58,6 +64,8 @@ var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
 
 
 func _ready() -> void:
+	_bodenbestand = Vorlagen.verzeichnis(BODENORDNER,Vorlagen.BODEN)
+	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
 	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")
 	var verz = JSON.parse_string(text)
@@ -142,9 +150,14 @@ func _aktualisiere() -> void:
 	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
 	var blick := ort
 	var fahrend := fokus is VehicleBody3D
+	var kamera := get_viewport().get_camera_3d()
+	var fahrtblick := Vector2.ZERO
 	if fahrend:
 		var tempo := (fokus as VehicleBody3D).linear_velocity
 		blick += Vector2(tempo.x,tempo.z).limit_length(38.0)*3.0
+		if tempo.length_squared() > 4.0 and kamera != null:
+			var vorne := -kamera.global_basis.z
+			fahrtblick = Vector2(vorne.x,vorne.z).normalized()
 	gewuenscht.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
 		return _entfernung_zum_sektor(a,blick) < _entfernung_zum_sektor(b,blick))
 	var jetzt := Time.get_ticks_msec()
@@ -159,9 +172,16 @@ func _aktualisiere() -> void:
 		# Stadtblöcke zeitversetzt einspielen, damit ihre großen Netze und
 		# Kollisionskörper nicht im selben Physikschritt registriert werden.
 		if fahrend and _entfernung_zum_sektor(k,blick) > 180.0:
-			if jetzt < _fernladen_ab:
+			# Ein vollständig hinter der Kamera liegender 500-m-Block ist
+			# weder im Bild noch unter den Rädern. Beim Umschauen, Zurückfahren
+			# und Anhalten wird die Auswahl erneut geprüft.
+			var unten := Vector2(k) * sektorgroesse
+			var vorderste := unten + Vector2(sektorgroesse if fahrtblick.x > 0.0 else 0.0, sektorgroesse if fahrtblick.y > 0.0 else 0.0)
+			if (vorderste-ort).dot(fahrtblick) < -180.0:
 				continue
-			_fernladen_ab = jetzt + 1050
+			if jetzt < _fernladen_ab or not _in_arbeit.is_empty():
+				continue
+			_fernladen_ab = jetzt + 1650
 		_in_arbeit[id] = true
 		_ladejobs[id] = WorkerThreadPool.add_task(_lese.bind(e))
 	for id: String in _geladen.keys():
@@ -193,62 +213,83 @@ func umgebung_geladen() -> bool:
 
 # --- Arbeitsthread ---------------------------------------------------------
 
-func _lese(e: Dictionary) -> void:
+func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 	var abschnitte: Array = []
 	var bloecke := {}
 	var sektorindex := Vector2i(int(e.index[0]),int(e.index[1]))
 	var pruefmaterial := "--lod2rot" in OS.get_cmdline_user_args()
-	var f := FileAccess.open("res://daten/sektoren/%s.msh" % e["id"], FileAccess.READ)
-	if f == null:
-		push_error("Sektor fehlt: %s" % e["id"])
-	else:
-		for a: Dictionary in e["abschnitte"]:
-			var ecken := f.get_buffer(int(a["v"]) * 12).to_float32_array()
-			var indizes := f.get_buffer(int(a["i"]) * 4).to_int32_array()
-			var abschnitt := {"pos": _zu_vec3(ecken), "idx": indizes}
-			if a.get("uv", false):
-				var uv_bytes := f.get_buffer(int(a["v"]) * 8)
-				abschnitt["uv"] = _zu_vec2(uv_bytes)
-			elif a["a"] == "Laden":
-				# Die LoD2-Zone besteht aus senkrechten 2,30-m-Bändern mit Deckflächen.
-				# Aus den vollen Wanddreiecken die Höhe über der eigenen Brüstung
-				# übernehmen. So bleiben die Regale auch am Hang waagerecht.
-				var pos: PackedVector3Array = abschnitt["pos"]
-				var uv := PackedVector2Array()
-				uv.resize(pos.size())
-				for j in range(0,indizes.size(),3):
-					var unten := minf(pos[indizes[j]].y,minf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
-					var oben := maxf(pos[indizes[j]].y,maxf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
-					if oben-unten>0.30:
-						for k in 3:
-							var v := indizes[j+k]
-							uv[v] = Vector2(0,(pos[v].y-unten)/(oben-unten))
-				abschnitt["uv"] = uv
-			abschnitte.append(abschnitt)
-	var flaechen := PackedVector3Array()
-	var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
-	if c != null and int(e["kollision_ecken"]) > 0:
-		flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
-	if sektorindex == Vector2i(-4,-1):
-		flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
+	var bodenpaket: Resource
+	if mit_bodenpaket and not pruefmaterial and _bodenbestand.has(e.id):
+		var pfad := BODENORDNER.path_join(String(e.id)+".res")
+		if ResourceLoader.exists(pfad):
+			var paket := ResourceLoader.load(pfad)
+			if paket != null and paket.get_meta("quelle","") == bodenquelle(e):
+				bodenpaket = paket
+	# Geometrie für Schaufenster, Gärten und Bahnsteige ist bereits als
+	# native Szene gebaut. Der Leseauftrag lädt Netze und Formen gemeinsam.
+	var modellpfad := FRONTORDNER.path_join(String(e.id)+".scn")
+	var strassenmodell: PackedScene
+	if _frontbestand.get(e.id,false) and ResourceLoader.exists(modellpfad):
+		strassenmodell = ResourceLoader.load(modellpfad, "PackedScene")
+	var basis: PackedScene
+	if bodenpaket != null and baeume_als_modell and brunnen_als_modell:
+		var pfad := BODENORDNER.path_join(String(e.id)+".scn")
+		if ResourceLoader.exists(pfad):
+			basis = ResourceLoader.load(pfad, "PackedScene")
 	var giebel := PackedFloat32Array()
-	flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
-	# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
-	# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
-	if not pruefmaterial:
-		for i in abschnitte.size():
-			var a: Dictionary = e.abschnitte[i]
-			var abschnitt: Dictionary = abschnitte[i]
-			if abschnitt.idx.is_empty():
-				continue
-			# Geänderte Tor-, Brücken- und Marktflächen bleiben auf ihrem bestehenden
-			# Zuschnitt. Die anderen Stadtfassaden lassen sich direkt hier bündeln.
-			if Gebaeudegruppe.ARTEN.has(a.a) and (sektorindex.x > RAND_BIS or String(a.n).begins_with("LoD2_")) and \
-					not (sektorindex == Vector2i(-1,-1) and a.a in ["Wall","WandModern","Laden","Sockel","Gesims","Giebel","Lichtband"]) and \
-					not (e.has("karolinenbruecke") and a.a in ["Flachdach","WandBeton","Sockel"]) and \
-					not (sektorindex == Vector2i.ZERO and a.n in ["Roof_211","Sockel_432"]):
-				Gebaeudegruppe.sammle(bloecke, abschnitt, a)
-				abschnitt["im_block"] = true
+	var flaechen := PackedVector3Array()
+	var zuschnitt := {"badwege":{},"sichtwaende":PackedVector3Array(),"wandindizes":PackedInt32Array()}
+	if basis == null:
+		var f := FileAccess.open("res://daten/sektoren/%s.msh" % e["id"], FileAccess.READ)
+		if f == null:
+			push_error("Sektor fehlt: %s" % e["id"])
+		else:
+			for a: Dictionary in e["abschnitte"]:
+				var ecken := f.get_buffer(int(a["v"]) * 12).to_float32_array()
+				var indizes := f.get_buffer(int(a["i"]) * 4).to_int32_array()
+				var abschnitt := {"pos": _zu_vec3(ecken), "idx": indizes}
+				if a.get("uv", false):
+					var uv_bytes := f.get_buffer(int(a["v"]) * 8)
+					abschnitt["uv"] = _zu_vec2(uv_bytes)
+				elif a["a"] == "Laden":
+					# Die LoD2-Zone besteht aus senkrechten 2,30-m-Bändern mit Deckflächen.
+					# Aus den vollen Wanddreiecken die Höhe über der eigenen Brüstung
+					# übernehmen. So bleiben die Regale auch am Hang waagerecht.
+					var pos: PackedVector3Array = abschnitt["pos"]
+					var uv := PackedVector2Array()
+					uv.resize(pos.size())
+					for j in range(0,indizes.size(),3):
+						var unten := minf(pos[indizes[j]].y,minf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
+						var oben := maxf(pos[indizes[j]].y,maxf(pos[indizes[j+1]].y,pos[indizes[j+2]].y))
+						if oben-unten>0.30:
+							for k in 3:
+								var v := indizes[j+k]
+								uv[v] = Vector2(0,(pos[v].y-unten)/(oben-unten))
+					abschnitt["uv"] = uv
+				abschnitte.append(abschnitt)
+		var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
+		if bodenpaket == null and c != null and int(e["kollision_ecken"]) > 0:
+			flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
+		if sektorindex == Vector2i(-4,-1):
+			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
+		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
+		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
+		if not pruefmaterial:
+			for i in abschnitte.size():
+				var a: Dictionary = e.abschnitte[i]
+				var abschnitt: Dictionary = abschnitte[i]
+				if abschnitt.idx.is_empty():
+					continue
+				# Geänderte Tor-, Brücken- und Marktflächen bleiben auf ihrem bestehenden
+				# Zuschnitt. Die anderen Stadtfassaden lassen sich direkt hier bündeln.
+				if Gebaeudegruppe.ARTEN.has(a.a) and (sektorindex.x > RAND_BIS or String(a.n).begins_with("LoD2_")) and \
+						not (sektorindex == Vector2i(-1,-1) and a.a in ["Wall","WandModern","Laden","Sockel","Gesims","Giebel","Lichtband"]) and \
+						not (e.has("karolinenbruecke") and a.a in ["Flachdach","WandBeton","Sockel"]) and \
+						not (sektorindex == Vector2i.ZERO and a.n in ["Roof_211","Sockel_432"]):
+					Gebaeudegruppe.sammle(bloecke, abschnitt, a)
+					abschnitt["im_block"] = true
+		zuschnitt = _schneide_flaechen(e,sektorindex,abschnitte)
 	var gb := FileAccess.open("res://daten/sektoren/%s.giebel" % e["id"], FileAccess.READ)
 	if gb != null and int(e.get("giebel", 0)) > 0:
 		giebel = gb.get_buffer(int(e["giebel"]) * Giebel.SPALTEN * 4).to_float32_array()
@@ -261,9 +302,72 @@ func _lese(e: Dictionary) -> void:
 	if bf != null and int(e.get("baumreihen", 0)) > 0:
 		baeume = bf.get_buffer(int(e["baumreihen"]) * Baeume.SPALTEN * 4).to_float32_array()
 	_sperre.lock()
-	_fertig.append({"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
+	_fertig.append({"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
+			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
 			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
+
+
+## Nur Rohdaten. Große Fassaden- und Straßenflächen können mehrere Tausend
+## Dreiecke enthalten. Ihre Schnitte und Sichtwände gehören in den Leseauftrag.
+func _schneide_flaechen(e: Dictionary, k: Vector2i, abschnitte: Array) -> Dictionary:
+	const Inselbad := preload("res://scripts/inselbad.gd")
+	var badwege := {}
+	var sichtwaende := PackedVector3Array()
+	var wandindizes := PackedInt32Array()
+	for i in abschnitte.size():
+		var a: Dictionary = abschnitte[i]
+		var meta: Dictionary = e.abschnitte[i]
+		var meta_art: String = meta.a
+		var indizes: PackedInt32Array = a.idx
+		if k==Vector2i(-1,-1) and meta_art in Inselbad.ALTWEGE:
+			Inselbad.merke_wege(a.pos,indizes,badwege)
+		if e.has("karolinenbruecke") and String(meta.n).begins_with("LoD2_") and meta_art in ["Flachdach","WandBeton","Sockel"]:
+			indizes = Karolinenbruecke.freie_flaechen(a.pos,indizes)
+		if k==Vector2i.ZERO and meta.n in ["Roof_211","Sockel_432"]:
+			indizes = preload("res://scripts/bayertor.gd").ohne_ersatzdach(a.pos,indizes)
+		if k == Vector2i(-4,-1) and meta.n == "Leitlinien":
+			# Der Garagenhof und sein Stichweg tragen auf der Straßenaufnahme keine Mittellinie.
+			var frei := PackedInt32Array()
+			var punkte: PackedVector3Array = a.pos
+			for j in range(0,indizes.size(),3):
+				var p := (punkte[indizes[j]]+punkte[indizes[j+1]]+punkte[indizes[j+2]])/3
+				var xz := Vector2(p.x,p.z)
+				var hof := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1646.3,-32.4),Vector2(-1616.8,-38.0))
+				var stich := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1617.5,-40.2),Vector2(-1605.7,-5.0))
+				if minf(xz.distance_to(hof),xz.distance_to(stich))>5.0:
+					frei.append_array(indizes.slice(j,j+3))
+			indizes = frei
+		if k == Vector2i(-1, -1):
+			indizes = HauptplatzFronten.freigestellte_front(a.pos, indizes, meta_art)
+		a.idx = indizes
+		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
+		# Toren entstehen die Durchgänge erst im Shader.
+		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton"]:
+			var positionen: PackedVector3Array = a.pos
+			var versatz := sichtwaende.size()
+			for j in range(0, indizes.size(), 3):
+				var p := positionen[indizes[j]]
+				var q := positionen[indizes[j+1]]
+				var r := positionen[indizes[j+2]]
+				if (q-p).cross(r-p).length_squared() < 100.0:
+					continue
+				var rechteck := Rect2(Vector2(p.x,p.z), Vector2.ZERO).expand(Vector2(q.x,q.z)).expand(Vector2(r.x,r.z))
+				if rechteck.intersects(Rect2(39,-30,22,23),true) or rechteck.intersects(Rect2(365,95,45,37),true):
+					continue
+				if sichtwaende.size() == versatz:
+					sichtwaende.append_array(positionen)
+				wandindizes.append(versatz+indizes[j])
+				wandindizes.append(versatz+indizes[j+1])
+				wandindizes.append(versatz+indizes[j+2])
+	return {"badwege":badwege,"sichtwaende":sichtwaende,"wandindizes":wandindizes}
+
+
+## Pakete gelten nur für genau diese Geometrie und Materialbeschreibung.
+## Bei neu konvertierten Daten greift der normale Aufbau im Ladethread.
+static func bodenquelle(e: Dictionary) -> String:
+	var basis := "res://daten/sektoren/%s" % e.id
+	return FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
 
 
 func _zu_vec2(bytes: PackedByteArray) -> PackedVector2Array:
@@ -330,120 +434,37 @@ func _baue_sektor(d: Dictionary) -> void:
 	if fokus == null or maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
 		_in_arbeit.erase(id)
 		return  # Fokus ist inzwischen weitergezogen
-	var wurzel := Node3D.new()
+	var modell: PackedScene = d.strassenmodell
+	var wurzel := modell.instantiate() as Node3D if modell != null else Node3D.new()
 	_aufbau[id] = wurzel
 	wurzel.name = id
 	wurzel.set_meta("index", k)
 
-	const Inselbad := preload("res://scripts/inselbad.gd")
-	var badwege := {}
 	var bodenabschnitte: Array = []
-	var sichtwaende := PackedVector3Array()
-	var wandindizes := PackedInt32Array()
-	for i in d["abschnitte"].size():
-		await _ladepause()
+	var basis: PackedScene = d.basis
+	if basis != null:
+		var vorbereitet := basis.instantiate()
+		wurzel.add_child(vorbereitet)
+		for teil in vorbereitet.get_children():
+			await _ladepause()
+			if not _aufbau.has(id):
+				return
+			if teil is MeshInstance3D:
+				var netz := teil as MeshInstance3D
+				if netz.has_meta("abschnitt"):
+					var meta: Dictionary = e.abschnitte[netz.get_meta("abschnitt")]
+					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
+					netz.material_override = _material(meta.a,meta.c,hat_uv,k,String(meta.n).begins_with("LoD2_"))
+				else:
+					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff()
+			teil.owner = null
+			vorbereitet.remove_child(teil)
+			wurzel.add_child(teil)
+		vorbereitet.free()
+	else:
+		bodenabschnitte = await _baue_stadtnetz(wurzel,d,k,true)
 		if not _aufbau.has(id):
 			return
-		var a: Dictionary = d["abschnitte"][i]
-		var meta_art: String = e["abschnitte"][i]["a"]
-		# Die Kegelbaeume der Daten weichen den Modellen aus moebel.gd.
-		if baeume_als_modell and meta_art in ["Tree", "Trunk"]:
-			continue
-		# Der grobe Brunnen der Daten (Stein und Figur) weicht dem Modell aus
-		# moebel.gd; der Stein auf der Turmspitze des Schmalzturms bleibt.
-		if brunnen_als_modell and meta_art in ["Stone", "Figure"]:
-			var erste: Vector3 = (a["pos"] as PackedVector3Array)[0]
-			if Vector2(erste.x, erste.z).distance_to(Vector2(0.3, -5.2)) < 6.0:
-				continue
-		var felder := []
-		felder.resize(Mesh.ARRAY_MAX)
-		felder[Mesh.ARRAY_VERTEX] = a["pos"]
-		var indizes: PackedInt32Array = a["idx"]
-		if k==Vector2i(-1,-1) and meta_art in Inselbad.ALTWEGE:
-			Inselbad.merke_wege(a["pos"],indizes,badwege)
-		if e.has("karolinenbruecke") and String(e["abschnitte"][i]["n"]).begins_with("LoD2_") and meta_art in ["Flachdach","WandBeton","Sockel"]:
-			indizes = Karolinenbruecke.freie_flaechen(a["pos"],indizes)
-			if indizes.is_empty():
-				continue
-		if k==Vector2i.ZERO and e["abschnitte"][i]["n"] in ["Roof_211","Sockel_432"]:
-			indizes = preload("res://scripts/bayertor.gd").ohne_ersatzdach(a["pos"],indizes)
-			if indizes.is_empty():
-				continue
-		if k == Vector2i(-4,-1) and e["abschnitte"][i]["n"] == "Leitlinien":
-			# Der Garagenhof und sein Stichweg tragen auf der Straßenaufnahme keine Mittellinie.
-			var frei := PackedInt32Array()
-			var punkte: PackedVector3Array = a["pos"]
-			for j in range(0,indizes.size(),3):
-				var p := (punkte[indizes[j]]+punkte[indizes[j+1]]+punkte[indizes[j+2]])/3
-				var xz := Vector2(p.x,p.z)
-				var hof := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1646.3,-32.4),Vector2(-1616.8,-38.0))
-				var stich := Geometry2D.get_closest_point_to_segment(xz,Vector2(-1617.5,-40.2),Vector2(-1605.7,-5.0))
-				if minf(xz.distance_to(hof),xz.distance_to(stich))>5.0:
-					frei.append_array(indizes.slice(j,j+3))
-			indizes = frei
-			if indizes.is_empty():
-				continue
-		if k == Vector2i(-1, -1):
-			indizes = HauptplatzFronten.freigestellte_front(a["pos"], indizes, meta_art)
-			if indizes.is_empty():
-				continue
-		felder[Mesh.ARRAY_INDEX] = indizes
-		if a.has("uv"):
-			felder[Mesh.ARRAY_TEX_UV] = a["uv"]
-		# Jeder bereits vorhandene Materialabschnitt bekommt seine eigene Sichtbox.
-		# So erzwingt ein sichtbarer Straßenabschnitt keine Zeichnung aller
-		# Dächer und Häuser des kompletten Sektors im selben Bild.
-		var meta: Dictionary = e["abschnitte"][i]
-		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
-		# Toren entstehen die Durchgänge erst im Shader.
-		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton"]:
-			var positionen: PackedVector3Array = a.pos
-			var versatz := sichtwaende.size()
-			for j in range(0, indizes.size(), 3):
-				var p := positionen[indizes[j]]
-				var q := positionen[indizes[j+1]]
-				var r := positionen[indizes[j+2]]
-				if (q-p).cross(r-p).length_squared() < 100.0:
-					continue
-				var rechteck := Rect2(Vector2(p.x,p.z), Vector2.ZERO).expand(Vector2(q.x,q.z)).expand(Vector2(r.x,r.z))
-				if rechteck.intersects(Rect2(39,-30,22,23),true) or rechteck.intersects(Rect2(365,95,45,37),true):
-					continue
-				if sichtwaende.size() == versatz:
-					sichtwaende.append_array(positionen)
-				wandindizes.append(versatz+indizes[j])
-				wandindizes.append(versatz+indizes[j+1])
-				wandindizes.append(versatz+indizes[j+2])
-		if a.has("im_block"):
-			continue  # Gebäudeflächen tragen weder Gras noch Fahrbahnpflanzen.
-		var netz := ArrayMesh.new()
-		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
-		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
-				String(meta.get("n", "")).begins_with("LoD2_"))
-		netz.surface_set_material(0, material)
-		var bodenauftrag := Gras.bodenauftrag(material, a.pos, indizes)
-		if not bodenauftrag.is_empty():
-			bodenabschnitte.append(bodenauftrag)
-		var instanz := MeshInstance3D.new()
-		instanz.mesh = netz
-		# Deckschichten liegen Zentimeter übereinander. Ihr Untergrund und die
-		# Brückentragwerke werfen den Geländeschatten, der Belag empfängt ihn.
-		if meta_art in ["Road","Sidewalk","Gehweg","Markierung","Plaza","Rail","Water","Brueckenradweg"]:
-			instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if k == Vector2i(-4,-1) and material.shader == SHADER_RAND:
-			instanz.set_instance_shader_parameter("garagenhof",true)
-		instanz.visibility_range_end = SICHTWEITE
-		wurzel.add_child(instanz)
-	for block: Gebaeudegruppe in d.bloecke.values():
-		await _ladepause()
-		if not _aufbau.has(id):
-			return
-		block.stelle(wurzel,_gebaeudestoff(),_fernmaterial,SICHTWEITE)
-	if not wandindizes.is_empty():
-		var deckung := ArrayOccluder3D.new()
-		deckung.set_arrays(sichtwaende, wandindizes)
-		var verdecker := OccluderInstance3D.new()
-		verdecker.occluder = deckung
-		wurzel.add_child(verdecker)
 
 	baeume += Baeume.stelle(wurzel, d["baeume"])
 	gauben += Gauben.stelle(wurzel, d["gauben"])
@@ -471,12 +492,12 @@ func _baue_sektor(d: Dictionary) -> void:
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
-	_stadtstrecke.baue(wurzel,k)
-	await _ladepause()
-	if not _aufbau.has(id):
-		return
-	if k.x>=-4 and k.x<=-1 and k.y>=-3 and k.y<=0:
-		preload("res://scripts/rueckweg.gd").new().baue(wurzel,k)
+	if not _frontbestand.has(id) or (_frontbestand[id] and modell == null):
+		if _strassenfronten == null:
+			_strassenfronten = Strassenfronten.new()
+		_strassenfronten.baue(wurzel,k)
+		if k.x >= -4 and k.x <= -1 and k.y >= -3 and k.y <= 0:
+			preload("res://scripts/rueckweg.gd").new().baue(wurzel,k)
 	if k == Katharinenschule.SEKTOR:
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
@@ -485,7 +506,7 @@ func _baue_sektor(d: Dictionary) -> void:
 	if not _aufbau.has(id):
 		return
 	if k==Vector2i(-1,-1):
-		Inselbad.new().baue(wurzel,_material_stadt("Ground",[0.46,0.45,0.34]))
+		preload("res://scripts/inselbad.gd").new().baue(wurzel,_material_stadt("Ground",[0.46,0.45,0.34]))
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
@@ -493,7 +514,89 @@ func _baue_sektor(d: Dictionary) -> void:
 		var bruecken := Lechbruecken.new()
 		for profil in e["lechbruecken"]:
 			bruecken.baue(wurzel, profil)
-	_ladejobs[id] = WorkerThreadPool.add_task(_bereite_boden.bind(e, k, d.flaechen, badwege, bodenabschnitte))
+	if d.bodenpaket != null:
+		var paket: Resource = d.bodenpaket
+		_veroeffentliche_sektor({"eintrag":e,"boden":paket.get_meta("boden"),"formen":paket.get_meta("formen")})
+	else:
+		_ladejobs[id] = WorkerThreadPool.add_task(_bereite_boden.bind(e, k, d.flaechen, d.badwege, bodenabschnitte))
+
+
+## Derselbe Aufbau für den Rohdaten-Rückfall und das Offline-Backen der Netze.
+func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) -> Array:
+	var e: Dictionary = d.eintrag
+	var id: String = e.id
+	var bodenabschnitte: Array = []
+	for i in d["abschnitte"].size():
+		if im_spiel:
+			await _ladepause()
+			if not _aufbau.has(id):
+				return []
+		var a: Dictionary = d["abschnitte"][i]
+		var meta_art: String = e["abschnitte"][i]["a"]
+		# Die Kegelbaeume der Daten weichen den Modellen aus moebel.gd.
+		if baeume_als_modell and meta_art in ["Tree", "Trunk"]:
+			continue
+		# Der grobe Brunnen der Daten (Stein und Figur) weicht dem Modell aus
+		# moebel.gd; der Stein auf der Turmspitze des Schmalzturms bleibt.
+		if brunnen_als_modell and meta_art in ["Stone", "Figure"]:
+			var erste: Vector3 = (a["pos"] as PackedVector3Array)[0]
+			if Vector2(erste.x, erste.z).distance_to(Vector2(0.3, -5.2)) < 6.0:
+				continue
+		var felder := []
+		felder.resize(Mesh.ARRAY_MAX)
+		felder[Mesh.ARRAY_VERTEX] = a["pos"]
+		var indizes: PackedInt32Array = a["idx"]
+		felder[Mesh.ARRAY_INDEX] = indizes
+		if a.has("uv"):
+			felder[Mesh.ARRAY_TEX_UV] = a["uv"]
+		# Jeder bereits vorhandene Materialabschnitt bekommt seine eigene Sichtbox.
+		# So erzwingt ein sichtbarer Straßenabschnitt keine Zeichnung aller
+		# Dächer und Häuser des kompletten Sektors im selben Bild.
+		var meta: Dictionary = e["abschnitte"][i]
+		if indizes.is_empty() or a.has("im_block"):
+			continue  # Gebäudeflächen tragen weder Gras noch Fahrbahnpflanzen.
+		var netz := ArrayMesh.new()
+		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
+		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
+				String(meta.get("n", "")).begins_with("LoD2_"))
+		if im_spiel:
+			netz.surface_set_material(0, material)
+		if d.bodenpaket == null:
+			var bodenauftrag := Gras.bodenauftrag(material, a.pos, indizes)
+			if not bodenauftrag.is_empty():
+				bodenabschnitte.append(bodenauftrag)
+		var instanz := MeshInstance3D.new()
+		instanz.mesh = netz
+		if not im_spiel:
+			instanz.set_meta("abschnitt",i)
+		# Deckschichten liegen Zentimeter übereinander. Ihr Untergrund und die
+		# Brückentragwerke werfen den Geländeschatten, der Belag empfängt ihn.
+		if meta_art in ["Road","Sidewalk","Gehweg","Markierung","Plaza","Rail","Water","Brueckenradweg"]:
+			instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if k == Vector2i(-4,-1) and material.shader == SHADER_RAND:
+			instanz.set_instance_shader_parameter("garagenhof",true)
+		instanz.visibility_range_end = SICHTWEITE
+		wurzel.add_child(instanz)
+	for block: Gebaeudegruppe in d.bloecke.values():
+		if im_spiel:
+			await _ladepause()
+			if not _aufbau.has(id):
+				return []
+		var start := wurzel.get_child_count()
+		block.stelle(wurzel,_gebaeudestoff(),_fernmaterial,SICHTWEITE)
+		if not im_spiel:
+			for j in range(start,wurzel.get_child_count()):
+				var gebaeude := wurzel.get_child(j) as MeshInstance3D
+				gebaeude.set_meta("ferne",gebaeude.material_override != null)
+				gebaeude.mesh.surface_set_material(0,null)
+				gebaeude.material_override = null
+	if not d.wandindizes.is_empty():
+		var deckung := ArrayOccluder3D.new()
+		deckung.set_arrays(d.sichtwaende, d.wandindizes)
+		var verdecker := OccluderInstance3D.new()
+		verdecker.occluder = deckung
+		wurzel.add_child(verdecker)
+	return bodenabschnitte
 
 
 func _bereite_boden(e: Dictionary, k: Vector2i, flaechen: PackedVector3Array, badwege: Dictionary, auftraege: Array) -> void:
@@ -531,15 +634,21 @@ func _bereite_boden(e: Dictionary, k: Vector2i, flaechen: PackedVector3Array, ba
 func _veroeffentliche_sektor(d: Dictionary) -> void:
 	var id: String = d.eintrag.id
 	var wurzel: Node3D = _aufbau[id]
-	if not d.felder.is_empty():
+	var vorberechnet := d.has("formen")
+	var felder: Array = d.formen if vorberechnet else d.felder.values()
+	if not felder.is_empty():
 		var koerper := StaticBody3D.new()
 		wurzel.add_child(koerper)
-		for feld: Kollisionsfeld in d.felder.values():
+		for feld in felder:
 			await _ladepause()
 			if not _aufbau.has(id):
 				return
-			var form := ConcavePolygonShape3D.new()
-			form.set_faces(feld.ecken)
+			var form: ConcavePolygonShape3D
+			if vorberechnet:
+				form = feld
+			else:
+				form = ConcavePolygonShape3D.new()
+				form.set_faces(feld.ecken)
 			var cs := CollisionShape3D.new()
 			cs.shape = form
 			koerper.add_child(cs)
@@ -607,7 +716,9 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 		return _material_stadt(art, farbe)
 	if k.x <= RAND_BIS or art in ["Brueckenradweg", "Stegdeck", "Holzsteg", "Markierung"]:
 		return _material_rand(art, farbe, hat_uv)
-	return _material_stadt(art, farbe)
+	var boden := art in ["Ground","Water","Road","Rail","Sidewalk","Gehweg","Plaza"]
+	# Nur der Sektor des Inselbads braucht Ausschnitte in den alten Gehwegen.
+	return _material_stadt(art, farbe, boden and k != Vector2i(-1,-1))
 
 
 func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:
@@ -631,12 +742,14 @@ func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:
 			m.set_shader_parameter("reliefkarte", karte)
 
 
-func _material_stadt(art: String, farbe: Array) -> ShaderMaterial:
+func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMaterial:
 	var schluessel := "%s|%s|%s|%s" % [art, farbe[0], farbe[1], farbe[2]]
+	if boden:
+		schluessel += "|Boden"
 	if _materialien.has(schluessel):
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
-	m.shader = SHADER
+	m.shader = preload("res://shader/stadtboden.gdshader") if boden else SHADER
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
 	if art in ["Roof","Echtdach"]:
 		m.set_shader_parameter("hat_wohndach",true)

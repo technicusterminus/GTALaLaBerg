@@ -30,6 +30,7 @@ var wagen: VehicleBody3D
 var bildordner := ""
 var brueckenfahrt := false
 var zufahrt := false
+var streckenbilder := false
 var sektorzahl := 0
 var ok := true
 var wiese_gesehen := false
@@ -47,6 +48,7 @@ func _pruefe() -> void:
 		quit(2)
 		return
 	zufahrt = "--brueckenzufahrt" in args
+	streckenbilder = zufahrt and "--streckenbilder" in args
 	brueckenfahrt = zufahrt or "--brueckenfahrt" in args
 	for arg in args:
 		if arg.begins_with("--bilder="):
@@ -55,6 +57,10 @@ func _pruefe() -> void:
 				printerr("Bildordner nicht beschreibbar: ", bildordner)
 				quit(2)
 				return
+	if streckenbilder and bildordner.is_empty():
+		printerr("--streckenbilder braucht --bilder=ORDNER")
+		quit(2)
+		return
 	change_scene_to_file("res://szenen/welt.tscn")
 	await scene_changed
 	welt = current_scene
@@ -95,7 +101,7 @@ func _pruefe() -> void:
 	print("FAHRTEST Ausstieg volle Aufloesung=", nativ, " Maus frei=", maus_frei)
 	print("FAHRTEST Gras an der Strecke=", wiese_gesehen)
 	ok = ok and nativ and maus_frei and (brueckenfahrt or wiese_gesehen)
-	if not bildordner.is_empty():
+	if not bildordner.is_empty() and not streckenbilder:
 		await _fotografiere()
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
@@ -160,6 +166,8 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var dauer := 0.0
 	var bildzeiten: Array[float] = []
 	var sektoren_vorher := sektorzahl
+	var min_skala := root.scaling_3d_scale
+	var motive := [0.0,34.0,88.0]
 	var vorher := Time.get_ticks_usec()
 	Input.action_press("vorwaerts")
 	var spurfehler := 0.0
@@ -174,6 +182,9 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 		bildzeiten.append(sekunden)
 		var hier := Vector2(wagen.position.x, wagen.position.z)
 		weg = start.distance_to(hier)
+		min_skala = minf(min_skala, root.scaling_3d_scale)
+		if streckenbilder and not motive.is_empty() and weg >= motive.front():
+			_speichere("Zufahrt-%03d-m" % int(motive.pop_front()))
 		if brueckenfahrt:
 			var versatz := (hier - a).dot(quer)
 			spurfehler = maxf(spurfehler, absf(versatz))
@@ -189,6 +200,10 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	if brueckenfahrt:
 		Input.action_release("links")
 		Input.action_release("rechts")
+	if streckenbilder:
+		ok = ok and motive.is_empty() and weg >= zielweg and spurfehler <= 1.65
+		print("BILDERFAHRT Meter=",weg," MinSkala=",min_skala," FehlendeMotive=",motive.size())
+		return
 	var bueschel: int = welt.gras.bueschel_zahl
 	wiese_gesehen = wiese_gesehen or bueschel > 0
 	bildzeiten.sort()
@@ -200,8 +215,9 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 			" P99_ms=", snappedf(p99 * 1000.0, 0.1), " Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
 	if brueckenfahrt:
 		var streckenfortschritt := (Vector2(wagen.position.x, wagen.position.z) - start).dot(richtung)
-		var stabil := streckenfortschritt >= zielweg - 4.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
-		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " NeueSektoren=", sektorzahl - sektoren_vorher, " Max_ms=", snappedf(bildzeiten[-1]*1000,0.1), " stabil=", stabil)
+		var scharf := min_skala >= 0.61 - 0.00001
+		var stabil := scharf and streckenfortschritt >= zielweg - 4.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
+		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " MinSkala=", snappedf(min_skala,0.01), " NeueSektoren=", sektorzahl - sektoren_vorher, " Max_ms=", snappedf(bildzeiten[-1]*1000,0.1), " stabil=", stabil)
 		ok = ok and stabil and (not zufahrt or sektorzahl > sektoren_vorher)
 	else:
 		ok = ok and weg >= 48.0

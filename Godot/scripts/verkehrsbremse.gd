@@ -36,7 +36,7 @@ static func vor_ampel(auto: Verkehrsauto) -> float:
 	var vor := auto.vorwaerts()
 	var ort := auto.position_jetzt()
 	var bremse := 1.0
-	for a: Ampel in auto.get_tree().get_nodes_in_group("ampel"):
+	for a: Ampel in Ampel.umgebung(auto.get_tree(),ort,14.0):
 		if not a.haelt_an():
 			continue
 		var diff := a.global_position - ort
@@ -107,9 +107,7 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 	var bremse := 1.0
 	var ort := auto.position_jetzt()
 	var ort2 := Vector2(ort.x, ort.z)
-	for k in auto.kreuzungen:
-		if k >= Verkehrsauto.kreuzung_orte.size():
-			continue
+	for k: int in auto.kreuzungen_am(ort2):
 		var kreuz := Verkehrsauto.kreuzung_orte[k]
 		var eigener := ort2.distance_to(kreuz)
 		# Anhalteabstand nach der Kreuzungsbreite: halbe Breite bis zum eigenen
@@ -194,7 +192,7 @@ static func gegenverkehr(auto: Verkehrsauto, weite: float) -> bool:
 static func ampel_haelt_voraus(auto: Verkehrsauto, weite: float) -> bool:
 	var vor := auto.vorwaerts()
 	var ort := auto.position_jetzt()
-	for a: Ampel in auto.get_tree().get_nodes_in_group("ampel"):
+	for a: Ampel in Ampel.umgebung(auto.get_tree(),ort,weite):
 		if not a.haelt_an():
 			continue
 		var diff := a.global_position - ort

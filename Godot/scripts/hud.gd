@@ -23,7 +23,11 @@ var festnahme_anteil := 0.0
 
 var _stadt := ""
 var _altstadt: Rect2
-var _strassen: Array = []   # {n, linien: Array[PackedVector2Array]}
+# Die Ortsdaten sind in Zentimetern. Die 35 m Suchweite gehört zum
+# Einzugsbereich jedes Segments, auch an den Rändern zweier Rasterzellen.
+const ORTSRASTER := 10000.0
+const STRASSENNAEHE := 3500.0
+var _strassenfelder := {}
 var _plaetze: Array = []    # {n, umriss}
 var _marken: Array = []     # {n, ort, r}
 var _ortsteile: Array = []
@@ -281,10 +285,20 @@ func _lade_orte() -> void:
 	_altstadt = Rect2(Vector2(minf(a[0], a[2]), minf(a[1], a[3])),
 			Vector2(absf(a[2] - a[0]), absf(a[3] - a[1])))
 	for s: Dictionary in o["strassen"]:
-		var linien: Array = []
 		for t: Array in s["teile"]:
-			linien.append(_punkte(t))
-		_strassen.append({"n": s["n"], "linien": linien})
+			var linie := _punkte(t)
+			for i in range(linie.size()-1):
+				var a0 := linie[i]
+				var b0 := linie[i+1]
+				var segment := [s.n,a0,b0]
+				var von := Vector2i(((a0.min(b0)-Vector2.ONE*STRASSENNAEHE)/ORTSRASTER).floor())
+				var bis := Vector2i(((a0.max(b0)+Vector2.ONE*STRASSENNAEHE)/ORTSRASTER).floor())
+				for z in range(von.y,bis.y+1):
+					for x in range(von.x,bis.x+1):
+						var feld := Vector2i(x,z)
+						if not _strassenfelder.has(feld):
+							_strassenfelder[feld] = []
+						_strassenfelder[feld].append(segment)
 	for p: Dictionary in o["plaetze"]:
 		_plaetze.append({"n": p["n"], "umriss": _punkte(p["p"])})
 	for m: Dictionary in o["marken"]:
@@ -292,7 +306,7 @@ func _lade_orte() -> void:
 	for t: Dictionary in o["ortsteile"]:
 		_ortsteile.append({"n": t["n"], "ort": Vector2(t["x"], t["y"]), "r": float(t["r"])})
 	print("LALABERG_ORTE strassen=%d plaetze=%d marken=%d ortsteile=%d"
-			% [_strassen.size(), _plaetze.size(), _marken.size(), _ortsteile.size()])
+			% [o.strassen.size(), _plaetze.size(), _marken.size(), _ortsteile.size()])
 
 
 ## Vorrang: auf einem Platz steht man auf dem Platz; nahe einem Wahrzeichen
@@ -311,14 +325,13 @@ func _bestimme_ort(p: Vector2) -> void:
 				beste = anteil
 				ort = m["n"]
 	if ort.is_empty():
-		var nah := 3500.0
-		for s: Dictionary in _strassen:
-			for linie: PackedVector2Array in s["linien"]:
-				for i in range(linie.size() - 1):
-					var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p, linie[i], linie[i + 1]))
-					if d < nah:
-						nah = d
-						ort = s["n"]
+		var nah := STRASSENNAEHE * STRASSENNAEHE
+		var feld := Vector2i((p/ORTSRASTER).floor())
+		for segment: Array in _strassenfelder.get(feld,[]):
+			var d := p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,segment[1],segment[2]))
+			if d < nah:
+				nah = d
+				ort = segment[0]
 	var teil := ""
 	if _altstadt.has_point(p):
 		teil = "Altstadt"

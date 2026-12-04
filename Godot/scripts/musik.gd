@@ -1,11 +1,11 @@
 class_name Musik
 extends Node
 ## Die Spielmusik: im Menue das Menuestueck, in der Verfolgung (Fahndung) das Verfolgungsstueck,
-## im Hubschrauber das Flugstueck, im Wagen das Fahrstueck, sonst Stille. Laeuft das Autoradio,
+## im Hubschrauber das Flugstueck, bei normalen Fahrten bestimmt das Autoradio die Musik. Laeuft das Autoradio,
 ## schweigt die Musik. Die Stuecke erzeugt Tools/erzeuge_musik.py mit Lyria ueber OpenRouter
 ## nach daten/musik/<Name>.mp3; fehlen sie, bleibt es still. Wechsel werden ueberblendet.
 
-const NAMEN := ["menue", "fahrt", "heli", "verfolgung"]
+const NAMEN := ["menue", "heli", "verfolgung"]
 const LAUT_DB := -9.0
 const UEBERBLENDUNG := 2.0
 
@@ -57,8 +57,6 @@ func wunsch() -> String:
 	if welt != null and welt.get("aktuelles_sonder") != null:
 		var s: Object = welt.get("aktuelles_sonder")
 		return "heli" if s.get("art") == Sonderfahrzeug.Art.HUBSCHRAUBER else "verfolgung"
-	if welt != null and welt.get("aktuelles_auto") != null:
-		return "fahrt"
 	return ""
 
 

@@ -107,7 +107,15 @@ func _sektor_bereit(id: String) -> void:
 	var raum := wurzel.get_world_3d().direct_space_state
 	var alt: Array[Transform3D] = []
 	var neu: Array[Transform3D] = []
+	var beginn := Time.get_ticks_usec()
 	for c: Array in _kandidaten[k]:
+		if Time.get_ticks_usec() - beginn >= 850:
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			raum = wurzel.get_world_3d().direct_space_state
+			beginn = Time.get_ticks_usec()
 		var punkt: Vector2 = c[0]
 		var seite: Vector2 = c[1]
 		var klasse: int = c[2]

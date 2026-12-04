@@ -218,13 +218,15 @@ func _pruefe_radio() -> bool:
 	radio.weiter()
 	var an := radio.laeuft()
 	var erster := radio.sender_name()
-	radio.weiter()
-	radio.weiter()
-	radio.weiter()
+	var nachtstueck := radio._player.stream == Radio.LECH_BEI_NACHT and radio._player.stream.get_length() > 140
+	var sender_ok := Konto.sender() == Radio.NACHTFAHRT
+	for name_soll: String in ["Blasmusik","Klassik","Lech","Aus"]:
+		radio.weiter()
+		sender_ok = sender_ok and radio.sender_name() == name_soll
 	var aus := not radio.laeuft() and radio.nummer == 0
 	radio.fahrt(false)
 	return _pruefe("radio_%s_laeuft=%s_aus=%s" % [erster, an, aus],
-			erster == "Blasmusik" and an and aus)
+			erster == "Elektronische Nachtfahrt" and nachtstueck and sender_ok and an and aus)
 
 
 func _pruefe_karte() -> bool:

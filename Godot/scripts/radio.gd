@@ -1,13 +1,12 @@
 class_name Radio
 extends Node
-## Das Autoradio: drei Sender (Blasmusik, Klassik, Lech), R schaltet weiter, Aus, Blasmusik,
-## Klassik, Lech. Es spielt nur, solange man in einem Wagen sitzt. Die Titel liegen als
-## MP3 in daten/radio (Tools/erzeuge_radio.py erzeugt sie mit Lyria ueber OpenRouter);
-## fehlen sie, laeuft die gerechnete Schleife aus Tools/Sounds.
+## Das Autoradio spielt nur im Wagen. Sendernummern sind Teil des Spielstands.
+const SENDER := ["Blasmusik", "Klassik", "Lech", "Elektronische Nachtfahrt"]
+const NACHTFAHRT := 4
+const FOLGE := [0, NACHTFAHRT, 1, 2, 3]
+const LECH_BEI_NACHT := preload("res://audio/lech_bei_nacht.ogg")
 
-const SENDER := ["Blasmusik", "Klassik", "Lech"]
-
-var nummer := 0   ## 0 = aus, 1 bis 3 = Sender
+var nummer := 0
 var im_wagen := false
 
 var _player := AudioStreamPlayer.new()
@@ -40,7 +39,7 @@ func fahrt(an: bool) -> void:
 
 
 func weiter() -> void:
-	nummer = (nummer + 1) % (SENDER.size() + 1)
+	nummer = FOLGE[(FOLGE.find(nummer) + 1) % FOLGE.size()]
 	Konto.setze_sender(nummer)
 	_aktualisiere()
 	if im_wagen:
@@ -76,6 +75,8 @@ func _spiele() -> void:
 
 
 func _lade_titel(sender: String) -> Array:
+	if sender == SENDER[NACHTFAHRT-1]:
+		return [LECH_BEI_NACHT]
 	if _titel.has(sender):
 		return _titel[sender]
 	var liste: Array = []

@@ -50,7 +50,42 @@ static func zustand_bei(t: float, meine: int, phasen: int) -> Zustand:
 	return Zustand.ROT
 
 
+## Ampeln sind ortsfest. Eine bewegte oder neu eingesetzte Anlage wechselt
+## bei ihrer nächsten Transformationsmeldung die Gruppe im Szenenbaum.
+const RASTER := 64.0
+var _ortgruppe: StringName
+
+static func _feldname(x: int, z: int) -> StringName:
+	return StringName("ampel_%d_%d" % [x,z])
+
+
+func _notification(was: int) -> void:
+	if was == NOTIFICATION_TRANSFORM_CHANGED and is_inside_tree():
+		_ort_eintragen()
+
+
+func _ort_eintragen() -> void:
+	var ort := global_position
+	var name_neu := _feldname(floori(ort.x/RASTER),floori(ort.z/RASTER))
+	if name_neu == _ortgruppe:
+		return
+	if _ortgruppe != &"":
+		remove_from_group(_ortgruppe)
+	_ortgruppe = name_neu
+	add_to_group(_ortgruppe)
+
+
+static func umgebung(baum: SceneTree, ort: Vector3, radius: float) -> Array:
+	var ergebnis := []
+	for z in range(floori((ort.z-radius)/RASTER),floori((ort.z+radius)/RASTER)+1):
+		for x in range(floori((ort.x-radius)/RASTER),floori((ort.x+radius)/RASTER)+1):
+			ergebnis.append_array(baum.get_nodes_in_group(_feldname(x,z)))
+	return ergebnis
+
+
 func _ready() -> void:
+	set_notify_transform(true)
+	_ort_eintragen()
 	add_to_group("ampel")
 	anzahl_phasen = maxi(1, anzahl_phasen)
 	# Kreuzungen schalten nicht alle im Gleichtakt: ein fester, aus der Gruppe

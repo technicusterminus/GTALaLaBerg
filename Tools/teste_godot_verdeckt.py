@@ -42,6 +42,9 @@ def main():
     if exe.name.endswith("_console.exe"):
         exe = exe.with_name(exe.name.removesuffix("_console.exe") + ".exe").resolve(strict=True)
     args = sys.argv[2:]
+    # Ein zweiter Windows-Desktop isoliert die Maus, aber nicht die Lautsprecher.
+    if "--audio-driver" not in args[:args.index("--") if "--" in args else len(args)]:
+        args = ["--audio-driver", "Dummy", *args]
     if "--" not in args:
         args.append("--")
     args.extend(["--kein-mausfang", "--testkonto"])

@@ -56,7 +56,7 @@ func _sektor_bereit(id: String) -> void:
 	var dreiecke := PackedVector3Array()
 	var netz := inst.mesh as ArrayMesh
 	for s in netz.get_surface_count():
-		var m := netz.surface_get_material(s) as ShaderMaterial
+		var m := inst.get_active_material(s) as ShaderMaterial
 		if m == null:
 			continue
 		# Nicht gesetzte Parameter kommen als null (Standard: stil 0, fassade 0 = Buergerhaus).

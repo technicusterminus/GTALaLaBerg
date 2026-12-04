@@ -4,6 +4,10 @@ extends Node
 
 const SEKTOREN := ["S_N1_N1", "S_N1_P0", "S_P0_N1", "S_P0_P0"]
 
+const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
+const MODELLORDNER := "res://strecke/platzmodell"
+const MODELLPFAD := MODELLORDNER + "/hauptplatz.res"
+var _modell_angefragt := false
 var stadt: Stadt
 var gesetzt := {}
 var schaufenster: Array[Dictionary] = []
@@ -20,9 +24,11 @@ func _ready() -> void:
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
-func _sektor_bereit(_id: String) -> void:
-	if _fertig:
+func _sektor_bereit(id_neu: String) -> void:
+	if _fertig or id_neu not in SEKTOREN:
 		return
+	if not _modell_angefragt and Vorlagen.verzeichnis(MODELLORDNER, Vorlagen.PLATZ).get("platz", false) and ResourceLoader.exists(MODELLPFAD):
+		_modell_angefragt = ResourceLoader.load_threaded_request(MODELLPFAD) == OK
 	for id: String in SEKTOREN:
 		if not stadt.ist_geladen(id):
 			return
@@ -33,12 +39,27 @@ func _sektor_bereit(_id: String) -> void:
 	var gruppe := Node3D.new()
 	gruppe.name = "Hauptplatz"
 	stadt.add_child(gruppe)
-	var fronten := HauptplatzFronten.new()
-	var anzahl := await fronten.baue(gruppe, boden)
+	var anzahl := 0
+	if _modell_angefragt:
+		while ResourceLoader.load_threaded_get_status(MODELLPFAD) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await get_tree().process_frame
+		if ResourceLoader.load_threaded_get_status(MODELLPFAD) == ResourceLoader.THREAD_LOAD_LOADED:
+			var paket := ResourceLoader.load_threaded_get(MODELLPFAD)
+			var beginn := Time.get_ticks_usec()
+			for haus: PackedScene in paket.get_meta("teile"):
+				gruppe.add_child(haus.instantiate())
+				if Time.get_ticks_usec() - beginn >= 1300:
+					await get_tree().process_frame
+					beginn = Time.get_ticks_usec()
+			schaufenster.assign(paket.get_meta("schaufenster"))
+			anzahl = paket.get_meta("fronten")
+	if anzahl == 0:
+		var fronten := HauptplatzFronten.new()
+		anzahl = await fronten.baue(gruppe, boden)
+		schaufenster = fronten.schaufenster
 	if anzahl == 0 or not is_inside_tree():
 		return
 	_wurzel = gruppe
-	schaufenster = fronten.schaufenster
 	_ausstatten()
 	for licht: OmniLight3D in _wurzel.find_children("*", "OmniLight3D", true, false):
 		_leuchten.append(licht)

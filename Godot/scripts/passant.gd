@@ -19,6 +19,7 @@ const FIGUR_FERN := 80.0
 const FIGUR_MAX := 30
 
 static var _figuren_zahl := 0
+static var _letzter_aufbau := -1
 static var _mesh: ArrayMesh
 static var _materialien: Array[StandardMaterial3D] = []
 
@@ -247,6 +248,13 @@ func _pruefe_figur(delta: float) -> void:
 		return
 	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
+		# Mehrere Physiktakte können in dasselbe Bild fallen. Große Skelette
+		# einzeln einstellen; der übrige Verkehr läuft währenddessen weiter.
+		var bild := Engine.get_process_frames()
+		if bild == _letzter_aufbau:
+			_lod_takt = 0.0
+			return
+		_letzter_aufbau = bild
 		_figur = Figur.mensch(modellnummer)
 		if _figur == null:
 			return
