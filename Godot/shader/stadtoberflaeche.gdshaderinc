@@ -237,6 +237,13 @@ void fragment() {
 	} else if (art == 2) {
 		lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, c, n, rau, spek);
 #ifndef STADTBODEN
+	} else if (art == 3 && abs(wn.y) < 0.12 && welt.x > -92.65 && welt.x < -86.0
+			&& welt.z > 224.0 && welt.z < 238.1 && welt.y < 12.0) {
+		// Das Eckhaus bekommt echte Fenstergeometrie. Über den neuen Fronten
+		// und an den Außenecken bleibt der alte Baukörper als verputzter Abschluss.
+		float korn = rauschen(vec2(u * 8.0, welt.y * 11.0));
+		c = vec3(0.53, 0.46, 0.35) * (0.94 + 0.10 * korn);
+		rau = 0.88;
 	} else if (art == 3 && wandart > 0 && wohnung==0 && abs(wn.y) < 0.12) {
 		// === Fassaden nach Gebaeudeart ============================================
 		if (wandart == 1) {

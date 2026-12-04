@@ -8,7 +8,11 @@ const FRONTEN := [
 	[Vector2(-83.21,216.25), Vector2(-81.67,221.58), 6.22, 16.01, "#d5baa2", "#e6dcce", 2, 2, "Wohnung", ""],
 	[Vector2(-81.67,221.58), Vector2(-79.52,228.31), 5.95, 15.84, "#d6c7ad", "#a89a85", 3, 3, "Wohnung", ""],
 	[Vector2(-79.52,228.31), Vector2(-78.50,231.48), 5.85, 15.85, "#c5baa3", "#eee5d3", 3, 1, "Wohnung", ""],
-	[Vector2(-90.83,191.49), Vector2(-90.09,196.30), 4.55, 12.15, "#e3dfd0", "#c1b5a1", 2, 2, "Wohnung", ""],
+	[Vector2(-91.40,187.77), Vector2(-90.09,196.30), 4.55, 12.15, "#dfdace", "#c2ae91", 2, 4, "Wohnung", ""],
+	[Vector2(-87.02,195.51), Vector2(-90.09,196.30), 5.55, 12.21, "#dfdace", "#c2ae91", 2, 1, "Wohnung", ""],
+	[Vector2(-79.15,193.92), Vector2(-87.02,195.51), 5.55, 12.23, "#d6b699", "#e3d8be", 2, 4, "Apotheke", "Am Brückenkopf"],
+	[Vector2(-73.53,211.56), Vector2(-77.79,213.53), 6.22, 15.84, "#ddd5bd", "#bca68c", 2, 2, "Wohnung", ""],
+	[Vector2(-77.23,235.46), Vector2(-73.22,243.43), 4.7, 18.62, "#d8c9ae", "#c2b7a3", 3, 4, "Wohnung", ""],
 ]
 
 func stelle(eltern: Node3D) -> void:
