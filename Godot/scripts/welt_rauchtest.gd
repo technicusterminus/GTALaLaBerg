@@ -421,6 +421,19 @@ func _pruefe_wirtschaft() -> bool:
 	# muss erst wieder hinaus.
 	var lack_ort := laeden.ort_von(Laeden.Ladenart.LACKIEREREI)
 	await _gehe_zu(lack_ort + Vector3(25.0, 0, 0))
+	# Die Figur steht jenseits der Sektorgrenze. Beim Versetzen des Wagens
+	# muss auch die Fahrbahn direkt im Werkstattring bereits tragen.
+	var werkstattsektor: String = stadt.eintrag_fuer(lack_ort).id
+	var strahl := PhysicsRayQueryParameters3D.create(lack_ort + Vector3.UP * 2.0, lack_ort - Vector3.UP * 3.0, 1)
+	var bodenfrist := Time.get_ticks_msec() + 15000
+	var werkstattboden := false
+	while Time.get_ticks_msec() < bodenfrist:
+		await get_tree().physics_frame
+		if stadt.ist_geladen(werkstattsektor) and not get_world_3d().direct_space_state.intersect_ray(strahl).is_empty():
+			werkstattboden = true
+			break
+	if not _pruefe("lackiererei_fahrbahn", werkstattboden):
+		return false
 	auto.linear_velocity = Vector3.ZERO
 	auto.angular_velocity = Vector3.ZERO
 	auto.global_position = lack_ort + Vector3(0, 1.5, 0)
