@@ -18,11 +18,11 @@ const FRONTEN := [
 # Katharinenstraße, vom Brückenkopf in Richtung Kapelle. Achsen aus LoD2;
 # Fensterteilung, Putz und Sockel nach dem Straßenbild der Vorstadt.
 const KATHARINENSTRASSE := [
-	[Vector2(-273.99,276.15), Vector2(-261.64,270.09), 2.7, 16.57, "#e3d6bf", "#ac9779", 3, 6, "Wohnung", ""],
-	[Vector2(-279.36,265.25), Vector2(-273.99,276.15), 2.7, 16.55, "#d0baa0", "#e9ddc6", 3, 4, "Wohnung", ""],
-	[Vector2(-295.93,286.57), Vector2(-283.22,280.54), 2.85, 12.70, "#ded9c6", "#c6b495", 1, 5, "Wohnung", ""],
-	[Vector2(-294.67,312.64), Vector2(-308.72,319.31), 2.6, 14.89, "#d6bbab", "#e7dfcf", 2, 6, "Wohnung", ""],
-	[Vector2(-308.72,319.31), Vector2(-318.19,323.80), 2.6, 15.01, "#ded0aa", "#a49579", 2, 4, "Wohnung", ""],
+	[Vector2(-273.99,276.15), Vector2(-261.64,270.09), 3.65, 16.57, "#e3d6bf", "#ac9779", 3, 6, "Wohnung", ""],
+	[Vector2(-279.36,265.25), Vector2(-273.99,276.15), 3.55, 16.55, "#d0baa0", "#e9ddc6", 3, 4, "Wohnung", ""],
+	[Vector2(-295.93,286.57), Vector2(-283.22,280.54), 4.75, 12.70, "#ded9c6", "#c6b495", 1, 5, "Wohnung", ""],
+	[Vector2(-294.67,312.64), Vector2(-308.72,319.31), 4.5, 14.89, "#d6bbab", "#e7dfcf", 2, 6, "Wohnung", ""],
+	[Vector2(-308.72,319.31), Vector2(-318.19,323.80), 4.5, 15.01, "#ded0aa", "#a49579", 2, 4, "Wohnung", ""],
 ]
 
 func stelle(eltern: Node3D) -> void:
