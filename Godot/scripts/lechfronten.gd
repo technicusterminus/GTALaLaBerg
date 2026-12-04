@@ -15,11 +15,25 @@ const FRONTEN := [
 	[Vector2(-77.23,235.46), Vector2(-73.22,243.43), 4.7, 18.62, "#d8c9ae", "#c2b7a3", 3, 4, "Wohnung", ""],
 ]
 
+# Katharinenstraße, vom Brückenkopf in Richtung Kapelle. Achsen aus LoD2;
+# Fensterteilung, Putz und Sockel nach dem Straßenbild der Vorstadt.
+const KATHARINENSTRASSE := [
+	[Vector2(-273.99,276.15), Vector2(-261.64,270.09), 2.7, 16.57, "#e3d6bf", "#ac9779", 3, 6, "Wohnung", ""],
+	[Vector2(-279.36,265.25), Vector2(-273.99,276.15), 2.7, 16.55, "#d0baa0", "#e9ddc6", 3, 4, "Wohnung", ""],
+	[Vector2(-295.93,286.57), Vector2(-283.22,280.54), 2.85, 12.70, "#ded9c6", "#c6b495", 1, 5, "Wohnung", ""],
+	[Vector2(-294.67,312.64), Vector2(-308.72,319.31), 2.6, 14.89, "#d6bbab", "#e7dfcf", 2, 6, "Wohnung", ""],
+	[Vector2(-308.72,319.31), Vector2(-318.19,323.80), 2.6, 15.01, "#ded0aa", "#a49579", 2, 4, "Wohnung", ""],
+]
+
 func stelle(eltern: Node3D) -> void:
+	_stelle_zeile(eltern, "Fassaden am östlichen Brückenkopf", FRONTEN)
+	_stelle_zeile(eltern, "Katharinenvorstadt", KATHARINENSTRASSE)
+
+func _stelle_zeile(eltern: Node3D, titel: String, fronten: Array) -> void:
 	var gruppe := Node3D.new()
-	gruppe.name = "Fassaden am östlichen Brückenkopf"
+	gruppe.name = titel
 	eltern.add_child(gruppe)
-	for f: Array in FRONTEN:
+	for f: Array in fronten:
 		var a: Vector2 = f[0]
 		var b: Vector2 = f[1]
 		var achse := a.direction_to(b)
@@ -45,3 +59,4 @@ func stelle(eltern: Node3D) -> void:
 		_abschliessen()
 	for farbe: String in _gesamt:
 		_modell._sammelnetz(gruppe, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
+	_gesamt.clear()
