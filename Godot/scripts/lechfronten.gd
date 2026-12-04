@@ -37,6 +37,7 @@ func stelle(eltern: Node3D) -> void:
 	_stelle_zeile(eltern, "Katharinenvorstadt", KATHARINENSTRASSE)
 	_stelle_zeile(eltern, "Häuser am Kapellenweg", KAPELLENWEG)
 	preload("res://scripts/katharinenkapelle.gd").new().stelle(eltern)
+	preload("res://scripts/mesnerhaus.gd").new().stelle(eltern)
 
 func _stelle_zeile(eltern: Node3D, titel: String, fronten: Array) -> void:
 	var gruppe := Node3D.new()
