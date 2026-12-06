@@ -343,6 +343,12 @@ void fragment() {
 		// Ton an (Kalkputz vergilbt) und dunkelt leicht ab. Blau wird zu Grau.
 		float blaustich = smoothstep(0.0, 0.08, c.b - max(c.r, c.g));
 		c = kraeftig(c, mix(0.55, 0.25, blaustich));
+		// Vorstadt (ausserhalb der Altstadt): Bonbonrosa und Flieder der Datenpalette werden
+		// gebrochenes Weiss, Creme und Ocker - dort gibt es kaum Altrosa, das Rathaus ausgenommen.
+		float rosa = smoothstep(0.03, 0.10, c.r - c.g) * smoothstep(0.06, 0.0, c.g - c.b);
+		float lila = max(smoothstep(0.0, 0.05, c.b - c.g), rosa) * (1.0 - altstadt);
+		float grau_w = dot(c, vec3(0.299, 0.587, 0.114));
+		c = mix(c, vec3(grau_w) * vec3(1.06, 1.0, 0.88), lila * 0.75);
 		c *= vec3(1.0, 0.96, 0.89);
 		c *= 0.80;
 
