@@ -569,6 +569,7 @@ const FOTOS := {
 	"kath_danziger": [Vector2(-1040, 770), 1.7, Vector2(-977, 812), 3.0],
 	"kath_strasse": [Vector2(-935, 819), 1.7, Vector2(-790, 775), 3.0],
 	"kath_mitte": [Vector2(-640, 685), 1.7, Vector2(-540, 595), 3.0],
+	"kath_brett": [Vector2(-933, 817), 5.0, Vector2(-928.7, 819.2), 0.0],
 	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }

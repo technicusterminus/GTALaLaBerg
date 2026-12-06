@@ -644,7 +644,7 @@ class Flaechenraster:
 
 
 def bordsteine(teile: list, grenzen_m, ohne=None, hoehe: float = 0.14, breite: float = 0.22,
-               raster=None):
+               raster=None, gemalt=None):
     """Bordsteine an den Raendern der Strassenflaechen eines Sektors. teile: Liste (pos, idx) der
     Strassenabschnitte (Godot-Achsen, Meter, idx in Quellwicklung). Eine Kante, die nur zu einem
     Strassendreieck gehoert, ist ein Rand; dort entsteht ein Steinstreifen nach aussen (eine
@@ -690,6 +690,11 @@ def bordsteine(teile: list, grenzen_m, ohne=None, hoehe: float = 0.14, breite: f
         # kein Rand: sonst laege ein Bordstein quer ueber der Fahrbahn.
         mitte = (a + b) / 2
         if raster is not None and raster.enthaelt(mitte[0] + aussen[0] * 0.6, mitte[2] + aussen[1] * 0.6):
+            continue
+        # Liegt jenseits der Kante gemalte Fahrbahn (Belagskarte der Katharinenachse), ist die
+        # Strasse dort breiter als das Netz: der Stein stuende mitten auf dem Asphalt.
+        if gemalt is not None and any(gemalt(mitte[0] + aussen[0] * d, mitte[2] + aussen[1] * d)
+                                      for d in (0.4, 1.2, 2.5)):
             continue
         n = np.array([aussen[0], 0.0, aussen[1]]) * breite
         h = np.array([0.0, hoehe, 0.0])
@@ -896,6 +901,10 @@ def main() -> int:
     katharinen.speichern(ZIEL / "texturen" / "katharinen_freiflaechen.tga")
     breslauer.speichern(ZIEL / "texturen" / "breslauer_freiflaechen.tga")
     katharinenachse.speichern(ZIEL / "texturen" / "katharinenachse_freiflaechen.tga")
+    def gemalte_fahrbahn(x, z):
+        ort = katharinenachse_raster(np.array([x, z]))
+        return katharinenachse.farbe_an(ort)[:3] in ((30, 32, 34), (24, 26, 28))
+
     geparkt = verkehr["geparkt"]
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
@@ -1161,7 +1170,7 @@ def main() -> int:
                     dreiecke += len(idx) // 3
             b = eintrag["boundsCm"]
             kanten = bordsteine(strassen_netze, (b[0] / 100, b[1] / 100, b[2] / 100, b[3] / 100), altstadt,
-                                raster=strassenraster)
+                                raster=strassenraster, gemalt=gemalte_fahrbahn)
             if kanten is not None:
                 bpos, bidx = kanten
                 msh.write(bpos.tobytes())
