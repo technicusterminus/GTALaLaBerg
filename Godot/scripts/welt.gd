@@ -565,6 +565,11 @@ const FOTOS := {
 	"west_breslauer": [Vector2(-1300, 30), 1.7, Vector2(-1150, -60), 3.0],
 	"west_jva": [Vector2(-760, -330), 1.7, Vector2(-651, -454), 8.0],
 	"klinikum": [Vector2(-1650, 95), 1.7, Vector2(-1612, 125), 4.0],
+	# Katharinenvorstadt: Danziger Platz und Katharinenstrasse (Achse ab x -977 / z 813)
+	"kath_danziger": [Vector2(-1040, 770), 1.7, Vector2(-977, 812), 3.0],
+	"kath_strasse": [Vector2(-935, 819), 1.7, Vector2(-790, 775), 3.0],
+	"kath_mitte": [Vector2(-640, 685), 1.7, Vector2(-540, 595), 3.0],
+	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
 
