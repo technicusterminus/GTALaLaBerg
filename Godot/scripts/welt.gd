@@ -572,6 +572,11 @@ const FOTOS := {
 	"kath_brett": [Vector2(-933, 817), 5.0, Vector2(-928.7, 819.2), 0.0],
 	"kath_insel": [Vector2(-928, 808), 9.0, Vector2(-935, 811), 0.0],
 	"kath_oben": [Vector2(-601, 647), 45.0, Vector2(-600, 646), 0.0],
+	# Buergermeister-Dr.-Hartmann-Strasse (Achse aus orte.json)
+	"hart_sued": [Vector2(-1734, 0), 1.7, Vector2(-1705, 95), 4.0],
+	"hart_klinik": [Vector2(-1688, 140), 1.7, Vector2(-1645, 240), 4.0],
+	"hart_kurve": [Vector2(-1621, 325), 1.7, Vector2(-1575, 460), 4.0],
+	"hart_luft": [Vector2(-1820, 120), 85.0, Vector2(-1650, 190), 0.0],
 	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
