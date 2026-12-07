@@ -40,7 +40,10 @@ void fragment() {
 	} else if (art == 8 || art == 12) {
 		c = vec3(0.16,0.19,0.20);
 	}
-	NORMAL = normalize(mat3(VIEW_MATRIX) * n);
+	// Wie in der Nahansicht zur Kamera drehen: die Kreuzprodukt-Normale zeigt je nach
+	// Wicklung nach unten - die Daecher lagen dann im Schatten und waren fast schwarz.
+	vec3 vn = normalize(mat3(VIEW_MATRIX) * n);
+	NORMAL = dot(vn, VIEW) < 0.0 ? -vn : vn;
 	ALBEDO = c * (1.0 - 0.11 * naesse);
 	ROUGHNESS = 0.86 - 0.23 * naesse;
 	EMISSION = licht;
