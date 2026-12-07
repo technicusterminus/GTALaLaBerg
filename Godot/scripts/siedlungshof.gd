@@ -1,0 +1,230 @@
+class_name Siedlungshof
+extends Node
+## Das Abstandsgrün der Nachkriegssiedlung in der Katharinenvorstadt (Danziger, Breslauer,
+## Königsberger Straße): Zwischen den Mehrfamilienhäusern liegen offene Rasenhöfe. Dort
+## stehen Wäschespinnen und Teppichstangen, an den Hauswänden Mülltonnenhäuschen, auf dem
+## freien Rasen alte Linden, Birken und Fichten. Ein Raster mit Zufallsversatz sucht je
+## Sektor Rasenpunkte und misst per Strahl den Abstand zur nächsten Hauswand.
+
+const GEBIET := Rect2(-1110.0, 470.0, 680.0, 880.0)   # x, z, Breite, Tiefe
+const RASTER := 7.0
+const BAUMARTEN := ["Baum_Linde", "Baum_Linde", "Baum_Birke", "Baum_Fichte", "Baum_Ahorn"]
+
+var stadt: Stadt
+var gestellt := {"waesche": 0, "teppich": 0, "tonnen": 0, "baeume": 0}
+## Sektoren, deren Hof noch gesucht wird (der Fotomodus wartet darauf).
+var offen := 0
+var _punkte := {}   # Vector2i Sektor -> Array[Vector2]
+var _metall: StandardMaterial3D
+var _holz: StandardMaterial3D
+var _leine: StandardMaterial3D
+var _spinne: ArrayMesh
+var _stange: ArrayMesh
+var _haeuschen: ArrayMesh
+
+
+func _ready() -> void:
+	if stadt == null:
+		return
+	var x := GEBIET.position.x
+	while x < GEBIET.end.x:
+		var z := GEBIET.position.y
+		while z < GEBIET.end.y:
+			var p := Vector2(x + (_h(x, z) - 0.5) * RASTER * 0.8, z + (_h(z, x) - 0.5) * RASTER * 0.8)
+			var k := stadt.sektor_an(Vector3(p.x, 0.0, p.y))
+			if not _punkte.has(k):
+				_punkte[k] = []
+			_punkte[k].append(p)
+			z += RASTER
+		x += RASTER
+	stadt.sektor_bereit.connect(_sektor_bereit)
+
+
+static func _h(a: float, b: float) -> float:
+	return fposmod(sin(a * 12.9898 + b * 78.233) * 43758.5453, 1.0)
+
+
+func _sektor_bereit(id: String) -> void:
+	var wurzel := stadt.wurzel_von(id)
+	if wurzel == null or not wurzel.has_meta("index"):
+		return
+	var k: Vector2i = wurzel.get_meta("index")
+	if _punkte.has(k):
+		offen += 1
+		await _stelle(wurzel, k, _punkte[k])
+		offen -= 1
+
+
+func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(wurzel):
+		return
+	var raum := wurzel.get_world_3d().direct_space_state
+	var datenbaeume: Array = stadt.baeume_von(k)
+	var waesche: Array[Transform3D] = []
+	var teppich: Array[Transform3D] = []
+	var tonnen: Array[Transform3D] = []
+	var lagen := {}
+	for art: String in BAUMARTEN:
+		lagen[art] = []
+	var beginn := Time.get_ticks_usec()
+	for p: Vector2 in punkte:
+		if Time.get_ticks_usec() - beginn > 2000:
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree():
+				return
+			raum = wurzel.get_world_3d().direct_space_state
+			beginn = Time.get_ticks_usec()
+		var boden := _rasen(raum, wurzel, p)
+		if not is_finite(boden.y):
+			continue
+		var wand := _naechste_wand(raum, boden)
+		var abstand: float = wand[0]
+		var normal: Vector3 = wand[1]
+		var w := _h(p.x * 0.71, p.y * 1.37)
+		var dreh := Basis(Vector3.UP, _h(p.y, p.x) * TAU)
+		if abstand < 1.8:
+			continue
+		if abstand < 6.5:
+			if w < 0.13:
+				waesche.append(Transform3D(dreh, boden))
+			elif w < 0.22 and abstand < 4.5:
+				# Häuschen an die Wand gerückt, Öffnung zum Hof.
+				var an_wand := boden - normal * (abstand - 0.8)
+				var basis := Basis.looking_at(normal, Vector3.UP)
+				tonnen.append(Transform3D(basis, Vector3(an_wand.x, boden.y, an_wand.z)))
+		elif w < 0.07:
+			teppich.append(Transform3D(dreh, boden))
+		elif w < 0.30 and _frei_von_baeumen(datenbaeume, p, 6.0):
+			var art: String = BAUMARTEN[int(_h(p.x, p.y * 0.3) * BAUMARTEN.size()) % BAUMARTEN.size()]
+			var g := lerpf(0.85, 1.35, _h(p.y * 0.9, p.x))
+			lagen[art].append(Transform3D(dreh.scaled(Vector3.ONE * g), boden - Vector3.UP * 0.1))
+	if not is_instance_valid(wurzel):
+		return
+	_bauteile()
+	gestellt["waesche"] += _multi(wurzel, _spinne, waesche, 140.0)
+	gestellt["teppich"] += _multi(wurzel, _stange, teppich, 120.0)
+	gestellt["tonnen"] += _multi(wurzel, _haeuschen, tonnen, 140.0)
+	gestellt["baeume"] += Moebel.stelle_modelle(wurzel, lagen, 500.0)
+
+
+## Rasenpunkt: Bodenstrahl trifft flach, nicht auf Dach (darunter läge noch Boden),
+## nicht auf Fahrbahn, Gehweg oder Platz.
+func _rasen(raum: PhysicsDirectSpaceState3D, wurzel: Node3D, p: Vector2) -> Vector3:
+	var leer := Vector3(p.x, INF, p.y)
+	var a := PhysicsRayQueryParameters3D.create(Vector3(p.x, 200.0, p.y), Vector3(p.x, -50.0, p.y))
+	a.collision_mask = 1
+	var t := raum.intersect_ray(a)
+	if t.is_empty() or t["normal"].y < 0.92:
+		return leer
+	var hit: Vector3 = t["position"]
+	var b := PhysicsRayQueryParameters3D.create(hit - Vector3.UP * 0.3, hit - Vector3.UP * 40.0)
+	b.collision_mask = 1
+	if not raum.intersect_ray(b).is_empty():
+		return leer
+	if Gras.auf_fahrbahn(wurzel, hit):
+		return leer
+	return hit
+
+
+## Abstand und Außennormale der nächsten Wand in 12 Richtungen bis 14 m.
+func _naechste_wand(raum: PhysicsDirectSpaceState3D, boden: Vector3) -> Array:
+	var bester := [INF, Vector3.FORWARD]
+	var von := boden + Vector3.UP * 1.4
+	for i in 12:
+		var r := Vector3(cos(i * TAU / 12.0), 0.0, sin(i * TAU / 12.0))
+		var q := PhysicsRayQueryParameters3D.create(von, von + r * 14.0)
+		q.collision_mask = 1
+		var t := raum.intersect_ray(q)
+		if t.is_empty() or absf(t["normal"].y) > 0.3:
+			continue
+		var d := von.distance_to(t["position"])
+		if d < bester[0]:
+			bester = [d, Vector3(t["normal"].x, 0.0, t["normal"].z).normalized()]
+	return bester
+
+
+func _frei_von_baeumen(baeume: Array, p: Vector2, abstand: float) -> bool:
+	for b: Array in baeume:
+		if Vector2(b[0], b[2]).distance_squared_to(p) < abstand * abstand:
+			return false
+	return true
+
+
+func _multi(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D], sicht: float) -> int:
+	if lagen.is_empty():
+		return 0
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = netz
+	mm.instance_count = lagen.size()
+	for i in lagen.size():
+		mm.set_instance_transform(i, lagen[i])
+	var inst := MultiMeshInstance3D.new()
+	inst.multimesh = mm
+	inst.visibility_range_end = sicht
+	wurzel.add_child(inst)
+	return lagen.size()
+
+
+func _bauteile() -> void:
+	if _spinne != null:
+		return
+	_metall = StandardMaterial3D.new()
+	_metall.albedo_color = Color("#8d9290")
+	_metall.metallic = 0.6
+	_metall.roughness = 0.45
+	_leine = StandardMaterial3D.new()
+	_leine.albedo_color = Color("#e4e1d6")
+	_leine.roughness = 0.8
+	_holz = StandardMaterial3D.new()
+	_holz.albedo_color = Color("#6e5238")
+	_holz.roughness = 0.9
+	# Wäschespinne: Standrohr, vier schräge Arme, drei Leinenringe.
+	_spinne = ArrayMesh.new()
+	var rohr: Array = [[Vector3(0.05, 1.85, 0.05), Vector3(0, 0.92, 0), Basis()]]
+	var leinen: Array = []
+	for i in 4:
+		var winkel := i * PI * 0.5 + PI * 0.25
+		var arm := Basis(Vector3.UP, winkel) * Basis(Vector3.FORWARD, -0.16)
+		rohr.append([Vector3(1.55, 0.035, 0.035), Vector3(cos(winkel) * 0.78, 1.74, -sin(winkel) * 0.78), arm])
+	for radius: float in [0.55, 0.9, 1.25]:
+		var hoehe := 1.86 - radius * 0.16
+		for i in 4:
+			var mitte := Basis(Vector3.UP, i * PI * 0.5) * Vector3(radius * 0.7071, hoehe, 0)
+			leinen.append([Vector3(0.012, 0.012, radius * 1.4142), mitte, Basis(Vector3.UP, i * PI * 0.5)])
+	_kaesten(_spinne, rohr, _metall)
+	_kaesten(_spinne, leinen, _leine)
+	# Teppichstange: zwei Pfosten, Querholm, grün gestrichen.
+	_stange = ArrayMesh.new()
+	var gruen := StandardMaterial3D.new()
+	gruen.albedo_color = Color("#2f4a36")
+	gruen.roughness = 0.6
+	_kaesten(_stange, [[Vector3(0.06, 1.6, 0.06), Vector3(-1.1, 0.8, 0), Basis()],
+			[Vector3(0.06, 1.6, 0.06), Vector3(1.1, 0.8, 0), Basis()],
+			[Vector3(2.32, 0.05, 0.05), Vector3(0, 1.58, 0), Basis()]], gruen)
+	# Mülltonnenhäuschen aus Holzlatten mit Pultdach; vorne zwei Flügeltüren.
+	_haeuschen = ArrayMesh.new()
+	var latten: Array = []
+	for i in 9:
+		var y := 0.08 + i * 0.145
+		latten.append([Vector3(2.6, 0.11, 0.03), Vector3(0, y, 0.66), Basis()])
+		latten.append([Vector3(0.03, 0.11, 1.3), Vector3(-1.29, y, 0), Basis()])
+		latten.append([Vector3(0.03, 0.11, 1.3), Vector3(1.29, y, 0), Basis()])
+		latten.append([Vector3(1.25, 0.11, 0.03), Vector3(-0.64, y, -0.66), Basis()])
+		latten.append([Vector3(1.25, 0.11, 0.03), Vector3(0.64, y, -0.66), Basis()])
+	latten.append([Vector3(2.8, 0.05, 1.55), Vector3(0, 1.42, 0), Basis(Vector3.RIGHT, -0.08)])
+	_kaesten(_haeuschen, latten, _holz)
+
+
+static func _kaesten(netz: ArrayMesh, teile: Array, stoff: Material) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t: Array in teile:
+		var b := BoxMesh.new()
+		b.size = t[0]
+		st.append_from(b, 0, Transform3D(t[2], t[1]))
+	st.generate_normals()
+	st.commit(netz)
+	netz.surface_set_material(netz.get_surface_count() - 1, stoff)

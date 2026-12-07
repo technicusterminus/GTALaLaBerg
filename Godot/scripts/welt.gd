@@ -26,6 +26,7 @@ var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
+var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
@@ -109,6 +110,8 @@ func _ready() -> void:
 	strassenmoebel.stadt = stadt
 	strassenmoebel.polizei = polizei
 	add_child(strassenmoebel)
+	siedlungshof.stadt = stadt
+	add_child(siedlungshof)
 	musik.welt = self
 	musik.karte = karte
 	musik.polizei = polizei
@@ -580,6 +583,8 @@ const FOTOS := {
 	"hart_reihen": [Vector2(-1600, 385), 1.7, Vector2(-1578, 420), 2.0],
 	"hart_vorgarten": [Vector2(-1586, 402), 1.7, Vector2(-1597, 418), 1.0],
 	"hart_luft": [Vector2(-1820, 120), 85.0, Vector2(-1650, 190), 0.0],
+	"kath_hof": [Vector2(-760, 700), 1.7, Vector2(-720, 690), 2.0],
+	"kath_hof_luft": [Vector2(-780, 760), 40.0, Vector2(-720, 700), 0.0],
 	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
@@ -607,6 +612,9 @@ func _foto_ablauf() -> void:
 		stadt.fokus = blick
 		# Sektoren laden lassen; die Kollision steht erst nach Physikschritten.
 		await get_tree().create_timer(7.0).timeout
+		var frist := Time.get_ticks_msec() + 25000
+		while siedlungshof.offen > 0 and Time.get_ticks_msec() < frist:
+			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
 		var ziel := _boden(Vector3(ziel2.x, 0, ziel2.y)) + Vector3(0, float(f[3]), 0)

@@ -734,7 +734,7 @@ def bordsteine(teile: list, grenzen_m, ohne=None, hoehe: float = 0.14, breite: f
         # Liegt jenseits der Kante gemalte Fahrbahn (Belagskarte der Katharinenachse), ist die
         # Strasse dort breiter als das Netz: der Stein stuende mitten auf dem Asphalt.
         if gemalt is not None and any(gemalt(mitte[0] + aussen[0] * d, mitte[2] + aussen[1] * d)
-                                      for d in (0.4, 1.2, 2.5)):
+                                      for d in (0.4, 0.9)):
             continue
         n = np.array([aussen[0], 0.0, aussen[1]]) * breite
         h = np.array([0.0, hoehe, 0.0])
