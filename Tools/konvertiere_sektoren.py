@@ -1008,9 +1008,22 @@ def main() -> int:
                     raise ValueError(f"{eintrag['id']}/{a['name']}: Indizes passen nicht zu den Ecken")
                 if art(a["name"]) in ("Gehweg", "Sidewalk") and vorab:
                     tri = idx.reshape(-1, 3)
+                    # Schwerpunkt und drei Punkte nahe den Ecken: Lange, schmale Gehwegdreiecke
+                    # auf der Fahrbahn haben ihren Schwerpunkt oft neben der Strasse und blieben
+                    # als heller, treppiger Streifen mitten auf der Katharinenstrasse liegen.
                     mitten = pos[tri].mean(axis=1)
-                    behalten = [i for i, m in enumerate(mitten)
-                                if not strassenraster.enthaelt(m[0], m[2])]
+
+                    def auf_fahrbahn(x, z):
+                        return strassenraster.enthaelt(x, z) or gemalte_fahrbahn(x, z)
+
+                    behalten = []
+                    for i, m in enumerate(mitten):
+                        proben = [m] + [m + 0.8 * (pos[e] - m) for e in tri[i]]
+                        ring = sum(auf_fahrbahn(m[0] + 2.5 * np.cos(w), m[2] + 2.5 * np.sin(w))
+                                   for w in np.linspace(0, 2 * np.pi, 8, endpoint=False))
+                        if (not auf_fahrbahn(m[0], m[2]) and ring < 6
+                                and sum(auf_fahrbahn(q[0], q[2]) for q in proben) < 3):
+                            behalten.append(i)
                     if not behalten:
                         continue
                     idx = tri[behalten].reshape(-1)
@@ -1026,6 +1039,12 @@ def main() -> int:
                 idx = np.ascontiguousarray(idx.reshape(-1, 3)[:, [0, 2, 1]]).reshape(-1)
                 if abschnittsart == "Ground":
                     freie_pflasterkanten(pos)
+                    if vorab:
+                        # Gelaende unter der Fahrbahn absenken: Es lag stellenweise 3 cm ueber
+                        # dem Asphalt und stach als heller, treppiger Streifen hindurch.
+                        for v in range(len(pos)):
+                            if strassenraster.enthaelt(pos[v, 0], pos[v, 2]) or gemalte_fahrbahn(pos[v, 0], pos[v, 2]):
+                                pos[v, 1] -= 0.15
                 if eintrag["id"] in {"S_N2_N2", "S_N2_N1", "S_N1_P1"} and abschnittsart in {"Ground", "Rail"}:
                     bahneinschnitte(pos)
                 if abschnittsart == "Water" and eintrag["id"] == BRUECKENSEKTOR:
