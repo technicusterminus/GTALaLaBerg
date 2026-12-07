@@ -36,8 +36,43 @@ var _zellen := {}                    ## Vector2i -> Node3D (oder null: nichts zu
 var _netze := {}                     ## Sorte -> Mesh
 var _materialien := {}               ## Sorte -> ShaderMaterial
 
+## Belagsplaene (wie in stadtrand.gdshader): Dort ist Fahrbahn, Radweg oder Pflaster nur auf das
+## Wiesengelaende gemalt. Ohne diese Abfrage wuchs Gras mitten durch den Asphalt.
+var _belaege: Array = []             ## je Plan [Image, Ursprung, Groesse, gedreht]
+
+
+func _belaege_laden() -> void:
+	for plan: Array in [["katharinenachse_freiflaechen", Vector2(-215.0, -95.0), Vector2(400.0, 1305.0), true],
+			["katharinen_freiflaechen", Vector2(-912.0, 836.0), Vector2(446.0, 499.0), false],
+			["hartmann_freiflaechen", Vector2(-1940.0, -148.0), Vector2(660.0, 898.0), false]]:
+		var pfad := "res://daten/texturen/%s.tga" % plan[0]
+		if not ResourceLoader.exists(pfad, "Texture2D"):
+			continue
+		var bild := (load(pfad) as Texture2D).get_image()
+		if bild != null and not bild.is_empty():
+			if bild.is_compressed():
+				bild.decompress()
+			_belaege.append([bild, plan[1], plan[2], plan[3]])
+
+
+func _gemalt_hart(p: Vector2) -> bool:
+	for plan: Array in _belaege:
+		var ort := p
+		if plan[3]:
+			var d := p - Vector2(-1014.70, 788.60)
+			ort = Vector2(d.dot(Vector2(0.55, 0.8351647)), d.dot(Vector2(0.8351647, -0.55)))
+		var karte: Vector2 = (ort - plan[1]) / plan[2]
+		if karte.x <= 0.0 or karte.y <= 0.0 or karte.x >= 1.0 or karte.y >= 1.0:
+			continue
+		var bild: Image = plan[0]
+		var c := bild.get_pixel(int(karte.x * bild.get_width()), int(karte.y * bild.get_height()))
+		if c.a > 0.5 and not (c.g > c.r * 1.2 and c.g > c.b):
+			return true
+	return false
+
 
 func _ready() -> void:
+	_belaege_laden()
 	var shader := preload("res://shader/gras.gdshader")
 	for sorte: String in ["gras", "blume", "decker", "unkraut", "laub"]:
 		var m := ShaderMaterial.new()
@@ -261,6 +296,8 @@ func _fuelle(k: Vector2i) -> void:
 				var y: float = treffer[0]
 				var hart = _hoehe(harte, p)
 				if hart != null and float(hart[0]) > y - 0.3:
+					continue
+				if _gemalt_hart(p):
 					continue
 				var grund: Vector3 = treffer[1]
 				_bewuchs(lagen, rng, p, y, grund, baeume)
