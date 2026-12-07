@@ -576,6 +576,8 @@ const FOTOS := {
 	"hart_sued": [Vector2(-1734, 0), 1.7, Vector2(-1705, 95), 4.0],
 	"hart_klinik": [Vector2(-1688, 140), 1.7, Vector2(-1645, 240), 4.0],
 	"hart_kurve": [Vector2(-1621, 325), 1.7, Vector2(-1575, 460), 4.0],
+	"reihen_west": [Vector2(-1618, -22), 1.7, Vector2(-1606, -31), 1.2],
+	"hart_reihen": [Vector2(-1600, 385), 1.7, Vector2(-1578, 420), 2.0],
 	"hart_luft": [Vector2(-1820, 120), 85.0, Vector2(-1650, 190), 0.0],
 	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],

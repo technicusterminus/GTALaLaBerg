@@ -643,6 +643,46 @@ class Flaechenraster:
         return False
 
 
+def fahrbahnspalten_schliessen(pos, idx, raster, weit: float = 0.9) -> int:
+    """Zwischen benachbarten Fahrbahnstuecken lassen die Quelldaten teils 20-60 cm Spalt, durch
+    den das Gelaende als gruener Strich schien. Randecken, hinter denen nach kurzem Abstand eine
+    andere Fahrbahn beginnt, ruecken bis knapp in diese hinein. Freie Raender bleiben."""
+    tri = idx.reshape(-1, 3)
+    zaehler: dict = {}
+    for t in tri:
+        for i in range(3):
+            a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+            schluessel = (min(a, b), max(a, b))
+            zaehler.setdefault(schluessel, []).append(c)
+    richtung = np.zeros((len(pos), 2))
+    for (a, b), gegen in zaehler.items():
+        if len(gegen) != 1:
+            continue
+        pa, pb, pc = pos[a][[0, 2]], pos[b][[0, 2]], pos[gegen[0]][[0, 2]]
+        kante = pb - pa
+        laenge = np.linalg.norm(kante)
+        if laenge < 1e-6:
+            continue
+        n = np.array([kante[1], -kante[0]]) / laenge
+        if np.dot(n, pc - pa) > 0:
+            n = -n
+        richtung[a] += n
+        richtung[b] += n
+    bewegt = 0
+    for v in np.nonzero(np.linalg.norm(richtung, axis=1) > 1e-6)[0]:
+        r = richtung[v] / np.linalg.norm(richtung[v])
+        x, z = pos[v, 0], pos[v, 2]
+        if raster.enthaelt(x + r[0] * 0.03, z + r[1] * 0.03):
+            continue   # liegt schon an einer anderen Fahrbahn an
+        for d in np.arange(0.1, weit + 1e-6, 0.1):
+            if raster.enthaelt(x + r[0] * d, z + r[1] * d):
+                pos[v, 0] += r[0] * (d + 0.05)
+                pos[v, 2] += r[1] * (d + 0.05)
+                bewegt += 1
+                break
+    return bewegt
+
+
 def bordsteine(teile: list, grenzen_m, ohne=None, hoehe: float = 0.14, breite: float = 0.22,
                raster=None, gemalt=None):
     """Bordsteine an den Raendern der Strassenflaechen eines Sektors. teile: Liste (pos, idx) der
@@ -1035,6 +1075,7 @@ def main() -> int:
                     gauben_zeilen.extend(z for z in dach_details(pos, idx.reshape(-1, 3))
                                          if not lod.deckt(z[0], z[2]))
                 if art(a["name"]) == "Road":
+                    fahrbahnspalten_schliessen(pos, idx, strassenraster)
                     strassen_netze.append((pos.copy(), idx.copy()))
                 idx = np.ascontiguousarray(idx.reshape(-1, 3)[:, [0, 2, 1]]).reshape(-1)
                 if abschnittsart == "Ground":
