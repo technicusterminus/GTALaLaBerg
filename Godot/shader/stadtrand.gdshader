@@ -520,7 +520,7 @@ void fragment() {
 			c = mix(c, vec3(0.12, 0.113, 0.102) * gewellt, 0.65);
 		}
 	}
-	if (hat_hartmann_belag) {
+	if (hat_hartmann_belag && !streckenfahrbahn) {
 		vec2 karte = (welt.xz - vec2(-1940.0, -148.0)) / vec2(660.0, 898.0);
 		if (all(greaterThan(karte, vec2(0.0))) && all(lessThan(karte, vec2(1.0)))) {
 			vec4 lack = texture(hartmann_belag, karte);

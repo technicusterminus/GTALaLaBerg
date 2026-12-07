@@ -193,6 +193,7 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	_baeume(wurzel, gueltig["buesche"], true)
 	_baenke(wurzel, gueltig["baenke"])
 	_zaeune(wurzel, gueltig["zaeune"])
+	_vorgaerten(wurzel, gueltig["zaeune"])
 	_obst(wurzel, gueltig["obst"])
 	_huetten(wurzel, gueltig["huetten"])
 
@@ -259,7 +260,10 @@ func _haus_dahinter(raum: PhysicsDirectSpaceState3D, p: Dictionary) -> bool:
 	var abfrage := PhysicsRayQueryParameters3D.create(von, von + weg * 25.0)
 	abfrage.collision_mask = 1
 	var t := raum.intersect_ray(abfrage)
-	return not t.is_empty() and absf(t["normal"].y) < 0.3
+	if t.is_empty() or absf(t["normal"].y) >= 0.3:
+		return false
+	p["hausabstand"] = von.distance_to(t["position"])
+	return true
 
 
 static func _leer() -> Dictionary:
@@ -312,6 +316,153 @@ func _zaeune(wurzel: Node3D, liste: Array) -> void:
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wurzel.add_child(inst)
 	gestellt["zaeune"] += liste.size()
+
+
+## Vorgärten zwischen Lattenzaun und Hauswand: Beet oder Kiesstreifen an der Wand mit
+## Sträuchern und Stauden, manchmal eine geschnittene Hecke hinter dem Zaun, manchmal die
+## Tonnen. Jedes Zaunfeld würfelt aus seiner Lage, das Bild bleibt also bei jedem Laden gleich.
+const HECKENTON := [Color("#4d6b36"), Color("#5b7d40"), Color("#6a7a3e")]
+const TONNENDECKEL := [Color("#3a3d3f"), Color("#6b4a2b"), Color("#2f5d8c"), Color("#c9a227")]
+var _vorgartenboden: ShaderMaterial
+var _laub: StandardMaterial3D
+
+func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
+	if liste.is_empty():
+		return
+	if _vorgartenboden == null:
+		_vorgartenboden = ShaderMaterial.new()
+		_vorgartenboden.shader = preload("res://shader/vorgartenboden.gdshader")
+		_laub = StandardMaterial3D.new()
+		_laub.vertex_color_use_as_albedo = true
+		_laub.roughness = 0.92
+		_laub.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var boden := SurfaceTool.new()
+	boden.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hecken := SurfaceTool.new()
+	hecken.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tonnen := SurfaceTool.new()
+	tonnen.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lagen := {"Strauch": []}
+	var hat_hecke := false
+	var hat_tonne := false
+	for p: Dictionary in liste:
+		var tief := float(p.get("hausabstand", 0.0))
+		if tief < 0.9:
+			continue
+		var o: Vector3 = p["ort"]
+		var y := float(p["boden"])
+		var x: Vector3 = (p["richtung"] as Vector3).normalized()
+		var z: Vector3 = -(p["zur_strasse"] as Vector3).normalized()
+		var fuss := Vector3(o.x, y, o.z)
+		var w := _hash(o.x * 1.31, o.z * 0.47)
+		var w2 := _hash(o.z * 0.83, o.x * 1.77)
+		# Beet an der Wand, 0.7-1.3 m tief; jedes dritte Feld ein Kiesstreifen.
+		var beet := minf(lerpf(0.7, 1.3, w2), tief - 0.45)
+		var kies := w2 > 0.66
+		var von := maxf(tief - 0.12 - beet, 0.35)
+		var bis := tief - 0.12
+		if tief > 8.0:
+			# Tiefes Grundstück: das Beet liegt innen am Zaun, nicht an der fernen Wand.
+			von = 0.4 if w >= 0.38 else 1.0
+			bis = von + beet
+		var l := -2.7 + w * 0.5
+		var r := 2.75 - w2 * 0.4
+		var ecken := [fuss + x * l + z * von, fuss + x * r + z * von,
+				fuss + x * l + z * bis, fuss + x * r + z * bis]
+		for e in 4:
+			ecken[e].y += 0.025
+		for n: int in [0, 2, 1, 1, 2, 3]:
+			boden.set_normal(Vector3.UP)
+			boden.set_color(Color(1.0 if kies else 0.0, 0.0, 0.0))
+			boden.add_vertex(ecken[n])
+		# Sträucher und Stauden im Beet; im Kies nur einzelne Kugeln.
+		var anzahl := 1 + int(w * 2.0) if kies else 2 + int(w * 3.0)
+		for j in anzahl:
+			var t := (j + 0.5 + (_hash(o.x + j, o.z) - 0.5) * 0.6) / anzahl
+			var stelle := fuss + x * lerpf(l + 0.4, r - 0.4, t) + z * lerpf(von, bis, 0.5)
+			var g := lerpf(0.32, 0.62, _hash(stelle.x, stelle.z)) * clampf(beet / 0.9, 0.55, 1.0)
+			lagen["Strauch"].append(Transform3D(Basis(Vector3.UP, t * 37.0 + w).scaled(
+					Vector3(g, g * lerpf(0.6, 1.1, w2), g)), stelle))
+		# Geschnittene Hecke 40 cm hinter dem Zaun, wo der Garten tief genug ist.
+		if w < 0.38 and tief > 3.2:
+			hat_hecke = true
+			_hecke(hecken, fuss + z * 0.45, x, z, -2.85, 2.85, lerpf(0.85, 1.25, w2),
+					HECKENTON[int(w2 * 2.99)], w * 50.0)
+		# Mülltonnen nahe am Zugang, an der Zaunseite.
+		elif w > 0.8:
+			hat_tonne = true
+			for j in 2 + int(w2 * 1.99):
+				var ort := fuss + x * (2.1 - j * 0.68) + z * 0.75
+				_tonne(tonnen, ort, x, z, TONNENDECKEL[(j + int(w * 7.0)) % 4])
+	var netz := ArrayMesh.new()
+	boden.commit(netz)
+	netz.surface_set_material(0, _vorgartenboden)
+	if hat_hecke:
+		hecken.generate_normals()
+		hecken.commit(netz)
+		netz.surface_set_material(netz.get_surface_count() - 1, _laub)
+	if hat_tonne:
+		tonnen.generate_normals()
+		tonnen.commit(netz)
+		netz.surface_set_material(netz.get_surface_count() - 1, _laub)
+	var inst := MeshInstance3D.new()
+	inst.mesh = netz
+	inst.visibility_range_end = 160.0
+	wurzel.add_child(inst)
+	if not lagen["Strauch"].is_empty() and Moebel.modell("Strauch") != null:
+		Moebel.stelle_modelle(wurzel, lagen, 160.0)
+
+
+## Hecke als Strang mit leicht welligem, oben abgerundetem Profil und Laubfarbenrauschen.
+func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r: float,
+		h: float, ton: Color, phase: float) -> void:
+	var profil := [Vector2(-0.30, 0.0), Vector2(-0.34, 0.65), Vector2(-0.24, 0.95),
+			Vector2(0.0, 1.0), Vector2(0.24, 0.95), Vector2(0.34, 0.65), Vector2(0.30, 0.0)]
+	var schritte := int((r - l) / 0.3)
+	var vorher: Array = []
+	for i in schritte + 1:
+		var s := lerpf(l, r, float(i) / schritte)
+		var buckel := 0.05 * sin(s * 3.1 + phase) + 0.03 * sin(s * 7.3 + phase * 2.0)
+		var ring: Array = []
+		for e: Vector2 in profil:
+			ring.append(mitte + x * s + z * e.x * (1.0 + buckel) + Vector3.UP * e.y * (h + buckel))
+		if i in [0, schritte]:
+			for k in range(1, ring.size() - 1):
+				_laubdreieck(st, ring[0], ring[k], ring[k + 1], ton, s)
+		if not vorher.is_empty():
+			for k in profil.size() - 1:
+				_laubdreieck(st, vorher[k], ring[k], ring[k + 1], ton, s + k)
+				_laubdreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton, s - k)
+		vorher = ring
+
+
+func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
+	var f := ton.lerp(Color("#a9a35c"), _hash(s, a.y) * 0.25).darkened(_hash(a.x, s) * 0.2)
+	st.set_smooth_group(0xFFFFFFFF)
+	for v: Vector3 in [a, b, c]:
+		st.set_color(f.srgb_to_linear())
+		st.add_vertex(v)
+
+
+## Eine 240-l-Tonne: grauer Korpus, farbiger Deckel nach Abfallart.
+func _tonne(st: SurfaceTool, fuss: Vector3, x: Vector3, z: Vector3, deckel: Color) -> void:
+	var basis := Basis(x, Vector3.UP, z)
+	if basis.determinant() < 0.0:
+		basis = Basis(x, Vector3.UP, -z)
+	_kasten(st, basis, fuss + Vector3.UP * 0.5, Vector3(0.58, 1.0, 0.72), Color("#3c4042"))
+	_kasten(st, basis, fuss + Vector3.UP * 1.03, Vector3(0.62, 0.06, 0.78), deckel)
+
+
+func _kasten(st: SurfaceTool, basis: Basis, mitte: Vector3, groesse: Vector3, farbe: Color) -> void:
+	var b := BoxMesh.new()
+	b.size = groesse
+	var arrays := b.get_mesh_arrays()
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	st.set_smooth_group(0xFFFFFFFF)
+	for i in idx:
+		st.set_color(farbe.srgb_to_linear())
+		st.add_vertex(basis * v[i] + mitte)
 
 
 ## Kleine Gartenbäume mit verzweigter Krone und je Standort variierender Wuchsform.
