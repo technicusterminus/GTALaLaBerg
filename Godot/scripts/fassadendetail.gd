@@ -200,8 +200,13 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	# Oberlicht, Vordach (Betonplatte oder Glas auf Stahl), Stufe und Wandleuchte. Die
 	# Tuer sitzt auf einer Fensterachse und verdeckt das unterste Fenster dort.
 	var tueren := {}    # Achse i -> Oberkante der Tuer
-	if Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
-			and _traufseite(tri, y1) and _zum_gehweg(raum, welt, mu, aussen):
+	var balkone := {}   # Achse i -> Unterkante der ersten Balkontuer (Fensterunterkante)
+	var siedlungswand := Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
+			and _traufseite(tri, y1)
+	var strassenseite := siedlungswand and _zum_gehweg(raum, welt, mu, aussen)
+	if siedlungswand and not strassenseite:
+		_balkone(lagen, basis, welt, raum, tri, u0, u1, y0, achse, aussen, ebene, balkone)
+	if strassenseite:
 		var zahl := maxi(1, roundi((u1 - u0) / 15.0))
 		for e in zahl:
 			var i := floori((u0 + (u1 - u0) * (e + 0.5) / zahl) / achse)
@@ -230,6 +235,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		for i in range(i0, i1 + 1):
 			var um := (i + 0.5) * achse
 			if tueren.has(i) and unten < float(tueren[i]) + 2.9:
+				continue
+			# Hinter der Balkonbruestung: Balkontuer, keine Fensterbank.
+			if balkone.has(i) and unten >= float(balkone[i]) - 0.01:
 				continue
 			var halb := 0.475 + (0.55 if laeden else 0.12)
 			if not (_innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
@@ -331,6 +339,43 @@ func _boden(raum: PhysicsDirectSpaceState3D, p: Vector3, y0: float) -> float:
 		return NAN
 	var y: float = treffer["position"].y
 	return y if y < y0 + 4.0 else NAN
+
+
+## Gartenseite der Siedlungshaeuser: je Treppenhaus links und rechts ein Balkon pro
+## Obergeschoss (Betonplatte, Bruestung aus farbigen Platten, an manchen Haeusern
+## Blumenkaesten mit Geranien). Die Balkontuer ist das Shaderfenster dahinter.
+func _balkone(lagen: Dictionary, basis: Basis, welt: Callable, raum: PhysicsDirectSpaceState3D,
+		tri: Array, u0: float, u1: float, y0: float, achse: float, aussen: float, ebene: float,
+		balkone: Dictionary) -> void:
+	var w := _hash(Vector2(roundf(ebene), roundf(u0)) + Vector2(9.1, 2.3))
+	if w < 0.15:
+		return    # nicht jedes Haus hat Balkone
+	var farbe: String = ["balkon_grau", "balkon_gelb", "balkon_gruen", "balkon_blau", "balkon_rot", "balkon_grau"][int(w * 6.0) % 6]
+	var blumen := fmod(w * 13.0, 1.0) < 0.45
+	var zahl := maxi(1, roundi((u1 - u0) / 15.0))
+	for e in zahl:
+		var mitte := floori((u0 + (u1 - u0) * (e + 0.5) / zahl) / achse)
+		var boden := _boden(raum, welt.call((mitte + 0.5) * achse, y0 + 9.0, aussen * 2.0), y0)
+		if is_nan(boden):
+			continue
+		for i: int in [mitte - 1, mitte + 1]:
+			var um := (i + 0.5) * achse
+			var n := n_unten(boden) + 1
+			while n < 40:
+				var unten := 0.4 + (n + 0.27) * GESCHOSS
+				n += 1
+				if unten < boden + 2.9:
+					continue
+				# Platz fuer die Balkontuer (Fenster) und die Platte daneben auf der Wand.
+				if not (_innen(tri, Vector2(um - 1.3, unten - 0.95)) and _innen(tri, Vector2(um + 1.3, unten - 0.95))
+						and _innen(tri, Vector2(um - 0.6, unten + 1.65)) and _innen(tri, Vector2(um + 0.6, unten + 1.65))):
+					break
+				if not balkone.has(i):
+					balkone[i] = unten
+				var lage := Transform3D(basis, welt.call(um, unten - 0.92, 0.0))
+				_lege(lagen, farbe, lage)
+				if blumen and _hash(Vector2(um, unten)) < 0.6:
+					_lege(lagen, "blumenkasten", lage)
 
 
 func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden: float, top: float, w: float) -> void:
@@ -482,6 +527,30 @@ func _baue_teile() -> void:
 	_kasten(leuchte, eisen, Vector3(0.14, 0.14, 0.04), Vector3(0, 0, 0.02))
 	_kasten(leuchte, milch, Vector3(0.16, 0.16, 0.12), Vector3(0, 0, 0.10))
 	_teile["leuchte"] = leuchte
+	# Balkon: Betonplatte 2,6 x 1,3 m, Bruestung 0,9 m aus Platten in den Farben der
+	# Fuenfziger, Handlauf aus Stahl. Ursprung auf der Wand in Hoehe des Balkonbodens.
+	for f in [["balkon_grau", Color(0.58, 0.58, 0.56)], ["balkon_gelb", Color(0.80, 0.68, 0.32)],
+			["balkon_gruen", Color(0.36, 0.52, 0.40)], ["balkon_blau", Color(0.34, 0.46, 0.60)],
+			["balkon_rot", Color(0.62, 0.30, 0.24)]]:
+		var netz := ArrayMesh.new()
+		var platte := _mat(f[1], 0.85)
+		_kasten(netz, beton, Vector3(2.60, 0.16, 1.30), Vector3(0, -0.08, 0.65))
+		_kasten(netz, platte, Vector3(2.56, 0.88, 0.04), Vector3(0, 0.50, 1.26))
+		_kasten(netz, platte, Vector3(0.04, 0.88, 1.22), Vector3(-1.26, 0.50, 0.65))
+		_kasten(netz, platte, Vector3(0.04, 0.88, 1.22), Vector3(1.26, 0.50, 0.65))
+		_kasten(netz, eisen, Vector3(2.62, 0.04, 0.05), Vector3(0, 0.98, 1.27))
+		_kasten(netz, eisen, Vector3(0.05, 0.04, 1.26), Vector3(-1.27, 0.98, 0.65))
+		_kasten(netz, eisen, Vector3(0.05, 0.04, 1.26), Vector3(1.27, 0.98, 0.65))
+		_teile[f[0]] = netz
+	var kasten := ArrayMesh.new()   # aussen an der Bruestung, rote und rosa Geranien
+	_kasten(kasten, _mat(Color(0.45, 0.25, 0.14), 0.8), Vector3(1.6, 0.18, 0.20), Vector3(0, 0.88, 1.40))
+	_kasten(kasten, _mat(Color(0.16, 0.34, 0.12), 0.9), Vector3(1.55, 0.14, 0.26), Vector3(0, 1.02, 1.40))
+	var rot := _mat(Color(0.78, 0.08, 0.07), 0.7)
+	var rosa := _mat(Color(0.86, 0.36, 0.52), 0.7)
+	for k in 7:
+		_kasten(kasten, rot if k % 3 != 1 else rosa, Vector3(0.14, 0.12, 0.16),
+				Vector3(-0.66 + k * 0.22, 1.11 + 0.03 * float(k % 2), 1.38 + 0.05 * float(k % 3 - 1)))
+	_teile["blumenkasten"] = kasten
 	# Nasenschild: schmiedeeiserner Arm 0,9 m, darunter die Tafel.
 	# Lokal Z ist "raus": der Arm steht 0,95 m von der Wand ab, die Tafel haengt quer zur
 	# Wand darunter (man liest sie, wenn man die Gasse entlanggeht).
