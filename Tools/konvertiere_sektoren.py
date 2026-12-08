@@ -650,7 +650,7 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
     return len(neu)
 
 
-def heckenplan(manifest, groesse, gebiet=PARKGEBIET):
+def heckenplan(manifest, groesse, lod=None, gebiet=PARKGEBIET):
     """Geschnittene Hecken als Grundstücksgrenze: 0.55 m hinter der Außenkante der Gehwege,
     wo dahinter Rasen liegt und innerhalb von 2.5-16 m eine Hauswand folgt (Vorgarten), aber
     keine Fahrbahn dazwischen. Zugänge, Einfahrten und Wege bleiben als Lücken. Ob ein
@@ -687,10 +687,14 @@ def heckenplan(manifest, groesse, gebiet=PARKGEBIET):
     def hart(p):
         return G.enthaelt(*p) or R.enthaelt(*p)
 
+    def wand(x, z):
+        # Exporterwand oder echtes LoD2-Haus (Grundriss) an dieser Stelle.
+        return (int(np.floor(x)), int(np.floor(z))) in waende or (lod is not None and lod.haus_an(x, z) >= 0)
+
     def hauswand_hinter(p, n):
         for t in np.arange(0.3, 16.5, 0.4):
             q = p + n * t
-            if (int(np.floor(q[0])), int(np.floor(q[1]))) in waende:
+            if wand(*q):
                 return t >= 2.5
             if R.enthaelt(*q):
                 return False
@@ -701,7 +705,7 @@ def heckenplan(manifest, groesse, gebiet=PARKGEBIET):
         for r in (e, -e, n, -n):
             for t in np.arange(0.0, 14.0, 0.4):
                 q = p + r * t
-                if (int(np.floor(q[0])), int(np.floor(q[1]))) in waende:
+                if wand(*q):
                     break
             else:
                 return False
@@ -739,7 +743,7 @@ def heckenplan(manifest, groesse, gebiet=PARKGEBIET):
                 s = laenge * i / schritte
                 p = pa + e * s + n * 0.55
                 frei = not hart(p) and not hart(p + n * 0.5) and not any(
-                    (int(np.floor(p[0] + dx)), int(np.floor(p[1] + dz))) in waende
+                    wand(p[0] + dx, p[1] + dz)
                     for dx, dz in ((0, 0), (0.6, 0), (-0.6, 0), (0, 0.6), (0, -0.6)))                     and not im_haus(p, e, n)
                 if frei:
                     lauf.append(s)
@@ -1181,8 +1185,6 @@ def main() -> int:
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
     print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
-    hecken = heckenplan(manifest, groesse)
-    print("Hecken Katharinenvorstadt:", sum(len(v) for v in hecken.values()))
     buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
     for markierung in furten:
@@ -1218,6 +1220,8 @@ def main() -> int:
     # sie beruehren, liefert das Gelaende fuer Sockel und Laden und die Putzfarbe
     # der Exporterhaeuser, die sie ersetzen (siehe Tools/lod2_gebaeude.py).
     lod = Lod2()
+    hecken = heckenplan(manifest, groesse, lod)
+    print("Hecken Katharinenvorstadt:", sum(len(v) for v in hecken.values()))
     sg = manifest["cellSizeCm"] / 100
     boden = []
     for eintrag in manifest["sectors"]:

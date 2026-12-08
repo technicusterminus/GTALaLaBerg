@@ -310,6 +310,13 @@ def _kmeans(x: np.ndarray, k: int, runden: int = 30) -> tuple:
 
 PUTZ = [(0.93, 0.87, 0.74), (0.90, 0.80, 0.66), (0.86, 0.84, 0.78), (0.91, 0.76, 0.62),
         (0.84, 0.80, 0.70), (0.80, 0.76, 0.68)]
+# Nachkriegssiedlung Katharinenvorstadt (Danziger, Breslauer, Koenigsberger Strasse): die
+# Wohnblocks der 1950er tragen gedeckte Pastelltoene - Kalkweiss, Hellgelb, Ocker, Lachs,
+# Blassgruen, Hellgrau, Elfenbein, Altrosa. Gebiet in Godot-x/z wie PARKGEBIET im Konverter.
+SIEDLUNG = (-1110.0, 470.0, -430.0, 1350.0)
+SIEDLUNGSPUTZ = [(0.93, 0.91, 0.84), (0.95, 0.88, 0.64), (0.90, 0.79, 0.58), (0.93, 0.81, 0.71),
+                 (0.83, 0.86, 0.74), (0.85, 0.85, 0.82), (0.95, 0.92, 0.80), (0.88, 0.77, 0.72),
+                 (0.94, 0.86, 0.70), (0.80, 0.84, 0.82)]
 
 
 def _streuung(s: str) -> float:
@@ -401,6 +408,13 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             putz = list(max(wf, key=wf.get))
         else:
             putz = list(PUTZ[int(_streuung(haus["id"]) * len(PUTZ)) % len(PUTZ)])
+        if SIEDLUNG[0] < mitte[0] < SIEDLUNG[2] and SIEDLUNG[1] < mitte[1] < SIEDLUNG[3]:
+            # Jedes Haus seinen Anstrich, leicht verwittert und je Haus um ein paar Prozent
+            # verschoben, damit Nachbarn derselben Farbe nicht wie aus einem Eimer wirken.
+            w = _streuung((haus["id"] or "") + "putz")
+            ton = SIEDLUNGSPUTZ[int(w * len(SIEDLUNGSPUTZ)) % len(SIEDLUNGSPUTZ)]
+            dreh = (_streuung((haus["id"] or "") + "alt") - 0.5) * 0.05
+            putz = [round(min(1.0, max(0.0, v * (0.97 + dreh))), 4) for v in ton]
         dach = dachfarbe.get(k, ersatz)
         zaehler["haeuser"] += 1
         art = hausart(haus)

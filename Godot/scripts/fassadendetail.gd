@@ -41,36 +41,54 @@ func _sektor_bereit(id: String) -> void:
 	await get_tree().physics_frame
 	if not is_instance_valid(wurzel):
 		return
-	var inst: MeshInstance3D = null
+	# Alle Netze des Sektors: die Abschnittsnetze (eigenes Material je Fläche) und die
+	# Gebäudeblöcke aus haeuserblock.gd (ein Netz, Art in UV2). Die Fernstufe der Blöcke
+	# (material_override) teilt das Netz mit der Nahstufe und bleibt außen vor.
+	var netze: Array[MeshInstance3D] = []
+	var box := AABB()
 	for k in wurzel.get_children():
-		if k is MeshInstance3D:
-			inst = k
-			break
-	if inst == null or inst.mesh == null:
+		var inst := k as MeshInstance3D
+		if inst == null or not inst.mesh is ArrayMesh or inst.material_override != null 				or inst.get_meta("ferne", false):
+			continue
+		box = inst.get_aabb() if netze.is_empty() else box.merge(inst.get_aabb())
+		netze.append(inst)
+	if netze.is_empty():
 		return
-	# Nur die Innenstadt (Altstadt und Vorstadt bis gut 900 m vom Hauptplatz).
-	var aabb := inst.get_aabb()
-	var mitte := aabb.get_center()
-	if Vector2(mitte.x, mitte.z).distance_to(ALTSTADT_MITTE) > ALTSTADT_R + 650.0:
+	# Nur die Innenstadt (Altstadt und Vorstadt bis gut 900 m vom Hauptplatz) und die
+	# Nachkriegssiedlung der Katharinenvorstadt (siedlungshof.gd).
+	var mitte := box.get_center()
+	var siedlung := Rect2(Siedlungshof.GEBIET).grow(60.0).intersects(
+			Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
+	if Vector2(mitte.x, mitte.z).distance_to(ALTSTADT_MITTE) > ALTSTADT_R + 650.0 and not siedlung:
 		return
 	var dreiecke := PackedVector3Array()
-	var netz := inst.mesh as ArrayMesh
-	for s in netz.get_surface_count():
-		var m := inst.get_active_material(s) as ShaderMaterial
-		if m == null:
-			continue
-		# Nicht gesetzte Parameter kommen als null (Standard: stil 0, fassade 0 = Buergerhaus).
-		var stil = m.get_shader_parameter("stil")
-		var fassade = m.get_shader_parameter("fassade")
-		if stil == null or int(stil) != 3 or (fassade != null and int(fassade) != 0):
-			continue
-		var a := netz.surface_get_arrays(s)
-		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		for i in range(0, idx.size() - 2, 3):
-			dreiecke.append(pos[idx[i]])
-			dreiecke.append(pos[idx[i + 1]])
-			dreiecke.append(pos[idx[i + 2]])
+	for inst in netze:
+		var netz := inst.mesh as ArrayMesh
+		for s in netz.get_surface_count():
+			var m := inst.get_active_material(s) as ShaderMaterial
+			if m == null:
+				continue
+			var a := netz.surface_get_arrays(s)
+			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			var arten = a[Mesh.ARRAY_TEX_UV2]
+			if arten is PackedVector2Array and not arten.is_empty():
+				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0).
+				for i in range(0, idx.size() - 2, 3):
+					if arten[idx[i]].is_equal_approx(Vector2(3, 0)):
+						dreiecke.append(pos[idx[i]])
+						dreiecke.append(pos[idx[i + 1]])
+						dreiecke.append(pos[idx[i + 2]])
+				continue
+			# Nicht gesetzte Parameter kommen als null (Standard: stil 0, fassade 0 = Buergerhaus).
+			var stil = m.get_shader_parameter("stil")
+			var fassade = m.get_shader_parameter("fassade")
+			if stil == null or int(stil) != 3 or (fassade != null and int(fassade) != 0):
+				continue
+			for i in range(0, idx.size() - 2, 3):
+				dreiecke.append(pos[idx[i]])
+				dreiecke.append(pos[idx[i + 1]])
+				dreiecke.append(pos[idx[i + 2]])
 	if dreiecke.is_empty():
 		_zaehle("sektor_ohne_wand")
 		return
