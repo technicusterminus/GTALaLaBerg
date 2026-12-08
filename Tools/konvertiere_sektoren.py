@@ -535,10 +535,12 @@ PARKLACKE = ([0.62, 0.64, 0.64], [0.62, 0.64, 0.64], [0.40, 0.42, 0.44], [0.40, 
 
 
 def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.55):
-    """Parkt Autos längs am Bordstein der Wohnstraßen: Fahrtrichtung so, dass der Bordstein
-    rechts liegt, 1.15 m vom Rand. Nur wo die Fahrbahn 5-9 m breit ist, der Bordstein über
-    die Wagenlänge durchläuft (keine Kreuzung, keine Einfahrt) und keine KI-Route und kein
-    geparktes Auto im Weg ist. Liefert die Anzahl der neuen Wagen."""
+    """Parkt Autos längs am Bordstein: Fahrtrichtung so, dass der Bordstein rechts liegt,
+    1.15 m vom Rand. Nur wo der Bordstein über die Wagenlänge durchläuft (keine Kreuzung,
+    keine Einfahrt) und kein geparktes Auto im Weg ist. Wohnstraßen ohne KI-Verkehr: 4.4-9 m
+    breit. Straßen mit KI-Route: ab 6 m auf einer Seite, ab 8.1 m auf beiden - so bleiben
+    zwei Spuren frei, an denen sich zwei Wagen begegnen können (spuren_an_parkern rückt die
+    Fahrlinien dafür zurecht). Liefert die Anzahl der neuen Wagen."""
     x0, z0, x1, z1 = gebiet
     teile = []
     for sektor in manifest["sectors"]:
@@ -568,6 +570,8 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
                 return True
         return False
 
+    # KI-Routen alle 1 m: dort fährt Verkehr, die Parker brauchen die Straßenbreite.
+    route: dict = {}
     for auto in verkehr["autos"]:
         p = np.asarray(auto["p"], dtype=np.float64).reshape(-1, 3)[:, :2] / 100
         for a, b in zip(p[:-1], p[1:]):
@@ -575,7 +579,29 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
             for t in np.linspace(0, 1, n + 1):
                 q = a + (b - a) * t
                 if x0 - 10 < q[0] < x1 + 10 and z0 - 10 < q[1] < z1 + 10:
-                    sperr(q[0], q[1], 3.6)
+                    route.setdefault((int(np.floor(q[0] / zelle)), int(np.floor(q[1] / zelle))), []).append(q)
+
+    def befahren(c):
+        """Abstand zur nächsten KI-Route (bis 6.5 m, sonst None)."""
+        i, j = int(np.floor(c[0] / zelle)), int(np.floor(c[1] / zelle))
+        d2 = 6.5 ** 2
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for q in route.get((i + di, j + dj), ()):
+                    d2 = min(d2, (q[0] - c[0]) ** 2 + (q[1] - c[1]) ** 2)
+        return None if d2 >= 6.5 ** 2 else float(np.sqrt(d2))
+
+    # Geparkte Wagen an Straßen mit Verkehr, mit Bordsteinnormale: für die Gegenseite.
+    belegt: dict = {}
+
+    def gegenueber(c, n, weit):
+        i, j = int(np.floor(c[0] / zelle)), int(np.floor(c[1] / zelle))
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for q, m in belegt.get((i + di, j + dj), ()):
+                    if np.dot(m, n) < -0.7 and np.linalg.norm(q - c) < weit:
+                        return True
+        return False
     for k in verkehr["kreuzungen"]:
         x, z = k["x"] / 100, k["y"] / 100
         if x0 - 20 < x < x1 + 20 and z0 - 20 < z < z1 + 20:
@@ -633,11 +659,22 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
                 if rng.random() > anteil or gesperrt(*c):
                     continue
                 b_m = breite(c, n)
-                if not 4.4 <= b_m <= 9.0 or not bordstein_laeuft(c, e, n):
+                zur_route = befahren(c)
+                verkehrt = zur_route is not None
+                if not (5.95 <= b_m <= 13.0 if verkehrt else 4.4 <= b_m <= 9.0):
                     continue
-                # Schmale Anliegerstraße: nur eine Seite, gewählt nach der Straßenrichtung,
-                # damit sie über die ganze Länge dieselbe bleibt.
-                if b_m < 5.6 and (n[0] * 0.8 + n[1] * 0.6) < 0.0:
+                # Die Route liegt nicht immer mittig: neben dem Wagen muss eine Spur bleiben.
+                if verkehrt and zur_route < 1.85:
+                    continue
+                if not bordstein_laeuft(c, e, n):
+                    continue
+                # Schmale Straße: nur eine Seite, gewählt nach der Straßenrichtung, damit sie
+                # über die ganze Länge dieselbe bleibt. An Straßen mit Verkehr gegenüber nie
+                # ein zweiter Wagen, solange die Breite nicht für beide Seiten reicht.
+                einseitig = b_m < (8.1 if verkehrt else 5.6)
+                if einseitig and (n[0] * 0.8 + n[1] * 0.6) < 0.0:
+                    continue
+                if verkehrt and einseitig and gegenueber(c, n, b_m + 6.0):
                     continue
                 hoehe = pos[a][1] + (pos[b][1] - pos[a][1]) * (np.dot(c - pa, e) / laenge)
                 richtung = np.array([n[1], -n[0]])   # Bordstein rechts
@@ -646,8 +683,92 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
                             "gier": round(float(np.rad2deg(np.arctan2(richtung[1], richtung[0]))), 1),
                             "lack": PARKLACKE[int(rng.integers(len(PARKLACKE)))]})
                 sperr(c[0], c[1], 5.4)
+                if verkehrt:
+                    belegt.setdefault((int(np.floor(c[0] / zelle)), int(np.floor(c[1] / zelle))), []).append((c, n))
     verkehr["geparkt"].extend(neu)
     return len(neu)
+
+
+HALBE_WAGENBREITE = 0.88    # wie verkehrsauto.gd
+PARKERHALB = 1.0            # halbe Breite eines geparkten Wagens mit Spiegel
+
+
+def spuren_an_parkern(verkehr, gebiet=PARKGEBIET):
+    """Fahrlinien neben geparkten Wagen: je Wegpunkt der Spurversatz 'sp' (Meter rechts der
+    Mitte) und der äußerste Versatz 'rr', für die Gegenrichtung 'sg' und 'rg'. Neben einem Parker rückt die Spur zur Mitte, die
+    Gegenspur weicht dafür nach rechts aus, so dass sich zwei Wagen noch begegnen können.
+    Ohne Parker in der Nähe gilt wie in verkehrsauto.gd ein Viertel der Breite. Liefert die
+    Zahl der Routen mit angepasster Spur."""
+    x0, z0, x1, z1 = gebiet
+    zelle = 8.0
+    parker: dict = {}
+    for g in verkehr["geparkt"]:
+        x, z = g["x"] / 100, g["y"] / 100
+        if x0 - 20 < x < x1 + 20 and z0 - 20 < z < z1 + 20:
+            w = np.deg2rad(g["gier"])
+            parker.setdefault((int(np.floor(x / zelle)), int(np.floor(z / zelle))), []).append(
+                (np.array([x, z]), np.array([np.cos(w), np.sin(w)])))
+    rand_abstand = HALBE_WAGENBREITE + 0.12
+
+    def lage(frei_r, frei_l, halb, breite):
+        """Spurversatz und aeusserster Versatz fuer eine Fahrtrichtung."""
+        grenze = frei_r - rand_abstand
+        if frei_r < halb:
+            # Parker rechts: so nah wie es geht an ihm vorbei.
+            versatz = grenze
+        else:
+            # Parker links (die Gegenspur rueckt zur Mitte): nach rechts ausweichen, so dass
+            # beide Versaetze zusammen eine Wagenbreite plus 10 cm ergeben.
+            versatz = min(grenze, max(breite * 0.25, 2 * HALBE_WAGENBREITE + 0.1 - (frei_l - rand_abstand)))
+        versatz = max(-0.3, versatz)
+        return round(versatz, 2), round(max(versatz, frei_r - HALBE_WAGENBREITE - 0.05), 2)
+
+    angepasst = 0
+    for auto in verkehr["autos"]:
+        p = np.asarray(auto["p"], dtype=np.float64).reshape(-1, 3)[:, :2] / 100
+        bp = auto.get("bp", [])
+        if len(bp) != len(p) or len(p) < 2:
+            continue
+        # Wegfolger: vorwaerts zielt index auf das Ende des Abschnitts (k + 1), rueckwaerts
+        # (Pendelroute nach dem Wenden) auf dessen Anfang (k). Daher zwei Listen.
+        sp = [round(b * 0.25, 2) for b in bp]
+        rr = [round(max(0.0, b * 0.5 - HALBE_WAGENBREITE), 2) for b in bp]
+        sg, rg = list(sp), list(rr)
+        geaendert = False
+        for k in range(len(p) - 1):
+            a, b = p[k], p[k + 1]
+            laenge = float(np.linalg.norm(b - a))
+            if laenge < 0.1:
+                continue
+            e = (b - a) / laenge
+            r = np.array([-e[1], e[0]])     # rechts in Fahrtrichtung (wie verkehrsauto.gd)
+            halb = bp[k] * 0.5
+            frei_r, frei_l = halb, halb
+            for t in np.arange(0.0, laenge + 0.01, 2.0):
+                c = a + e * t
+                if not (x0 - 10 < c[0] < x1 + 10 and z0 - 10 < c[1] < z1 + 10):
+                    continue
+                i, j = int(np.floor(c[0] / zelle)), int(np.floor(c[1] / zelle))
+                for di in (-1, 0, 1):
+                    for dj in (-1, 0, 1):
+                        for q, rq in parker.get((i + di, j + dj), ()):
+                            d = q - c
+                            if abs(np.dot(d, e)) > 3.4 or abs(np.dot(rq, e)) < 0.8:
+                                continue
+                            quer = float(np.dot(d, r))
+                            if 0.3 < quer < halb + 1.5:
+                                frei_r = min(frei_r, quer - PARKERHALB)
+                            elif -halb - 1.5 < quer < -0.3:
+                                frei_l = min(frei_l, -quer - PARKERHALB)
+            if frei_r >= halb and frei_l >= halb:
+                continue
+            sp[k + 1], rr[k + 1] = lage(frei_r, frei_l, halb, bp[k])
+            sg[k], rg[k] = lage(frei_l, frei_r, halb, bp[k])
+            geaendert = True
+        if geaendert:
+            auto["sp"], auto["rr"], auto["sg"], auto["rg"] = sp, rr, sg, rg
+            angepasst += 1
+    return angepasst
 
 
 def heckenplan(manifest, groesse, lod=None, gebiet=PARKGEBIET):
@@ -1185,6 +1306,7 @@ def main() -> int:
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
     print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
+    print("Spuren an Parkern:", spuren_an_parkern(verkehr))
     buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
     for markierung in furten:

@@ -587,6 +587,7 @@ const FOTOS := {
 	"kath_hof_luft": [Vector2(-780, 760), 40.0, Vector2(-720, 700), 0.0],
 	"kath_parker": [Vector2(-822, 1190), 1.7, Vector2(-830, 1135), 1.2],
 	"kath_hecke": [Vector2(-722, 736), 1.7, Vector2(-772, 756), 0.8],
+	"kath_haupt": [Vector2(-979.0, 1008.0), 3.0, Vector2(-983.4, 973.3), 0.5],
 	"kath_luft": [Vector2(-900, 900), 110.0, Vector2(-700, 740), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }

@@ -26,6 +26,12 @@ var tempo_ms := 10.0
 var leben := 100.0
 var polizei := false   ## Streifenwagen: Treffer melden sich bei der Polizei
 var breiten := PackedFloat32Array()  ## Fahrbahnbreite je Wegpunkt in Metern
+## Neben geparkten Wagen: Spurversatz und aeusserster Versatz je Wegpunkt (Meter rechts der
+## Mitte, aus dem Konverter). Leer: ein Viertel der Breite.
+var spurversatz := PackedFloat32Array()
+var spurrand := PackedFloat32Array()
+var spurversatz_gegen := PackedFloat32Array()   ## dasselbe nach dem Wenden
+var spurrand_gegen := PackedFloat32Array()
 var klasse := 3                      ## Strassenklasse, niedriger heisst wichtiger
 var klassen := PackedInt32Array()    ## Klasse je Wegpunkt (die Route verkettet Strassen)
 var kreuzungen := PackedInt32Array():
@@ -512,6 +518,10 @@ func folge_weg(punkte: PackedVector3Array, tempo_kmh: float) -> void:
 	weg.am_ende = false
 	tempo_ms = tempo_kmh / 3.6
 	breiten = PackedFloat32Array()
+	spurversatz = PackedFloat32Array()
+	spurrand = PackedFloat32Array()
+	spurversatz_gegen = PackedFloat32Array()
+	spurrand_gegen = PackedFloat32Array()
 	geparkt = false
 	visible = true
 
@@ -791,6 +801,10 @@ func _physics_process(delta_ein: float) -> void:
 	# rechts aus, nie ueber den Fahrbahnrand hinaus.
 	var spur := breite * 0.25
 	var rand := maxf(0.0, breite * 0.5 - HALBE_WAGENBREITE)
+	if weg.index < spurversatz.size():
+		var vor := weg.richtung > 0
+		spur = (spurversatz if vor else spurversatz_gegen)[weg.index]
+		rand = maxf(spur, (spurrand if vor else spurrand_gegen)[weg.index])
 	var ziel := minf(spur + (MAX_SEITVERSATZ if _bremse_objekt < 0.9 else 0.0), rand)
 	if modell == "fahrrad":
 		ziel = maxf(rand - 0.4, spur)   # Radfahrer am rechten Rand

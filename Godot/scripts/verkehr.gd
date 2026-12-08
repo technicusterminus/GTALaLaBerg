@@ -68,6 +68,16 @@ func _ready() -> void:
 		if auto.breiten.size() != route.size() or auto.klassen.size() != route.size():
 			auto.breiten = PackedFloat32Array()
 			auto.klassen = PackedInt32Array()
+		# Neben Parkern (Konverter: spuren_an_parkern) eine eigene Spurlage.
+		auto.spurversatz = PackedFloat32Array(a.get("sp", []))
+		auto.spurrand = PackedFloat32Array(a.get("rr", []))
+		auto.spurversatz_gegen = PackedFloat32Array(a.get("sg", []))
+		auto.spurrand_gegen = PackedFloat32Array(a.get("rg", []))
+		for liste in [auto.spurrand, auto.spurversatz_gegen, auto.spurrand_gegen]:
+			if liste.size() != auto.spurversatz.size():
+				auto.spurversatz = PackedFloat32Array()
+		if auto.spurversatz.size() != route.size():
+			auto.spurversatz = PackedFloat32Array()
 		for k in auto.kreuzungen:
 			if not Verkehrsauto.kreuzung_autos.has(k):
 				Verkehrsauto.kreuzung_autos[k] = []
