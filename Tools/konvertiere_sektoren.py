@@ -650,6 +650,114 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
     return len(neu)
 
 
+def heckenplan(manifest, groesse, gebiet=PARKGEBIET):
+    """Geschnittene Hecken als Grundstücksgrenze: 0.55 m hinter der Außenkante der Gehwege,
+    wo dahinter Rasen liegt und innerhalb von 2.5-16 m eine Hauswand folgt (Vorgarten), aber
+    keine Fahrbahn dazwischen. Zugänge, Einfahrten und Wege bleiben als Lücken. Ob ein
+    Grundstück eine Hecke hat, entscheidet ein 18-m-Block, damit sie am Stück durchläuft.
+    Liefert {Sektorindex: [[x0, y0, z0, x1, y1, z1, hoehe, art], ...]}."""
+    x0, z0, x1, z1 = gebiet
+    gehwege, fahrbahn, waende = [], [], set()
+    for sektor in manifest["sectors"]:
+        b = np.asarray(sektor["boundsCm"]) / 100
+        if b[2] < x0 - 20 or b[0] > x1 + 20 or b[3] < z0 - 20 or b[1] > z1 + 20:
+            continue
+        for a in json.loads((QUELLE / "Sectors" / sektor["file"]).read_bytes())["sections"]:
+            sorte = art(a["name"])
+            if sorte not in ("Gehweg", "Sidewalk", "Plaza", "Road", "Wall", "Sockel"):
+                continue
+            pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
+            idx = np.asarray(a["indices"], dtype=np.int32)
+            if sorte in ("Wall", "Sockel"):
+                for t in idx.reshape(-1, 3):
+                    for i in range(3):
+                        p, q = pos[t[i]][[0, 2]], pos[t[(i + 1) % 3]][[0, 2]]
+                        n = max(1, int(np.linalg.norm(q - p) / 0.5))
+                        for s in np.linspace(0, 1, n + 1):
+                            w = p + (q - p) * s
+                            waende.add((int(np.floor(w[0])), int(np.floor(w[1]))))
+            elif sorte == "Road":
+                fahrbahn.append((pos, idx))
+            else:
+                gehwege.append((pos, idx))
+    if not gehwege:
+        return {}
+    G, R = Flaechenraster(gehwege), Flaechenraster(fahrbahn)
+
+    def hart(p):
+        return G.enthaelt(*p) or R.enthaelt(*p)
+
+    def hauswand_hinter(p, n):
+        for t in np.arange(0.3, 16.5, 0.4):
+            q = p + n * t
+            if (int(np.floor(q[0])), int(np.floor(q[1]))) in waende:
+                return t >= 2.5
+            if R.enthaelt(*q):
+                return False
+        return False
+
+    def im_haus(p, e, n):
+        # In allen vier Richtungen eine Wand innerhalb von 14 m: der Punkt liegt im Grundriss.
+        for r in (e, -e, n, -n):
+            for t in np.arange(0.0, 14.0, 0.4):
+                q = p + r * t
+                if (int(np.floor(q[0])), int(np.floor(q[1]))) in waende:
+                    break
+            else:
+                return False
+        return True
+
+    plan: dict = {}
+    for pos, idx in gehwege:
+        kanten: dict = {}
+        for t in idx.reshape(-1, 3):
+            for i in range(3):
+                a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+                kanten.setdefault((min(a, b), max(a, b)), []).append(c)
+        for (a, b), gegen in kanten.items():
+            if len(gegen) != 1:
+                continue
+            pa, pb = pos[a][[0, 2]].astype(np.float64), pos[b][[0, 2]].astype(np.float64)
+            laenge = float(np.linalg.norm(pb - pa))
+            mitte = (pa + pb) / 2
+            if laenge < 0.8 or not (x0 < mitte[0] < x1 and z0 < mitte[1] < z1):
+                continue
+            e = (pb - pa) / laenge
+            n = np.array([e[1], -e[0]])
+            if np.dot(n, pos[gegen[0]][[0, 2]] - pa) > 0:
+                n = -n
+            block = (int(np.floor(mitte[0] / 18.0)), int(np.floor(mitte[1] / 18.0)))
+            wurf = (np.sin(block[0] * 12.9898 + block[1] * 78.233) * 43758.5453) % 1.0
+            if wurf > 0.62:
+                continue
+            if hart(mitte + n * 0.55) or hart(mitte + n * 1.4) or not hauswand_hinter(mitte, n):
+                continue
+            # Abschnitt in 0.5-m-Schritten; wo ein Weg kreuzt, bleibt eine Lücke.
+            schritte = max(1, int(laenge / 0.5))
+            lauf = []
+            for i in range(schritte + 1):
+                s = laenge * i / schritte
+                p = pa + e * s + n * 0.55
+                frei = not hart(p) and not hart(p + n * 0.5) and not any(
+                    (int(np.floor(p[0] + dx)), int(np.floor(p[1] + dz))) in waende
+                    for dx, dz in ((0, 0), (0.6, 0), (-0.6, 0), (0, 0.6), (0, -0.6)))                     and not im_haus(p, e, n)
+                if frei:
+                    lauf.append(s)
+                if (not frei or i == schritte) and len(lauf) >= 2 and lauf[-1] - lauf[0] >= 0.9:
+                    s0, s1 = lauf[0], lauf[-1]
+                    p0, p1 = pa + e * s0 + n * 0.55, pa + e * s1 + n * 0.55
+                    y0 = pos[a][1] + (pos[b][1] - pos[a][1]) * s0 / laenge
+                    y1 = pos[a][1] + (pos[b][1] - pos[a][1]) * s1 / laenge
+                    sorte = int(abs(np.sin(block[0] * 3.1 + block[1] * 7.7)) * 3.99)
+                    hoehe = (1.05, 1.3, 1.6, 0.85)[sorte]
+                    k = tuple(np.floor(((p0 + p1) / 2) / groesse).astype(int))
+                    plan.setdefault(k, []).append([round(float(v), 2) for v in
+                                                   (p0[0], y0, p0[1], p1[0], y1, p1[1])] + [hoehe, sorte])
+                if not frei:
+                    lauf = []
+    return plan
+
+
 def kreuzungsdecken(manifest, kreuzungen):
     """Liest die Fahrbahnumrisse der Kreuzungen sektorübergreifend."""
     kreuzungen = [(np.asarray(p), radius) for p, radius in kreuzungen]
@@ -1073,6 +1181,8 @@ def main() -> int:
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
     print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
+    hecken = heckenplan(manifest, groesse)
+    print("Hecken Katharinenvorstadt:", sum(len(v) for v in hecken.values()))
     buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
     for markierung in furten:
@@ -1397,6 +1507,8 @@ def main() -> int:
                        "giebel": int(len(giebel))}
         if breslauer_objekte:
             sektor_info["breslauer_objekte"] = breslauer_objekte
+        if k in hecken:
+            sektor_info["hecken"] = hecken[k]
         if bruecken:
             sektor_info["lechbruecken"] = [bruecke.profil() for bruecke in bruecken]
         if eintrag["id"] == BRUECKENSEKTOR:

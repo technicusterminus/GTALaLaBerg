@@ -11,7 +11,7 @@ const RASTER := 7.0
 const BAUMARTEN := ["Baum_Linde", "Baum_Linde", "Baum_Birke", "Baum_Fichte", "Baum_Ahorn"]
 
 var stadt: Stadt
-var gestellt := {"waesche": 0, "teppich": 0, "tonnen": 0, "baeume": 0}
+var gestellt := {"waesche": 0, "teppich": 0, "tonnen": 0, "baeume": 0, "hecken_m": 0}
 ## Sektoren, deren Hof noch gesucht wird (der Fotomodus wartet darauf).
 var offen := 0
 var _punkte := {}   # Vector2i Sektor -> Array[Vector2]
@@ -21,6 +21,10 @@ var _leine: StandardMaterial3D
 var _spinne: ArrayMesh
 var _stange: ArrayMesh
 var _haeuschen: ArrayMesh
+var _laub: StandardMaterial3D
+## Liguster, Hainbuche, Thuja, Buchs (sorte aus dem Heckenplan des Konverters).
+const HECKENLAUB := [Color("#55753b"), Color("#667a3c"), Color("#3b5631"), Color("#4a6a34")]
+const HECKENBREITE := [0.75, 0.85, 0.95, 0.6]
 
 
 func _ready() -> void:
@@ -49,6 +53,9 @@ func _sektor_bereit(id: String) -> void:
 	if wurzel == null or not wurzel.has_meta("index"):
 		return
 	var k: Vector2i = wurzel.get_meta("index")
+	var hecken: Array = stadt._eintraege.get(k, {}).get("hecken", [])
+	if not hecken.is_empty():
+		_hecken(wurzel, hecken)
 	if _punkte.has(k):
 		offen += 1
 		await _stelle(wurzel, k, _punkte[k])
@@ -228,3 +235,71 @@ static func _kaesten(netz: ArrayMesh, teile: Array, stoff: Material) -> void:
 	st.generate_normals()
 	st.commit(netz)
 	netz.surface_set_material(netz.get_surface_count() - 1, stoff)
+
+
+## Geschnittene Hecken aus dem Heckenplan (konvertiere_sektoren.heckenplan): je Abschnitt
+## [x0, y0, z0, x1, y1, z1, höhe, sorte]. Ein Strang mit leicht ausgebauchtem, oben
+## gerundetem Profil; Höhe und Breite wellen sich, die Enden sind abgeschrägt.
+func _hecken(wurzel: Node3D, liste: Array) -> void:
+	if _laub == null:
+		_laub = StandardMaterial3D.new()
+		_laub.vertex_color_use_as_albedo = true
+		_laub.roughness = 0.95
+		_laub.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0xFFFFFFFF)
+	var profil := [Vector2(-0.42, 0.0), Vector2(-0.5, 0.55), Vector2(-0.4, 0.92), Vector2(-0.15, 1.0),
+			Vector2(0.15, 1.0), Vector2(0.4, 0.92), Vector2(0.5, 0.55), Vector2(0.42, 0.0)]
+	for h: Array in liste:
+		var a := Vector3(h[0], h[1], h[2])
+		var b := Vector3(h[3], h[4], h[5])
+		var hoehe: float = h[6]
+		var sorte: int = clampi(int(h[7]), 0, 3)
+		var quer := Vector3(b.x - a.x, 0.0, b.z - a.z)
+		var laenge := quer.length()
+		if laenge < 0.5:
+			continue
+		var e := quer / laenge
+		var seite := Vector3(-e.z, 0.0, e.x)
+		var ton: Color = HECKENLAUB[sorte]
+		var breite: float = HECKENBREITE[sorte]
+		var schritte := maxi(2, ceili(laenge / 0.35))
+		var vorher: Array = []
+		for i in schritte + 1:
+			var t := float(i) / schritte
+			var fuss := a.lerp(b, t) - Vector3.UP * 0.05
+			var s := t * laenge
+			var welle := 0.05 * sin(s * 2.3 + a.x) + 0.03 * sin(s * 5.9 + a.z)
+			var ende := minf(1.0, minf(s, laenge - s) / 0.35) * 0.25 + 0.75
+			var ring: Array = []
+			for q: Vector2 in profil:
+				ring.append(fuss + seite * q.x * breite * (1.0 + welle) * ende
+						+ Vector3.UP * q.y * (hoehe + welle) * ende)
+			if i == 0 or i == schritte:
+				for k in range(1, ring.size() - 1):
+					_laub_dreieck(st, ring[0], ring[k], ring[k + 1], ton, s + k)
+			if not vorher.is_empty():
+				for k in profil.size() - 1:
+					_laub_dreieck(st, vorher[k], ring[k], ring[k + 1], ton, s * 3.0 + k)
+					_laub_dreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton, s * 3.0 - k)
+			vorher = ring
+		gestellt["hecken_m"] += int(laenge)
+	var netz := ArrayMesh.new()
+	st.generate_normals()
+	st.commit(netz)
+	if netz.get_surface_count() == 0:
+		return
+	netz.surface_set_material(0, _laub)
+	var inst := MeshInstance3D.new()
+	inst.mesh = netz
+	inst.visibility_range_end = 220.0
+	wurzel.add_child(inst)
+
+
+func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
+	var f := ton.lerp(Color("#a3a05a"), _h(s, a.y) * 0.22).darkened(_h(a.x, s) * 0.22)
+	var lin := f.srgb_to_linear()
+	for v: Vector3 in [a, b, c]:
+		st.set_color(lin)
+		st.add_vertex(v)
