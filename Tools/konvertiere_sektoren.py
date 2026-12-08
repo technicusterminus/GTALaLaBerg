@@ -526,6 +526,130 @@ def stelle_parkautos(verkehr, karte, stellplaetze, untergrund):
                                   "gier": round(winkel, 1), "lack": lacks[rng.integers(len(lacks))]})
 
 
+## Wohnstraßen der Katharinenvorstadt (Godot x, z): dort parken die Anwohner am Bordstein.
+PARKGEBIET = (-1110.0, 470.0, -430.0, 1350.0)
+PARKLACKE = ([0.62, 0.64, 0.64], [0.62, 0.64, 0.64], [0.40, 0.42, 0.44], [0.40, 0.42, 0.44],
+             [0.08, 0.08, 0.09], [0.08, 0.08, 0.09], [0.85, 0.85, 0.83], [0.85, 0.85, 0.83],
+             [0.20, 0.23, 0.23], [0.22, 0.30, 0.40], [0.12, 0.23, 0.36], [0.49, 0.13, 0.13],
+             [0.19, 0.29, 0.20], [0.55, 0.47, 0.36])
+
+
+def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.55):
+    """Parkt Autos längs am Bordstein der Wohnstraßen: Fahrtrichtung so, dass der Bordstein
+    rechts liegt, 1.15 m vom Rand. Nur wo die Fahrbahn 5-9 m breit ist, der Bordstein über
+    die Wagenlänge durchläuft (keine Kreuzung, keine Einfahrt) und keine KI-Route und kein
+    geparktes Auto im Weg ist. Liefert die Anzahl der neuen Wagen."""
+    x0, z0, x1, z1 = gebiet
+    teile = []
+    for sektor in manifest["sectors"]:
+        b = np.asarray(sektor["boundsCm"]) / 100
+        if b[2] < x0 or b[0] > x1 or b[3] < z0 or b[1] > z1:
+            continue
+        for a in json.loads((QUELLE / "Sectors" / sektor["file"]).read_bytes())["sections"]:
+            if art(a["name"]) == "Road":
+                teile.append((nach_godot(np.asarray(a["positions"], dtype=np.float64)),
+                              np.asarray(a["indices"], dtype=np.int32)))
+    if not teile:
+        return 0
+    raster = Flaechenraster(teile)
+
+    # Sperrpunkte: KI-Routen (alle 1 m), Kreuzungen, schon geparkte Wagen.
+    zelle = 8.0
+    sperre: dict = {}
+
+    def sperr(x, z, r):
+        for i in range(int(np.floor((x - r) / zelle)), int(np.floor((x + r) / zelle)) + 1):
+            for j in range(int(np.floor((z - r) / zelle)), int(np.floor((z + r) / zelle)) + 1):
+                sperre.setdefault((i, j), []).append((x, z, r))
+
+    def gesperrt(x, z):
+        for px, pz, r in sperre.get((int(np.floor(x / zelle)), int(np.floor(z / zelle))), ()):
+            if (px - x) ** 2 + (pz - z) ** 2 < r * r:
+                return True
+        return False
+
+    for auto in verkehr["autos"]:
+        p = np.asarray(auto["p"], dtype=np.float64).reshape(-1, 3)[:, :2] / 100
+        for a, b in zip(p[:-1], p[1:]):
+            n = max(1, int(np.linalg.norm(b - a)))
+            for t in np.linspace(0, 1, n + 1):
+                q = a + (b - a) * t
+                if x0 - 10 < q[0] < x1 + 10 and z0 - 10 < q[1] < z1 + 10:
+                    sperr(q[0], q[1], 3.6)
+    for k in verkehr["kreuzungen"]:
+        x, z = k["x"] / 100, k["y"] / 100
+        if x0 - 20 < x < x1 + 20 and z0 - 20 < z < z1 + 20:
+            sperr(x, z, float(k.get("breite", 7.5)) + 6.0)
+    for g in verkehr["geparkt"]:
+        x, z = g["x"] / 100, g["y"] / 100
+        if x0 - 10 < x < x1 + 10 and z0 - 10 < z < z1 + 10:
+            sperr(x, z, 5.4)
+
+    def bordstein_laeuft(c, e, n):
+        # Fahrbahn unter dem Wagen; außen kein Asphalt über die Wagenlänge und 5 m davor
+        # und dahinter (Einfahrt, Einmündung: dort ist Parken verboten).
+        for s in (-2.6, 0.0, 2.6):
+            if not raster.enthaelt(*(c + e * s)):
+                return False
+        for s in (-7.0, -5.0, -2.6, 0.0, 2.6, 5.0, 7.0):
+            if raster.enthaelt(*(c + e * s + n * 1.75)):
+                return False
+        return True
+
+    def breite(c, n):
+        for t in np.arange(0.5, 11.0, 0.5):
+            if not raster.enthaelt(*(c - n * t)):
+                return t + 1.15
+        return 99.0
+
+    rng = np.random.default_rng(55120)
+    neu = []
+    for pos, idx in teile:
+        tri = idx.reshape(-1, 3)
+        kanten: dict = {}
+        for t in tri:
+            for i in range(3):
+                a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+                kanten.setdefault((min(a, b), max(a, b)), []).append(c)
+        for (a, b), gegen in kanten.items():
+            if len(gegen) != 1:
+                continue
+            pa, pb = pos[a][[0, 2]].astype(np.float64), pos[b][[0, 2]].astype(np.float64)
+            laenge = float(np.linalg.norm(pb - pa))
+            if laenge < 1.0:
+                continue
+            e = (pb - pa) / laenge
+            n = np.array([e[1], -e[0]])
+            if np.dot(n, pos[gegen[0]][[0, 2]] - pa) > 0:
+                n = -n
+            mitte = (pa + pb) / 2
+            if not (x0 < mitte[0] < x1 and z0 < mitte[1] < z1):
+                continue
+            # Kurze Randkanten (Kurven) bekommen einen Kandidaten in der Mitte; den Abstand
+            # zwischen den Wagen halten die Sperrkreise.
+            stellen = [laenge / 2] if laenge < abstand else np.arange(abstand / 2, laenge, abstand)
+            for s in stellen:
+                c = pa + e * s - n * 1.15
+                if rng.random() > anteil or gesperrt(*c):
+                    continue
+                b_m = breite(c, n)
+                if not 4.4 <= b_m <= 9.0 or not bordstein_laeuft(c, e, n):
+                    continue
+                # Schmale Anliegerstraße: nur eine Seite, gewählt nach der Straßenrichtung,
+                # damit sie über die ganze Länge dieselbe bleibt.
+                if b_m < 5.6 and (n[0] * 0.8 + n[1] * 0.6) < 0.0:
+                    continue
+                hoehe = pos[a][1] + (pos[b][1] - pos[a][1]) * (np.dot(c - pa, e) / laenge)
+                richtung = np.array([n[1], -n[0]])   # Bordstein rechts
+                neu.append({"x": int(round(c[0] * 100)), "y": int(round(c[1] * 100)),
+                            "z": int(round(hoehe * 100)),
+                            "gier": round(float(np.rad2deg(np.arctan2(richtung[1], richtung[0]))), 1),
+                            "lack": PARKLACKE[int(rng.integers(len(PARKLACKE)))]})
+                sperr(c[0], c[1], 5.4)
+    verkehr["geparkt"].extend(neu)
+    return len(neu)
+
+
 def kreuzungsdecken(manifest, kreuzungen):
     """Liest die Fahrbahnumrisse der Kreuzungen sektorübergreifend."""
     kreuzungen = [(np.asarray(p), radius) for p, radius in kreuzungen]
@@ -948,7 +1072,8 @@ def main() -> int:
     geparkt = verkehr["geparkt"]
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
-    buchungen, pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
+    print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
+    buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
     for markierung in furten:
         k = tuple(np.floor(markierung.mean(axis=0) / groesse).astype(int))
