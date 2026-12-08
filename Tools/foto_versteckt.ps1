@@ -20,9 +20,13 @@ $argumente = if ($Rauchtest) { @("--headless","--audio-driver","Dummy","--path",
              else { @("--audio-driver","Dummy","--path",$Projekt,"--","--foto","--nur=$Nur","--bild=$Bild") }
 $p = Start-Process -FilePath $Godot -ArgumentList $argumente -WindowStyle Hidden -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
 $sichtbar = 0
+$start = Get-Date
 while (-not $p.HasExited) {
+  # Haengt Godot (z. B. nach einem Skriptfehler), nach 5 Minuten beenden.
+  if (((Get-Date) - $start).TotalSeconds -gt 300) { Stop-Process -Id $p.Id -Force; "abgebrochen nach 300 s"; break }
   [W]::EnumWindows({ param($h,$l) $id=0; [void][W]::GetWindowThreadProcessId($h,[ref]$id); if ($id -eq $p.Id -and [W]::IsWindowVisible($h)) { [void][W]::ShowWindow($h,0); $script:sichtbar++ }; $true }, [IntPtr]::Zero) | Out-Null
   Start-Sleep -Milliseconds 30
 }
 "sichtbar-versteckt=$sichtbar exit=$($p.ExitCode)"
 Select-String -Path $log -Pattern "LALABERG_RAUCHTEST ende|ok=false|SCRIPT ERROR|LALABERG_BILD" | ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }
+Select-String -Path "$log.err" -Pattern "SCRIPT ERROR|Parse Error" | Select-Object -First 6 | ForEach-Object { $_.Line }

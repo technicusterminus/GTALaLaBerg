@@ -25,6 +25,8 @@ var stadt: Stadt
 var gesetzt := 0                    ## Fensterbaenke, fuer den Rauchtest
 var _teile := {}                    ## Name -> Mesh
 var _zaehler := {}                  ## Ausschlussgruende, fuer die Fehlersuche
+var eingaenge := 0                  ## Hauseingaenge der Siedlung, fuer den Rauchtest
+var _wurzel: Node3D                 ## Sektor, der gerade bestueckt wird
 
 
 func _ready() -> void:
@@ -125,6 +127,7 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array) -> void:
 				Vector2(Vector2(a.x, a.z).dot(t), a.y), Vector2(Vector2(b.x, b.z).dot(t), b.y),
 				Vector2(Vector2(c.x, c.z).dot(t), c.y)])
 	var raum := wurzel.get_world_3d().direct_space_state
+	_wurzel = wurzel
 	var lagen := {}   # Teilname -> Array[Transform3D]
 	for f: Dictionary in flaechen.values():
 		_flaeche(f, raum, lagen)
@@ -192,6 +195,30 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var verdachung := zweit < 0.38
 	var gurt := zweit > 0.55
 	var bankname := "bank_alt" if altstadt else "bank"
+	# --- Hauseingaenge (Nachkriegssiedlung) ------------------------------------------
+	# Je Treppenhaus eine Tuer an der Traufseite, die zum Gehweg schaut: Holztuer mit
+	# Oberlicht, Vordach (Betonplatte oder Glas auf Stahl), Stufe und Wandleuchte. Die
+	# Tuer sitzt auf einer Fensterachse und verdeckt das unterste Fenster dort.
+	var tueren := {}    # Achse i -> Oberkante der Tuer
+	if Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
+			and _traufseite(tri, y1) and _zum_gehweg(raum, welt, mu, aussen):
+		var zahl := maxi(1, roundi((u1 - u0) / 15.0))
+		for e in zahl:
+			var i := floori((u0 + (u1 - u0) * (e + 0.5) / zahl) / achse)
+			var um := (i + 0.5) * achse
+			var boden := _boden(raum, welt.call(um, y0 + 9.0, aussen * 1.2), y0)
+			if is_nan(boden) or not (_innen(tri, Vector2(um - 0.8, boden + 0.3)) and _innen(tri, Vector2(um + 0.8, boden + 0.3))):
+				continue
+			# Oben bis ueber das unterste Fenster, das die Tuer verdeckt (Raster wie unten).
+			var top := boden + 2.75
+			for n in range(n_unten(boden), n_unten(boden) + 2):
+				var fu := 0.4 + (n + 0.27) * GESCHOSS
+				if fu < boden + 2.9 and fu + 1.55 + 0.08 > top:
+					top = fu + 1.55 + 0.08
+			if top - boden > 4.6 or not _innen(tri, Vector2(um, top + 0.5)):
+				continue
+			tueren[i] = boden
+			_eingang(lagen, basis, welt, um, boden, top, _hash(Vector2(um, ebene) + Vector2(5.3, 1.9)))
 	# --- Fenster -------------------------------------------------------------------
 	var n0 := int(ceil((y0 + 2.2 - 0.4) / GESCHOSS))
 	var n1 := int(floor((y1 - 0.4) / GESCHOSS))
@@ -202,6 +229,8 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		var oben := unten + 1.55
 		for i in range(i0, i1 + 1):
 			var um := (i + 0.5) * achse
+			if tueren.has(i) and unten < float(tueren[i]) + 2.9:
+				continue
 			var halb := 0.475 + (0.55 if laeden else 0.12)
 			if not (_innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
@@ -260,6 +289,64 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			_lege(lagen, "schild_arm", Transform3D(basis, welt.call(su, sy, 0.0)))
 			var farben := ["schild_gruen", "schild_rot", "schild_blau", "schild_gold"]
 			_lege(lagen, farben[int(haus * 97.0) % farben.size()], Transform3D(basis, welt.call(su, sy, 0.0)))
+
+
+## Erste Fensterreihe, deren Unterkante ueber dem Boden liegt (Raster wie im Shader).
+func n_unten(boden: float) -> int:
+	return int(floor((boden - 0.4) / GESCHOSS - 0.27))
+
+
+## Traufseite: die Wand hat eine waagerechte Oberkante (an der Giebelseite steigt sie an).
+func _traufseite(tri: Array, y1: float) -> bool:
+	for dr: Array in tri:
+		for k in 3:
+			var p: Vector2 = dr[k]
+			var q: Vector2 = dr[(k + 1) % 3]
+			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06 and absf(p.x - q.x) > 3.0:
+				return true
+	return false
+
+
+## Liegt vor der Wand (3 bis 14 m) ein Gehweg oder eine Strasse? Dann ist das die Hausseite.
+func _zum_gehweg(raum: PhysicsDirectSpaceState3D, welt: Callable, mu: float, aussen: float) -> bool:
+	for raus in [3.0, 5.5, 8.0, 11.0, 14.0]:
+		for du in [-3.0, 0.0, 3.0]:
+			var p: Vector3 = welt.call(mu + du, 0.0, aussen * raus)
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 400, 0), p - Vector3(0, 100, 0))
+			q.collision_mask = 1
+			var treffer := raum.intersect_ray(q)
+			if treffer.is_empty():
+				continue
+			if Gras.auf_fahrbahn(_wurzel, treffer["position"]):
+				return true
+	return false
+
+
+## Bodenhoehe vor der Tuer (Strahl von oben), NAN ohne Treffer nahe der Wandunterkante.
+func _boden(raum: PhysicsDirectSpaceState3D, p: Vector3, y0: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(p, Vector3(p.x, y0 - 3.0, p.z))
+	q.collision_mask = 1
+	var treffer := raum.intersect_ray(q)
+	if treffer.is_empty():
+		return NAN
+	var y: float = treffer["position"].y
+	return y if y < y0 + 4.0 else NAN
+
+
+func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden: float, top: float, w: float) -> void:
+	var tuer: String = ["tuer_braun", "tuer_gruen", "tuer_rot", "tuer_weiss", "tuer_braun"][int(w * 5.0) % 5]
+	_lege(lagen, tuer, Transform3D(basis, welt.call(um, boden + 0.17, 0.0)))
+	var licht := top - (boden + 2.42)
+	if licht > 0.12:
+		_lege(lagen, "oberlicht", Transform3D(basis * Basis.from_scale(Vector3(1, licht, 1)),
+				welt.call(um, boden + 2.42, 0.0)))
+	_lege(lagen, "tuerrahmen", Transform3D(basis * Basis.from_scale(Vector3(1, top - boden, 1)),
+			welt.call(um, boden, 0.0)))
+	_lege(lagen, "vordach_glas" if fmod(w * 7.0, 1.0) < 0.35 else "vordach_beton",
+			Transform3D(basis, welt.call(um, top + 0.12, 0.0)))
+	_lege(lagen, "stufe", Transform3D(basis, welt.call(um, boden, 0.0)))
+	_lege(lagen, "leuchte", Transform3D(basis, welt.call(um + (0.95 if w < 0.5 else -0.95), boden + 2.05, 0.0)))
+	eingaenge += 1
 
 
 func _zaehle(was: String) -> void:
@@ -353,6 +440,48 @@ func _baue_teile() -> void:
 	_teile["rinne_kupfer"] = _rinne_netz(kupfer)
 	_teile["rohr"] = _rohr_netz(zink)
 	_teile["rohr_kupfer"] = _rohr_netz(kupfer)
+	# Hauseingang: Holztuer 1,1 x 2,25 m mit Glasausschnitt, Rahmen, Oberlicht, Vordach,
+	# Betonstufe und eine runde Wandleuchte (Milchglas). Ursprung auf der Wand.
+	var glas := _mat(Color(0.10, 0.13, 0.15), 0.08, 0.3)
+	var rahmen := _mat(Color(0.86, 0.85, 0.81), 0.7)
+	var beton := _mat(Color(0.62, 0.61, 0.58), 0.9)
+	for f in [["tuer_braun", Color(0.30, 0.17, 0.08)], ["tuer_gruen", Color(0.10, 0.23, 0.15)],
+			["tuer_rot", Color(0.38, 0.10, 0.07)], ["tuer_weiss", Color(0.80, 0.79, 0.74)]]:
+		var netz := ArrayMesh.new()
+		var holz := _mat(f[1], 0.7)
+		_kasten(netz, holz, Vector3(1.10, 2.25, 0.05), Vector3(0, 1.125, 0.035))
+		_kasten(netz, glas, Vector3(0.36, 1.10, 0.02), Vector3(0, 1.45, 0.065))
+		_kasten(netz, _mat(f[1] * 0.75, 0.75), Vector3(0.70, 0.04, 0.02), Vector3(0, 0.55, 0.065))
+		_kasten(netz, eisen, Vector3(0.03, 0.22, 0.04), Vector3(0.42, 1.05, 0.08))
+		_teile[f[0]] = netz
+	_teile["oberlicht"] = _kasten_netz(glas, Vector3(1.10, 1.0, 0.03), Vector3(0, 0.5, 0.03))
+	var rahmennetz := ArrayMesh.new()   # 1 m hoch, auf die Tuerhoehe gestreckt
+	_kasten(rahmennetz, rahmen, Vector3(0.12, 1.0, 0.09), Vector3(-0.61, 0.5, 0.045))
+	_kasten(rahmennetz, rahmen, Vector3(0.12, 1.0, 0.09), Vector3(0.61, 0.5, 0.045))
+	_teile["tuerrahmen"] = rahmennetz
+	var bdach := ArrayMesh.new()
+	_kasten(bdach, beton, Vector3(1.90, 0.12, 1.05), Vector3(0, 0.06, 0.525))
+	_kasten(bdach, zink, Vector3(1.92, 0.05, 0.03), Vector3(0, 0.10, 1.06))
+	_teile["vordach_beton"] = bdach
+	var gdach := ArrayMesh.new()
+	var scheibe := _mat(Color(0.62, 0.72, 0.74, 0.6), 0.05)
+	scheibe.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_kasten(gdach, scheibe, Vector3(1.70, 0.02, 0.95), Vector3(0, 0.10, 0.48))
+	_kasten(gdach, eisen, Vector3(1.74, 0.05, 0.04), Vector3(0, 0.07, 0.95))
+	_kasten(gdach, eisen, Vector3(0.04, 0.05, 0.95), Vector3(-0.85, 0.07, 0.48))
+	_kasten(gdach, eisen, Vector3(0.04, 0.05, 0.95), Vector3(0.85, 0.07, 0.48))
+	_kasten(gdach, eisen, Vector3(0.025, 0.025, 0.75), Vector3(-0.80, 0.32, 0.40))
+	_kasten(gdach, eisen, Vector3(0.025, 0.025, 0.75), Vector3(0.80, 0.32, 0.40))
+	_teile["vordach_glas"] = gdach
+	_teile["stufe"] = _kasten_netz(beton, Vector3(1.60, 0.17, 0.50), Vector3(0, 0.085, 0.25))
+	var leuchte := ArrayMesh.new()
+	var milch := _mat(Color(0.95, 0.93, 0.85), 0.3)
+	milch.emission_enabled = true
+	milch.emission = Color(1.0, 0.85, 0.6)
+	milch.emission_energy_multiplier = 0.25
+	_kasten(leuchte, eisen, Vector3(0.14, 0.14, 0.04), Vector3(0, 0, 0.02))
+	_kasten(leuchte, milch, Vector3(0.16, 0.16, 0.12), Vector3(0, 0, 0.10))
+	_teile["leuchte"] = leuchte
 	# Nasenschild: schmiedeeiserner Arm 0,9 m, darunter die Tafel.
 	# Lokal Z ist "raus": der Arm steht 0,95 m von der Wand ab, die Tafel haengt quer zur
 	# Wand darunter (man liest sie, wenn man die Gasse entlanggeht).
