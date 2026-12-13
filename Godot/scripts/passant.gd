@@ -338,6 +338,8 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele("Reden" if _figur.mensch_name.begins_with("Frau_strasse") else "Idle")
 	elif _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.spiele("Sitzen_Reden" if jetzt < _pause_bis else "Sitzen")
+	elif weg.halten and weg.am_ende:
+		_figur.spiele("Idle")
 	else:
 		_figur.spiele("Walk", clampf(tempo_ms / 1.3, 0.6, 1.3))
 

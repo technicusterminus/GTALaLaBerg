@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 global uniform float naesse;
+uniform vec4 fahrzeug = vec4(-7.34,-9.88,0.97633,-0.21628);
 varying vec3 ort;
 
 void vertex() {
@@ -45,9 +46,9 @@ void fragment() {
 	float rad = abs(abs(UV.y-6.95)-0.85);
 	if (spur) { ton *= 0.85 + 0.15*smoothstep(0.025,0.37,rad); }
 	if (rinne) { ton *= 0.72+0.25*patina; }
-	// Weicher Kontaktschatten unter dem abgestellten KTW und an der Granitkante.
-	vec2 d = ort.xz - vec2(-7.34,-9.88);
-	vec2 wagen = abs(vec2(dot(d,vec2(0.97633,-0.21628)),dot(d,vec2(0.21628,0.97633))));
+	// Die Aufstandsfläche folgt dem Fahrzeug.
+	vec2 d = ort.xz - fahrzeug.xy;
+	vec2 wagen = abs(vec2(dot(d,fahrzeug.zw),dot(d,vec2(-fahrzeug.w,fahrzeug.z))));
 	float schatten = (1.0-smoothstep(2.49,3.25,wagen.x))*(1.0-smoothstep(0.71,1.29,wagen.y));
 	ton *= 1.0 - schatten*0.49;
 	ton *= 0.77 + 0.23*smoothstep(2.92,3.42,distance(ort.xz,vec2(-8.84,-16.65)));

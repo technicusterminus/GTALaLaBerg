@@ -116,7 +116,7 @@ func _merke(p: Vector3, rechts: Vector3, seite: float, abstand: float, art: Stri
 		richtung: Vector3) -> void:
 	var ort := p + rechts * seite * abstand
 	# Keine zufälligen Vorgärten, Obstbäume oder Zäune in der Klinikvorfahrt.
-	if art != "lampen" and Klinikum.auf_vorplatz(ort):
+	if (art != "lampen" and Klinikum.auf_vorplatz(ort)) or Klinikum.in_ausfahrt(ort):
 		return
 	# Der schmale Gehweg und die beiden handgebauten Vorgärten der Nr. 21 und 23.
 	if art in ["baeume", "obst", "buesche", "zaeune"]:

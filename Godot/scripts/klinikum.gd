@@ -24,6 +24,11 @@ static func auf_vorplatz(ort: Vector3) -> bool:
 	return Rect2(-17.0, -25.0, 32.0, 19.0).has_point(p)
 
 
+static func in_ausfahrt(ort: Vector3) -> bool:
+	var lokal := (ort-EINGANG).rotated(Vector3.UP,-ACHSE)
+	return absf(lokal.x+15.79)<2.38 and lokal.z > -29.0 and lokal.z < -16.5
+
+
 func baue(sektor: Node3D) -> void:
 	var detail := Node3D.new()
 	detail.name = "KlinikumHaupteingang"
