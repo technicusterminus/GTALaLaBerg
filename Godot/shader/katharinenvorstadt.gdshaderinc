@@ -9,7 +9,9 @@ float katharinenvorstadt(vec2 p) {
 	vec2 knick = vec2(-385.0,353.0);
 	float d = min(vorstadt_abstand(p,vec2(-222.0,269.0),knick),
 			vorstadt_abstand(p,knick,vec2(-478.0,535.0)));
-	return 1.0-smoothstep(36.0,64.0,d);
+	float hof = vorstadt_abstand(p,vec2(-303.0,341.0),vec2(-248.0,487.0));
+	float museum = vorstadt_abstand(p,vec2(-387.0,364.0),vec2(-365.0,478.0));
+	return 1.0-smoothstep(36.0,64.0,min(d,min(hof,museum)));
 }
 
 // Decklänge auf der Dachschräge. Die Rundung überlappt die vorangehende
@@ -34,4 +36,27 @@ vec3 vorstadt_ton(vec3 alt, vec3 ort, float u, float ny) {
 	float patina = wert(ort.xz*0.53)*0.6+wert(ort.xz*2.44)*0.4;
 	ton *= 1.02-0.28*smoothstep(0.48,0.83,patina);
 	return ton*mix(0.87,(0.84+0.31*brand)*(0.50+0.50*licht)*(0.71+0.29*saum),nah);
+}
+
+// Hausweg von Museumstraße 6 und Kiesflächen im Hof. Im Gelände selbst
+// schattieren, damit auch am Hang keine zweite Bodenfläche flimmert.
+vec3 hofpflaster(vec3 c, vec2 p) {
+	vec2 d = p-vec2(-368.76,472.47);
+	vec2 haus = vec2(dot(d,vec2(-0.9037,-0.4282)),dot(d,vec2(0.4282,-0.9037)));
+	float weg = abs(haus.x-mix(1.78,-0.43,smoothstep(1.87,6.51,haus.y)))-0.63;
+	weg = max(weg, max(-haus.y,haus.y-8.88));
+	float hof = vorstadt_abstand(p,vec2(-307.9,337.5),vec2(-294.3,331.1))-0.72;
+	hof = min(hof, vorstadt_abstand(p,vec2(-307.9,337.5),vec2(-303.7,345.9))-0.66);
+	hof = min(hof,vorstadt_abstand(p,vec2(-306.97,330.82),vec2(-305.13,336.25))-0.57);
+	hof = min(hof,vorstadt_abstand(p,vec2(-297.25,326.15),vec2(-295.47,331.8))-0.55);
+	float kante = min(weg,hof);
+	if(kante<0.09) {
+		vec2 feld = (weg<hof?haus:vec2(dot(p,vec2(0.903,-0.43)),dot(p,vec2(0.43,0.903))))*vec2(7.0,9.5);
+		feld.x += mod(floor(feld.y),2.0)*0.5;
+		vec2 f = abs(fract(feld)-0.5);
+		float stein = 1.0-smoothstep(0.41,0.5,max(f.x,f.y));
+		float ton = 0.58+0.28*stein+0.27*hash21(floor(feld));
+		c = mix(c,vec3(0.41,0.349,0.277)*ton,1.0-smoothstep(-0.038,0.025,kante));
+	}
+	return c;
 }

@@ -54,5 +54,37 @@ func _messe(formen: Array, quelle: String) -> bool:
 			vorher = hoehe
 		print("KATHARINENWEG ",quelle," Spur ",spur.x," größter Sprung ",sprung)
 		ok = ok and sprung < 0.035
+	# Drei Spuren durch jede Einmündung. Auch die Übergänge vom
+	# Seitenarm zur Hauptstraße dürfen keinen querstehenden Bord haben.
+	for g: Array in WEG.GASSEN:
+		var a: Vector2 = g[0]
+		var b: Vector2 = g[1]
+		var n := a.direction_to(b).orthogonal()
+		var schritte := ceili(a.distance_to(b)*5.0)
+		var sprung := 0.0
+		for spur: float in [-1.1,0.0,1.1]:
+			var vorher := NAN
+			for j in range(schritte+1):
+				var p := a.lerp(b,float(j)/schritte)+n*spur
+				var treffer := raum.intersect_ray(PhysicsRayQueryParameters3D.create(
+						Vector3(p.x,12,p.y),Vector3(p.x,2,p.y)))
+				if treffer.is_empty():
+					printerr("Fehlende Kollision an Einmündung ",p)
+					ok = false
+					break
+				var hoehe: float = treffer.position.y
+				if is_finite(vorher):
+					sprung = maxf(sprung,absf(hoehe-vorher))
+				vorher = hoehe
+		print("EINMUENDUNG ",quelle," ",a," Sprung ",sprung)
+		ok = ok and sprung < 0.05
+	# Das frühere Giebelmodell stand vor der echten Traufkante.
+	# Von der Gartenseite muss die erste Wand die LoD2-Fassade sein.
+	var mitte := Vector3(-368.76,13.27,472.47)
+	var normal := Vector3(0.4282,0,-0.9037)
+	var wand := raum.intersect_ray(PhysicsRayQueryParameters3D.create(mitte+normal*4,mitte-normal))
+	if wand.is_empty() or mitte.distance_to(wand.position)>0.1:
+		printerr("Museumstraße 6: fehlende oder doppelte Front ",quelle)
+		ok = false
 	boden.free()
 	return ok
