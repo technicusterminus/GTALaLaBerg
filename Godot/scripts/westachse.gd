@@ -6,7 +6,7 @@ const ORTE := {
 		[Vector3(-465,10.8,505),Vector2(-0.57,0.82),3.95,"Katharinenstraße"],
 	],
 	Vector2i(-2,1): [
-		[Vector3(-985.2,24.9,799.0),Vector2(0.79,0.61),0.0,"Baum_Birke",5.2],
+		[Vector3(-991.5,24.9,794.4),Vector2(0.79,0.61),0.0,"Baum_Birke",5.2],
 		[Vector3(-557,11.7,609),Vector2(-0.75,0.66),9.5,"Baum_Birke",6.4],
 		[Vector3(-990,24.9,807.3),Vector2(-0.92,-0.39),8.6,"Danziger Platz"],
 	],
@@ -50,6 +50,8 @@ const ORTE := {
 func stelle(sektor: Node3D, k: Vector2i) -> void:
 	if not ORTE.has(k) or DisplayServer.get_name()=="headless":
 		return
+	if k in [Vector2i(-2,1),Vector2i(-3,1)]:
+		preload("res://scripts/danziger_haeuser.gd").new().stelle(sektor,k)
 	var achse := self
 	var baumwelt := sektor.get_tree()
 	await baumwelt.physics_frame

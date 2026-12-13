@@ -280,6 +280,7 @@ func _fuelle(k: Vector2i) -> void:
 	var arbeitsbeginn := Time.get_ticks_usec()
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
+	var am_platz := Rect2(x0,z0,ZELLE,ZELLE).intersects(Rect2(-1032,782,50,115))
 	var bei_klinik := Rect2(x0, z0, ZELLE, ZELLE).intersects(Rect2(-1640, 91, 44, 34))
 	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
 	if not tris.is_empty():
@@ -297,6 +298,8 @@ func _fuelle(k: Vector2i) -> void:
 				var y: float = treffer[0]
 				var hart = _hoehe(harte, p)
 				if hart != null and float(hart[0]) > y - 0.3:
+					continue
+				if am_platz and _hauszugang(p):
 					continue
 				if _gemalt_hart(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 					continue
@@ -324,6 +327,8 @@ func _fuelle(k: Vector2i) -> void:
 		var zahl := int(flaeche * stueck.get_area() / maxf(rect.get_area(), 0.01) * UNKRAUT * 3.0)
 		for i in mini(zahl, 300):
 			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
+			if am_platz and _hauszugang(p):
+				continue
 			if _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 				continue
 			var treffer = _hoehe([t], p)
@@ -400,6 +405,16 @@ func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, y: floa
 	var hoch := rng.randf_range(0.6, 1.2) * (0.6 if gemaeht else 1.25)
 	var breit := rng.randf_range(0.85, 1.25)
 	_lege(lagen, "gras", Transform3D(drehung.scaled(Vector3(breit, hoch, breit)), Vector3(p.x, y - 0.02, p.y)), farbe)
+
+
+# Die Platten liegen als Instanzen auf dem Rasen. Abstand zum jeweiligen
+# Mittelpunkt des Zugangs im lokalen Koordinatensystem der Hauswand.
+static func _hauszugang(p: Vector2) -> bool:
+	if p.y < 802.0:
+		var q := (p-Vector2(-989.8,783.86)).rotated(0.1565)
+		return absf(q.x-1.92)<1.02 and q.y>=0 and q.y<17.3
+	var r := (p-Vector2(-1027.8,894.83)).rotated(1.7288)
+	return minf(absf(r.x-5.47),absf(r.x-11.93))<1.45 and r.y>=0 and r.y<4.36
 
 
 func _lege(lagen: Dictionary, sorte: String, t: Transform3D, c: Color) -> void:

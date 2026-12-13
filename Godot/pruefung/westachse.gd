@@ -137,6 +137,17 @@ func _test() -> void:
 			vorher = y
 	print("WEG ",meter," PROBEN ",zahl," LUECKEN ",fehler," SPRUENGE>10cm ",spruenge," MAX ",maximum)
 	var platz_frei := _platz_pruefen(raum)
+	# Knick des äußeren Gehwegs vor den Wintergärten, quer und längs beprobt.
+	var abweichung := 0.0
+	for i in range(1,10):
+		for j in range(1,10):
+			var start := Vector3(-1020.78,25.04,895.69).lerp(Vector3(-1019.24,25.02,896.62),0.1*i)
+			var ende := Vector3(-1020.53,25.03,895.01).lerp(Vector3(-1018.75,25.01,895.31),0.1*i)
+			var p := start.lerp(ende,0.1*j)
+			var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP,1))
+			abweichung = maxf(abweichung,INF if hit.is_empty() else absf(hit.position.y-p.y))
+	print("GEHWEG Wintergärten 81 Proben, maximale Höhenabweichung ",abweichung)
+	platz_frei = platz_frei and abweichung < 0.008
 	boden.free()
 	stadt.free()
 	quit(0 if fehler==0 and spruenge==0 and platz_frei else 1)

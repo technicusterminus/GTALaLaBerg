@@ -414,6 +414,17 @@ static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3
 			start = j+3
 		frei.append_array(idx.slice(start))
 		if name == "Gehweg_332":
+			if int(e.index[0]) == -3:
+				# Gegenüber den Wintergärten endeten beide Gehwegstücke im Gras.
+				# Die vier offenen Kantenpunkte liegen auf verschiedenen Höhen.
+				var links := Vector3(-1020.78,25.04,895.69)
+				var rechts := Vector3(-1019.24,25.02,896.62)
+				var innen := Vector3(-1020.53,25.03,895.01)
+				var aussen := Vector3(-1018.75,25.01,895.31)
+				ergaenzt.append_array([links,innen,aussen,links,aussen,rechts])
+				var ab := Vector3.DOWN*0.14
+				ergaenzt.append_array([innen,links,links+ab,innen,links+ab,innen+ab,
+						rechts,aussen,aussen+ab,rechts,aussen+ab,rechts+ab])
 			for p in ergaenzt:
 				frei.append(pos.size())
 				pos.append(p)

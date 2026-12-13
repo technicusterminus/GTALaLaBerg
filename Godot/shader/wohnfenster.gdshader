@@ -3,6 +3,7 @@ uniform bool strukturglas = false;
 // Lokale Gegenansicht der Häuserzeile, 116 Grad vertikal, 16:9.
 // Der zweite Blick gehört zur gegenüberliegenden Seite im Wohnhof.
 uniform bool vorstadtglas = false;
+uniform float spiegelstaerke = 1.0;
 uniform bool wohnhof = false;
 uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D gegenueber : source_color, filter_linear_mipmap, repeat_disable;
@@ -51,7 +52,7 @@ void gegenlicht(vec3 blick, inout vec3 innen, inout vec3 schein) {
 	vec3 himmel = mix(vec3(0.055,0.091,0.059),vec3(0.49,0.67,0.83),smoothstep(-0.11,0.26,ray.y));
 	glas = mix(himmel,glas,anteil);
 	float fresnel = pow(1.0-cosinus,4.0);
-	float reflex = clamp(0.33+0.1*muster+0.51*fresnel+0.05*naesse,0.0,0.91);
+	float reflex = clamp(spiegelstaerke*(0.33+0.1*muster)+0.51*fresnel+0.05*naesse,0.0,0.91);
 	vec2 kante = min(scheibe,1.0-scheibe);
 	float saum = smoothstep(0.0,0.028,min(kante.x,kante.y));
 	innen *= (1.0-reflex)*mix(0.54,0.95,saum);

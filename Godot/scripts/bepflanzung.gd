@@ -204,6 +204,10 @@ func _baumkrone(mitte: Vector3, masse: Vector3, nadelbaum: bool) -> void:
 	var drehung := _zufall.randf() * TAU
 	var basis := Basis(Vector3.UP, drehung)
 	var wurzel := mitte - Vector3.UP * masse.y * 0.44
+	# Die importierte Linde stand innerhalb des Giebelhauses am Danziger Platz.
+	if mitte.distance_squared_to(Vector3(-998.249,27.643,781.805)) < 0.01:
+		wurzel = Vector3(-982.55,24.81,787.58)
+		mitte = wurzel + Vector3.UP * masse.y * 0.44
 	var name_art: String = ["Baum_Ahorn","Baum_Birke","Baum_Linde","Baum_Fichte"][art]
 	var modell := Moebel.modell(name_art)
 	if modell != null:
