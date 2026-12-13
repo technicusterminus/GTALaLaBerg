@@ -27,4 +27,19 @@ func _pruefe() -> void:
 			and not Gras.auf_fahrbahn(sektor, GRUENINSEL) \
 			and not Gras.auf_fahrbahn(sektor, SPUR + Vector3.UP * 5.0)
 	print("KLINIKZUFAHRT Asphalt, Grüninsel und Höhe ok=", ok)
+	# Keine neuen Aufträge starten, solange die letzte Grasfläche und die
+	# benachbarten Sektoren noch auf ihren nächsten Frame warten.
+	gras.set_process(false)
+	stadt.fokus = null
+	var frist := Time.get_ticks_msec() + 15000
+	while gras._zelle_im_aufbau or not stadt._in_arbeit.is_empty():
+		if Time.get_ticks_msec() >= frist:
+			printerr("KLINIKZUFAHRT Ladeaufträge noch aktiv")
+			ok = false
+			break
+		await process_frame
+	gras.queue_free()
+	stadt.queue_free()
+	kamera.queue_free()
+	await process_frame
 	quit(0 if ok else 1)

@@ -15,6 +15,8 @@ var _glas_dunkel := _material(Color("#213941"), 0.31, 0.21)
 var _sockel := _material(Color("#a4a8a7"), 0.85)
 var _blau := _material(Color("#226480"), 0.52)
 var _gelb := _material(Color("#dca82c"), 0.59)
+var _spiegel := ShaderMaterial.new()
+var _blech := _material(Color("#c2ced0"), 0.61, 0.16)
 
 
 func baue(sektor: Node3D) -> void:
@@ -23,10 +25,14 @@ func baue(sektor: Node3D) -> void:
 	detail.position = EINGANG
 	detail.rotation.y = ACHSE
 	sektor.add_child(detail)
+	_spiegel.shader = preload("res://shader/fassadenglas.gdshader")
+	_spiegel.set_shader_parameter("gegenblick", preload("res://texturen/gegenblick_klinikum.jpg"))
+	_spiegel.set_shader_parameter("aufnahme", detail.transform * Vector3(0, 5.3, -9.7))
+	_spiegel.set_shader_parameter("entfernung", 39.0)
+	_spiegel.set_shader_parameter("spiegelung", 0.125)
 	_verbindung(detail)
 	_eingang(detail)
-	# _dach(detail): das Atriumdach sass auf den alten Gebaeudehoehen und schwebte ueber dem
-	# echten (LoD2-)Klinikum; das echte Dach kommt jetzt aus den amtlichen Daten.
+	_oberbau(detail)
 	_schriftzug(detail)
 	_vorplatz(sektor)
 
@@ -38,6 +44,7 @@ func _verbindung(eltern: Node3D) -> void:
 		_quader(eltern, Vector3(x, 4.11, -3.0), Vector3(15.0, 2.68, 5.68), _glas)
 		_quader(eltern, Vector3(x, 5.52, -3.0), Vector3(15.25, 0.25, 6.00), _aluminium)
 		_quader(eltern, Vector3(x, 2.79, -5.86), Vector3(15.2, 0.16, 0.14), _metall)
+		_fensterglas(eltern, Vector3(x, 4.12, -5.845), Vector2(14.95, 2.55))
 		for i in 10:
 			var fenster_x := float(x) - 7.11 + i * 1.58
 			_quader(eltern, Vector3(fenster_x, 4.13, -5.85), Vector3(0.073, 2.60, 0.13), _aluminium)
@@ -56,63 +63,132 @@ func _eingang(eltern: Node3D) -> void:
 		_quader(eltern, Vector3(x, 1.48, -6.66), Vector3(0.078, 2.65, 0.08), _aluminium)
 	_quader(eltern, Vector3(0, 2.58, -6.67), Vector3(5.3, 0.065, 0.08), _aluminium)
 	_quader(eltern, Vector3(0, 3.20, -4.7), Vector3(13.15, 0.66, 8.24), _aluminium)
-	_quader(eltern, Vector3(0, 5.35, -4.32), Vector3(12.96, 3.58, 7.95), _glas)
+	_quader(eltern, Vector3(0, 5.35, -3.20), Vector3(12.96, 3.58, 5.70), _blech)
 	_quader(eltern, Vector3(0, 7.37, -4.95), Vector3(13.55, 0.25, 9.0), _aluminium)
 
 	var glasfront := Node3D.new()
 	glasfront.position = Vector3(0, 5.33, -8.82)
 	glasfront.rotation.x = -0.14
 	eltern.add_child(glasfront)
-	_quader(glasfront, Vector3.ZERO, Vector3(13.12, 3.76, 0.12), _glas)
+	_fensterglas(glasfront, Vector3.ZERO, Vector2(13.12, 3.76))
 	_quader(glasfront, Vector3(0, 1.41, -0.09), Vector3(13.07, 0.81, 0.10), _gelb)
-	_quader(glasfront, Vector3(0, -1.49, -0.10), Vector3(13.10, 0.69, 0.10), _blau)
-	for x in [-6.57, -4.35, -2.17, 0.0, 2.17, 4.35, 6.57]:
+	_quader(glasfront, Vector3(0, -1.49, -0.10), Vector3(13.10, 0.69, 0.10), _material(Color("#6895a0"), 0.48))
+	for x in [-6.57, -2.17, 2.17, 6.57]:
 		_quader(glasfront, Vector3(x, 0.0, -0.17), Vector3(0.075, 3.82, 0.12), _aluminium)
-	for y in [-1.87, -1.08, -0.57, 0.99, 1.88]:
+	for y in [-1.87, -1.08, 0.74, 0.99, 1.88]:
 		_quader(glasfront, Vector3(0, y, -0.16), Vector3(13.22, 0.075, 0.12), _aluminium)
 	for x in [-6.52, 6.52]:
 		_quader(eltern, Vector3(x, 6.83, -6.49), Vector3(0.11, 0.76, 4.49), _gelb)
 		_quader(eltern, Vector3(x, 2.91, -7.73), Vector3(0.16, 0.85, 0.19), _metall)
-	for x in [-2.1, 2.1]:
-		var oberlicht := _quader(eltern, Vector3(x, 7.57, -3.63), Vector3(1.12, 0.19, 0.93), _glas)
-		oberlicht.rotation.x = 0.13
+	_foyer(eltern)
 
 
-func _dach(eltern: Node3D) -> void:
-	# Flacher, geböschter Blechaufbau oberhalb der Hauptachse.
-	var netz := SurfaceTool.new()
-	netz.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var unten := [Vector3(-12.2, 0, -6.4), Vector3(12.2, 0, -6.4),
-			Vector3(12.2, 0, 6.4), Vector3(-12.2, 0, 6.4)]
-	var oben := [Vector3(-10.3, 2.65, -4.7), Vector3(10.3, 2.65, -4.7),
-			Vector3(10.3, 2.65, 4.7), Vector3(-10.3, 2.65, 4.7)]
+func _fensterglas(eltern: Node3D, ort: Vector3, masse: Vector2) -> void:
+	var scheibe := QuadMesh.new()
+	scheibe.size = masse
+	var fenster := _modell(eltern, scheibe, ort, _spiegel)
+	fenster.rotation.y = PI
+	fenster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _foyer(eltern: Node3D) -> void:
+	# Hinter dem Glas liegen die Galerie und der Handlauf, davor bleibt der Eingang frei.
+	var licht := _material(Color("#fff3dd"), 0.45)
+	licht.emission_enabled = true
+	licht.emission = Color("#fff1d8")
+	licht.emission_energy_multiplier = 0.83
+	var wand := _material(Color("#d3c6aa"), 0.8)
+	_quader(eltern, Vector3(0, 5.24, -6.09), Vector3(12.94, 3.37, 0.06), wand)
+	_quader(eltern, Vector3(0, 6.93, -7.44), Vector3(13, 0.10, 2.83), _blech)
+	for s: float in [-1.0, 1.0]:
+		_quader(eltern, Vector3(s * 6.48, 5.27, -7.45), Vector3(0.13, 3.5, 2.85), _blech)
+		_quader(eltern, Vector3(s * 4.32, 5.21, -6.9), Vector3(0.19, 3.45, 0.22), _blech)
+		_quader(eltern, Vector3(s * 5.23, 1.40, -5.6), Vector3(3.27, 2.8, 0.55), _sockel)
+		_quader(eltern, Vector3(s * 5.23, 1.52, -5.91), Vector3(2.78, 1.10, 0.08), _glas_dunkel)
+	for i in 5:
+		var x := (i - 2) * 2.52
+		_quader(eltern, Vector3(x, 5.24, -6.14), Vector3(1.74, 1.83, 0.08), _metall)
+		_quader(eltern, Vector3(x, 5.24, -6.20), Vector3(1.60, 1.68, 0.06), _glas_dunkel)
+		_quader(eltern, Vector3(x, 5.24, -6.24), Vector3(0.06, 1.68, 0.06), _blech)
+		_quader(eltern, Vector3(x, 6.75, -7.22), Vector3(1.70, 0.075, 0.25), licht)
+		_quader(eltern, Vector3(x, 4.21, -8.0), Vector3(0.05, 1.30, 0.05), _aluminium)
+	_quader(eltern, Vector3(0, 4.85, -8.0), Vector3(12.96, 0.06, 0.06), _aluminium)
+	_fensterglas(eltern, Vector3(0, 1.37, -6.64), Vector2(5.21, 2.42))
+	for s: float in [-1.0, 1.0]:
+		_quader(eltern, Vector3(s * 1.97, 1.44, -6.70), Vector3(0.54, 0.75, 0.025), _blech)
+		_quader(eltern, Vector3(s * 1.97, 1.64, -6.72), Vector3(0.54, 0.19, 0.025), _blau)
+		_quader(eltern, Vector3(s * 2.68, 1.59, -6.77), Vector3(0.074, 1.78, 0.06), licht)
+		_quader(eltern, Vector3(s * 0.65, 1.13, -6.68), Vector3(1.23, 0.052, 0.022), _blech)
+	_quader(eltern, Vector3(0, 2.69, -6.79), Vector3(2.68, 0.23, 0.05), _blech)
+	_text(eltern, "Haupteingang", Vector3(0, 2.69, -6.83), 48, 0.0038)
+
+
+# Aufriss nach dem Titelbild der Umwelterklärung 2025 des Klinikums Landsberg.
+# Der zurückversetzte obere Gebäuderiegel trägt Schriftzug und Blechdach.
+func _oberbau(eltern: Node3D) -> void:
+	_quader(eltern, Vector3(0, 8.61, -1.17), Vector3(43.74, 6.12, 8.8), _blech)
+	_quader(eltern, Vector3(0, 11.72, -1.17), Vector3(43.94, 0.16, 8.98), _metall)
+	var rahmen: Array[Transform3D] = []
+	var glas: Array[Transform3D] = []
+	var fuge: Array[Transform3D] = []
+	var ocker: Array[Transform3D] = []
+	for i in 26:
+		var x := (i - 12.5) * 1.65
+		for reihe in 3:
+			if absf(x) < 3.6 or (reihe == 0 and absf(x) < 6.7):
+				continue
+			var y := 6.5 + reihe * 2.02
+			var b := 1.05 if reihe == 2 else 1.51
+			var h := 1.48 if reihe == 2 else 1.04
+			rahmen.append(Transform3D(Basis.from_scale(Vector3(b + 0.11, h + 0.12, 0.08)), Vector3(x,y,-5.59)))
+			glas.append(Transform3D(Basis.from_scale(Vector3(b, h, 0.07)), Vector3(x,y,-5.65)))
+			if reihe == 2:
+				rahmen.append(Transform3D(Basis.from_scale(Vector3(b,0.047,0.046)),Vector3(x,y+0.30,-5.69)))
+			elif i % 3 == 1:
+				ocker.append(Transform3D(Basis.from_scale(Vector3(0.22,h,0.05)),Vector3(x+0.62,y,-5.69)))
+	for i in 17:
+		fuge.append(Transform3D(Basis.from_scale(Vector3(43.72,0.015,0.022)),Vector3(0,5.73+i*0.36,-5.572)))
+	var modell := Brueckenmodell.new()
+	modell._sammelnetz(eltern, rahmen, _material(Color("#eef0ea"),0.49))
+	modell._sammelnetz(eltern, glas, _glas)
+	modell._sammelnetz(eltern, fuge, _sockel)
+	modell._sammelnetz(eltern, ocker, _gelb)
+	# Vier ebene, an der Fassade ausgerichtete Dachflächen mit durchgehender Traufe.
+	var dach := SurfaceTool.new()
+	dach.begin(Mesh.PRIMITIVE_TRIANGLES)
+	dach.set_smooth_group(-1)
+	var traufe := PackedVector3Array()
+	var first := PackedVector3Array()
+	for ecke: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		traufe.append(Vector3(ecke.x * 6.70, 11.78, ecke.y * 4.36))
+		first.append(Vector3(ecke.x * 5.47, 13.78, ecke.y * 3.54))
 	for i in 4:
 		var j := (i + 1) % 4
-		for punkt in [unten[i], oben[i], unten[j], unten[j], oben[i], oben[j]]:
-			netz.set_smooth_group(-1)
-			netz.add_vertex(punkt)
-	for i in [0, 2, 1, 0, 3, 2]:
-		netz.set_smooth_group(-1)
-		netz.add_vertex(oben[i])
-	netz.generate_normals()
-	_modell(eltern, netz.commit(), Vector3(0.35, 14.96, 7.25), _metall)
-	_quader(eltern, Vector3(-5.23, 17.81, 7.7), Vector3(0.73, 1.02, 0.91), _aluminium)
-	_quader(eltern, Vector3(5.40, 17.66, 9.3), Vector3(1.85, 0.62, 1.13), _aluminium)
+		for punkt in [traufe[i], traufe[j], first[j], traufe[i], first[j], first[i]]:
+			dach.add_vertex(punkt)
+	for i in [0, 1, 2, 0, 2, 3]:
+		dach.add_vertex(first[i])
+	dach.generate_normals()
+	_modell(eltern, dach.commit(), Vector3(0, 0, -1.17), _metall)
 
 
-## Auf der Dachkante des echten (LoD2-)Klinikums: Eingangsbau rund 5,1 m hoch, Flachdach.
 func _schriftzug(eltern: Node3D) -> void:
-	var platte := _material(Color("#9baab6"), 0.75)
-	_quader(eltern, Vector3(0, 6.66, -0.08), Vector3(8.2, 3.16, 0.20), platte)
-	_text(eltern, "Klinikum", Vector3(0.64, 6.96, -0.20), 66, 0.024)
-	_text(eltern, "Landsberg am Lech", Vector3(0.66, 5.84, -0.205), 44, 0.016)
+	_text(eltern, "Klinikum", Vector3(0.47, 9.51, -5.64), 76, 0.014)
+	_text(eltern, "Landsberg am Lech", Vector3(0.47, 8.84, -5.64), 56, 0.0086)
 	var emblem := CylinderMesh.new()
-	emblem.top_radius = 0.34
-	emblem.bottom_radius = 0.34
-	emblem.height = 0.080
-	emblem.radial_segments = 20
-	var punkt := _modell(eltern, emblem, Vector3(-3.31, 6.79, -0.22), _gelb)
+	emblem.top_radius = 0.33
+	emblem.bottom_radius = 0.33
+	emblem.height = 0.094
+	emblem.radial_segments = 28
+	var punkt := _modell(eltern, emblem, Vector3(1.62, 10.74, -5.67), _gelb)
 	punkt.rotation.x = PI * 0.5
+	var bogen: Array[Transform3D] = []
+	for i in 10:
+		var winkel := 0.08 + 0.128 * i
+		var radial := Vector3(cos(winkel), sin(winkel), 0)
+		var form := Basis(Vector3.BACK, winkel) * Basis.from_scale(Vector3(0.22, 0.13, 0.09))
+		bogen.append(Transform3D(form, punkt.position + radial * 0.77))
+	Brueckenmodell.new()._sammelnetz(eltern, bogen, _blau)
 
 
 func _vorplatz(sektor: Node3D) -> void:

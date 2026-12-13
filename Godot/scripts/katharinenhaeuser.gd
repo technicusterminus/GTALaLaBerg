@@ -31,7 +31,7 @@ func stelle(eltern: Node3D) -> void:
 		_rohr(breite * 0.47, 4.5)
 		_abschliessen()
 	for farbe: String in _gesamt:
-		_modell._sammelnetz(gruppe, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
+		_modell._sammelnetz(gruppe, _gesamt[farbe], _material_front(farbe))
 	_gesamt.clear()
 
 func _wohnhaus(b: float, nummer: int) -> void:
@@ -109,7 +109,27 @@ const ALU := "#a5a59c"
 const GEHWEG := 0.217
 
 
+var _vitrinenglas := ShaderMaterial.new()
+
+
+func _material_front(farbe: String) -> Material:
+	if farbe == "Wohnfenster":
+		return _fenstermaterial()
+	if farbe == HOLZ or farbe == "#96643d":
+		var holz := ShaderMaterial.new()
+		holz.shader = preload("res://shader/ladenholz.gdshader")
+		holz.set_shader_parameter("lasur", Color(farbe))
+		return holz
+	if farbe == ALU:
+		return Brueckenmodell._material(ALU, 0.37, 0.54)
+	return _ton(farbe)
+
+
 func _laden(b: float) -> void:
+	_vitrinenglas.shader = preload("res://shader/fassadenglas.gdshader")
+	_vitrinenglas.set_shader_parameter("gegenblick", preload("res://texturen/gegenblick_katharinenstrasse.jpg"))
+	_vitrinenglas.set_shader_parameter("spiegelung", 0.115)
+	_vitrinenglas.set_shader_parameter("aufnahme", _haus.to_global(Vector3(-0.23, 1.45, 2.2)))
 	for x: float in [-b * 0.29, 0.0, b * 0.29]:
 		_fenster(x, 3.62, 0.84, 1.12, "#f3e5d5", 3, HOLZ)
 		for s: float in [-1.0, 1.0]:
@@ -132,11 +152,20 @@ func _laden(b: float) -> void:
 	_vorplatz(MITTE, BREITE)
 	_markisendach(MITTE, BREITE)
 	_werbetafel(druck)
+	var licht := OmniLight3D.new()
+	licht.position = Vector3(MITTE, 2.04, 1.23)
+	licht.light_color = Color("#ffdfa9")
+	licht.light_energy = 0.42
+	licht.omni_range = 2.78
+	licht.distance_fade_enabled = true
+	licht.distance_fade_begin = 25.0
+	licht.distance_fade_length = 12.0
+	_haus.add_child(licht)
 
 	var papier := StandardMaterial3D.new()
 	papier.albedo_texture = preload("res://texturen/lechfinanz.png")
 	papier.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	papier.roughness = 0.8
+	papier.roughness = 0.65
 	druck.generate_normals()
 	var motive := _modell._modell(_haus, druck.commit(), papier)
 	motive.name = "Werbetafel, Plakate und Prospekte"
@@ -179,6 +208,7 @@ func _eingang(x: float, b: float) -> void:
 	_kasten(Vector3(x, 1.14, 0.45), Vector3(b, 2.26, 0.08), HOLZ)
 	for s: float in [-1.0, 1.0]:
 		_kasten(Vector3(x + s * 0.30, 1.15, 0.5), Vector3(0.52, 1.98, 0.035), "#445251")
+		_glastafel(Vector3(x + s * 0.30, 1.18, 0.52), Vector2(0.52, 1.91))
 	_leiste(x, 1.76, b - 0.1, 0.08, 0.53, HOLZ)
 	_kasten(Vector3(x - 0.11, 1.04, 0.58), Vector3(0.03, 0.22, 0.04), "#b69b71")
 	_kasten(Vector3(x, GEHWEG + 0.016, 0.64), Vector3(b, 0.045, 0.44), ALU)
@@ -205,8 +235,42 @@ func _ladenfenster(druck: SurfaceTool, x: float, b: float, rechts: bool) -> void
 		_kasten(Vector3(x, 0.65, 0.54), Vector3(1.76, 0.30, 0.17), HOLZ)
 		_prospekte(druck, Vector3(x - 0.03, 0.80, 0.55), [1, 2, 4, 3, 0, 5], 0.265)
 		_prospekte(druck, Vector3(x + 0.08, 0.51, 0.735), [3, 0, 5, 1, 2], 0.28)
-	_polygon(PackedVector2Array([Vector2(x - rand, 0.46), Vector2(x + rand, 0.46),
-			Vector2(x + rand, 2.23), Vector2(x - rand, 2.23)]), 0.802, _glas())
+	_glastafel(Vector3(x, 1.345, 0.802), Vector2(b - 0.082, 1.69))
+	# Gummidichtungen und schmale Metallprofile unter den Holzrahmen.
+	for s: float in [-1.0, 1.0]:
+		_kasten(Vector3(x + s * (rand - 0.05), 1.345, 0.808), Vector3(0.018, 1.69, 0.018), "#292822")
+	_kasten(Vector3(x, 0.48, 0.855), Vector3(b, 0.022, 0.055), ALU)
+	_schaufensterlicht(x, b)
+
+
+func _glastafel(ort: Vector3, masse: Vector2) -> void:
+	var scheibe := QuadMesh.new()
+	scheibe.size = masse
+	var glas := _modell._modell(_haus, scheibe, _vitrinenglas)
+	glas.position = ort
+	glas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _schaufensterlicht(x: float, b: float) -> void:
+	# Indirektes Licht unter dem Sturz, auf die Drucksachen gerichtet.
+	var band := _ton("#fff0cf")
+	band.emission_enabled = true
+	band.emission = Color("#ffe3a8")
+	band.emission_energy_multiplier = 1.45
+	_modell._quader(_haus, Vector3(x, 2.165, 0.675), Vector3(b - 0.18, 0.022, 0.065), band)
+	var spot := SpotLight3D.new()
+	spot.position = Vector3(x, 2.12, 0.925)
+	spot.rotation.x = -1.26
+	spot.light_color = Color("#ffdea7")
+	spot.light_energy = 0.93
+	spot.spot_angle = 68.0
+	spot.spot_angle_attenuation = 1.25
+	spot.spot_range = 2.45
+	spot.spot_attenuation = 0.68
+	spot.distance_fade_enabled = true
+	spot.distance_fade_begin = 25.0
+	spot.distance_fade_length = 12.0
+	_haus.add_child(spot)
 
 
 func _prospekte(druck: SurfaceTool, fuss: Vector3, folge: Array, abstand: float) -> void:
