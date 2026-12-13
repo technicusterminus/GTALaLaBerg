@@ -73,6 +73,24 @@ func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Arr
 			_kuebel(wurzel, ort, i)
 	if DisplayServer.get_name() == "headless":
 		return
+	if k == Klinikum.SEKTOR:
+		# Niedrige Stauden bleiben innerhalb der Sitzkante des Hochbeets.
+		_zufall.seed = 4169
+		for i in 64:
+			var radius := _zufall.randf_range(0.37, 1.24)
+			var p := Klinikum.VORPLATZ + Vector3.UP * 0.31 + Vector3.RIGHT.rotated(Vector3.UP, i * 2.4) * radius
+			_gras(p, _zufall.randf_range(0.18, 0.38))
+			_bluete(p, _zufall.randf_range(0.27, 0.49), BLUETEN[0])
+	# Schmale, beschattete Beete zwischen Hauswand und Gartenzaun.
+	if _im_sektor(Vector3(-407, 9.75, 404), k, groesse):
+		_zufall.seed = 2123
+		for i in 28:
+			var links := i < 18
+			var a := Vector3(-406.165, 9.78, 401.835) if links else Vector3(-408.28, 9.85, 406.015)
+			var x := _zufall.randf_range(0.07,2.48) if links else _zufall.randf_range(-0.24,0.88)
+			var punkt := a + Vector3(x,0,_zufall.randf_range(0.88,1.32)).rotated(Vector3.UP,-2.039)
+			_gras(punkt, _zufall.randf_range(0.32, 0.71))
+			_bluete(punkt, _zufall.randf_range(0.64, 1.04), BLUETEN[2 if links else 0])
 	for ort: Vector3 in KLINIKUM:
 		if _im_sektor(ort, k, groesse):
 			_zufall.seed = hash(ort)

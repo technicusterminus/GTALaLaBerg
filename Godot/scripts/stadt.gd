@@ -575,6 +575,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 			instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if k == Vector2i(-4,-1) and material.shader == SHADER_RAND:
 			instanz.set_instance_shader_parameter("garagenhof",true)
+		if k == Klinikum.SEKTOR and material.shader == SHADER_RAND and meta_art in ["Ground", "Gehweg", "Sidewalk", "Road", "Plaza"]:
+			instanz.set_instance_shader_parameter("klinikplatz", true)
 		instanz.visibility_range_end = SICHTWEITE
 		wurzel.add_child(instanz)
 	for block: Gebaeudegruppe in d.bloecke.values():

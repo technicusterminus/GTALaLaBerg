@@ -28,7 +28,8 @@ func stelle(eltern: Node3D) -> void:
 			_fries(breite)
 		_dach(breite)
 		_leiste(0.0, 4.49, breite, 0.16, 0.43, "#e7dfcd" if nummer != 25 else "#e3b198")
-		_rohr(breite * 0.47, 4.5)
+		if nummer != 23:
+			_rohr(breite * (-0.485 if nummer == 21 else 0.47), 4.5)
 		_abschliessen()
 	for farbe: String in _gesamt:
 		_modell._sammelnetz(gruppe, _gesamt[farbe], _material_front(farbe))
@@ -38,23 +39,107 @@ func _wohnhaus(b: float, nummer: int) -> void:
 	_leiste(0.0, 2.40, b, 0.11, 0.42, "#eee9dc")
 	for x: float in [-b * 0.24, b * 0.20]:
 		_fenster(x, 3.43, 1.08, 1.45, "#f0ede3", 3, "#f1eee5")
-	var tuer := b * 0.29
-	_portal(tuer, 2.15, 1.04, 0.30 if nummer == 21 else 0.04, "#634231", "#ede6d6", true)
-	_schrift(str(nummer), Vector3(tuer - 0.74, 2.10, 0.49), 0.004, "#383a35")
-	var fenster_x := -b * 0.23
-	_fenster(fenster_x, 1.32, 1.14, 1.31, "#eae7d9", 2)
-	if nummer == 21:
 		for s: float in [-1.0, 1.0]:
-			_kasten(Vector3(fenster_x + s * 0.285, 1.32, 0.55), Vector3(0.55, 1.30, 0.06), "#71503d")
-			for i in 4:
-				_kasten(Vector3(fenster_x + s * 0.285, 0.84 + i * 0.31, 0.59), Vector3(0.49, 0.025, 0.025), "#583e31")
-	else:
-		_kasten(Vector3(fenster_x - 0.68, 1.32, 0.53), Vector3(0.29, 1.31, 0.05), "#64745a")
-		for i in 7:
-			_kasten(Vector3(fenster_x - 0.68, 0.78 + i * 0.18, 0.56), Vector3(0.29, 0.018, 0.02), "#485e49")
+			_kasten(Vector3(x+s*0.51,3.43,0.50),Vector3(0.054,1.45,0.055),"#f1eee5")
+			_kasten(Vector3(x,3.43+s*0.70,0.50),Vector3(1.06,0.052,0.055),"#f1eee5")
+		_kasten(Vector3(x,2.67,0.523),Vector3(1.27,0.033,0.132),ALU)
+	# Ortsaufnahme Katharinenstr. 21–23 Landsberg: beide Türen links.
+	var tuer := -b * 0.20 if nummer == 21 else -b * 0.28
+	var fenster_x := b * 0.265 if nummer == 21 else b * 0.17
 	if nummer == 21:
-		_kasten(Vector3(tuer - 0.72, 0.95, 0.50), Vector3(0.29, 0.38, 0.10), "#d7d8d2")
-		_kasten(Vector3(tuer - 0.72, 1.07, 0.56), Vector3(0.21, 0.025, 0.01), "#4b4d4a")
+		var rohr := -b * 0.485
+		_stab(Vector3(rohr,0.44,0.43),Vector3(rohr+0.14,0.29,0.55),0.078,"#766a59")
+		_stab(Vector3(rohr+0.14,0.30,0.55),Vector3(rohr+0.14,-0.08,0.55),0.09,"#766a59")
+	_haustuer(tuer, nummer)
+	_vorgarten(b, tuer, nummer)
+	if nummer == 21:
+		_kasten(Vector3(fenster_x, 1.31, 0.40), Vector3(1.54, 1.34, 0.11), "#403631")
+		for i in 3:
+			var x := fenster_x + (i - 1) * 0.49
+			for j in 11:
+				var ton := HOLZ if (j + i * 3) % 4 != 0 else "#674635"
+				_kasten(Vector3(x, 0.73 + j * 0.117, 0.49), Vector3(0.478, 0.110, 0.068), ton)
+			for y: float in [0.87,1.76]:
+				_kasten(Vector3(x, y, 0.53), Vector3(0.38, 0.035, 0.018), "#544d40")
+				_kasten(Vector3(x-0.19, y, 0.546), Vector3(0.04, 0.07, 0.025), ALU)
+		_leiste(fenster_x,0.63,1.60,0.055,0.50,ALU)
+	else:
+		_fenster(fenster_x, 1.27, 1.02, 1.18, "#eae7d9", 2)
+		for s: float in [-1.0, 1.0]:
+			for i in 10:
+				_kasten(Vector3(fenster_x+s*0.75, 0.73+i*0.12, 0.54), Vector3(0.46,0.113,0.058), "#768964")
+			for y: float in [0.85,1.66]:
+				_kasten(Vector3(fenster_x+s*0.57,y,0.581), Vector3(0.16,0.03,0.018), "#485e49")
+	# Schneefang vor der untersten Ziegelreihe und Konsolen an der Traufe.
+	_stab(Vector3(-b*0.5,4.87,-0.03),Vector3(b*0.5,4.87,-0.03),0.077,"#61554c")
+	for i in 4:
+		var x := b * (i - 1.5) * 0.24
+		_stab(Vector3(x,4.87,-0.03),Vector3(x,4.68,0.18),0.044,ALU)
+
+
+func _haustuer(x: float, nr: int) -> void:
+	var bogen := 0.14 if nr == 21 else 0.0
+	var holz := "#a76134" if nr == 21 else "#644937"
+	_polygon(_bogenform(x,1.04,2.21,bogen,0.04),0.501,_ton("#594335"))
+	_polygon(_bogenform(x,0.90,2.14,bogen,0.07),0.515,_ton(holz))
+	var breite := 0.22 if nr == 21 else 0.57
+	var h := 0.58 if nr == 21 else 0.92
+	_kasten(Vector3(x,1.55,0.533),Vector3(breite+0.066,h+0.065,0.037),HOLZ)
+	_kasten(Vector3(x,1.55,0.562),Vector3(breite,h,0.021),"#415355")
+	_glastafel(Vector3(x,1.55,0.576),Vector2(breite,h))
+	_kasten(Vector3(x-0.36,1.04,0.535),Vector3(0.058,0.21,0.03),ALU)
+	_kasten(Vector3(x-0.305,1.09,0.592),Vector3(0.168,0.035,0.069),ALU)
+	for y: float in [0.23,0.89]:
+		_leiste(x,y,0.69,0.028,0.477,HOLZ)
+	for s: float in [-1.0, 1.0]:
+		_kasten(Vector3(x+s*0.34,0.56,0.53),Vector3(0.027,0.67,0.022),HOLZ)
+		_kasten(Vector3(x+s*(breite*0.5+0.034),1.55,0.555),Vector3(0.034,h+0.093,0.03),HOLZ)
+	var schild := Vector3(x + (-0.80 if nr==21 else 0.68),2.065,0.47)
+	_kasten(schild,Vector3(0.178,0.142,0.027),"#e3dfd7")
+	_kasten(schild+Vector3.BACK*0.018,Vector3(0.163,0.129,0.014),"#25324a")
+	_schrift(str(nr),schild+Vector3.BACK*0.029,0.00225,"#fff8e9")
+	if nr == 21:
+		_kasten(Vector3(x-0.75,1.14,0.50),Vector3(0.29,0.39,0.10),"#d7d8d2")
+		_kasten(Vector3(x-0.75,1.27,0.56),Vector3(0.21,0.027,0.02),"#4b4d4a")
+		_kasten(Vector3(x-0.75,0.95,0.57),Vector3(0.38,0.097,0.12),ALU)
+
+
+func _vorgarten(b: float, tuer: float, nr: int) -> void:
+	var boden := -0.035 if nr == 21 else 0.036
+	for i in 4:
+		for j in 3:
+			var p := Vector3(tuer+(j-1)*0.46,boden+0.012*i,0.65+i*0.355)
+			_kasten(p,Vector3(0.455,0.115,0.35),"#ada79a" if (i+j)%3 else "#b6b0a6")
+	_kasten(Vector3(tuer,0.058,0.54),Vector3(1.10,0.14,0.29),"#87857b")
+	var l := -0.06 if nr == 21 else -0.36
+	var r := b*0.5 - 0.015
+	var pos := Vector3((l+r)*0.5,boden,1.56)
+	# Kies unter den Läden, mit einer schmalen Einfassung an der Hauswand.
+	_kasten(Vector3(pos.x,boden+0.01,1.01),Vector3(r-l,0.105,1.09),"#89806b")
+	_kasten(Vector3(pos.x,boden+0.07,0.56),Vector3(r-l,0.048,0.19),"#716c60")
+	_kasten(pos+Vector3.UP*0.085,Vector3(r-l,0.31,0.20),"#716c60")
+	for y: float in [0.38,0.84]:
+		_kasten(pos+Vector3.UP*y,Vector3(r-l,0.07,0.065),"#544432")
+	var zahl := roundi((r-l)/0.145)
+	for i in zahl:
+		var x := l + (i+0.5)*(r-l)/zahl
+		var h := 0.75+0.012*sin(i*4.7)
+		_kasten(Vector3(x,boden+0.24+h*0.5,1.627),Vector3((r-l)/zahl-0.016,h,0.047),
+				"#674635" if i%4==0 else "#64513e")
+		_kasten(Vector3(x,boden+0.84,1.654),Vector3(0.014,0.014,0.009),ALU)
+	var zaun := StaticBody3D.new()
+	zaun.name = "Gartenzaun"
+	var kollision := CollisionShape3D.new()
+	var form := BoxShape3D.new()
+	form.size = Vector3(r-l,1.0,0.20)
+	kollision.shape = form
+	zaun.add_child(kollision)
+	zaun.position = pos + Vector3.UP*0.5
+	_haus.add_child(zaun)
+	if nr == 23:
+		preload("res://scripts/liguster.gd").pflanze(_haus,Vector3(1.22,0.06,1.10),
+				Vector3(1.94,0.08,1.10),1.87,0.74,Color("#406739"))
+
 
 func _fries(b: float) -> void:
 	# Flache Dreiecksornamente unmittelbar unter der Traufe.
@@ -115,7 +200,7 @@ var _vitrinenglas := ShaderMaterial.new()
 func _material_front(farbe: String) -> Material:
 	if farbe == "Wohnfenster":
 		return _fenstermaterial()
-	if farbe == HOLZ or farbe == "#96643d":
+	if farbe in [HOLZ, "#96643d", "#674635", "#64513e", "#768964"]:
 		var holz := ShaderMaterial.new()
 		holz.shader = preload("res://shader/ladenholz.gdshader")
 		holz.set_shader_parameter("lasur", Color(farbe))

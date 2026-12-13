@@ -115,6 +115,16 @@ func _berechne() -> void:
 func _merke(p: Vector3, rechts: Vector3, seite: float, abstand: float, art: String,
 		richtung: Vector3) -> void:
 	var ort := p + rechts * seite * abstand
+	# Keine zufälligen Vorgärten, Obstbäume oder Zäune in der Klinikvorfahrt.
+	if art != "lampen" and Klinikum.auf_vorplatz(ort):
+		return
+	# Der schmale Gehweg und die beiden handgebauten Vorgärten der Nr. 21 und 23.
+	if art in ["baeume", "obst", "buesche", "zaeune"]:
+		var a := Vector2(-404.96, 399.45)
+		var b := Vector2(-409.19, 407.81)
+		var weg := (Vector2(ort.x, ort.z) - a).rotated(-(b - a).angle())
+		if weg.x > -0.35 and weg.x < a.distance_to(b) and weg.y > 0 and weg.y < 4.2:
+			return
 	if preload("res://scripts/rueckweg.gd").im_lichtraum(ort,HALBBREITE[art]):
 		return
 	var profil: Dictionary = stadt.eintrag_fuer(p).get("karolinenbruecke",{})

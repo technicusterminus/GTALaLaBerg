@@ -319,6 +319,13 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 	for b: Array in stadt.baeume_von(k):
 		var t: float = b[4]
 		var stammfuss := Vector3(b[0], b[1] - 0.15, b[2])
+		if k == Klinikum.SEKTOR:
+			# Baum auf der Insel zentrieren und die Fichte aus dem Glasfoyer ins Seitenbeet rücken.
+			if stammfuss.distance_to(Klinikum.VORPLATZ) < 1.0:
+				stammfuss = Klinikum.VORPLATZ
+				t = 0.22
+			elif stammfuss.distance_to(Vector3(-1608.6, 28.05, 113.3)) < 0.35:
+				stammfuss = Klinikum.EINGANG + Vector3(10.25, -0.28, -12.8).rotated(Vector3.UP, Klinikum.ACHSE)
 		# Der Import setzte eine Fichte auf den Fußgängersteg über dem Schulhalt.
 		if k==Vector2i(-2,-1) and Vector2(stammfuss.x,stammfuss.z).distance_to(Vector2(-564.6,-471.6))<0.12:
 			stammfuss=Vector3(-577.0,15.36,-486.0)

@@ -6,6 +6,7 @@ render_mode cull_disabled;
 #include "res://shader/garagenasphalt.gdshaderinc"
 
 uniform vec3 farbe = vec3(0.4);
+instance uniform bool klinikplatz = false;
 instance uniform bool garagenhof = false;
 uniform float rauheit = 0.86;
 uniform bool oben = false;
@@ -411,6 +412,34 @@ void vertex() {
 	}
 }
 
+// Durchlaufender Verband über die einzelnen importierten Gehweg- und Straßendreiecke.
+// Lokale Achsen folgen der Klinikfront, Ursprung am Baum in der Wendeschleife.
+vec3 vorfahrt(vec3 alt, vec2 ort) {
+	vec2 d = ort - vec2(-1627.25,109.0);
+	vec2 p = vec2(dot(d,vec2(0.94860,-0.31646)),dot(d,vec2(0.31646,0.94860)));
+	float r = length(p);
+	float rand = min(min(p.x + 8.3, 21.35-p.x),min(p.y+8.05,10.8-p.y));
+	if (rand < 0.0) { return alt; }
+	float bogen = abs(r - 5.9);
+	bool fahrspur = (p.y > 0.0 && bogen < 2.0) || (p.y <= 0.0 && abs(abs(p.x)-5.9) < 2.0);
+	bool band = abs(bogen-2.0) < 0.15 && p.y > 0.0;
+	if (p.y <= 0.0) { band = abs(abs(abs(p.x)-5.9)-2.0)<0.15; }
+	vec2 mass = fahrspur ? vec2(0.25,0.14) : vec2(0.46,0.31);
+	vec2 raster = p / mass;
+	raster.x += 0.5 * mod(floor(raster.y),2.0);
+	vec2 kante = (0.5 - abs(fract(raster)-0.5))*mass;
+	float f = min(kante.x,kante.y);
+	float pixel = max(0.001,length(fwidth(p))*0.36);
+	float fuge = (1.0-smoothstep(0.002-pixel,0.005+pixel,f))*min(1.0,0.012/pixel);
+	float ton = hash21(floor(raster));
+	vec3 stein = fahrspur ? vec3(0.163,0.159,0.151) : vec3(0.34,0.321,0.286);
+	if (band || (r>2.92 && r<3.20)) { stein = vec3(0.48,0.47,0.425); }
+	stein *= 0.87 + 0.22*ton + 0.11*(wert(p*1.6)-0.5);
+	stein *= 1.0-0.52*fuge;
+	stein *= 0.78+0.22*smoothstep(2.9,3.55,r);
+	return mix(alt,stein,smoothstep(0.0,0.32,rand));
+}
+
 void fragment() {
 	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
 	vec3 n = normalize(cross(dFdx(blickposition), dFdy(blickposition)));
@@ -625,6 +654,9 @@ void fragment() {
 			rau = mix(rau,0.92,hofanteil);
 			glanz = mix(glanz,0.14,hofanteil);
 		}
+	}
+	if (klinikplatz && welt.y>27.3 && welt.y<29.1 && abs(wn.y)>0.60) {
+		c = vorfahrt(c,welt.xz);
 	}
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);

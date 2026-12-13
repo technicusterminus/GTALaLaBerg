@@ -19,6 +19,11 @@ var _spiegel := ShaderMaterial.new()
 var _blech := _material(Color("#c2ced0"), 0.61, 0.16)
 
 
+static func auf_vorplatz(ort: Vector3) -> bool:
+	var p := (Vector2(ort.x, ort.z) - Vector2(EINGANG.x, EINGANG.z)).rotated(ACHSE)
+	return Rect2(-17.0, -25.0, 32.0, 19.0).has_point(p)
+
+
 func baue(sektor: Node3D) -> void:
 	var detail := Node3D.new()
 	detail.name = "KlinikumHaupteingang"
@@ -34,11 +39,13 @@ func baue(sektor: Node3D) -> void:
 	_eingang(detail)
 	_oberbau(detail)
 	_schriftzug(detail)
-	_vorplatz(sektor)
+	_vorplatz(detail)
 
 
 func _verbindung(eltern: Node3D) -> void:
 	# Glasgalerien links und rechts vom vorspringenden Atrium.
+	var sockelfenster: Array[Transform3D] = []
+	var profile: Array[Transform3D] = []
 	for x in [-14.4, 14.4]:
 		_quader(eltern, Vector3(x, 1.35, -2.65), Vector3(15.0, 2.75, 5.45), _sockel)
 		_quader(eltern, Vector3(x, 4.11, -3.0), Vector3(15.0, 2.68, 5.68), _glas)
@@ -49,9 +56,22 @@ func _verbindung(eltern: Node3D) -> void:
 			var fenster_x := float(x) - 7.11 + i * 1.58
 			_quader(eltern, Vector3(fenster_x, 4.13, -5.85), Vector3(0.073, 2.60, 0.13), _aluminium)
 			if i < 9:
-				_quader(eltern, Vector3(fenster_x + 0.78, 1.48, -5.41),
-						Vector3(1.23, 0.98, 0.07), _glas_dunkel)
+				var p := Vector3(fenster_x + 0.78, 1.48, -5.45)
+				sockelfenster.append(Transform3D(Basis.from_scale(Vector3(1.23, 0.98, 0.07)), p))
+				profile.append(Transform3D(Basis.from_scale(Vector3(1.34, 1.09, 0.08)), p + Vector3.BACK * 0.046))
+				profile.append(Transform3D(Basis.from_scale(Vector3(0.044, 1.03, 0.05)), p + Vector3.FORWARD * 0.058))
+				profile.append(Transform3D(Basis.from_scale(Vector3(1.38, 0.049, 0.22)), p + Vector3.DOWN * 0.52))
 		_quader(eltern, Vector3(x, 4.52, -5.86), Vector3(15.0, 0.058, 0.13), _aluminium)
+	var modell := Brueckenmodell.new()
+	modell._sammelnetz(eltern, sockelfenster, _stationsglas())
+	modell._sammelnetz(eltern, profile, _aluminium)
+
+
+func _stationsglas() -> ShaderMaterial:
+	var glas := ShaderMaterial.new()
+	glas.shader = preload("res://shader/stationsfenster.gdshader")
+	glas.set_shader_parameter("umfeld", preload("res://texturen/gegenblick_klinikum.jpg"))
+	return glas
 
 
 func _eingang(eltern: Node3D) -> void:
@@ -104,7 +124,12 @@ func _foyer(eltern: Node3D) -> void:
 		_quader(eltern, Vector3(s * 6.48, 5.27, -7.45), Vector3(0.13, 3.5, 2.85), _blech)
 		_quader(eltern, Vector3(s * 4.32, 5.21, -6.9), Vector3(0.19, 3.45, 0.22), _blech)
 		_quader(eltern, Vector3(s * 5.23, 1.40, -5.6), Vector3(3.27, 2.8, 0.55), _sockel)
-		_quader(eltern, Vector3(s * 5.23, 1.52, -5.91), Vector3(2.78, 1.10, 0.08), _glas_dunkel)
+		_quader(eltern, Vector3(s * 5.23, 1.52, -5.91), Vector3(2.85, 1.19, 0.08), _aluminium)
+		_quader(eltern, Vector3(s * 5.23, 1.52, -5.96), Vector3(2.76, 1.10, 0.055), _glas_dunkel)
+		_fensterglas(eltern, Vector3(s * 5.23, 1.52, -5.995), Vector2(2.76,1.10))
+		_quader(eltern, Vector3(s * 5.23, 0.95, -6.01), Vector3(2.91, 0.061, 0.23), _metall)
+		for steg: float in [-0.46, 0.46]:
+			_quader(eltern, Vector3(s * 5.23 + steg, 1.52, -6.02), Vector3(0.045, 1.14, 0.06), _aluminium)
 	for i in 5:
 		var x := (i - 2) * 2.52
 		_quader(eltern, Vector3(x, 5.24, -6.14), Vector3(1.74, 1.83, 0.08), _metall)
@@ -132,6 +157,9 @@ func _oberbau(eltern: Node3D) -> void:
 	var glas: Array[Transform3D] = []
 	var fuge: Array[Transform3D] = []
 	var ocker: Array[Transform3D] = []
+	var rollos: Array[Transform3D] = []
+	var simse: Array[Transform3D] = []
+	var laibungen: Array[Transform3D] = []
 	for i in 26:
 		var x := (i - 12.5) * 1.65
 		for reihe in 3:
@@ -142,6 +170,19 @@ func _oberbau(eltern: Node3D) -> void:
 			var h := 1.48 if reihe == 2 else 1.04
 			rahmen.append(Transform3D(Basis.from_scale(Vector3(b + 0.11, h + 0.12, 0.08)), Vector3(x,y,-5.59)))
 			glas.append(Transform3D(Basis.from_scale(Vector3(b, h, 0.07)), Vector3(x,y,-5.65)))
+			var unten := y - h * 0.5
+			simse.append(Transform3D(Basis.from_scale(Vector3(b + 0.13, 0.045, 0.22)), Vector3(x, unten, -5.67)))
+			for seite in [-1, 1]:
+				laibungen.append(Transform3D(Basis.from_scale(Vector3(0.041, h, 0.105)),
+						Vector3(x + seite * b * 0.5, y, -5.69)))
+			# Teilweise heruntergelassene Raffstores mit sichtbarer Endschiene.
+			var anteil: float = [0.0, 0.21, 0.0, 0.46, 0.0, 0.0, 0.72, 0.32, 0.0][(i * 5 + reihe * 7) % 9]
+			if anteil > 0.0:
+				var hoch := anteil * h
+				rollos.append(Transform3D(Basis.from_scale(Vector3(b - 0.06, hoch, 0.032)),
+						Vector3(x, unten + h - hoch * 0.5, -5.718)))
+				simse.append(Transform3D(Basis.from_scale(Vector3(b - 0.04, 0.033, 0.055)),
+						Vector3(x, unten + h - hoch, -5.73)))
 			if reihe == 2:
 				rahmen.append(Transform3D(Basis.from_scale(Vector3(b,0.047,0.046)),Vector3(x,y+0.30,-5.69)))
 			elif i % 3 == 1:
@@ -150,7 +191,10 @@ func _oberbau(eltern: Node3D) -> void:
 		fuge.append(Transform3D(Basis.from_scale(Vector3(43.72,0.015,0.022)),Vector3(0,5.73+i*0.36,-5.572)))
 	var modell := Brueckenmodell.new()
 	modell._sammelnetz(eltern, rahmen, _material(Color("#eef0ea"),0.49))
-	modell._sammelnetz(eltern, glas, _glas)
+	modell._sammelnetz(eltern, glas, _stationsglas())
+	modell._sammelnetz(eltern, simse, _metall)
+	modell._sammelnetz(eltern, laibungen, _aluminium)
+	modell._sammelnetz(eltern, rollos, _material(Color("#a3afb1"), 0.52, 0.26))
 	modell._sammelnetz(eltern, fuge, _sockel)
 	modell._sammelnetz(eltern, ocker, _gelb)
 	# Vier ebene, an der Fassade ausgerichtete Dachflächen mit durchgehender Traufe.
@@ -191,17 +235,108 @@ func _schriftzug(eltern: Node3D) -> void:
 	Brueckenmodell.new()._sammelnetz(eltern, bogen, _blau)
 
 
-func _vorplatz(sektor: Node3D) -> void:
-	var stein := _material(Color("#969997"), 0.96)
-	var dunkler_stein := _material(Color("#666c70"), 0.96)
-	for i in 3:
-		var ring := TorusMesh.new()
-		ring.outer_radius = 1.38 + i * 0.78
-		ring.inner_radius = ring.outer_radius - 0.19
-		ring.rings = 40
-		ring.ring_segments = 6
-		_modell(sektor, ring, VORPLATZ + Vector3.UP * (0.17 - i * 0.038),
-				stein if i != 1 else dunkler_stein)
+func _vorplatz(eltern: Node3D) -> void:
+	var mitte := eltern.transform.affine_inverse() * VORPLATZ
+	var modell := Brueckenmodell.new()
+	var granit := SurfaceTool.new()
+	granit.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var holz: Array[Transform3D] = []
+	var stahl: Array[Transform3D] = []
+	# Segmentierte Granitstufen um den vorhandenen Baum, innen ein Pflanzbeet.
+	for j in 3:
+		var radius := 1.63 + j * 0.52
+		var n := 28 + 8 * j
+		var h := 0.38 - 0.105 * j
+		for i in n:
+			var winkel := TAU * i / n + j * 0.05
+			var basis := Basis(Vector3.UP, winkel)
+			var pos := mitte + basis.z * radius + Vector3.UP * (h * 0.5 - 0.056)
+			var links := Basis(Vector3.UP, winkel - PI/n + 0.002).z
+			var rechts := Basis(Vector3.UP, winkel + PI/n - 0.002).z
+			var oben := mitte + Vector3.UP * (h + 0.004)
+			var a := oben + links * (radius - 0.26)
+			var b := oben + rechts * (radius - 0.26)
+			var c := oben + rechts * (radius + 0.26)
+			var d := oben + links * (radius + 0.26)
+			var tiefe := Vector3.DOWN * (h + 0.14)
+			var farbe := Color("#777974") if j == 1 else Color("#aba69a")
+			granit.set_color(farbe.srgb_to_linear() * (0.94 + 0.065 * sin(i * 2.7)))
+			modell._viereck(granit,a,b,c,d)
+			modell._viereck(granit,d,c,c+tiefe,d+tiefe)
+			modell._viereck(granit,b,a,a+tiefe,b+tiefe)
+			modell._viereck(granit,a,d,d+tiefe,a+tiefe)
+			modell._viereck(granit,c,b,b+tiefe,c+tiefe)
+			if j == 0 and i % 14 < 8:
+				for latte in 3:
+					var ort := pos + Vector3.UP * (h * 0.5 + 0.096) + basis.z * ((latte-1) * 0.134)
+					holz.append(Transform3D(basis * Basis.from_scale(Vector3(0.345, 0.066, 0.121)), ort))
+	var erde := CylinderMesh.new()
+	erde.top_radius = 1.39
+	erde.bottom_radius = 1.39
+	erde.height = 0.41
+	_modell(eltern, erde, mitte + Vector3.UP * 0.11, _material(Color("#423729"), 0.97))
+	var insel := StaticBody3D.new()
+	insel.name = "Bauminsel"
+	var form := CylinderShape3D.new()
+	form.radius = 1.86
+	form.height = 0.54
+	var kollision := CollisionShape3D.new()
+	kollision.shape = form
+	insel.add_child(kollision)
+	insel.position = mitte + Vector3.UP * 0.19
+	eltern.add_child(insel)
+	var liguster := preload("res://scripts/liguster.gd")
+	liguster.pflanze(eltern, Vector3(3.12,-0.14,-18.8), Vector3(11.32,-0.11,-18.8), 1.03, 1.04, Color("#618243"))
+	liguster.pflanze(eltern, Vector3(3.60,-0.15,-18.82), Vector3(3.60,-0.19,-13.5), 0.87, 0.92, Color("#50763d"))
+	liguster.pflanze(eltern, Vector3(-16.6,-0.20,-18.86), Vector3(-12.1,-0.15,-18.86), 0.84, 0.95, Color("#5b783c"))
+	# Edelstahlhandlauf entlang der linken Rampe, frei von der Türöffnung.
+	for i in 6:
+		var pos := Vector3(2.52, 0.35, -7.18 - 1.13 * i)
+		stahl.append(Transform3D(Basis.from_scale(Vector3(0.047, 1.23, 0.047)), pos))
+	for y: float in [0.35, 0.61, 0.93]:
+		stahl.append(Transform3D(Basis.from_scale(Vector3(0.058, 0.046, 5.72)), Vector3(2.52, y, -10.0)))
+	granit.generate_normals()
+	var stein := _material(Color.WHITE, 0.93)
+	stein.vertex_color_use_as_albedo = true
+	_modell(eltern, granit.commit(), Vector3.ZERO, stein)
+	modell._sammelnetz(eltern, holz, _material(Color("#896040"), 0.68))
+	modell._sammelnetz(eltern, stahl, _aluminium)
+	var handlauf := StaticBody3D.new()
+	handlauf.name = "Handlauf"
+	var stab := BoxShape3D.new()
+	stab.size = Vector3(0.065, 0.96, 5.72)
+	var kontakt := CollisionShape3D.new()
+	kontakt.shape = stab
+	handlauf.add_child(kontakt)
+	handlauf.position = Vector3(2.52, 0.48, -10.0)
+	eltern.add_child(handlauf)
+	_richtungsschild(eltern, mitte + Vector3(1.24, -0.02, -3.00))
+
+
+func _richtungsschild(eltern: Node3D, fuss: Vector3) -> void:
+	var mast := CylinderMesh.new()
+	mast.top_radius = 0.032
+	mast.bottom_radius = 0.032
+	mast.height = 1.49
+	_modell(eltern, mast, fuss + Vector3.UP * 0.67, _metall)
+	var weiss := _material(Color("#f6f6ec"), 0.58)
+	var zentrum := fuss + Vector3.UP * 1.33
+	for i in 2:
+		var tafel := CylinderMesh.new()
+		tafel.top_radius = 0.315 - 0.018 * i
+		tafel.bottom_radius = tafel.top_radius
+		tafel.height = 0.042
+		var scheibe := _modell(eltern, tafel, zentrum + Vector3.FORWARD * i * 0.012,
+				weiss if i == 0 else _material(Color("#1361ab"), 0.39))
+		scheibe.rotation.x = PI * 0.5
+	var pfeil := Node3D.new()
+	pfeil.position = zentrum + Vector3.FORWARD * 0.04
+	pfeil.rotation.z = -0.78
+	eltern.add_child(pfeil)
+	_quader(pfeil, Vector3.ZERO, Vector3(0.39,0.074,0.014), weiss)
+	for s in [-1,1]:
+		var spitze := _quader(pfeil, Vector3(0.12, s * 0.066, 0), Vector3(0.21,0.067,0.014), weiss)
+		spitze.rotation.z = -s * PI/4.0
 
 
 func _text(eltern: Node3D, text: String, ort: Vector3, groesse: int, pixel: float) -> void:

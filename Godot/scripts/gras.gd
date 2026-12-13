@@ -280,6 +280,7 @@ func _fuelle(k: Vector2i) -> void:
 	var arbeitsbeginn := Time.get_ticks_usec()
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
+	var bei_klinik := Rect2(x0, z0, ZELLE, ZELLE).intersects(Rect2(-1640, 91, 44, 34))
 	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
 	if not tris.is_empty():
 		var schritt := 1.0 / sqrt(DICHTE)
@@ -297,7 +298,7 @@ func _fuelle(k: Vector2i) -> void:
 				var hart = _hoehe(harte, p)
 				if hart != null and float(hart[0]) > y - 0.3:
 					continue
-				if _gemalt_hart(p):
+				if _gemalt_hart(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 					continue
 				var grund: Vector3 = treffer[1]
 				_bewuchs(lagen, rng, p, y, grund, baeume)
@@ -323,7 +324,7 @@ func _fuelle(k: Vector2i) -> void:
 		var zahl := int(flaeche * stueck.get_area() / maxf(rect.get_area(), 0.01) * UNKRAUT * 3.0)
 		for i in mini(zahl, 300):
 			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
-			if _gruppe(p / 2.5) < 0.62:
+			if _gruppe(p / 2.5) < 0.62 or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 				continue
 			var treffer = _hoehe([t], p)
 			if treffer == null:
