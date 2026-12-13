@@ -1,53 +1,219 @@
 extends HauptplatzFronten
-## Katharinenstraße 21–25: Fassaden nach den dokumentierten Ortsaufnahmen.
+## Katharinenstraße 21–27: Fassaden nach den dokumentierten Ortsaufnahmen.
 ## Die ursprüngliche Beschriftung von Nr. 25 zeigt den fotografierten Zustand.
 const HAEUSER := [
-	[Vector2(-404.96,399.45), Vector2(-407.37,404.22), "#d4ded0", 21],
-	[Vector2(-407.37,404.22), Vector2(-409.19,407.81), "#eee0a5", 23],
+	[Vector2(-404.96,399.45), Vector2(-407.37,404.22), "#dce7da", 21],
+	[Vector2(-407.37,404.22), Vector2(-409.19,407.81), "#f2e1b6", 23],
 	[Vector2(-409.19,407.81), Vector2(-412.28,414.55), "#b95d3b", 25],
+	[Vector2(-412.28,414.55), Vector2(-416.05,422.90), "#e5cb92", 27],
 ]
 
 func stelle(eltern: Node3D) -> void:
 	var gruppe := Node3D.new()
-	gruppe.name = "Katharinenstraße 21 bis 25"
+	_laub.begin(Mesh.PRIMITIVE_TRIANGLES)
+	gruppe.name = "Katharinenstraße 21 bis 27"
 	eltern.add_child(gruppe)
+	_wohnglas.shader = preload("res://shader/fassadenglas.gdshader")
+	_wohnglas.set_shader_parameter("gegenblick",preload("res://texturen/gegenblick_katharinenstrasse.jpg"))
+	_wohnglas.set_shader_parameter("aufnahme",Vector3(-412.64,11.20,410.05))
+	_wohnglas.set_shader_parameter("spiegelung",0.188)
 	for daten: Array in HAEUSER:
 		var a: Vector2 = daten[0]
 		var b: Vector2 = daten[1]
 		_front(gruppe, "Katharinenstraße %d" % daten[3], a, b, func(_p): return 9.75)
 		var breite := a.distance_to(b)
 		var nummer: int = daten[3]
-		_wand(breite, 4.55, daten[2])
+		if nummer == 27:
+			_nachbar_rechts(breite,daten[2])
+			_abschliessen()
+			continue
+		_wand(breite, 4.55 if nummer == 25 else 2.38, daten[2])
 		_leiste(0.0, 0.17, breite, 0.38, 0.42, "#5f6057")
 		if nummer == 25:
 			eltern.set_meta(&"ladenfront_25", _haus.global_transform.affine_inverse())
 			_laden(breite)
 			_zwerchgiebel()
 		else:
+			_oberputz(breite,nummer,daten[2])
 			_wohnhaus(breite, nummer)
 			_fries(breite)
 		_dach(breite)
 		_leiste(0.0, 4.49, breite, 0.16, 0.43, "#e7dfcd" if nummer != 25 else "#e3b198")
-		if nummer != 23:
-			_rohr(breite * (-0.485 if nummer == 21 else 0.47), 4.5)
+		if nummer == 25:
+			_rohr(breite*0.47,4.5)
 		_abschliessen()
+	_laub.generate_normals()
+	var blattmaterial := StandardMaterial3D.new()
+	blattmaterial.vertex_color_use_as_albedo = true
+	blattmaterial.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_modell._modell(gruppe,_laub.commit(),blattmaterial)
 	for farbe: String in _gesamt:
 		_modell._sammelnetz(gruppe, _gesamt[farbe], _material_front(farbe))
 	_gesamt.clear()
 
+# Fensteröffnungen zwischen den Putzfeldern, mit Platz für die nach innen
+# gedrehten Flügel. Ansicht: Commons, Katharinenstr. 21-23 Landsberg-1.jpg.
+const KALK := "#f3efe4"
+const LACK := "#faf8ef"
+var _laub := SurfaceTool.new()
+var _wohnglas := ShaderMaterial.new()
+
+
+func _oberputz(b: float, nr: int, farbe: String) -> void:
+	var links := -b * (0.20 if nr == 21 else 0.28)
+	var rechts := b * (0.245 if nr == 21 else 0.18)
+	var material := _putz(farbe)
+	for abschnitt: Vector2 in [Vector2(-b*0.5,links-0.52),Vector2(links+0.52,rechts-0.52),Vector2(rechts+0.52,b*0.5)]:
+		_modell._quader(_haus,Vector3((abschnitt.x+abschnitt.y)*0.5,3.47,0.28),
+				Vector3(abschnitt.y-abschnitt.x,1.32,0.39),material)
+	for rand: Vector2 in [Vector2(2.38,2.81),Vector2(4.13,4.47)]:
+		_modell._quader(_haus,Vector3(0,(rand.x+rand.y)*0.5,0.28),Vector3(b,rand.y-rand.x,0.39),material)
+	# Gesims mit oberem Wulst und schmalem Schattenfalz.
+	_leiste(0,2.395,b,0.105,0.406,farbe)
+	_leiste(0,2.451,b,0.022,0.449,KALK)
+	_leiste(0,2.343,b,0.018,0.429,KALK)
+	var pfeiler := [b*0.5-0.116] if nr == 21 else [-0.23,b*0.5-0.105]
+	for x: float in pfeiler:
+		_modell._quader(_haus,Vector3(x,2.39,0.427),Vector3(0.21,4.10,0.18),material)
+	_wohnfenster(links,0 if nr == 21 else 2)
+	_wohnfenster(rechts,1 if nr == 21 else 3)
+
+
+func _wohnfenster(x: float, art: int) -> void:
+	_kasten(Vector3(x,3.47,0.045),Vector3(1.045,1.32,0.024),"#242423")
+	for s: float in [-1.0,1.0]:
+		_kasten(Vector3(x+s*0.497,3.47,0.35),Vector3(0.05,1.32,0.095),KALK)
+		_kasten(Vector3(x,3.47+s*0.628,0.35),Vector3(1.03,0.066,0.095),KALK)
+	_leiste(x,2.808,1.09,0.046,0.465,"#ada79a")
+	_kasten(Vector3(x,2.794,0.536),Vector3(1.09,0.021,0.016),ALU)
+	_kasten(Vector3(x,3.47,0.37),Vector3(0.038,1.20,0.07),KALK)
+	if art == 2:
+		for s: float in [-1.0,1.0]:
+			_topfpflanze(Vector3(x+s*0.24,2.87,0.21),0.8+s*0.14)
+	if art == 3:
+		_kasten(Vector3(x-0.24,3.39,0.108),Vector3(0.455,1.04,0.022),"#ddd5bf")
+	for s: float in [-1.0,1.0]:
+		var basis := Basis.IDENTITY
+		var mitte := Vector3(x+s*0.246,3.47,0.372)
+		if s < 0 and art == 1:
+			basis = Basis(Vector3.UP,0.82)
+			mitte += (basis.x-Vector3.RIGHT)*0.227
+		elif s < 0 and art == 3:
+			basis = Basis(Vector3.RIGHT,-0.145)
+			mitte += (basis.y-Vector3.UP)*0.596
+		var fluegel := Transform3D(basis,mitte)
+		for seite: float in [-1.0,1.0]:
+			_rahmenholz(fluegel,Vector3(seite*0.206,0,0),Vector3(0.042,1.195,0.049))
+			_rahmenholz(fluegel,Vector3(0,seite*0.575,0),Vector3(0.38,0.045,0.049))
+			_rahmenholz(fluegel,Vector3(0,seite*0.185,0),Vector3(0.38,0.025,0.039))
+		_wohnscheibe(fluegel,Vector2(0.38,1.13))
+
+
+func _rahmenholz(t: Transform3D, punkt: Vector3, masse: Vector3) -> void:
+	_sammle(Transform3D(t.basis.scaled_local(masse),t*punkt),LACK)
+
+
+func _wohnscheibe(t: Transform3D, masse: Vector2) -> void:
+	var quad := QuadMesh.new()
+	quad.size = masse
+	var glas := _modell._modell(_haus,quad,_wohnglas)
+	glas.transform = t
+	glas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _topfpflanze(p: Vector3, faktor: float) -> void:
+	_kasten(p+Vector3.UP*0.07*faktor,Vector3(0.15,0.14,0.15)*faktor,"#b48160")
+	_kasten(p+Vector3.UP*0.135*faktor,Vector3(0.17,0.032,0.17)*faktor,"#d7b395")
+	# Gefaltete, zugespitzte Blätter in einem Netz für alle Fenster.
+	var ansatz := _haus.transform * (p+Vector3.UP*0.133*faktor)
+	for i in 22:
+		var winkel := i*2.4 + p.x
+		var radial := _haus.basis * Vector3(cos(winkel),0,sin(winkel))
+		var quer := radial.cross(Vector3.UP)*0.038*faktor
+		var hoch := (0.12 + 0.10*cos(i*1.85))*faktor
+		var spitze := ansatz+radial*(0.18*faktor-0.32*hoch)+Vector3.UP*hoch
+		var ruecken := ansatz.lerp(spitze,0.57)+Vector3.UP*0.049*faktor
+		var gruen := Color("#6c983e").lerp(Color("#244927"),0.45+0.45*sin(i*2.8))
+		for s: float in [-1.0,1.0]:
+			_laub.set_color(gruen.lightened(0.025) if s>0 else gruen)
+			var rand := ruecken+quer*s-Vector3.UP*0.017
+			for ecke: Vector3 in [ansatz,rand,ruecken,ruecken,rand,spitze]:
+				_laub.add_vertex(ecke)
+	if faktor < 1.0:
+		return
+	for i in 3:
+		var kopf := ansatz+Vector3(0.077*cos(i*2.1),0.256+0.038*sin(i+p.x),0.055*sin(i*2.1))*faktor
+		_stab(_haus.transform.affine_inverse()*ansatz,_haus.transform.affine_inverse()*kopf,0.008,"#568049")
+		for j in 16:
+			var achse := Basis(Vector3.UP,j*2.4)*Basis(Vector3.RIGHT,sin(j*0.75))
+			var ort := kopf+achse.z*0.031
+			_laub.set_color(Color("#da4157") if j%3 else Color("#fe8280"))
+			_modell._viereck(_laub,ort-achse.x*0.022,ort+achse.y*0.024,ort+achse.x*0.022,ort-achse.y*0.024)
+
+
+# Das Foto der Nr. 25 zeigt nur den Anschluss rechts. Putz, Faschen und
+# Schneefang folgen dem Bild, die Fensterachsen der vorhandenen Traufwand.
+func _nachbar_rechts(b: float, putz: String) -> void:
+	_wand(b,3.82,putz)
+	_leiste(0,0.39,b,0.48,0.40,"#968c7a")
+	_leiste(0,0.635,b,0.047,0.44,"#cbbda1")
+	_leiste(0,3.73,b,0.19,0.40,KALK)
+	_leiste(0,3.835,b,0.068,0.48,"#655649")
+	_rohr(-b*0.5+0.13,3.91)
+	for i in 4:
+		_leiste(0,4.12+i*0.048,b,0.022,0.065,"#a64831")
+	for i in 13:
+		var x := (i-6)*0.735
+		_stab(Vector3(x,4.05,0.06),Vector3(x,4.29,0.06),0.03,"#944235")
+	# Oberlichter, geraffte Gardinen und unterschiedlich bepflanzte Fensterbänke.
+	for x: float in [-3.28,-1.29,2.07,3.37]:
+		var breit := 1.25 if x < 0 else 1.04
+		_kasten(Vector3(x,1.99,0.38),Vector3(breit+0.21,2.07,0.108),KALK)
+		_kasten(Vector3(x,1.99,0.44),Vector3(breit-0.028,1.84,0.03),"#333737")
+		for s: float in [-1.0,1.0]:
+			for i in (6 if x < -2 else 3):
+				var ort := Vector3(x+s*(breit*0.5-0.068-0.053*i),1.798,0.47+0.006*(i%2))
+				_kasten(ort,Vector3(0.055,1.34,0.009),"#cfc8b3" if i%2 else "#e4ddcd")
+			_kasten(Vector3(x+s*(breit*0.5-0.019),1.99,0.523),Vector3(0.068,1.86,0.131),LACK)
+			_kasten(Vector3(x,1.99+s*0.912,0.523),Vector3(breit,0.048,0.13),LACK)
+		_wohnscheibe(Transform3D(Basis.IDENTITY,Vector3(x,1.99,0.50)),Vector2(breit-0.05,1.8))
+		_kasten(Vector3(x,1.79,0.525),Vector3(0.053,1.41,0.079),LACK)
+		_kasten(Vector3(x,2.49,0.528),Vector3(breit,0.069,0.08),LACK)
+		_leiste(x,1.01,breit+0.23,0.072,0.562,"#b4a897")
+		if x > 0:
+			for i in 3:
+				_topfpflanze(Vector3(x+(i-1)*0.284,1.046,0.643),1.15+0.14*sin(6*x+i))
+			_kasten(Vector3(x,1.112,0.651),Vector3(0.95,0.148,0.23),"#90563f")
+			_kasten(Vector3(x,1.175,0.651),Vector3(0.99,0.045,0.25),"#bb7553")
+	var tuer := 0.46
+	_kasten(Vector3(tuer,1.715,0.38),Vector3(1.49,2.64,0.20),KALK)
+	_kasten(Vector3(tuer,1.68,0.49),Vector3(1.24,2.48,0.065),"#35483f")
+	_kasten(Vector3(tuer,1.475,0.53),Vector3(1.051,2.08,0.038),"#607565")
+	for s: float in [-1.0,1.0]:
+		_kasten(Vector3(tuer+s*0.227,0.88,0.559),Vector3(0.393,0.63,0.04),"#475e53")
+		_kasten(Vector3(tuer+s*0.227,1.86,0.559),Vector3(0.393,1.08,0.04),"#303833")
+		_wohnscheibe(Transform3D(Basis.IDENTITY,Vector3(tuer+s*0.227,1.86,0.582)),Vector2(0.391,1.078))
+	_wohnscheibe(Transform3D(Basis.IDENTITY,Vector3(tuer,2.721,0.524)),Vector2(1.06,0.262))
+	_leiste(tuer-0.392,1.436,0.174,0.032,0.59,"#be9a63")
+	_kasten(Vector3(tuer+0.885,2.33,0.42),Vector3(0.186,0.155,0.045),"#25324a")
+	_schrift("27",Vector3(tuer+0.885,2.33,0.447),0.0025,LACK)
+	for i in 4:
+		_kasten(Vector3(tuer,0.40-i*0.027,0.58+0.334*i),Vector3(1.51,0.115,0.332),"#ada79a")
+	_leiste(tuer,3.064,1.61,0.075,0.485,KALK)
+
+
 func _wohnhaus(b: float, nummer: int) -> void:
-	_leiste(0.0, 2.40, b, 0.11, 0.42, "#eee9dc")
-	for x: float in [-b * 0.24, b * 0.20]:
-		_fenster(x, 3.43, 1.08, 1.45, "#f0ede3", 3, "#f1eee5")
-		for s: float in [-1.0, 1.0]:
-			_kasten(Vector3(x+s*0.51,3.43,0.50),Vector3(0.054,1.45,0.055),"#f1eee5")
-			_kasten(Vector3(x,3.43+s*0.70,0.50),Vector3(1.06,0.052,0.055),"#f1eee5")
-		_kasten(Vector3(x,2.67,0.523),Vector3(1.27,0.033,0.132),ALU)
 	# Ortsaufnahme Katharinenstr. 21–23 Landsberg: beide Türen links.
 	var tuer := -b * 0.20 if nummer == 21 else -b * 0.28
 	var fenster_x := b * 0.265 if nummer == 21 else b * 0.17
 	if nummer == 21:
+		_kasten(Vector3(-b*0.418,2.24,0.409),Vector3(0.083,0.11,0.12),KALK)
 		var rohr := -b * 0.485
+		_stab(Vector3(rohr,0.44,0.43),Vector3(rohr,2.17,0.43),0.078,"#766a59")
+		_stab(Vector3(rohr,2.17,0.43),Vector3(rohr,2.34,0.54),0.078,"#766a59")
+		_stab(Vector3(rohr,2.34,0.54),Vector3(rohr,4.54,0.54),0.078,"#766a59")
+		for h: float in [0.9,1.92,3.81]:
+			_kasten(Vector3(rohr,h,0.54 if h>2 else 0.43),Vector3(0.118,0.045,0.116),"#8e7d67")
 		_stab(Vector3(rohr,0.44,0.43),Vector3(rohr+0.14,0.29,0.55),0.078,"#766a59")
 		_stab(Vector3(rohr+0.14,0.30,0.55),Vector3(rohr+0.14,-0.08,0.55),0.09,"#766a59")
 	_haustuer(tuer, nummer)
@@ -146,8 +312,8 @@ func _fries(b: float) -> void:
 	var anzahl := floori((b - 0.2) / 0.36)
 	for i in anzahl:
 		var x := -b * 0.5 + 0.20 + i * 0.36
-		_stab(Vector3(x, 4.41, 0.43), Vector3(x + 0.18, 4.25, 0.43), 0.018, "#b5b4a3")
-		_stab(Vector3(x + 0.18, 4.25, 0.43), Vector3(x + 0.36, 4.41, 0.43), 0.018, "#b5b4a3")
+		_stab(Vector3(x, 4.403, 0.484), Vector3(x + 0.18, 4.226, 0.484), 0.016, KALK)
+		_stab(Vector3(x + 0.18, 4.226, 0.484), Vector3(x + 0.36, 4.403, 0.484), 0.016, KALK)
 
 func _dach(b: float) -> void:
 	# Durchlaufende Dachfläche; die Dachziegel erzeugt der vorhandene Stadtshader.

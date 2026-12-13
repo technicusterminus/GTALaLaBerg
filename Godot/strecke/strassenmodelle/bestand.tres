@@ -4,7 +4,7 @@
 metadata/quellen = {
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
 "res://scripts/rueckweg.gd": "501d7d7f96d6fe2105190b3ec24aa612",
-"res://scripts/stadtstrecke.gd": "2f5b5083325649a58bf3a6bd3cd5ba1a",
+"res://scripts/stadtstrecke.gd": "53d632173ff05ab1fed70af0c95909b8",
 "res://scripts/wohngarten.gd": "7ed0de892a55f08c3b03e7d194aa3bdb",
 "res://strecke/einschnitt.json": "95c272140e0aebe7aa2b226911a5cc9b",
 "res://strecke/rueckweg.json": "496d911cb33b96f3fc11437569da1605",

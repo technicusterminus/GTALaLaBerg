@@ -4,13 +4,14 @@
 metadata/quellen = {
 "res://scripts/bayertor.gd": "3aea3a1dd4908006919f626f61aae97c",
 "res://scripts/frieda_weber.gd": "def507721644dd88fbb7540401d34466",
-"res://scripts/gras.gd": "fdf3836d03b0ce6f14bfa14a8c91b131",
+"res://scripts/gras.gd": "4a0c364e5fa6398f4369d3edf775557a",
 "res://scripts/haeuserblock.gd": "565086a0f0b6832ae8211f7143130b05",
 "res://scripts/hauptplatz_fronten.gd": "5d274e3b6a047775114b7c29c265bd1a",
 "res://scripts/inselbad.gd": "3a9f56cdf83d7d09091abe776b08f00c",
 "res://scripts/karolinenbruecke.gd": "188e232b0f63d4fa54f5f2def03772fc",
+"res://scripts/katharinenweg.gd": "6a6b92f1d3a8decdc4eb0373a4b092d1",
 "res://scripts/rueckweg.gd": "501d7d7f96d6fe2105190b3ec24aa612",
-"res://scripts/stadt.gd": "a9aadd02ffe0bb91d5a368a3f6563c2f",
+"res://scripts/stadt.gd": "74443fced054fed74c761509b966d80b",
 "res://strecke/einschnitt.json": "95c272140e0aebe7aa2b226911a5cc9b"
 }
 metadata/sektoren = {

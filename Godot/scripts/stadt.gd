@@ -273,6 +273,8 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex == Vector2i(-4,-1):
 			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		if sektorindex == Vector2i(-1,0):
+			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		if not pruefmaterial:

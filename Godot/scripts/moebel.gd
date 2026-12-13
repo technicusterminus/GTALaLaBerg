@@ -137,6 +137,13 @@ func _sektor_bereit(id: String) -> void:
 			if is_nan(ort) or absf(ort - mitte) > 1.0:
 				continue
 		var pos := punkt + seite * versatz
+		if k == Vector2i(-1,0):
+			var rand := preload("res://scripts/katharinenweg.gd").laternenort(pos)
+			if rand != pos:
+				pos = rand
+				ort = _boden(raum,pos)
+				if is_nan(ort) or absf(ort-mitte) > 1.0:
+					continue
 		if k == Klinikum.SEKTOR and Klinikum.in_ausfahrt(Vector3(pos.x, ort, pos.y)):
 			continue
 		var basis := Basis(Vector3.UP, atan2(seite.x, seite.y))  # Leuchte zur Strasse (lokal -Z)

@@ -30,6 +30,8 @@ func baue(wurzel: Node3D,k: Vector2i) -> void:
 	wurzel.add_child(gruppe)
 	var garten := preload("res://scripts/wohngarten.gd").new()
 	for front: Array in _sektoren[k]:
+		if int(front[7]) == 104344561: # Katharinenstraße neben Nr. 25 hat eine eigene Front.
+			continue
 		var n := Vector3(front[3],0,front[4]).normalized()
 		_t = Transform3D(Basis(Vector3.UP.cross(n),Vector3.UP,n),Vector3(front[0],front[1],front[2]))
 		var id := int(front[7])
