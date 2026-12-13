@@ -20,6 +20,7 @@ func stelle(eltern: Node3D) -> void:
 		_wand(breite, 4.55, daten[2])
 		_leiste(0.0, 0.17, breite, 0.38, 0.42, "#5f6057")
 		if nummer == 25:
+			eltern.set_meta(&"ladenfront_25", _haus.global_transform.affine_inverse())
 			_laden(breite)
 			_zwerchgiebel()
 		else:
@@ -95,15 +96,167 @@ func _zwerchgiebel() -> void:
 	_polygon(ring, 0.46, _ton("#eee5d6"))
 	_polygon(glas, 0.48, _ton("#4b5956"))
 
+
+# Druckmotive nach der Ortsaufnahme Katharinenstr._25_Landsberg-1.jpg.
+# Die kleinen Illustrationen sind eigene Entwürfe. Alle Drucke teilen ein Netz.
+const AUFSTELLER := Rect2(2, 2, 320, 770)
+const DOPPELPLAKAT := Rect2(335, 3, 686, 528)
+const BERGPLAKAT := Rect2(334, 542, 326, 476)
+const HOLZ := "#714530"
+const BLAU := "#204593"
+const ALU := "#a5a59c"
+# Lokale Gehweghöhe am Aufsteller, gemessen gegen die Bodenform der Straße.
+const GEHWEG := 0.217
+
+
 func _laden(b: float) -> void:
-	for x: float in [-b * 0.27, 0.0, b * 0.27]:
-		_fenster(x, 3.56, 1.05, 1.43, "#e9bba3", 3, "#77513b")
-		for s: float in [-1.0, 1.0]:
-			_kasten(Vector3(x + s * 0.67, 3.56, 0.49), Vector3(0.24, 1.45, 0.07), "#79503c")
-	_kasten(Vector3(0, 1.30, 0.43), Vector3(b - 0.35, 2.15, 0.12), "#382f2b")
 	for x: float in [-b * 0.29, 0.0, b * 0.29]:
-		_scheibe(Vector3(x, 1.40, 0.51), Vector3(b * 0.25, 1.72, 0.035))
-		_kasten(Vector3(x, 1.40, 0.55), Vector3(0.045, 1.75, 0.04), "#765440")
-	_markise(0.0, 2.48, b - 0.45, "#d3aa58", false)
-	_schrift("Lech-Finanz", Vector3(0.0, 2.69, 0.62), 0.006, "#fff3df")
-	_schrift("25", Vector3(b * 0.44, 2.18, 0.49), 0.004, "#f9ede0")
+		_fenster(x, 3.62, 0.84, 1.12, "#f3e5d5", 3, HOLZ)
+		for s: float in [-1.0, 1.0]:
+			var mitte := x + s * 0.63
+			_kasten(Vector3(mitte, 3.62, 0.49), Vector3(0.36, 1.14, 0.07), "#96643d")
+			for y: float in [3.17, 4.07]:
+				_kasten(Vector3(mitte, y, 0.54), Vector3(0.34, 0.053, 0.034), HOLZ)
+
+	var druck := SurfaceTool.new()
+	druck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Breite Putzfläche mit Hausnummer rechts, links nur ein schmaler Rand.
+	const MITTE := -0.23
+	const BREITE := 5.38
+	const TUER := 1.35
+	var feld := (BREITE - TUER) * 0.5
+	_kasten(Vector3(MITTE, 1.28, 0.38), Vector3(BREITE, 2.08, 0.05), "#312c27")
+	for s: float in [-1.0, 1.0]:
+		_ladenfenster(druck, MITTE + s * (TUER + feld) * 0.5, feld, s > 0)
+	_eingang(MITTE, TUER)
+	_vorplatz(MITTE, BREITE)
+	_markisendach(MITTE, BREITE)
+	_werbetafel(druck)
+
+	var papier := StandardMaterial3D.new()
+	papier.albedo_texture = preload("res://texturen/lechfinanz.png")
+	papier.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	papier.roughness = 0.8
+	druck.generate_normals()
+	var motive := _modell._modell(_haus, druck.commit(), papier)
+	motive.name = "Werbetafel, Plakate und Prospekte"
+	motive.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var schrift := _schrift("Lech-Finanz", Vector3(0, 2.70, 0.384), 0.0072, "#fffaf1")
+	var schriftart := SystemFont.new()
+	schriftart.font_names = PackedStringArray(["Georgia", "Liberation Serif", "serif"])
+	schriftart.font_weight = 700
+	schriftart.font_italic = true
+	schrift.font = schriftart
+	_kasten(Vector3(2.97, 1.94, 0.40), Vector3(0.20, 0.15, 0.03), "#23344c")
+	_schrift("25", Vector3(2.97, 1.94, 0.422), 0.0024, "#f9ede0")
+	_kasten(Vector3(2.67, 1.04, 0.44), Vector3(0.24, 0.33, 0.12), ALU)
+	_kasten(Vector3(2.67, 1.13, 0.51), Vector3(0.19, 0.025, 0.015), "#414847")
+	_kasten(Vector3(3.06, 1.26, 0.38), Vector3(0.41, 0.29, 0.035), "#e4e2d8")
+	_schrift("Lech-Finanz", Vector3(3.06, 1.30, 0.402), 0.00112, "#43342c")
+	_kasten(Vector3(3.06, 1.22, 0.403), Vector3(0.26, 0.01, 0.005), ALU)
+
+
+func _vorplatz(x: float, b: float) -> void:
+	# Die schmale Pflasterergänzung schließt die Lücke bis zum Gehweg.
+	_kasten(Vector3(x, GEHWEG - 0.052, 1.03), Vector3(b, 0.10, 1.12), "#635c54")
+	for reihe in 3:
+		for i in 14:
+			var p := Vector3(x + (i - 6.5) * b / 14, GEHWEG, 0.66 + reihe * 0.37)
+			_kasten(p, Vector3(b / 14 - 0.008, 0.023, 0.363), "#b9b1a1" if (i + reihe * 3) % 5 else "#afa798")
+	var strauch := Moebel.modell("Strauch")
+	if strauch == null:
+		return
+	var box := strauch.get_aabb()
+	for ort: Vector3 in [Vector3(-3.36, 0.10, 0.98), Vector3(3.09, 0.10, 0.95)]:
+		var busch := _modell._modell(_haus, strauch, null)
+		var mass := Vector3(1.06, 1.38, 0.91) if ort.x < 0.0 else Vector3(1.12, 0.83, 0.89)
+		busch.scale = mass / box.size
+		busch.position = ort - Vector3(box.get_center().x, box.position.y, box.get_center().z) * busch.scale
+
+
+func _eingang(x: float, b: float) -> void:
+	_kasten(Vector3(x, 1.14, 0.45), Vector3(b, 2.26, 0.08), HOLZ)
+	for s: float in [-1.0, 1.0]:
+		_kasten(Vector3(x + s * 0.30, 1.15, 0.5), Vector3(0.52, 1.98, 0.035), "#445251")
+	_leiste(x, 1.76, b - 0.1, 0.08, 0.53, HOLZ)
+	_kasten(Vector3(x - 0.11, 1.04, 0.58), Vector3(0.03, 0.22, 0.04), "#b69b71")
+	_kasten(Vector3(x, GEHWEG + 0.016, 0.64), Vector3(b, 0.045, 0.44), ALU)
+	_kasten(Vector3(x + 0.28, 1.48, 0.53), Vector3(0.24, 0.33, 0.018), ECRU)
+	_schrift("Bürozeiten", Vector3(x + 0.28, 1.56, 0.544), 0.00078, HOLZ)
+	for i in 4:
+		_kasten(Vector3(x + 0.28, 1.49 - i * 0.032, 0.544), Vector3(0.146, 0.007, 0.004), ALU)
+
+
+func _ladenfenster(druck: SurfaceTool, x: float, b: float, rechts: bool) -> void:
+	var rand := b * 0.5
+	for s: float in [-1.0, 1.0]:
+		_kasten(Vector3(x + s * rand, 1.32, 0.61), Vector3(0.085, 1.88, 0.43), HOLZ)
+	_kasten(Vector3(x, 0.23, 0.58), Vector3(b, 0.46, 0.40), "#777971")
+	for y: float in [0.46, 2.23]:
+		_kasten(Vector3(x, y, 0.61), Vector3(b + 0.08, 0.085, 0.46), HOLZ)
+	var mitte := Vector3(x + (-0.08 if rechts else 0.21), 1.54, 0.45)
+	var format := Vector2(1.47, 1.13) if rechts else Vector2(0.82, 1.16)
+	_kasten(mitte, Vector3(format.x + 0.04, format.y + 0.04, 0.045), ALU)
+	_druck(druck, DOPPELPLAKAT if rechts else BERGPLAKAT, format, mitte + Vector3.BACK * 0.026)
+	if rechts:
+		_prospekte(druck, Vector3(x - 0.15, 0.51, 0.72), [4, 0, 2], 0.29)
+	else:
+		_kasten(Vector3(x, 0.65, 0.54), Vector3(1.76, 0.30, 0.17), HOLZ)
+		_prospekte(druck, Vector3(x - 0.03, 0.80, 0.55), [1, 2, 4, 3, 0, 5], 0.265)
+		_prospekte(druck, Vector3(x + 0.08, 0.51, 0.735), [3, 0, 5, 1, 2], 0.28)
+	_polygon(PackedVector2Array([Vector2(x - rand, 0.46), Vector2(x + rand, 0.46),
+			Vector2(x + rand, 2.23), Vector2(x - rand, 2.23)]), 0.802, _glas())
+
+
+func _prospekte(druck: SurfaceTool, fuss: Vector3, folge: Array, abstand: float) -> void:
+	for i in folge.size():
+		var nr: int = folge[i]
+		var bild := Rect2(675 + 116 * (nr % 3), 549 if nr < 3 else 784, 106, 159)
+		var groesse := Vector2(0.215, 0.32) * (0.94 + (nr % 3) * 0.045)
+		var neigung := Basis(Vector3.RIGHT, -0.20 - 0.035 * (i % 3))
+		var ort := fuss + Vector3.RIGHT * (i - (folge.size() - 1) * 0.5) * abstand
+		ort += neigung.y * groesse.y * 0.5
+		_sammle(Transform3D(neigung.scaled_local(Vector3(groesse.x, groesse.y, 0.018)), ort), ECRU)
+		_druck(druck, bild, groesse, ort + neigung.z * 0.012, neigung)
+
+
+func _druck(netz: SurfaceTool, motiv: Rect2, masse: Vector2, ort: Vector3, basis := Basis.IDENTITY) -> void:
+	for ecke: Vector2 in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]:
+		netz.set_uv((motiv.position + ecke * motiv.size) / 1024.0)
+		netz.add_vertex(ort + basis.x * (ecke.x - 0.5) * masse.x + basis.y * (0.5 - ecke.y) * masse.y)
+
+
+func _werbetafel(druck: SurfaceTool) -> void:
+	const MASSE := Vector3(0.56, 1.32, 0.32)
+	var mitte := Vector3(-1.075, MASSE.y * 0.5 + GEHWEG + 0.009, 1.64)
+	var drehung := Basis(Vector3.UP, 0.24)
+	_sammle(Transform3D(drehung.scaled_local(MASSE), mitte), BLAU)
+	for seite: float in [-1.0, 1.0]:
+		var front := drehung.rotated(Vector3.UP, PI if seite < 0 else 0.0)
+		_druck(druck, AUFSTELLER, Vector2(0.55, 1.30), mitte + front.z * 0.163, front)
+		var flanke := drehung.rotated(Vector3.UP, seite * PI * 0.5)
+		_druck(druck, AUFSTELLER, Vector2(0.31, 1.30), mitte + flanke.z * 0.283, flanke)
+		var kante := mitte + Vector3.UP * seite * MASSE.y * 0.5
+		_sammle(Transform3D(drehung.scaled_local(Vector3(0.57, 0.018, 0.33)), kante), ALU)
+	var koerper := StaticBody3D.new()
+	koerper.name = "Werbeaufsteller"
+	var form := BoxShape3D.new()
+	form.size = MASSE
+	var kollision := CollisionShape3D.new()
+	kollision.shape = form
+	koerper.add_child(kollision)
+	koerper.transform = Transform3D(drehung, mitte)
+	_haus.add_child(koerper)
+
+
+func _markisendach(x: float, b: float) -> void:
+	var links := Vector3(x - 0.5 * b, 2.44, 0.45)
+	var rechts := Vector3(x + 0.5 * b, 2.44, 0.45)
+	var auszug := Vector3(0, -0.39, 1.06)
+	_viereck(links, rechts, rechts + auszug, links + auszug, "#f2ce78")
+	_kasten(Vector3(x, 2.45, 0.44), Vector3(b + 0.18, 0.107, 0.15), "#773d36")
+	_kasten(Vector3(x, 2.05, 1.51), Vector3(b, 0.043, 0.055), "#773d36")
+	for seite: float in [-1.0, 1.0]:
+		var arm := Vector3(x + seite * b * 0.49, 1.87, 0.42)
+		_stab(arm, arm + Vector3(0, 0.18, 1.09), 0.035, ALU)

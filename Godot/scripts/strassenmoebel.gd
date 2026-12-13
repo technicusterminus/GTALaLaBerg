@@ -345,6 +345,7 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 	var lagen := {"Strauch": []}
 	var hat_hecke := false
 	var hat_tonne := false
+	var laden: Transform3D = wurzel.get_meta(&"ladenfront_25", Transform3D.IDENTITY)
 	for p: Dictionary in liste:
 		var tief := float(p.get("hausabstand", 0.0))
 		if tief < 0.9:
@@ -380,6 +381,11 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 		for j in anzahl:
 			var t := (j + 0.5 + (_hash(o.x + j, o.z) - 0.5) * 0.6) / anzahl
 			var stelle := fuss + x * lerpf(l + 0.4, r - 0.4, t) + z * lerpf(von, bis, 0.5)
+			# Keine automatisch gesetzten Sträucher durch Glas oder Eingangspflaster.
+			if laden != Transform3D.IDENTITY:
+				var lokal := laden * stelle
+				if absf(lokal.x) < 3.75 and lokal.z > -0.65 and lokal.z < 2.05:
+					continue
 			var g := lerpf(0.32, 0.62, _hash(stelle.x, stelle.z)) * clampf(beet / 0.9, 0.55, 1.0)
 			lagen["Strauch"].append(Transform3D(Basis(Vector3.UP, t * 37.0 + w).scaled(
 					Vector3(g, g * lerpf(0.6, 1.1, w2), g)), stelle))
