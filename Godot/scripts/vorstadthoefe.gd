@@ -91,8 +91,8 @@ func _villa() -> void:
 			var w := 0.56 if j%2 == 0 else 0.78
 			_kasten(Vector3(s*(3.61-w*0.5),0.77+0.386*j,0.412),Vector3(w,0.371,0.126),KALK)
 		var rand := Vector3(s*3.59,6.56,0.42)
-		_stab(rand,Vector3(s*0.69,9.58,0.42),0.17,KALK)
-		_stab(rand+Vector3.UP*0.12,Vector3(s*0.69,9.7,0.42),0.063,EISEN)
+		_stab(rand,Vector3(s*0.59,9.68,0.42),0.17,KALK)
+		_stab(rand+Vector3.UP*0.12,Vector3(s*0.606,9.78,0.42),0.063,EISEN)
 		for j in 4:
 			_kasten(Vector3(s*3.49,6.68+j*0.18,0.396),Vector3(0.4-j*0.079,0.19,0.37),KALK)
 		_fenster(s*0.46,7.11,0.61,1.21,KALK,1,KALK)
@@ -100,15 +100,24 @@ func _villa() -> void:
 	for y: float in [3.34,5.5,6.35]:
 		_leiste(0,y,7.33,0.109,0.45,KALK)
 		_leiste(0,y+0.079,7.35,0.042,0.52,KALK)
-	for x: float in [-1.69,-0.23,1.78]:
+	for x: float in [-1.94,-0.16,1.78]:
 		for y: float in [2.09,4.42]:
 			if x>0 and y<3.0:
 				continue
-			_fenster(x,y,1.01,1.34,KALK,1,KALK)
-			_leiste(x,y+0.31,1.03,0.062,0.518,KALK)
+			_fenster(x,y,1.31,1.34,KALK,1,KALK)
+			_leiste(x,y+0.31,1.33,0.062,0.518,KALK)
+			_leiste(x,y+0.78,1.61,0.061,0.512,KALK)
+			_leiste(x,y-0.73,1.65,0.036,0.55,"#998979")
+			if y>3.0:
+				_rollo(x,y,1.31,1.34,0.23 if x<0 else 0.12)
 			for s: float in [-1.0,1.0]:
-				_kasten(Vector3(x+0.51*s,y-0.86,0.44),Vector3(0.12,0.21,0.16),KALK)
+				_kasten(Vector3(x+0.611*s,y-0.86,0.44),Vector3(0.12,0.21,0.16),KALK)
 	_leiste(0,7.88,1.93,0.12,0.46,KALK)
+	_leiste(0,6.53,7.55,0.14,0.559,KALK)
+	_leiste(0,6.65,7.57,0.053,0.58,"#907e71")
+	_leiste(0,3.21,7.31,0.049,0.52,"#cbbca4")
+	_leiste(1.78,3.0,2.22,0.135,0.53,KALK)
+	_rohr(-3.71,6.63)
 	_kasten(Vector3(0,10.22,0.04),Vector3(1.31,1.35,0.74),GELB)
 	_polygon(_bogenform(0,0.72,10.56,0.37,9.68),0.444,_ton("#aa8359"))
 	for s: float in [-1.0,1.0]:
@@ -144,12 +153,16 @@ func _villa() -> void:
 	_garten.beet(_haus,-3.21,0.32,1.04,0.59,"#f4eecc")
 	_garten.beet(_haus,-3.5,-0.1,3.57,0.84,"")
 	_garten.beet(_haus,2.96,4.02,2.64,1.14,"#e8b550")
-	_garten.baum(_haus,-5.58,2.29,7.8,"Baum_Birke")
+	_garten.baum(_haus,-6.33,2.92,9.73,"Baum_Birke")
 	_garten.beet(_haus,-10.37,-5.41,3.32,1.24,"")
 	_garten.baum(_haus,-8.38,1.75,8.92,"Baum_Linde")
-	_garten.baum(_haus,5.01,6.23,8.1,"Baum_Ahorn")
+	_garten.baum(_haus,-7.42,-4.55,8.85,"Baum_Ahorn")
+	_garten.beet(_haus,-10.39,-4.07,-2.39,1.41,"")
+	_garten.beet(_haus,6.81,11.38,0.94,1.26,"#f5d26e")
+	_garten.baum(_haus,5.28,6.02,11.65,"Baum_Ahorn")
 	_garten.beet(_haus,2.09,6.53,7.32,0.86,"#f7d3d3")
 	_villengarten()
+	_anbau(GELB)
 	_achse(Vector2(-369.86,483.22),Vector2(-365.51,474.01),10.51,15.9)
 	_wand(_b,_h,GELB)
 	for i in 4:
@@ -159,6 +172,25 @@ func _villa() -> void:
 	_leiste(0,3.16,_b,0.13,0.42,KALK)
 	_balkon(-1.25,3.29,2.95,1.06,KALK)
 	_garten.beet(_haus,-4,3.54,1.22,0.87,"#f6ca8c")
+
+
+# Die Pultdachkante des zurückgesetzten Seitenbaus fällt laut LoD2
+# nach rechts ab. Der Bestand bleibt die Kollisions- und Dachgeometrie.
+func _anbau(putz: String) -> void:
+	_achse(Vector2(-372.26,471.44),Vector2(-374.73,470.34),10.41,15.93)
+	_haus.name = "Seitenbau Museumstraße"
+	var e := _b*0.5
+	_polygon(PackedVector2Array([Vector2(-e,-0.52),Vector2(e,-0.52),
+			Vector2(e,2.86),Vector2(-e,5.52)]),0.18,_putz(putz))
+	_kasten(Vector3(0,0.061,0.22),Vector3(_b,0.56,0.134),"#b8afa1")
+	_stab(Vector3(-e,5.54,0.23),Vector3(e,2.87,0.23),0.158,KALK)
+	_stab(Vector3(-e,5.63,0.27),Vector3(e+0.06,2.91,0.27),0.065,"#766a59")
+	_kasten(Vector3(e-0.093,1.41,0.194),Vector3(0.21,2.85,0.35),KALK)
+	_rohr(e-0.12,2.93)
+	_fenster(0.02,1.65,1.21,1.43,KALK,1,KALK)
+	_leiste(0.02,1.98,1.24,0.06,0.513,KALK)
+	_leiste(0.02,2.46,1.59,0.067,0.508,KALK)
+	_garten.beet(_haus,-1.16,1.11,1.33,0.76,"#edb06e")
 
 
 func _balkon(x: float, y: float, b: float, z: float, ton: String) -> void:
@@ -185,6 +217,10 @@ func _hof() -> void:
 				_laterne(Vector3(x-1,2.11,0.53),false)
 			else:
 				_fenster(x,y,1.24,1.48,KALK,2)
+				if i in [0,3,5,8] and (i+j)%3!=1:
+					_rollo(x,y,1.24,1.48,0.19+0.096*((i+j*2)%4))
+				if j==0:
+					_leiste(x,y+0.94,1.61,0.086,0.51,KALK)
 				if j==1 and i in [1,2,6,7]:
 					_blumenkasten(Vector3(x,y-0.87,0.61),1.37,HOLZ,15+i)
 		if i in [0,4,8]:
@@ -192,6 +228,19 @@ func _hof() -> void:
 	for j in 2:
 		_balkon(0,2.79+j*2.6,3.82,1.29,"#46534a")
 	_leiste(0,8.17,_b,0.17,0.44,KALK)
+	_leiste(0,8.32,_b,0.108,0.58,"#6e665d")
+	_leiste(0,2.62,_b,0.082,0.47,KALK)
+	for s: float in [-1.0,1.0]:
+		var x := s*5.38
+		_kasten(Vector3(x,2.52,0.823),Vector3(2.16,0.105,1.01),"#596565")
+		for dx: float in [-0.79,0.79]:
+			_stab(Vector3(x+dx,2.89,0.41),Vector3(x+dx,2.56,1.25),0.028,EISEN)
+		_kasten(Vector3(x+1.09,1.32,0.46),Vector3(0.39,0.47,0.18),EISEN)
+		for j in 3:
+			_leiste(x+1.09,1.18+j*0.134,0.29,0.039,0.56,KALK)
+	_balkonmarkise(0,7.96,3.68,1.79)
+	_blumenkasten(Vector3(-0.82,3.73,1.71),1.37,HOLZ,15)
+	_blumenkasten(Vector3(0.84,3.73,1.71),1.37,HOLZ,16)
 	_garten.beet(_haus,-11.8,-6.69,1.13,1.09,"")
 	_garten.beet(_haus,-4.18,4.10,1.16,0.67,"#e29197")
 	_garten.beet(_haus,-14.86,-12.2,1.07,0.95,"#f1d891")
@@ -201,7 +250,8 @@ func _hof() -> void:
 	_sitzplatz()
 	_garten.beet(_haus,0.87,2.16,8.45,0.97,"")
 	_garten.beet(_haus,-10.09,-7.52,4.14,0.55,"#f1d2ee")
-	_garten.baum(_haus,0.62,10.41,5.41,"Baum_Ahorn")
+	_garten.baum(_haus,0.62,10.41,7.84,"Baum_Ahorn")
+	_garten.baum(_haus,-12.67,12.61,10.23,"Baum_Linde")
 	_achse(Vector2(-312.65,358.96),Vector2(-322.45,338.28),7.46,14.91)
 	_wand(_b,_h,"#cbac91")
 	for i in 7:
@@ -290,7 +340,7 @@ func _wohnhoefe() -> void:
 		_portal(-_b*0.5+1.12,2.31,1.92,0.135,"#ae643d",EISEN,true)
 		_freihalten(-_b*0.5+1.12,5)
 		_garten.beet(_haus,-1.36,4.2,1.44,1.06,"")
-		_garten.baum(_haus,2.91,2.03,6.7+i*0.57,"Baum_Linde" if i%2==1 else "Baum_Ahorn")
+		_garten.baum(_haus,2.91,2.03,7.3+i*0.79,"Baum_Linde" if i%2==1 else "Baum_Ahorn")
 		# Verkleideter Rücksprung an der Ecke, vor dem alten Fensterband.
 		if i>0:
 			_kasten(Vector3(-_b*0.5+0.027,_h*0.5,-0.33),Vector3(0.2,_h,1.49),WEISS)
@@ -323,6 +373,19 @@ func _wohnseite(nr: int, sonnig: bool) -> void:
 	_leiste(0,_h,_b,0.11,0.43,ALU)
 	for i in anzahl:
 		var x := feld*(i+0.5)-_b*0.5
+		if sonnig and i>0:
+			# Zwischen den tiefen Loggien springen die weiß verputzten
+			# Pfeiler bis zur Brüstung vor. Sie decken die alte Rasterwand.
+			var mitte := x-feld*0.5
+			var breite := feld-4.43
+			_kasten(Vector3(mitte,_h*0.5-0.32,0.856),Vector3(breite,_h+0.68,1.07),WEISS)
+			_kasten(Vector3(mitte,_h,0.93),Vector3(breite+0.071,0.094,1.16),ALU)
+			for j in 3:
+				var y := (j+0.52)*geschoss
+				_kasten(Vector3(mitte,y,1.405),Vector3(0.87,geschoss-0.48,0.066),ALU)
+				_scheibe(Vector3(mitte,y,1.45),Vector3(0.73,geschoss-0.62,0.039))
+				_leiste(mitte,y+0.39,0.78,0.047,1.475,ALU)
+				_leiste(mitte,y-geschoss*0.5+0.21,0.98,0.063,1.47,ALU)
 		for j in 3:
 			var y := (j+0.51)*geschoss
 			var schieber: String = SCHIEBER[(nr+i*2+j)%4]
@@ -335,14 +398,22 @@ func _wohnseite(nr: int, sonnig: bool) -> void:
 					_kasten(Vector3(x+s*2.18,y,0.85),Vector3(0.21,geschoss,1.19),WEISS)
 				if j>0:
 					_balkon(x,j*geschoss,4.32,1.07,ALU)
-				_kasten(Vector3(x+rechts*1.52,y,1.49),Vector3(1.17,geschoss-0.11,0.086),schieber)
+				var lade := x+rechts*(1.52-0.17*((i+j+nr*2)%4))
+				_kasten(Vector3(lade,y,1.49),Vector3(1.17,geschoss-0.11,0.086),schieber)
+				_leiste(x,j*geschoss+0.064,4.38,0.066,1.56,ALU)
+				for s: float in [-1.0,1.0]:
+					_kasten(Vector3(lade+s*0.569,y,1.542),Vector3(0.032,geschoss-0.11,0.029),EISEN)
+				_kasten(Vector3(lade-rechts*0.45,y-0.24,1.576),Vector3(0.047,0.23,0.07),ALU)
 				if (i+j+nr)%3==0:
 					_blumenkasten(Vector3(x-rechts*1.14,j*geschoss+0.93,1.53),1.29,HOLZ,i+nr+j)
 			else:
-				_fenster(x-1.36,y,1.45,geschoss-0.55,WEISS,1,ALU)
-				_fenster(x+1.46,y,0.81,geschoss-0.59,WEISS,1,ALU)
-				if (j+2*i+nr)%4 != 0:
-					_kasten(Vector3(x-0.091,y,0.475),Vector3(0.96,geschoss-0.51,0.089),schieber)
+				_fenster(x-1.36,y,1.45,geschoss-0.40,WEISS,1,ALU)
+				_fenster(x+1.46,y,0.81,geschoss-0.45,WEISS,1,ALU)
+				var offen := (j+2*i+nr)%4
+				var lade := x-0.059-0.398*offen
+				_leiste(x-0.85,y+geschoss*0.5-0.10,2.82,0.044,0.53,ALU)
+				_kasten(Vector3(lade,y,0.594),Vector3(1.05,geschoss-0.34,0.086),schieber)
+				_kasten(Vector3(lade-0.45,y-0.21,0.655),Vector3(0.03,0.23,0.044),ALU)
 		if sonnig:
 			if i==anzahl-1:
 				_garten.beet(_haus,x-3.0,x-2.21,2.13,0.65,"")
@@ -526,3 +597,26 @@ func _terrassen(nr: int) -> void:
 	beet.stauden(Vector3(x+1.94,y-0.12,2.52),0.42,1.82,0.64,"#f6ae82" if nr==2 else "#bba0dd")
 	beet.stelle(_haus)
 	Liguster.pflanze(_haus,Vector3(x-5.29,y+0.04,3.43),Vector3(x-2.52,y,3.43),1.01,0.65,Color("#77953b"))
+
+
+# Aufgesetzte Lamellen vor der Scheibe, das untere Profil ist verstärkt.
+func _rollo(x: float, y: float, b: float, h: float, anteil: float) -> void:
+	var oben := y+h*0.5
+	var n := ceili(h*anteil/0.064)
+	_kasten(Vector3(x,oben-0.032*n,0.539),Vector3(b,n*0.064,0.022),"#afa99f")
+	for i in n:
+		_kasten(Vector3(x,oben-0.064*(i+0.5),0.556),Vector3(b,0.058,0.046),"#d7cfc2")
+	_leiste(x,oben-0.064*n,b,0.034,0.585,"#a99d88")
+
+
+func _balkonmarkise(x: float, y: float, b: float, t: float) -> void:
+	var gefaelle := 0.23
+	var lage := Basis(Vector3.RIGHT,gefaelle)
+	var mitte := Vector3(x,y,0.45)+lage*Vector3(0,0,t*0.5)
+	for i in 17:
+		var farbe := "#a35c39" if i%2==0 else "#f8e3bd"
+		var p := mitte+Vector3((i-8)*b/17.0,0,0)
+		_sammle(Transform3D(lage.scaled_local(Vector3(b/17.0,0.036,t)),p),farbe)
+		_kasten(p+lage*Vector3(0,0,t*0.5)-Vector3.UP*0.084,Vector3(b/17.0,0.18,0.039),farbe)
+	for s: float in [-1.0,1.0]:
+		_stab(Vector3(x+s*b*0.47,y-0.63,0.41),mitte+lage*Vector3(s*b*0.47,-0.039,t*0.48),0.043,ALU)

@@ -772,6 +772,7 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 		m.set_shader_parameter("bad_altweg",true)
 	if art=="Ground":
 		m.set_shader_parameter("inselkarte",preload("res://strecke/inselbad.png"))
+		m.set_shader_parameter("wiesendetail",preload("res://texturen/wiese.jpg"))
 	if art in ["Wall","Giebel","WandModern"]:
 		m.set_shader_parameter("streckenmaske",preload("res://strecke/stadtstrecke.png"))
 	if art == "Road":

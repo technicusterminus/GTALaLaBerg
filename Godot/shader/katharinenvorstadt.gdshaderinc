@@ -14,6 +14,27 @@ float katharinenvorstadt(vec2 p) {
 	return 1.0-smoothstep(36.0,64.0,min(d,min(hof,museum)));
 }
 
+// Foto von kurzen Grashalmen in zwei Maßstäben. Der große Verlauf
+// bleibt ortsfest, während die hohen Frequenzen per Mipmaps ausblenden.
+uniform sampler2D wiesendetail : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+vec3 gartenrasen(vec2 p, float abstand) {
+	float feuchte = wert(p*0.196+4.1);
+	float fleck = wert(p*0.63)*0.61+wert(p*1.99)*0.39;
+	vec3 boden = mix(vec3(0.046,0.104,0.026),vec3(0.132,0.204,0.052),feuchte);
+	boden = mix(boden,vec3(0.242,0.202,0.071),0.64*smoothstep(0.55,0.84,fleck-feuchte*0.19));
+	float nah = 1.0-smoothstep(27.0,73.0,abstand);
+	if (nah>0.0) {
+		vec2 quer = mat2(vec2(0.80,0.60),vec2(-0.60,0.80))*p;
+		vec3 halm = texture(wiesendetail,p*0.59).rgb;
+		vec3 klee = texture(wiesendetail,quer*0.346).rgb;
+		vec3 detail = mix(halm,klee,0.21+0.44*fleck);
+		float schnitt = dot(detail,vec3(1.67,3.41,0.82));
+		boden *= mix(1.0,clamp(0.24+schnitt*0.97,0.36,1.92),nah);
+		boden += vec3(0.077,0.043,0.012)*nah*smoothstep(0.11,0.37,detail.r);
+	}
+	return boden;
+}
+
 // Decklänge auf der Dachschräge. Die Rundung überlappt die vorangehende
 // Reihe auch dort, wo die Fuge im Halbverband um einen halben Stein springt.
 vec3 vorstadt_ton(vec3 alt, vec3 ort, float u, float ny) {

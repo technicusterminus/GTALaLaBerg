@@ -53,8 +53,16 @@ func stelle(sektor: Node3D) -> void:
 				continue
 			var p := sektor.to_local(hit.position)-Vector3.UP*0.055
 			if ist_baum:
-				var d := hoehe*(0.39 if sorte=="Baum_Birke" else 0.58)
-				_modell(p,sorte,Vector3(d,hoehe,d),x)
+				var wuchs := sin(ort.x*3.91+ort.z*0.93)
+				var breite := 0.76 if sorte=="Baum_Linde" else 0.79
+				if sorte=="Baum_Birke":
+					breite = 0.43
+				elif sorte=="Baum_Fichte":
+					breite = 0.51
+				var d := hoehe*breite
+				_modell(p,sorte,Vector3(d*(1.0+0.17*wuchs),hoehe,d*(0.91-0.11*wuchs)),x+2.31*wuchs)
+				if hoehe>4.0:
+					_grasrand(p,hit.normal,d)
 				continue
 			var h := hoehe*(0.94+0.17*sin(x*2.2))*zufall.randf_range(0.82,1.13)
 			var b := clampf(h*1.22,0.69,1.0)
@@ -68,7 +76,9 @@ func stelle(sektor: Node3D) -> void:
 	var gruppe := Node3D.new()
 	gruppe.name = "Vorgärten Katharinenvorstadt"
 	sektor.add_child(gruppe,true)
-	Moebel.stelle_modelle(gruppe,_pflanzen,175.0)
+	for art: String in _pflanzen:
+		const Staffel := preload("res://scripts/baumstaffel.gd")
+		Staffel.stelle(gruppe,art,_gartenmodell(art),_pflanzen[art],175.0)
 	if _anzahl > 0:
 		_blueten.generate_normals()
 		var mat := StandardMaterial3D.new()
@@ -78,6 +88,26 @@ func stelle(sektor: Node3D) -> void:
 		netz.name = "Blüten im Vorgarten"
 		netz.visibility_range_end = 48.0
 		netz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+# Nur bei den Gartenbäumen die Rinde ändern. Das gemeinsame GLB und
+# die Blattmaterialien bleiben für alle anderen Stadtteile unverändert.
+static var _baeume := {}
+
+
+static func _gartenmodell(art: String) -> Mesh:
+	if art=="Strauch":
+		return Moebel.modell(art)
+	if not _baeume.has(art):
+		var netz := Moebel.modell(art).duplicate() as Mesh
+		var rinde := ShaderMaterial.new()
+		rinde.shader = preload("res://shader/gartenrinde.gdshader")
+		rinde.set_shader_parameter("birke",art=="Baum_Birke")
+		for i in netz.get_surface_count():
+			if netz.surface_get_material(i) is BaseMaterial3D:
+				netz.surface_set_material(i,rinde)
+		_baeume[art] = netz
+	return _baeume[art]
 
 
 func _modell(p: Vector3, art: String, masse: Vector3, drehung: float) -> void:
@@ -90,6 +120,27 @@ func _modell(p: Vector3, art: String, masse: Vector3, drehung: float) -> void:
 	if not _pflanzen.has(art):
 		_pflanzen[art] = []
 	_pflanzen[art].append(Transform3D(basis,p-basis*fuss))
+
+
+# Ungemähte Halme um den Stamm, gemeinsam mit den Blüten gebündelt.
+func _grasrand(p: Vector3, normal: Vector3, breite: float) -> void:
+	var radius := clampf(breite*0.053,0.17,0.38)
+	for i in 96:
+		var a := i*2.39996
+		var r := Vector3(cos(a),0,sin(a))
+		var fuss := r*radius*(0.69+0.81*float(i)/96.0)
+		fuss.y = -fuss.dot(normal)/normal.y
+		fuss += p+Vector3.UP*0.039
+		for j in 4:
+			var richtung := r.rotated(Vector3.UP,j*1.61)
+			var halb := richtung.cross(Vector3.UP)*0.009
+			var hoch := 0.104+0.047*sin(a+3.31*j)
+			_blueten.set_color(Color(0.032,0.046,0.009))
+			_blueten.add_vertex(fuss-halb)
+			_blueten.add_vertex(fuss+halb)
+			_blueten.set_color(Color(0.155,0.244,0.048).lerp(Color(0.38,0.33,0.089),0.5+0.5*cos(a)))
+			_blueten.add_vertex(fuss+richtung*0.056+Vector3.UP*hoch)
+			_anzahl += 1
 
 
 func _blume(fuss: Vector3, kopf: Vector3, ton: Color) -> void:

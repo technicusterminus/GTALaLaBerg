@@ -7,6 +7,8 @@ uniform bool nadeln = false;
 varying float hoehe;
 varying float individueller_ton;
 varying vec3 blattnormale;
+varying float lichtung;
+varying flat float vorstadt;
 
 void vertex() {
 	hoehe = clamp((VERTEX.y - kronenmitte.y) / kronenhoehe + 0.52,0.0,1.0);
@@ -15,6 +17,21 @@ void vertex() {
 	vec3 arm = (VERTEX - kronenmitte) / kronenhoehe;
 	arm.y = arm.y*0.60+0.26;
 	vec3 radial = normalize(arm+vec3(0.0001));
+	// Nur die Laubbäume der Katharinenvorstadt. Sträucher und
+	// Nadelbäume behalten die Form ihres zugeschnittenen Modells.
+	float h = length(MODEL_MATRIX[1].xyz)*kronenhoehe;
+	vec2 rand = min(stamm.xz-vec2(-508.0,239.0),vec2(-185.0,514.0)-stamm.xz);
+	vorstadt = nadeln ? 0.0 : smoothstep(2.6,4.6,h)*smoothstep(0.0,22.0,min(rand.x,rand.y));
+	lichtung = 0.0;
+	if (vorstadt>0.0) {
+		vec3 gruppe = VERTEX*2.81+individueller_ton*21.0;
+		lichtung = dot(sin(gruppe+sin(gruppe.yzx)),vec3(0.38,0.31,0.31));
+		// Kleine voneinander unabhängige Zweiggruppen. Die Kronenmitte
+		// bleibt dichter und die Außenkontur folgt dem jeweiligen Wuchs.
+		float aussen = smoothstep(0.08,0.39,length(arm.xz)+0.28*hoehe);
+		VERTEX += radial*kronenhoehe*(0.079*lichtung-0.008)*vorstadt*aussen;
+		radial = normalize(radial+vorstadt*0.35*sin(gruppe.zxy));
+	}
 	// Beidseitige Blattkarten behalten die weiche Außenrichtung auch auf der Rückseite.
 	blattnormale = normalize(MODELVIEW_NORMAL_MATRIX * radial);
 	float zeit = TIME*1.45+individueller_ton*6.283;
@@ -23,17 +40,34 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 blatt = texture(zweig, UV);
+	// Der Atlas enthält vier Zweige. Auf großen Kronen aus der Nähe
+	// alle vier auf einer Karte zeigen, damit die Einzelblätter kleiner sind.
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	vec4 blatt = textureGrad(zweig,UV,dx,dy);
+	if (vorstadt>0.0 && length(VERTEX)<37.0) {
+		vec4 fein = textureGrad(zweig,fract(UV*2.0),dx*2.0,dy*2.0);
+		float nah = vorstadt*(1.0-smoothstep(19.0,37.0,length(VERTEX)));
+		blatt = mix(blatt,fein,nah);
+	}
 	ALPHA = blatt.a;
-	float breite = max(length(dFdx(UV)),length(dFdy(UV)))*512.0;
-	ALPHA_SCISSOR_THRESHOLD = mix(0.49,0.32,smoothstep(2.0,12.0,breite));
+	float breite = max(length(dx),length(dy))*512.0;
+	float grenze = mix(0.49,0.32,smoothstep(2.0,12.0,breite));
 	NORMAL = normalize(blattnormale);
 	float hell = dot(blatt.rgb,vec3(0.22,0.70,0.08));
 	vec3 motiv = mix(blatt.rgb,vec3(hell)*vec3(0.77,1.13,0.59),0.26);
 	vec3 frisch = nadeln ? vec3(0.032,0.056,0.031) : vec3(0.040,0.072,0.019);
 	ALBEDO = (motiv + frisch) * mix(0.71,1.11,hoehe)
 		* mix(vec3(0.87,1.01,1.02),vec3(1.08,1.02,0.87),individueller_ton);
-	BACKLIGHT = ALBEDO*vec3(0.35,0.44,0.19);
+	if (vorstadt>0.0) {
+		float spitze = smoothstep(0.37,0.96,hoehe+0.33*lichtung);
+		vec3 schatten = vec3(0.46,0.61,0.55);
+		vec3 sonne = mix(vec3(0.87,1.16,0.98),vec3(1.52,1.25,0.66),individueller_ton);
+		ALBEDO *= mix(vec3(1.0),mix(schatten,sonne,spitze),vorstadt);
+		grenze += vorstadt*clamp(0.07-lichtung*0.19,0.0,0.24);
+	}
+	ALPHA_SCISSOR_THRESHOLD = grenze;
+	BACKLIGHT = ALBEDO*vec3(0.35,0.44,0.19)*(1.0+0.44*vorstadt);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.13;
 }

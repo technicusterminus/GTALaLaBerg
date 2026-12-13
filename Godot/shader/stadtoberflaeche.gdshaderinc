@@ -829,8 +829,9 @@ void fragment() {
 			rau = mix(rau,0.8,anteil);
 		} else if (art == 1 && grundton.g > grundton.b*1.35) {
 			// Der Import liefert für die Grünstreifen auch olivgelbe Grundfarben.
-			vec3 gruen = mix(vec3(0.070,0.132,0.047),vec3(0.154,0.201,0.068),wert(welt.xz*0.135));
-			c = mix(c,rasen(gruen,welt.xz,abstand),anteil);
+			if (anteil>0.0) {
+				c = mix(c,gartenrasen(welt.xz,abstand),anteil);
+			}
 			c = hofpflaster(c,welt.xz);
 		} else if (art == 3 && abs(wn.y)<0.10) {
 			float wolke = wert(vec2(u*0.51,welt.y*0.74));
