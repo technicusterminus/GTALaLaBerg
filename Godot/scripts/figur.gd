@@ -918,8 +918,10 @@ func setze_in_rollstuhl() -> void:
 			_raeder.append(r)
 	spiele("Sitzen")
 	if _anim != null:
+		# Die Überblendung von Idle und die Gesprächsgeste verschieben das Becken.
+		# Erst nach Auswertung der jeweiligen Pose auf den Sitz setzen.
+		_anim.mixer_applied.connect(_sitz_ausrichten)
 		_anim.advance(0.0)
-	_sitz_ausrichten.call_deferred()
 
 
 var _bank_basis := Vector3.ZERO

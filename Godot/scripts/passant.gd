@@ -27,6 +27,7 @@ var weg := Wegfolger.new()
 var tempo_ms := 1.3
 var halt_am_ziel := Vector2.ZERO
 var farbe := 0
+var modellwunsch := -1  ## Optionaler Index in Figur.MENSCHEN für feste Rollen.
 ## Grundmodelle (Figur.GRUNDMODELLE) nach Haeufigkeit: Mann, Frau, Kind ... Arbeiter selten.
 const MISCHUNG := [0, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 2, 0, 9, 8, 1, 2, 4, 6, 5]
 var leben := 100.0
@@ -243,7 +244,7 @@ func _pruefe_figur(delta: float) -> void:
 	if kam == null:
 		return
 	var abstand := global_position.distance_to(kam.global_position)
-	var modellnummer := farbe * 7 + 3
+	var modellnummer := modellwunsch if modellwunsch >= 0 else farbe * 7 + 3
 	if _figur == null and abstand < 135.0 and not Figur.mensch_bereit(modellnummer):
 		return
 	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():

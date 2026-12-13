@@ -40,6 +40,10 @@ func baue(sektor: Node3D) -> void:
 	_oberbau(detail)
 	_schriftzug(detail)
 	_vorplatz(detail)
+	preload("res://scripts/klinikvorfahrt.gd").baue(detail, detail.transform.affine_inverse() * VORPLATZ)
+	var betrieb := preload("res://scripts/klinikleben.gd").new()
+	betrieb.name = "Klinikleben"
+	detail.add_child(betrieb)
 
 
 func _verbindung(eltern: Node3D) -> void:
@@ -288,7 +292,7 @@ func _vorplatz(eltern: Node3D) -> void:
 	var liguster := preload("res://scripts/liguster.gd")
 	liguster.pflanze(eltern, Vector3(3.12,-0.14,-18.8), Vector3(11.32,-0.11,-18.8), 1.03, 1.04, Color("#618243"))
 	liguster.pflanze(eltern, Vector3(3.60,-0.15,-18.82), Vector3(3.60,-0.19,-13.5), 0.87, 0.92, Color("#50763d"))
-	liguster.pflanze(eltern, Vector3(-16.6,-0.20,-18.86), Vector3(-12.1,-0.15,-18.86), 0.84, 0.95, Color("#5b783c"))
+	liguster.pflanze(eltern, Vector3(-20.3,-0.14,-18.86), Vector3(-19.12,-0.15,-18.86), 0.84, 0.95, Color("#5b783c"))
 	# Edelstahlhandlauf entlang der linken Rampe, frei von der Türöffnung.
 	for i in 6:
 		var pos := Vector3(2.52, 0.35, -7.18 - 1.13 * i)
