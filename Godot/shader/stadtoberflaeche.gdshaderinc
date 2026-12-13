@@ -161,6 +161,8 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	return mix(verwittert, z, nah * aufloesung);
 }
 
+#include "res://shader/katharinenvorstadt.gdshaderinc"
+
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	relativ = welt - CAMERA_POSITION_WORLD;
@@ -262,9 +264,9 @@ void fragment() {
 		lage.x += 0.5 * mod(floor(lage.y), 2.0);
 		vec2 ecke = min(fract(lage), 1.0 - fract(lage));
 		float stein = smoothstep(0.06, 0.12, min(ecke.x, ecke.y));
-		float offen = step(0.65, wert(vec2(u, welt.y) * 1.27)) * step(0.54, hash21(floor(lage))) * (1.0 - step(15.3, welt.y) * step(-382.6, welt.x));
+		float offen = smoothstep(0.55,0.85,wert(vec2(u,welt.y)*0.76)+0.11*wert(vec2(u,welt.y)*5.0)) * (0.4+0.48*hash21(floor(lage))) * (1.0 - step(15.3, welt.y) * step(-382.6, welt.x));
 		float korn = 0.91 + 0.16 * wert(vec2(u, welt.y) * 15.0);
-		c = mix(vec3(0.51, 0.463, 0.375), vec3(0.26, 0.127, 0.078),
+		c = mix(vec3(0.54, 0.464, 0.349), vec3(0.28, 0.127, 0.078),
 				stein * offen * (1.0 - smoothstep(28.0, 75.0, abstand))) * korn;
 		rau = 0.91;
 	} else if (art == 3 && wandart > 0 && wohnung==0 && abs(wn.y) < 0.12) {
@@ -816,6 +818,25 @@ void fragment() {
 		c = vec3(0.049, 0.074, 0.068) * (0.82 + 0.28 * smoothstep(0.012, 0.053, falz));
 		rau = 0.54;
 	}
+	bool vorstadt = welt.x < -157.0 && welt.x > -543.0 && welt.z > 204.0 && welt.z < 600.0;
+	bool deckung = (art == 4 || art == 10) && abs(wn.y) > 0.28 && abs(wn.y) < 0.94
+			&& !(welt.y > 20.12 && distance(welt.xz,vec2(-381.44,374.5)) < 1.65);
+	if (vorstadt && (art == 1 || art == 3 || deckung)) {
+		float anteil = katharinenvorstadt(welt.xz);
+		if (deckung) {
+			// Flache Blechdächer und der Helm der Kapelle bleiben unverändert.
+			c = mix(c,vorstadt_ton(c,welt,u,wn.y),anteil);
+			rau = mix(rau,0.8,anteil);
+		} else if (art == 1 && grundton.g > grundton.b*1.35) {
+			// Der Import liefert für die Grünstreifen auch olivgelbe Grundfarben.
+			vec3 gruen = mix(vec3(0.070,0.132,0.047),vec3(0.154,0.201,0.068),wert(welt.xz*0.135));
+			c = mix(c,rasen(gruen,welt.xz,abstand),anteil);
+		} else if (art == 3 && abs(wn.y)<0.10) {
+			float wolke = wert(vec2(u*0.51,welt.y*0.74));
+			float korn = texture(detail_putz,vec2(u,welt.y)*0.41).r;
+			c *= 1.0+anteil*(0.115*(wolke-0.54)+0.88*(korn-0.91));
+		}
+	}
 	c=rueckwegbelag(c,welt.xz);
 	if (art != 2) {
 		nass(c, rau, spek, welt, wn);
@@ -825,7 +846,7 @@ void fragment() {
 	SPECULAR = spek;
 	METALLIC = 0.0;
 	EMISSION = leuchten;
-	if (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075)) {
+	if (!(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
 		belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	}
 	NORMAL = n;

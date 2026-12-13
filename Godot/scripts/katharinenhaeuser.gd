@@ -4,9 +4,15 @@ extends HauptplatzFronten
 const HAEUSER := [
 	[Vector2(-404.96,399.45), Vector2(-407.37,404.22), "#dce7da", 21],
 	[Vector2(-407.37,404.22), Vector2(-409.19,407.81), "#f2e1b6", 23],
-	[Vector2(-409.19,407.81), Vector2(-412.28,414.55), "#b95d3b", 25],
+	[Vector2(-409.19,407.81), Vector2(-412.28,414.55), "#d77c50", 25],
 	[Vector2(-412.28,414.55), Vector2(-416.05,422.90), "#e5cb92", 27],
 ]
+
+var _traufhoehe := 4.54
+
+func _putz(farbe: String) -> ShaderMaterial:
+	return preload("res://scripts/katharinengarten.gd").kalk(_haus,farbe,_traufhoehe)
+
 
 func stelle(eltern: Node3D) -> void:
 	var gruppe := Node3D.new()
@@ -17,13 +23,17 @@ func stelle(eltern: Node3D) -> void:
 	_wohnglas.set_shader_parameter("gegenblick",preload("res://texturen/gegenblick_katharinenstrasse.jpg"))
 	_wohnglas.set_shader_parameter("aufnahme",Vector3(-412.64,11.20,410.05))
 	_wohnglas.set_shader_parameter("spiegelung",0.188)
+	var garten := preload("res://scripts/katharinengarten.gd").new()
 	for daten: Array in HAEUSER:
 		var a: Vector2 = daten[0]
 		var b: Vector2 = daten[1]
 		_front(gruppe, "Katharinenstraße %d" % daten[3], a, b, func(_p): return 9.75)
 		var breite := a.distance_to(b)
 		var nummer: int = daten[3]
+		_traufhoehe = 3.82 if nummer == 27 else 4.54
 		if nummer == 27:
+			garten.beet(_haus,-4.05,-0.63,0.95,0.56,"#f3deda")
+			garten.beet(_haus,1.67,3.99,0.96,0.43,"")
 			_nachbar_rechts(breite,daten[2])
 			_abschliessen()
 			continue
@@ -31,6 +41,8 @@ func stelle(eltern: Node3D) -> void:
 		_leiste(0.0, 0.17, breite, 0.38, 0.42, "#5f6057")
 		if nummer == 25:
 			eltern.set_meta(&"ladenfront_25", _haus.global_transform.affine_inverse())
+			garten.beet(_haus,-3.64,-3.06,1.025,2.26,"")
+			garten.beet(_haus,2.82,3.75,1.11,1.11,"#ffe144")
 			_laden(breite)
 			_zwerchgiebel()
 		else:
@@ -38,10 +50,11 @@ func stelle(eltern: Node3D) -> void:
 			_wohnhaus(breite, nummer)
 			_fries(breite)
 		_dach(breite)
-		_leiste(0.0, 4.49, breite, 0.16, 0.43, "#e7dfcd" if nummer != 25 else "#e3b198")
+		_leiste(0.0, 4.49, breite, 0.16, 0.43, "#e7dfcd")
 		if nummer == 25:
 			_rohr(breite*0.47,4.5)
 		_abschliessen()
+	garten.stelle(eltern)
 	_laub.generate_normals()
 	var blattmaterial := StandardMaterial3D.new()
 	blattmaterial.vertex_color_use_as_albedo = true
@@ -329,11 +342,22 @@ func _dach(b: float) -> void:
 	_kasten(Vector3(0, 4.56, 0.43), Vector3(b, 0.10, 0.13), "#4c4741")
 
 func _zwerchgiebel() -> void:
-	var putz := _putz("#b95d3b")
+	var putz := _putz("#d77c50")
+	_stab(Vector3(0,7.35,0.43),Vector3(0,7.89,0.43),0.035,"#554c43")
+	var kugel := SphereMesh.new()
+	kugel.radius = 0.093
+	kugel.height = 0.186
+	_modell._modell(_haus,kugel,_ton("#564d43")).position = Vector3(0,7.60,0.43)
+	for s: float in [-1.0,1.0]:
+		_stab(Vector3(s*1.60,4.91,-0.04),Vector3(s*3.48,4.91,-0.04),0.115,"#745740")
+		for x: float in [2.02,3.03]:
+			_stab(Vector3(s*x,4.94,-0.04),Vector3(s*x,4.68,0.18),0.057,"#a45133")
 	_polygon(PackedVector2Array([Vector2(-1.45, 4.48), Vector2(1.45, 4.48), Vector2(1.45, 6.25), Vector2(0, 7.40), Vector2(-1.45, 6.25)]), 0.40, putz)
 	for x: float in [-0.68, 0.68]:
+		for i in 20:
+			_kasten(Vector3(x,4.737+i*0.052,0.555),Vector3(0.79,0.049,0.032),"#d8d6cd")
 		_fenster(x, 5.30, 0.88, 1.25, "#eee6d9", 3, "#ddd9d0")
-		_kasten(Vector3(x, 5.85, 0.54), Vector3(0.89, 0.18, 0.06), "#46413c")
+		_kasten(Vector3(x, 5.85, 0.57), Vector3(0.89, 0.18, 0.06), "#46413c")
 	for s: float in [-1.0, 1.0]:
 		_stab(Vector3(s * 1.45, 6.25, 0.44), Vector3(0, 7.40, 0.44), 0.09, "#49443e")
 		_kasten(Vector3(s * 1.45, 5.36, 0.43), Vector3(0.12, 1.80, 0.10), "#eee5d6")
@@ -444,15 +468,6 @@ func _vorplatz(x: float, b: float) -> void:
 		for i in 14:
 			var p := Vector3(x + (i - 6.5) * b / 14, GEHWEG, 0.66 + reihe * 0.37)
 			_kasten(p, Vector3(b / 14 - 0.008, 0.023, 0.363), "#b9b1a1" if (i + reihe * 3) % 5 else "#afa798")
-	var strauch := Moebel.modell("Strauch")
-	if strauch == null:
-		return
-	var box := strauch.get_aabb()
-	for ort: Vector3 in [Vector3(-3.36, 0.10, 0.98), Vector3(3.09, 0.10, 0.95)]:
-		var busch := _modell._modell(_haus, strauch, null)
-		var mass := Vector3(1.06, 1.38, 0.91) if ort.x < 0.0 else Vector3(1.12, 0.83, 0.89)
-		busch.scale = mass / box.size
-		busch.position = ort - Vector3(box.get_center().x, box.position.y, box.get_center().z) * busch.scale
 
 
 func _eingang(x: float, b: float) -> void:

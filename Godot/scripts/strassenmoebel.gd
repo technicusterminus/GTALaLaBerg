@@ -165,7 +165,10 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	var raum := stadt.get_world_3d().direct_space_state
 	var gueltig := _leer()
 	var fronten := wurzel.get_node_or_null("Strassenfronten")
-	var zugaenge: Array = fronten.get_meta("hauszugaenge",[]) if fronten!=null else []
+	var zugaenge: Array = fronten.get_meta("hauszugaenge",[]).duplicate() if fronten!=null else []
+	var vorstadt: Array = wurzel.get_meta("vorstadtwege",[])
+	var beete: Array = wurzel.get_meta("vorstadtbeete",[])
+	zugaenge.append_array(vorstadt)
 	var beginn := Time.get_ticks_usec()
 	for art: String in plaetze:
 		for p: Dictionary in plaetze[art]:
@@ -181,6 +184,10 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 			if art == "zaeune" and vorplatz.has_point(Vector2(ort.x, ort.z)):
 				continue
 			if art=="zaeune" and _versperrt_hausweg(ort,p["richtung"],zugaenge):
+				continue
+			if not vorstadt.is_empty() and art in ["buesche","baeume","baenke","obst","huetten"] and _im_zugang(ort,vorstadt):
+				continue
+			if art == "buesche" and not beete.is_empty() and _im_zugang(ort,beete,2.5):
 				continue
 			var abfrage := PhysicsRayQueryParameters3D.create(
 					Vector3(ort.x, p["y"] + 20.0, ort.z), Vector3(ort.x, p["y"] - 6.0, ort.z))
@@ -284,6 +291,14 @@ static func _leer() -> Dictionary:
 func _in_altstadt(p: Vector3) -> bool:
 	var r: Vector4 = stadt._altstadt_m
 	return r.z > r.x and p.x > r.x and p.x < r.z and p.z > r.y and p.z < r.w
+
+
+func _im_zugang(ort: Vector3, wege: Array, abstand := 1.45) -> bool:
+	var p := Vector2(ort.x,ort.z)
+	for weg: PackedVector2Array in wege:
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,weg[0],weg[1])) < abstand*abstand:
+			return true
+	return false
 
 
 ## Ein Feld Lattenzaun (6 m, weiss gestrichen) laengs der Strasse.

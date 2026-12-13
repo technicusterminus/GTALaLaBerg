@@ -33,6 +33,7 @@ func stelle(sektor: Node3D) -> void:
 	_abschliessen()
 	for farbe: String in _gesamt:
 		_modell._sammelnetz(gruppe, _gesamt[farbe], _ton(farbe))
+	_gesamt.clear()
 	_glockenturm(gruppe)
 	_mauer(gruppe)
 	_pflaster(gruppe)
@@ -90,6 +91,11 @@ func _mauer(gruppe: Node3D) -> void:
 		for seite: float in [-1.0, 1.0]:
 			ziegel.append(_modell._stab(Vector3(x, 1.51, 0), Vector3(x, 1.34, seite * 0.31), 0.19, 0.06))
 	_modell._sammelnetz(wand, ziegel, _ton("#9b573d"))
+	var garten := preload("res://scripts/katharinengarten.gd").new()
+	garten.baum(wand,4.35,-0.76,5.45,"Baum_Ahorn")
+	garten.beet(wand,0.45,4.34,-0.56,0.59,"#ede4bf")
+	garten.beet(wand,4.42,8.76,-0.57,0.88,"#bf4251")
+	garten.stelle(gruppe.get_parent())
 
 func _pflaster(gruppe: Node3D) -> void:
 	var start := Vector3(-394.59, 9.19, 375.30)
