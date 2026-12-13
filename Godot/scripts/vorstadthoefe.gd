@@ -8,6 +8,8 @@ const KALK := "#f6eedc"
 const EISEN := "#3f4642"
 const HOLZ := "#86634b"
 var _garten := Garten.new()
+enum Blick { VILLA, HOF, WOHN, STRASSE }
+var _blick: Blick
 var _gruppe: Node3D
 var _sektor: Node3D
 var _h := 0.0
@@ -16,24 +18,47 @@ var _b := 0.0
 
 func stelle(sektor: Node3D) -> void:
 	_sektor = sektor
-	_abschnitt("Museumstraße")
+	_abschnitt("Museumstraße",Blick.VILLA)
 	_villa()
-	_abschnitt("Hof an der Johann-Mutter-Straße")
+	_abschnitt("Hof an der Johann-Mutter-Straße",Blick.HOF)
 	_hof()
-	_abschnitt("Wohnhöfe am Englischen Garten")
+	_abschnitt("Wohnhöfe am Englischen Garten",Blick.WOHN)
 	_wohnhoefe()
-	_abschnitt("Einmündungen der Katharinenstraße")
+	_abschnitt("Einmündungen der Katharinenstraße",Blick.STRASSE)
 	_ecken()
 	_buendeln()
 	_garten.stelle(sektor)
 
 
-func _abschnitt(titel: String) -> void:
+func _abschnitt(titel: String, blick: Blick) -> void:
 	if _gruppe:
 		_buendeln()
+	_blick = blick
 	_gruppe = Node3D.new()
 	_gruppe.name = titel
 	_sektor.add_child(_gruppe)
+
+
+func _fenstermaterial() -> ShaderMaterial:
+	var mat := super._fenstermaterial()
+	match _blick:
+		Blick.VILLA:
+			mat.set_shader_parameter("panorama",preload("res://texturen/gegenblick_villa.jpg"))
+			mat.set_shader_parameter("aufnahme",Vector3(-368.12,14.42,471.11))
+			mat.set_shader_parameter("spiegelebene",12.0)
+		Blick.HOF:
+			mat.set_shader_parameter("panorama",preload("res://texturen/gegenblick_hof.jpg"))
+			mat.set_shader_parameter("aufnahme",Vector3(-300.56,11.64,331.74))
+		Blick.WOHN:
+			mat.set_shader_parameter("wohnhof",true)
+			mat.set_shader_parameter("panorama",preload("res://texturen/gegenblick_wohn.jpg"))
+			mat.set_shader_parameter("gegenueber",preload("res://texturen/gegenblick_nord.jpg"))
+			mat.set_shader_parameter("aufnahme",Vector3(-253.99,9.5,433.91))
+			mat.set_shader_parameter("spiegelebene",11.0)
+		_:
+			return mat
+	mat.set_shader_parameter("vorstadtglas",true)
+	return mat
 
 
 func _buendeln() -> void:

@@ -24,7 +24,29 @@ vec3 deckschicht(vec3 grund,vec2 p) {
 	return grund * clamp(1.0+fein*1.35+alt*1.02,0.70,1.24);
 }
 
+// Zwei aufeinanderfolgende Geraden der Holzhauser Straße. Die Markierung
+// endet vor den Knoten. Breite und Abrieb bleiben in Weltmetern stabil.
+vec3 westfahrbahn(vec3 alt,vec2 p) {
+	bool ost = p.x > -1158.8;
+	vec2 richtung = normalize(ost ? vec2(118.0,-11.1) : vec2(319.2,-34.5));
+	vec2 d = p-vec2(-1158.8,-137.8);
+	float s = dot(d,richtung);
+	float q = abs(dot(d,vec2(-richtung.y,richtung.x)));
+	float rand = max(fwidth(q)*0.5,0.006);
+	float ende = max(fwidth(s)*0.5,0.009);
+	float spur = 1.0-smoothstep(0.06-rand,0.06+rand,q);
+	float strich = 1.0-smoothstep(1.5-ende,1.5+ende,abs(mod(s+4.5,9.0)-4.5));
+	float korn = texture(asphaltkorn,p/1.9).r;
+	float blank = 1.0-smoothstep(0.45,1.15,rand);
+	float reifen = 1.0-smoothstep(0.08,0.44,min(abs(q-0.93),abs(q-2.46)));
+	alt *= 1.0-0.058*reifen*blank;
+	return mix(alt,vec3(0.62,0.6,0.54),spur*strich*blank*(0.54+0.42*korn));
+}
+
 vec3 strassenbelag(vec3 alt,vec2 p) {
+	if (p.y < -90.0 && p.y > -162.0 && p.x > -1473.0 && p.x < -1049.0) {
+		return westfahrbahn(alt,p);
+	}
 	vec2 uv=(p+vec2(1500.0,64.0))/vec2(1920.0,960.0);
 	if (any(lessThan(uv,vec2(0))) || any(greaterThan(uv,vec2(1)))) { return alt; }
 	vec2 maske=texture(streckenmaske,uv).rg;

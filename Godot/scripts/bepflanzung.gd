@@ -60,12 +60,14 @@ const BAUM := [
 var _formen: Array[Mesh] = []
 var _teile: Array[Array]
 var _modellbaeume := {}
+var _straeucher := {"Strauch":[]}
 var _zufall := RandomNumberGenerator.new()
 
 
 func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Array) -> void:
 	_teile = [[], [], [], [], [], [], [], []]
 	_modellbaeume.clear()
+	_straeucher.Strauch.clear()
 	for i in HAUPTPLATZ.size():
 		var ort: Vector3 = HAUPTPLATZ[i]
 		if _im_sektor(ort, k, groesse):
@@ -118,6 +120,7 @@ func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Arr
 			for i in 3:
 				_strauch(fuss + _versatz(1.45), _zufall.randf_range(0.55, 1.13))
 	Moebel.stelle_modelle(wurzel, _modellbaeume, 600.0)
+	Moebel.stelle_modelle(wurzel, _straeucher, 142.0)
 	if _teile.all(func(teile: Array) -> bool: return teile.is_empty()):
 		return
 	if _formen.is_empty():
@@ -176,6 +179,17 @@ func _beet(ort: Vector3) -> void:
 
 
 func _strauch(ort: Vector3, groesse: float) -> void:
+	# Auf den schmalen Grüninseln die Blattkarten am Boden verankern.
+	# Die alten acht überlappenden Körper ragten bis auf die Fahrbahn.
+	if ort.x < -185 and ort.x > -1800 and ort.z > -480 and ort.z < 870:
+		var busch := Moebel.modell("Strauch")
+		if busch != null:
+			var box := busch.get_aabb()
+			var fuss := box.get_center()-Vector3.UP*box.size.y*0.5
+			var d := groesse*1.56
+			var basis := Basis(Vector3.UP,_zufall.randf()*TAU).scaled_local(Vector3(d,groesse,d*0.87)/box.size)
+			_straeucher.Strauch.append(Transform3D(basis,ort-basis*fuss-Vector3.UP*0.04))
+			return
 	for i in 8:
 		var breite := (1.0 - i / 12.0) * groesse
 		var punkt := ort + _versatz(breite * 0.58) + Vector3.UP * groesse * (0.12 + i * 0.067)

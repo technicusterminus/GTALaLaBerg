@@ -144,6 +144,24 @@ func _sektor_bereit(id: String) -> void:
 				ort = _boden(raum,pos)
 				if is_nan(ort) or absf(ort-mitte) > 1.0:
 					continue
+		# Im Westen laufen getrennte Fahrbahnen und Nebenstraßen parallel.
+		# Der feste Abstand zur eigenen Achse kann mitten auf der nächsten liegen.
+		if punkt.x < -410.0 and punkt.x > -1800.0 and punkt.y > -480.0 and punkt.y < 860.0:
+			if not _freier_rand(wurzel,k,pos,ort,seite):
+				var gefunden := false
+				for abstand: float in [versatz+0.9,versatz+1.8,versatz+2.7,-versatz,-versatz-1.3,-versatz-2.6]:
+					var neuort := punkt + seite*abstand
+					var y := _boden(raum,neuort)
+					if not is_finite(y) or absf(y-mitte)>0.65 or not _freier_rand(wurzel,k,neuort,y,seite):
+						continue
+					pos = neuort
+					ort = y
+					if abstand < 0.0:
+						seite = -seite
+					gefunden = true
+					break
+				if not gefunden:
+					continue
 		if k == Klinikum.SEKTOR and Klinikum.in_ausfahrt(Vector3(pos.x, ort, pos.y)):
 			continue
 		var basis := Basis(Vector3.UP, atan2(seite.x, seite.y))  # Leuchte zur Strasse (lokal -Z)
@@ -161,6 +179,15 @@ func _sektor_bereit(id: String) -> void:
 	for t in neu:
 		koepfe.append(t * Vector3(0, 7.2, -1.45))
 	_lichtorte[wurzel] = koepfe
+
+
+func _freier_rand(wurzel: Node3D, k: Vector2i, pos: Vector2, y: float, seite: Vector2) -> bool:
+	for versatz: float in [0.0,0.32,-0.32]:
+		var p := pos + seite*versatz
+		var boden := Vector3(p.x,y,p.y)
+		if stadt.sektor_an(boden) != k or Gras.auf_fahrbahn(wurzel,boden):
+			return false
+	return true
 
 
 ## Nachts: die LICHTER naechsten Leuchten um die Kamera leuchten wirklich (ohne Schatten,

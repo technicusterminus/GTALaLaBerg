@@ -270,11 +270,19 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		var c := FileAccess.open("res://daten/sektoren/%s.col" % e["id"], FileAccess.READ)
 		if bodenpaket == null and c != null and int(e["kollision_ecken"]) > 0:
 			flaechen = _zu_vec3(c.get_buffer(int(e["kollision_ecken"]) * 12).to_float32_array())
+		if ABSENKUNGEN.has(sektorindex):
+			var stellen: Dictionary = ABSENKUNGEN[sektorindex]
+			for i in abschnitte.size():
+				if e.abschnitte[i].n in ["Gehweg_332","Road_111"]:
+					_hoehenangleich(abschnitte[i].pos,stellen)
+			_hoehenangleich(flaechen,stellen)
 		if sektorindex == Vector2i(-4,-1):
 			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-1,0):
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
+		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
+			_danziger_platz(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		if not pruefmaterial:
@@ -308,6 +316,67 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
 			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
+
+
+# Endpunkte von Gehwegkeilen an den Einmündungen. Importkoordinaten
+# in Zentimetern (x,y,z) -> Sollhöhe auf dem benachbarten Asphalt.
+# Nur exakte Treffer ändern, damit ein neuer Import keine andere Ecke absenkt.
+const ABSENKUNGEN := {
+	Vector2i(-1,0): {Vector3i(-40757,945,37969):9.34, Vector3i(-42801,1024,42910):10.13},
+	Vector2i(-2,1): {Vector3i(-52799,1108,58193):10.97},
+	Vector2i(-3,0): {Vector3i(-134127,2325,20982):23.15},
+	Vector2i(-2,-1): {Vector3i(-62876,1465,-39645):14.55},
+	Vector2i(-4,-1): {
+		Vector3i(-151502,2204,-7316):21.93, Vector3i(-151420,2192,-7477):21.81,
+		Vector3i(-152108,2187,-7623):21.77, Vector3i(-152027,2177,-7783):21.67,
+		# Den abrupten Wechsel der Querneigung über der Unterführung verteilen.
+		Vector3i(-164585,2719,-8000):27.26, Vector3i(-164500,2663,-7605):26.59,
+	},
+}
+
+static func _hoehenangleich(punkte: PackedVector3Array, stellen: Dictionary) -> void:
+	for i in punkte.size():
+		var ort := punkte[i]
+		var schluessel := Vector3i((ort*100.0).round())
+		if stellen.has(schluessel):
+			ort.y = stellen[schluessel]
+			punkte[i] = ort
+
+
+# Am Kartenblattrand des Danziger Platzes liegen noch Randsteine der
+# alten Verkehrsinseln quer über der Abbiegespur. Nur diese Ziernetze
+# ausschneiden und die überlappenden alten Gehwegplatten zur Spur absenken.
+static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3Array) -> void:
+	for i in teile.size():
+		if e.abschnitte[i].n == "Gehweg_332":
+			var platten: PackedVector3Array = teile[i].pos
+			var stellen := {}
+			for p in platten:
+				if p.y < 25.0 or p.y > 25.14:
+					continue
+				var r := Vector2(p.x,p.z).distance_to(Vector2(-1001.5,808.5))
+				if r < 9.0:
+					stellen[Vector3i((p*100.0).round())] = p.y-0.105*(1.0-smoothstep(6.4,9.0,r))
+			_hoehenangleich(platten,stellen)
+			_hoehenangleich(flaechen,stellen)
+		if e.abschnitte[i].n != "Bordstein_0":
+			continue
+		var pos: PackedVector3Array = teile[i].pos
+		var idx: PackedInt32Array = teile[i].idx
+		var frei := PackedInt32Array()
+		for j in range(0,idx.size(),3):
+			var p := (pos[idx[j]]+pos[idx[j+1]]+pos[idx[j+2]])/3.0
+			if absf(p.x+1002.0)<23.0 and absf(p.z-800.0)<19.0:
+				var ort := Vector2(p.x,p.z)
+				var spur := Geometry2D.get_closest_point_to_segment(ort,Vector2(-987,807.5),Vector2(-1013.0,789.5))
+				var insel_links := ort.distance_squared_to(Vector2(-1001.5,808.5)) < 64.0
+				var insel_rechts := ort.distance_squared_to(Vector2(-998.5,796.0)) < 45.0
+				if ort.distance_squared_to(spur)<31.36 or insel_links or insel_rechts:
+					continue
+			frei.push_back(idx[j])
+			frei.push_back(idx[j+1])
+			frei.push_back(idx[j+2])
+		teile[i].idx = frei
 
 
 ## Nur Rohdaten. Große Fassaden- und Straßenflächen können mehrere Tausend
@@ -666,6 +735,7 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
 	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
 	add_child(wurzel)
+	preload("res://scripts/westachse.gd").new().stelle(wurzel,k)
 	if k == Vector2i(-1, 0):
 		preload("res://scripts/lechfronten.gd").new().stelle(wurzel)
 	_begrenze_kleinteile(wurzel)

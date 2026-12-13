@@ -17,10 +17,10 @@ void vertex() {
 	vec3 arm = (VERTEX - kronenmitte) / kronenhoehe;
 	arm.y = arm.y*0.60+0.26;
 	vec3 radial = normalize(arm+vec3(0.0001));
-	// Nur die Laubbäume der Katharinenvorstadt. Sträucher und
+	// Laubbäume der Vorstadt bis zum westlichen Stadtrand. Sträucher und
 	// Nadelbäume behalten die Form ihres zugeschnittenen Modells.
 	float h = length(MODEL_MATRIX[1].xyz)*kronenhoehe;
-	vec2 rand = min(stamm.xz-vec2(-508.0,239.0),vec2(-185.0,514.0)-stamm.xz);
+	vec2 rand = min(stamm.xz-vec2(-1780.0,-495.0),vec2(-185.0,870.0)-stamm.xz);
 	vorstadt = nadeln ? 0.0 : smoothstep(2.6,4.6,h)*smoothstep(0.0,22.0,min(rand.x,rand.y));
 	lichtung = 0.0;
 	if (vorstadt>0.0) {
@@ -29,14 +29,17 @@ void vertex() {
 		// Kleine voneinander unabhängige Zweiggruppen. Die Kronenmitte
 		// bleibt dichter und die Außenkontur folgt dem jeweiligen Wuchs.
 		float aussen = smoothstep(0.08,0.39,length(arm.xz)+0.28*hoehe);
-		VERTEX += radial*kronenhoehe*(0.079*lichtung-0.008)*vorstadt*aussen;
+		float ast = sin(arm.x*9.0+individueller_ton*17.0)*cos(arm.z*11.0+arm.y*4.0);
+		float breite = 0.067*ast+0.067*lichtung-0.014;
+		VERTEX.xz += (radial.xz*breite+vec2(0.038,-0.017)*ast)*kronenhoehe*vorstadt*aussen;
+		VERTEX.y += (0.043*lichtung+0.068*ast-0.038)*kronenhoehe*vorstadt*aussen;
 		radial = normalize(radial+vorstadt*0.35*sin(gruppe.zxy));
 	}
 	// Beidseitige Blattkarten behalten die weiche Außenrichtung auch auf der Rückseite.
 	blattnormale = normalize(MODELVIEW_NORMAL_MATRIX * radial);
 	float zeit = TIME*1.45+individueller_ton*6.283;
-	float wind = sin(zeit+VERTEX.y*0.83)+0.34*sin(zeit*1.87+VERTEX.z*1.6);
-	VERTEX.xz += vec2(0.020,0.011)*wind*hoehe*hoehe*(nadeln ? 0.54 : 1.0);
+	float wind = sin(zeit+VERTEX.y*0.83+vorstadt*(VERTEX.x*0.84+lichtung))+0.34*sin(zeit*1.87+VERTEX.z*1.6);
+	VERTEX.xz += vec2(0.020,0.011)*(1.0+vorstadt*0.77)*wind*hoehe*hoehe*(nadeln ? 0.54 : 1.0);
 }
 
 void fragment() {
@@ -61,10 +64,10 @@ void fragment() {
 		* mix(vec3(0.87,1.01,1.02),vec3(1.08,1.02,0.87),individueller_ton);
 	if (vorstadt>0.0) {
 		float spitze = smoothstep(0.37,0.96,hoehe+0.33*lichtung);
-		vec3 schatten = vec3(0.46,0.61,0.55);
+		vec3 schatten = vec3(0.51,0.68,0.57);
 		vec3 sonne = mix(vec3(0.87,1.16,0.98),vec3(1.52,1.25,0.66),individueller_ton);
 		ALBEDO *= mix(vec3(1.0),mix(schatten,sonne,spitze),vorstadt);
-		grenze += vorstadt*clamp(0.07-lichtung*0.19,0.0,0.24);
+		grenze += vorstadt*clamp(0.11-lichtung*0.29,0.0,0.34);
 	}
 	ALPHA_SCISSOR_THRESHOLD = grenze;
 	BACKLIGHT = ALBEDO*vec3(0.35,0.44,0.19)*(1.0+0.44*vorstadt);

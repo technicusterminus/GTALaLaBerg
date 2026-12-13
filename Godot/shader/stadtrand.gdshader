@@ -173,6 +173,17 @@ vec3 raumscheibe(vec2 feld, float variante, out vec3 licht) {
 	vec3 farbwert;
 	wohnraum(clamp(feld,vec2(0),vec2(1)),vec2(dot(v,rechts),v.y)/frontal,frontal,
 		reflect(-v,nw).y,variante,false,nacht,farbwert,licht);
+	if (welt.x < -395.0 && welt.x > -1800.0 && welt.z > -480.0 && welt.z < 870.0) {
+		// Im Streiflicht hellere Himmelsspiegelung, unten gedämpftes Grün
+		// und im oberen Glas die wandernde Kontur gegenüberliegender Dächer.
+		vec3 strahl = reflect(-v,nw);
+		float fern = dot(welt.xz,rechts.xz)+dot(strahl,rechts)*16.0/frontal;
+		float dach = 0.18 + 0.08*sin(fern*0.4) + 0.03*cos(fern*1.6);
+		float himmel = smoothstep(dach-0.03,dach+0.04,strahl.y+welt.y*0.006-0.12);
+		float spiegel = (0.24+0.33*pow(1.0-frontal,3.0))*(1.0-nacht);
+		farbwert *= 0.77-0.26*spiegel;
+		licht += mix(vec3(0.071,0.109,0.093),vec3(0.46,0.66,0.87),himmel)*spiegel;
+	}
 	return farbwert;
 }
 
@@ -624,6 +635,15 @@ void fragment() {
 		if (all(greaterThan(karte, vec2(0.0))) && all(lessThan(karte, vec2(1.0)))) {
 			vec4 belag = texture(breslauer_belag, karte);
 			float struktur = wert(welt.xz * 2.38) * 0.64 + wert(welt.xz * 5.7) * 0.36;
+			// Der Streifen ist im Luftbild nur wenige Texel breit. Die Kante
+			// aus der grünen Farbmaske gewinnen, Kies und Gras metrisch auflösen.
+			float gruen = smoothstep(0.015,0.054,belag.g-belag.r);
+			if (gruen > 0.0) {
+				float halm = mix(0.5,wert((welt.xz+vec2(1300.0,-400.0))*23.0),1.0-smoothstep(10.0,29.0,length(blickposition)));
+				float trocken = wert(welt.xz*0.81);
+				vec3 gras = mix(vec3(0.055,0.102,0.031),vec3(0.117,0.155,0.051),trocken);
+				belag.rgb = mix(belag.rgb,gras*(0.62+0.75*halm),gruen);
+			}
 			c = mix(c, belag.rgb * (0.93 + 0.13 * struktur), belag.a);
 		}
 	}

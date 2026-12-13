@@ -350,6 +350,7 @@ const HECKENTON := [Color("#4d6b36"), Color("#5b7d40"), Color("#6a7a3e")]
 const TONNENDECKEL := [Color("#3a3d3f"), Color("#6b4a2b"), Color("#2f5d8c"), Color("#c9a227")]
 var _vorgartenboden: ShaderMaterial
 var _laub: StandardMaterial3D
+var _schnitt: ShaderMaterial
 
 func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 	if liste.is_empty():
@@ -357,6 +358,10 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 	if _vorgartenboden == null:
 		_vorgartenboden = ShaderMaterial.new()
 		_vorgartenboden.shader = preload("res://shader/vorgartenboden.gdshader")
+		_schnitt = ShaderMaterial.new()
+		_schnitt.shader = preload("res://shader/schnitthecke.gdshader")
+		_schnitt.set_shader_parameter("kleinlaub",preload("res://texturen/laub.jpg"))
+		_schnitt.set_shader_parameter("breitlaub",preload("res://texturen/laub2.jpg"))
 		_laub = StandardMaterial3D.new()
 		_laub.vertex_color_use_as_albedo = true
 		_laub.roughness = 0.92
@@ -368,6 +373,7 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 	var tonnen := SurfaceTool.new()
 	tonnen.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lagen := {"Strauch": []}
+	var hat_beet := false
 	var hat_hecke := false
 	var hat_tonne := false
 	var laden: Transform3D = wurzel.get_meta(&"ladenfront_25", Transform3D.IDENTITY)
@@ -395,6 +401,11 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 		var r := 2.75 - w2 * 0.4
 		var ecken := [fuss + x * l + z * von, fuss + x * r + z * von,
 				fuss + x * l + z * bis, fuss + x * r + z * bis]
+		# Ein Zaun kann zur Parallelstraße gehören. Das dahinter erzeugte
+		# Beet muss mit seiner ganzen Tiefe außerhalb der Fahrbahn bleiben.
+		if _westen(fuss) and _beet_auf_strasse(wurzel,ecken):
+			continue
+		hat_beet = true
 		for e in 4:
 			ecken[e].y += 0.025
 		for n: int in [0, 2, 1, 1, 2, 3]:
@@ -425,13 +436,15 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 			for j in 2 + int(w2 * 1.99):
 				var ort := fuss + x * (2.1 - j * 0.68) + z * 0.75
 				_tonne(tonnen, ort, x, z, TONNENDECKEL[(j + int(w * 7.0)) % 4])
+	if not hat_beet:
+		return
 	var netz := ArrayMesh.new()
 	boden.commit(netz)
 	netz.surface_set_material(0, _vorgartenboden)
 	if hat_hecke:
 		hecken.generate_normals()
 		hecken.commit(netz)
-		netz.surface_set_material(netz.get_surface_count() - 1, _laub)
+		netz.surface_set_material(netz.get_surface_count() - 1, _schnitt)
 	if hat_tonne:
 		tonnen.generate_normals()
 		tonnen.commit(netz)
@@ -444,6 +457,20 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 		Moebel.stelle_modelle(wurzel, lagen, 160.0)
 
 
+func _westen(p: Vector3) -> bool:
+	return p.x < -185 and p.x > -1800 and p.z > -480 and p.z < 870
+
+
+func _beet_auf_strasse(wurzel: Node3D, ecken: Array) -> bool:
+	for i in [0,2]:
+		var a: Vector3 = ecken[i]
+		var b: Vector3 = ecken[i+1]
+		for t: float in [0.0,0.5,1.0]:
+			if Gras.auf_fahrbahn(wurzel,a.lerp(b,t)):
+				return true
+	return false
+
+
 ## Hecke als Strang mit leicht welligem, oben abgerundetem Profil und Laubfarbenrauschen.
 func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r: float,
 		h: float, ton: Color, phase: float) -> void:
@@ -453,10 +480,11 @@ func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r
 	var vorher: Array = []
 	for i in schritte + 1:
 		var s := lerpf(l, r, float(i) / schritte)
-		var buckel := 0.05 * sin(s * 3.1 + phase) + 0.03 * sin(s * 7.3 + phase * 2.0)
+		var buckel := 0.069 * sin(s * 3.1 + phase) + 0.04 * sin(s * 7.3 + phase * 2.0)
+		var rand := smoothstep(0.0,0.66,minf(s-l,r-s))
 		var ring: Array = []
 		for e: Vector2 in profil:
-			ring.append(mitte + x * s + z * e.x * (1.0 + buckel) + Vector3.UP * e.y * (h + buckel))
+			ring.append(mitte + x * s + z * e.x * (0.61+0.39*rand+buckel) + Vector3.UP * e.y * (h*(0.87+0.13*rand)+buckel))
 		if i in [0, schritte]:
 			for k in range(1, ring.size() - 1):
 				_laubdreieck(st, ring[0], ring[k], ring[k + 1], ton, s)
@@ -470,6 +498,7 @@ func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r
 func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
 	var f := ton.lerp(Color("#a9a35c"), _hash(s, a.y) * 0.25).darkened(_hash(a.x, s) * 0.2)
 	st.set_smooth_group(0xFFFFFFFF)
+	st.set_uv(Vector2(1.0 if ton == HECKENTON[0] else 2.0,0))
 	for v: Vector3 in [a, b, c]:
 		st.set_color(f.srgb_to_linear())
 		st.add_vertex(v)

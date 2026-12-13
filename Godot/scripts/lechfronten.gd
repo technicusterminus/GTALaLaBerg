@@ -104,8 +104,14 @@ func _stelle_zeile(eltern: Node3D, titel: String, fronten: Array) -> void:
 			if giebelhoehe > 0.0:
 				_giebelkante(breite, hoehe, giebelhoehe, f[4])
 		_abschliessen()
+	var fenster := _fenstermaterial()
+	if fronten==KATHARINENSTRASSE or fronten==KAPELLENWEG:
+		fenster.set_shader_parameter("vorstadtglas",true)
+		fenster.set_shader_parameter("panorama",preload("res://texturen/gegenblick_lech.jpg"))
+		fenster.set_shader_parameter("aufnahme",Vector3(-314.07,11.34,317.28))
+		fenster.set_shader_parameter("spiegelebene",19.0)
 	for farbe: String in _gesamt:
-		_modell._sammelnetz(gruppe, _gesamt[farbe], _fenstermaterial() if farbe == "Wohnfenster" else _ton(farbe))
+		_modell._sammelnetz(gruppe, _gesamt[farbe], fenster if farbe == "Wohnfenster" else _ton(farbe))
 	_gesamt.clear()
 	if not garten.leer():
 		garten.stelle(eltern)

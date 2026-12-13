@@ -3,6 +3,7 @@ render_mode cull_disabled;
 
 uniform sampler2D kleinlaub : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D breitlaub : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform bool liguster = false;
 varying vec3 ort;
 varying vec3 ausrichtung;
 
@@ -26,6 +27,10 @@ float rauschen(vec3 p) {
 void vertex() {
 	ausrichtung = normalize(MODEL_NORMAL_MATRIX*NORMAL);
 	ort = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
+	if (liguster && UV.y>0.5) {
+		float boe = sin(ort.x*1.21+ort.z*1.6+1.65*TIME)+0.33*sin(ort.y*7.0+3.8*TIME);
+		VERTEX.xz += vec2(0.005,0.003)*boe;
+	}
 }
 
 void fragment() {
@@ -59,6 +64,10 @@ void fragment() {
 	float schulter = max(0.0,ausrichtung.y);
 	float saeule = rauschen(ort*vec3(1.9,0.8,1.9));
 	ALBEDO = laub * mix(0.68,1.02,0.38*schulter+0.62*saeule);
+	if (liguster) {
+		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.0,0.37,0.0));
+		ALBEDO *= mix(vec3(0.74,0.84,0.72),vec3(1.12,1.08,0.87),UV.y);
+	}
 	ROUGHNESS = mix(0.82,0.92,thuja);
 	BACKLIGHT = laub*0.20;
 }
