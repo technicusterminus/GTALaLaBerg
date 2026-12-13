@@ -282,7 +282,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex == Vector2i(-1,0):
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
-			_danziger_platz(e,abschnitte,flaechen)
+			flaechen = _danziger_platz(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		if not pruefmaterial:
@@ -343,40 +343,120 @@ static func _hoehenangleich(punkte: PackedVector3Array, stellen: Dictionary) -> 
 			punkte[i] = ort
 
 
-# Am Kartenblattrand des Danziger Platzes liegen noch Randsteine der
-# alten Verkehrsinseln quer über der Abbiegespur. Nur diese Ziernetze
-# ausschneiden und die überlappenden alten Gehwegplatten zur Spur absenken.
-static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3Array) -> void:
+# Aus dem DOP-Umriss in Tools/katharinenachse.py, beidseits der
+# Sektorgrenze x = -1000. Die vier Arme enden an den Anschlussquerschnitten.
+static var _platz := PackedVector2Array([
+	Vector2(-1031.6,765.5), Vector2(-1019.0,759.4), Vector2(-1018.9,754.5),
+	Vector2(-1006.6,754.5), Vector2(-1004.9,779.86), Vector2(-999.17,792.51),
+	Vector2(-983.71,803.93), Vector2(-976.8,805.72), Vector2(-979.6,817.7),
+	Vector2(-995.36,813.72), Vector2(-998.12,820.66), Vector2(-997.5,828.0),
+	Vector2(-1012.9,828.0), Vector2(-1014.2,813.5), Vector2(-1016.62,799.0),
+	Vector2(-1019.5,795.2), Vector2(-1025.6,795.4), Vector2(-1031.1,786.8),
+	Vector2(-1023.25,780.6),
+])
+
+static func auf_danziger_platz(p: Vector2) -> bool:
+	return p.x > -1032.0 and p.x < -976.0 and p.y > 754.0 and p.y < 828.1 and Geometry2D.is_point_in_polygon(p,_platz)
+
+
+# Zusammenhängende Fahrbahndecke. Die alten Gehwegkeile dürfen weder
+# sichtbar bleiben noch die Räder anheben. Den Rest des Gehwegs außerhalb
+# des Umrisses erhalten und exakt dieselben Dreiecke in die Physik übernehmen.
+static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3Array) -> PackedVector3Array:
+	var entfernt := {}
+	var ergaenzt := PackedVector3Array()
+	var asphalt := PackedVector3Array()
 	for i in teile.size():
-		if e.abschnitte[i].n == "Gehweg_332":
-			var platten: PackedVector3Array = teile[i].pos
-			var stellen := {}
-			for p in platten:
-				if p.y < 25.0 or p.y > 25.14:
-					continue
-				var r := Vector2(p.x,p.z).distance_to(Vector2(-1001.5,808.5))
-				if r < 9.0:
-					stellen[Vector3i((p*100.0).round())] = p.y-0.105*(1.0-smoothstep(6.4,9.0,r))
-			_hoehenangleich(platten,stellen)
-			_hoehenangleich(flaechen,stellen)
-		if e.abschnitte[i].n != "Bordstein_0":
+		var name: String = e.abschnitte[i].n
+		if name == "Road_111":
+			_suedast(teile[i],int(e.index[0]),asphalt)
+			continue
+		if name not in ["Gehweg_332","Bordstein_0","FurtenUndSpuren"]:
 			continue
 		var pos: PackedVector3Array = teile[i].pos
 		var idx: PackedInt32Array = teile[i].idx
 		var frei := PackedInt32Array()
+		var start := 0
 		for j in range(0,idx.size(),3):
-			var p := (pos[idx[j]]+pos[idx[j+1]]+pos[idx[j+2]])/3.0
-			if absf(p.x+1002.0)<23.0 and absf(p.z-800.0)<19.0:
-				var ort := Vector2(p.x,p.z)
-				var spur := Geometry2D.get_closest_point_to_segment(ort,Vector2(-987,807.5),Vector2(-1013.0,789.5))
-				var insel_links := ort.distance_squared_to(Vector2(-1001.5,808.5)) < 64.0
-				var insel_rechts := ort.distance_squared_to(Vector2(-998.5,796.0)) < 45.0
-				if ort.distance_squared_to(spur)<31.36 or insel_links or insel_rechts:
+			var a := pos[idx[j]]
+			if a.x < -1044 or a.x > -965 or a.z < 742 or a.z > 840:
+				continue
+			var b := pos[idx[j+1]]
+			var c := pos[idx[j+2]]
+			var mitte := (a+b+c)/3.0
+			var innen := auf_danziger_platz(Vector2(mitte.x,mitte.z))
+			if name == "FurtenUndSpuren":
+				# Drei alte, vormals durch Gehwege verdeckte Markierungen
+				# werden vom Belagshader direkt auf das Höhenprofil gelegt.
+				var ost := absf(mitte.x+988.15)<3.9 and absf(mitte.z-808.06)<2.1
+				var sued := absf(mitte.x+1004.0)<5.6 and absf(mitte.z-818.7)<2.2
+				if not ost and not sued:
 					continue
-			frei.push_back(idx[j])
-			frei.push_back(idx[j+1])
-			frei.push_back(idx[j+2])
+			elif name == "Gehweg_332":
+				var dreieck := PackedVector2Array([Vector2(a.x,a.z), Vector2(b.x,b.z), Vector2(c.x,c.z)])
+				var normal := (b-a).cross(c-a)
+				if absf(normal.y) > 0.0001:
+					if not innen and not auf_danziger_platz(dreieck[0]) and not auf_danziger_platz(dreieck[1]) and not auf_danziger_platz(dreieck[2]):
+						continue
+					for rest: PackedVector2Array in Geometry2D.clip_polygons(dreieck,_platz):
+						var indizes := Geometry2D.triangulate_polygon(rest)
+						for m in range(0,indizes.size(),3):
+							for n in 3:
+								var punkt := rest[indizes[m+(2-n if normal.y>0.0 else n)]]
+								var y := a.y-((punkt.x-a.x)*normal.x+(punkt.y-a.z)*normal.z)/normal.y
+								ergaenzt.append(Vector3(punkt.x,y,punkt.y))
+				elif not innen:
+					continue
+				entfernt[[a,b,c]] = true
+			elif not innen:
+				continue
+			frei.append_array(idx.slice(start,j))
+			start = j+3
+		frei.append_array(idx.slice(start))
+		if name == "Gehweg_332":
+			for p in ergaenzt:
+				frei.append(pos.size())
+				pos.append(p)
+			teile[i].pos = pos
 		teile[i].idx = frei
+	var boden := PackedVector3Array()
+	var beginn := 0
+	for i in range(0,flaechen.size(),3):
+		var a := flaechen[i]
+		if a.x < -1044 or a.x > -965 or a.z < 742 or a.z > 840:
+			continue
+		if entfernt.has([a,flaechen[i+1],flaechen[i+2]]):
+			boden.append_array(flaechen.slice(beginn,i))
+			beginn = i+3
+	boden.append_array(flaechen.slice(beginn))
+	boden.append_array(ergaenzt)
+	boden.append_array(asphalt)
+	return boden
+
+
+# Unter den ehemaligen Inseln fehlt die Asphaltdecke. Gemeinsame Stützpunkte
+# am Kartenrand x=-1000, leichte Querneigung und auslaufende Anschlüsse
+# an die vorhandenen Fahrspuren. Koordinaten und Höhen in Metern.
+static func _suedast(teil: Dictionary, sektor_x: int, kollision: PackedVector3Array) -> void:
+	var pos: PackedVector3Array = teil.pos
+	var idx: PackedInt32Array = teil.idx
+	var spalten := [-1012.0,-1010.0,-1007.0,-1004.0,-1000.0] if sektor_x==-3 else [-1000.0,-998.25]
+	var start := pos.size()
+	for z: float in [802.0,806.5,811.0,815.0,819.0,823.0,827.9]:
+		var anschluss := 0.026*(1.0-smoothstep(0.0,4.4,minf(z-802.0,827.9-z)))
+		for x: float in spalten:
+			var quer := minf(0.021,-0.006*(x+1004.0))
+			var y := 24.932+quer-0.00365*(z-818.0)-anschluss
+			pos.append(Vector3(x,y,z))
+	var breite := spalten.size()
+	for reihe in 6:
+		for i in breite-1:
+			var a := start+reihe*breite+i
+			for j: int in [a,a+1,a+breite,a+1,a+breite+1,a+breite]:
+				idx.append(j)
+				kollision.append(pos[j])
+	teil.pos = pos
+	teil.idx = idx
 
 
 ## Nur Rohdaten. Große Fassaden- und Straßenflächen können mehrere Tausend

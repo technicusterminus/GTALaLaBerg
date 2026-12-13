@@ -324,7 +324,7 @@ func _fuelle(k: Vector2i) -> void:
 		var zahl := int(flaeche * stueck.get_area() / maxf(rect.get_area(), 0.01) * UNKRAUT * 3.0)
 		for i in mini(zahl, 300):
 			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
-			if _gruppe(p / 2.5) < 0.62 or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
+			if _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 				continue
 			var treffer = _hoehe([t], p)
 			if treffer == null:
@@ -430,6 +430,8 @@ static func _hoehe(tris: Array, p: Vector2, fahrbahn_y := NAN):
 ## Ausschließlich Asphalt in der Höhe des vorgeschlagenen Standorts zählt.
 ## So bleiben Grünflächen unter einer Brücke oder über einem Tunnel frei nutzbar.
 static func auf_fahrbahn(wurzel: Node3D, boden: Vector3) -> bool:
+	if absf(boden.y-25.0) < 0.75 and Stadt.auf_danziger_platz(Vector2(boden.x,boden.z)):
+		return true
 	var zelle := Vector2i(floori(boden.x / ZELLE), floori(boden.z / ZELLE))
 	var raster: Dictionary = wurzel.get_meta("harte_bodenflaechen", {})
 	var tris: Array = raster.get(zelle, [])

@@ -6,11 +6,13 @@ const ORTE := {
 		[Vector3(-465,10.8,505),Vector2(-0.57,0.82),3.95,"Katharinenstraße"],
 	],
 	Vector2i(-2,1): [
+		[Vector3(-985.2,24.9,799.0),Vector2(0.79,0.61),0.0,"Baum_Birke",5.2],
 		[Vector3(-557,11.7,609),Vector2(-0.75,0.66),9.5,"Baum_Birke",6.4],
 		[Vector3(-990,24.9,807.3),Vector2(-0.92,-0.39),8.6,"Danziger Platz"],
 	],
 	Vector2i(-3,1): [
-		[Vector3(-1021,25,781),Vector2(-0.54,-0.84),-4.7,"Baum_Linde",7.7],
+		[Vector3(-1028.5,25,816.0),Vector2(0.31,-0.95),0.0,"Baum_Linde",8.4],
+		[Vector3(-1023.5,25,815.4),Vector2(0.36,-0.93),0.0,"Baum_Birke",6.9],
 		[Vector3(-1163,23,527),Vector2(-0.48,-0.88),10.9,"Baum_Birke",7.2],
 	],
 	Vector2i(-3,0): [

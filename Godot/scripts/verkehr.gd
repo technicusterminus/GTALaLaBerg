@@ -102,6 +102,16 @@ func _ready() -> void:
 		ampel.anzahl_phasen = int(a.get("phasen", 2))
 		if a.has("mast"):
 			ampel.mast_versatz = Vector2(a["mast"][0], a["mast"][1])
+		# Am Danziger Platz liegen die importierten Haltepunkte teils
+		# hinter der Aufweitung. Die KI behält die Haltepunkte.
+		match Vector2i(int(a["x"]),int(a["y"])):
+			Vector2i(-99620,80460):
+				ampel.mast_versatz = Vector2(-9.0,-0.03)
+				ampel.gegenseite = true
+			Vector2i(-100970,81870):
+				ampel.mast_versatz = Vector2(-13.8,-0.082)
+			Vector2i(-102820,79090):
+				ampel.mast_versatz = Vector2(-5.35,-0.178)
 		add_child(ampel)
 		ampel.global_position = Vector3(a["x"], a["z"], a["y"]) / 100.0
 		# Das Modell schaut nach +X; die Gier (Grad) dreht in Unreal +X Richtung +Y.

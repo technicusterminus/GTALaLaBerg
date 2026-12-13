@@ -23,6 +23,20 @@ float hof_rechteck(vec2 p,vec2 halb) {
 	return length(max(q,vec2(0)))+min(max(q.x,q.y),0.0);
 }
 
+// Gussring und heller Betoneinsatz wie an der fotografierten Hofeinfahrt.
+vec3 schachtdeckel(vec3 ton, vec2 deckel, float aa, float splitt, float korn) {
+	float radius = length(deckel);
+	float aussen = 1.0-smoothstep(0.365-aa,0.365+aa,radius);
+	float beton = 1.0-smoothstep(0.279-aa,0.279+aa,radius);
+	vec3 eisen = mix(vec3(0.12,0.071,0.043),vec3(0.215,0.139,0.088),splitt);
+	float innenfuge = 1.0-smoothstep(0.009,0.017+aa,abs(radius-0.293));
+	eisen *= 1.0-0.48*innenfuge;
+	float griff = min(length((deckel-vec2(0.317,0.005))*vec2(1.4,0.70)),
+			length((deckel+vec2(0.317,0.005))*vec2(1.4,0.70)));
+	eisen *= 0.35+0.65*smoothstep(0.013-aa,0.023+aa,griff);
+	return mix(ton,mix(eisen,vec3(0.33,0.306,0.261)*(0.87+0.24*korn),beton),aussen);
+}
+
 vec3 hof_asphalt(vec2 p) {
 	float aa = clamp(length(fwidth(p))*0.7,0.009,0.18);
 	float grob = hof_korn(p*1.4);
@@ -63,16 +77,5 @@ vec3 hof_asphalt(vec2 p) {
 		* (1.0-smoothstep(0.069-aa,0.079+aa,querfuge));
 	vec3 granit = mix(vec3(0.30,0.275,0.235),vec3(0.49,0.456,0.394),stein)*(0.89+0.22*korn);
 	ton = mix(ton,mix(vec3(0.115,0.108,0.087),granit,kern),band);
-	// Gussring und heller Betoneinsatz wie an der fotografierten Hofeinfahrt.
-	vec2 deckel = p-vec2(3.32,4.47);
-	float radius = length(deckel);
-	float aussen = 1.0-smoothstep(0.365-aa,0.365+aa,radius);
-	float beton = 1.0-smoothstep(0.279-aa,0.279+aa,radius);
-	vec3 eisen = mix(vec3(0.12,0.071,0.043),vec3(0.215,0.139,0.088),splitt);
-	float innenfuge = 1.0-smoothstep(0.009,0.017+aa,abs(radius-0.293));
-	eisen *= 1.0-0.48*innenfuge;
-	float griff = min(length((deckel-vec2(0.317,0.005))*vec2(1.4,0.70)),
-			length((deckel+vec2(0.317,0.005))*vec2(1.4,0.70)));
-	eisen *= 0.35+0.65*smoothstep(0.013-aa,0.023+aa,griff);
-	return mix(ton,mix(eisen,vec3(0.33,0.306,0.261)*(0.87+0.24*korn),beton),aussen);
+	return schachtdeckel(ton,p-vec2(3.32,4.47),aa,splitt,korn);
 }

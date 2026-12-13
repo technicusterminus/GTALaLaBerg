@@ -136,6 +136,42 @@ func _test() -> void:
 						print("SPRUNG ",p," ",sprung)
 			vorher = y
 	print("WEG ",meter," PROBEN ",zahl," LUECKEN ",fehler," SPRUENGE>10cm ",spruenge," MAX ",maximum)
+	var platz_frei := _platz_pruefen(raum)
 	boden.free()
 	stadt.free()
-	quit(0 if fehler==0 and spruenge==0 else 1)
+	quit(0 if fehler==0 and spruenge==0 and platz_frei else 1)
+
+
+# Quer und längs über die alte Verkehrsinsel, einschließlich der Sektorgrenze.
+# Eine Prüfung nur auf der Mittellinie verfehlt die schmalen Gehwegkeile.
+func _platz_pruefen(raum: PhysicsDirectSpaceState3D) -> bool:
+	var fehler := 0
+	var zahl := 0
+	var maximum := 0.0
+	var stelle := Vector3.ZERO
+	var furt := 0.0
+	for quer in [false,true]:
+		for i in range(-36,78):
+			var vorher := NAN
+			for j in range(-36,78):
+				var ort := Vector2(i,j) if quer else Vector2(j,i)
+				ort = Vector2(-1001.5,808.5)+ort*0.2
+				if ort.x > -994.3 or ort.y > 823.9 or not Stadt.auf_danziger_platz(ort):
+					vorher = NAN
+					continue
+				var p := Vector3(ort.x,25.0,ort.y)
+				var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP,1))
+				zahl += 1
+				if hit.is_empty():
+					fehler += 1
+					continue
+				var y: float = hit.position.y
+				if is_finite(vorher) and ort.y>=813.0 and ort.y<821.0 and ort.x>=-1008.5 and ort.x<=-998.6:
+					furt = maxf(furt,absf(y-vorher))
+				if is_finite(vorher) and absf(y-vorher)>maximum:
+					maximum = absf(y-vorher)
+					stelle = p
+				vorher = y
+	print("DANZIGER PLATZ Proben ",zahl," Lücken ",fehler," größter Sprung ",maximum," bei ",stelle)
+	print("FURT größter Sprung ",furt)
+	return zahl>12000 and fehler==0 and maximum<0.055 and furt<0.012

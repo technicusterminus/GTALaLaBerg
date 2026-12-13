@@ -451,6 +451,48 @@ vec3 vorfahrt(vec3 alt, vec2 ort) {
 	return mix(alt,stein,smoothstep(0.0,0.32,rand));
 }
 
+// Danziger Platz. Fahrbahnmarkierungen auf der tatsächlichen Deckschicht
+// statt zusätzlicher schwebender Polygone. Koordinaten in Metern.
+vec3 platzmarken(vec3 grund, vec2 p) {
+	vec2 d = p-vec2(-988.15,808.06);
+	vec2 achse = normalize(vec2(-0.90,-0.43));
+	vec2 ost = vec2(dot(d,achse),dot(d,vec2(-achse.y,achse.x)));
+	float aa = clamp(length(fwidth(p))*0.36,0.008,0.18);
+	// Haltelinie vor der Einmündung und unterbrochene Führung im Bogen.
+	float marke = rechteck(ost-vec2(-0.62,2.0),vec2(0.19,1.95),aa);
+	marke = max(marke,rechteck(ost-vec2(-3.75,0.0),vec2(3.30,0.092),aa));
+	float radius = length(p-vec2(-947.7,727.5));
+	if (ost.x>0.0 && ost.x<30.0) {
+		float teil = mod(ost.x+0.45,4.8)-2.4;
+		marke = max(marke,rechteck(vec2(teil,radius-mix(90.47,91.0,smoothstep(0.0,8.0,ost.x))),vec2(0.86,0.084),aa));
+	}
+	// Kurze Leitlinie an der südlichen Zufahrt, bis zur vorhandenen Furt.
+	vec2 sued = p-vec2(-1004.0,818.4);
+	sued = mat2(vec2(0.992,-0.125),vec2(0.125,0.992))*sued;
+	marke = max(marke,rechteck(sued-vec2(0.0,2.02),vec2(0.085,3.0),aa));
+	marke = max(marke,rechteck(sued-vec2(2.69,-0.65),vec2(2.63,0.19),aa));
+	// Zwei unterbrochene Randlinien der Querung, quer zum südlichen Arm.
+	if (abs(sued.x)<5.2) {
+		float rand = abs(sued.y+2.32)-1.04;
+		float takt = mod(sued.x+0.95,1.9)-0.95;
+		marke = max(marke,rechteck(vec2(takt,rand),vec2(0.49,0.11),aa));
+	}
+	// Dezente Laufspuren im Bogen und ein nachträglich eingesetzter Schacht.
+	float abrieb = min(abs(radius-92.01),abs(radius-93.48));
+	float reifen = (1.0-smoothstep(0.08,0.41,abrieb))*smoothstep(-6.0,2.0,ost.x)*(1.0-smoothstep(26.0,31.0,ost.x));
+	grund *= 1.0-0.09*reifen;
+	vec2 schacht = p-vec2(-998.30,804.48);
+	if (dot(schacht,schacht)<1.0) {
+		float splitt = hof_korn(schacht*30.0);
+		float schnitt = hof_rechteck(schacht,vec2(0.61,0.54))+(splitt-0.5)*0.04;
+		grund *= 0.82+0.18*smoothstep(-aa,aa,schnitt);
+		grund = schachtdeckel(grund,schacht,aa,splitt,mix(splitt,0.5,smoothstep(0.018,0.10,aa)));
+	}
+	// Geringer Abrieb in der Radspur, weniger Kontrast in der Ferne.
+	float deckung = 0.88-0.12*smoothstep(0.4,0.85,wert(p*4.3));
+	return mix(grund,vec3(0.58,0.55,0.49),marke*deckung*(1.0-smoothstep(0.35,1.1,length(fwidth(p)))));
+}
+
 void fragment() {
 	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
 	vec3 n = normalize(cross(dFdx(blickposition), dFdy(blickposition)));
@@ -661,6 +703,9 @@ void fragment() {
 	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
 	if (ist_dach) { c=deckung_im_wohnhof(c,welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
+	if (hat_katharinenachse_belag && abs(welt.x+1000.0)<19.0 && abs(welt.z-805.0)<17.0 && abs(wn.y)>0.70) {
+		c = platzmarken(c,welt.xz);
+	}
 	// Auch die angeschnittenen Gehweg- und Geländedreiecke tragen im Hof
 	// denselben Belag. Der Rand folgt den Garagenfluchten und bleibt bodennah.
 	float hofanteil = 0.0;

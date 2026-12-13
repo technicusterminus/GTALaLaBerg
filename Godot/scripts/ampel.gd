@@ -26,6 +26,7 @@ var gruppe := 0
 var phase := 0
 var anzahl_phasen := 2
 var mast_versatz := Vector2(4.25, 0.0)
+var gegenseite := false  ## Mast auf anderer Straßenseite, Blickrichtung bleibt gleich.
 
 var _zustand := Zustand.ROT
 var _erzwungen := -1       ## Rauchtest: fester Zustand, -1 = nach der Uhr
@@ -146,7 +147,7 @@ func _baue_kopf() -> void:
 
 	var kopf := Node3D.new()
 	kopf.position.x = -signf(mast_versatz.x) * 0.11
-	kopf.rotation.y = signf(mast_versatz.x) * PI * 0.5
+	kopf.rotation.y = signf(mast_versatz.x) * PI * (-0.5 if gegenseite else 0.5)
 	mast.add_child(kopf)
 	var dunkel := StandardMaterial3D.new()
 	dunkel.albedo_color = Color("#242926")
