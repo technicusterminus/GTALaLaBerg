@@ -78,6 +78,30 @@ func _messe(formen: Array, quelle: String) -> bool:
 				vorher = hoehe
 		print("EINMUENDUNG ",quelle," ",a," Sprung ",sprung)
 		ok = ok and sprung < 0.05
+	# Parallel zur Bordkante im Gehbereich messen. Jede Gruppe besteht
+	# aus dem Belag und den beiden Dreiecken der senkrechten Bordfläche.
+	var feld := WEG._anschluesse()
+	var fehler := 0.0
+	var anzahl := 0
+	var ort := Vector3.ZERO
+	for j in range(0,feld.size(),9):
+		var a := feld[j+2].lerp(feld[j],0.32)
+		var b := feld[j+1].lerp(feld[j],0.32)
+		for k in 6:
+			var p := a.lerp(b,(k+0.5)/6.0)
+			var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(
+					p+Vector3.UP*0.45,p-Vector3.UP*0.56))
+			if hit.is_empty():
+				printerr("Gehweglücke ",p)
+				ok = false
+				break
+			anzahl += 1
+			var delta := absf(hit.position.y-p.y)
+			if delta > fehler:
+				fehler = delta
+				ort = p
+	print("GEHWEG ",quelle," Messungen ",anzahl," größte Abweichung ",fehler," bei ",ort)
+	ok = ok and anzahl==720 and fehler<0.035
 	# Das frühere Giebelmodell stand vor der echten Traufkante.
 	# Von der Gartenseite muss die erste Wand die LoD2-Fassade sein.
 	var mitte := Vector3(-368.76,13.27,472.47)

@@ -40,13 +40,77 @@ vec3 vorstadt_ton(vec3 alt, vec3 ort, float u, float ny) {
 
 // Hausweg von Museumstraße 6 und Kiesflächen im Hof. Im Gelände selbst
 // schattieren, damit auch am Hang keine zweite Bodenfläche flimmert.
+// Einzelne Trittplatten zu den Holzdecks. Der örtliche Ursprung
+// ist jeweils die rechte Ecke der zugehörigen Gartenfront.
+vec3 trittplatten(vec3 c, vec2 p) {
+	vec2 ecke = vec2(-264.10,405.18);
+	vec2 d = vec2(0.9625,-0.2713);
+	if (p.y>466.0) {
+		ecke = vec2(-239.46,480.25);
+		d = vec2(0.9953,-0.0966);
+	} else if (p.y>444.0) {
+		ecke = vec2(-241.05,453.97);
+		d = vec2(0.9919,-0.1271);
+	} else if (p.y>420.0) {
+		ecke = vec2(-247.26,428.93);
+		d = vec2(0.9785,-0.2062);
+	}
+	vec2 q = vec2(dot(p-ecke,d),dot(p-ecke,vec2(-d.y,d.x)));
+	if (q.x < -10.0 || q.x > 0.0 || q.y < 0.0 || q.y > 7.0) { return c; }
+	float beet = vorstadt_abstand(q,vec2(-8.31,3.43),vec2(-6.01,3.43));
+	float kraut = wert(p*5.6);
+	c = mix(c,vec3(0.082,0.055,0.029)*(0.7+kraut),1.0-smoothstep(0.54,0.73,beet+0.143*kraut));
+	float i = floor((q.y-3.45)/0.604);
+	if (i>=0.0 && i<5.0) {
+		float versatz = (p.y>420.0 && p.y<444.0) ? 0.42 : 0.0;
+		vec2 ab = abs(q-vec2(-3.31+versatz+0.084*sin(i*1.15),3.74+i*0.604));
+		float rand = max(ab.x-0.374,ab.y-0.232);
+		float korn = hash21(floor(p*120.0));
+		c *= 0.65+0.35*smoothstep(-0.01,0.064,rand);
+		c = mix(c,vec3(0.39,0.349,0.284)*(0.79+0.17*kraut+0.12*korn),1.0-smoothstep(-0.016,0.006,rand));
+	}
+	return c;
+}
+
+// Die Fahrbahnen enden im Import teilweise schon vor dem Bord.
+// In den schmalen Restflächen Granit auf den Untergrund legen.
+// Die Eckpunkte entsprechen ANSCHLUESSE in katharinenweg.gd.
+vec3 gerinne(vec3 c, vec2 p) {
+	vec2 q;
+	if (p.x>-303.0 && p.x<-273.0 && abs(p.y-300.5)<16.0) {
+		q = p-vec2(-290.6,300.5);
+		q = vec2(dot(q,vec2(0.903,-0.43)),dot(q,vec2(0.43,0.903)));
+		if (abs(q.y)>4.35 && (q.y>0.0 ? abs(q.x+1.1)>4.0 : abs(q.x+4.0)>2.35)) { return c; }
+	} else if (abs(p.x+319.3)<13.0 && abs(p.y-314.2)<14.0) {
+		q = p-vec2(-319.3,314.2);
+		q = vec2(dot(q,vec2(0.903,-0.43)),dot(q,vec2(0.43,0.903)));
+		if (q.y>3.25 || (q.y< -4.62 && abs(q.x+0.35)>3.44)) { return c; }
+	} else if (abs(p.x+388.7)<14.0 && abs(p.y-352.9)<13.0) {
+		q = p-vec2(-388.7,352.9);
+		q = vec2(dot(q,vec2(0.706,-0.708)),dot(q,vec2(0.708,0.706)));
+		if (q.y>3.2 || (q.y< -3.74 && abs(q.x)>3.46)) { return c; }
+	} else if (abs(p.x+405.8)<13.0 && abs(p.y-377.4)<13.0) {
+		q = p-vec2(-405.8,377.4);
+		q = vec2(dot(q,vec2(0.431,-0.903)),dot(q,vec2(0.903,0.431)));
+		if (q.y< -3.0 || (q.y>3.78 && abs(q.x+1.0)>3.6)) { return c; }
+	} else { return c; }
+	vec2 feld = q*5.5;
+	float nah = 1.0-smoothstep(0.24,0.67,max(fwidth(feld.x),fwidth(feld.y)));
+	vec2 f = abs(fract(feld)-0.5);
+	float stein = 1.0-smoothstep(0.415,0.5,max(f.x,f.y));
+	float ton = mix(0.185,0.096+0.066*stein+0.048*hash21(floor(feld)),nah);
+	return vec3(ton,ton*0.97,ton*0.932);
+}
+
 vec3 hofpflaster(vec3 c, vec2 p) {
+	if (p.y<393.0) { return gerinne(c,p); }
+	if (p.x>-277.0 && p.y>401.0) { return trittplatten(c,p); }
 	vec2 d = p-vec2(-368.76,472.47);
 	vec2 haus = vec2(dot(d,vec2(-0.9037,-0.4282)),dot(d,vec2(0.4282,-0.9037)));
 	float weg = abs(haus.x-mix(1.78,-0.43,smoothstep(1.87,6.51,haus.y)))-0.63;
 	weg = max(weg, max(-haus.y,haus.y-8.88));
-	float hof = vorstadt_abstand(p,vec2(-307.9,337.5),vec2(-294.3,331.1))-0.72;
-	hof = min(hof, vorstadt_abstand(p,vec2(-307.9,337.5),vec2(-303.7,345.9))-0.66);
+	float hof = vorstadt_abstand(p,vec2(-309.31,338.17),vec2(-294.3,331.1))-0.72;
+	hof = min(hof, vorstadt_abstand(p,vec2(-309.31,338.17),vec2(-305.5,345.9))-0.66);
 	hof = min(hof,vorstadt_abstand(p,vec2(-306.97,330.82),vec2(-305.13,336.25))-0.57);
 	hof = min(hof,vorstadt_abstand(p,vec2(-297.25,326.15),vec2(-295.47,331.8))-0.55);
 	float kante = min(weg,hof);

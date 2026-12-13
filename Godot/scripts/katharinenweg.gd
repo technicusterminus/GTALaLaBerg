@@ -41,8 +41,14 @@ static func schnitt(e: Dictionary, abschnitte: Array, boden: PackedVector3Array)
 	var i: int = e.abschnitte.find_custom(func(a): return a.n == "Gehweg_332")
 	if i < 0:
 		return boden
+	# Zuerst den durchgehenden Radweg an seinen ursprünglichen
+	# Eckpunkten schließen, danach die Enden an den Kreuzungen schneiden.
+	boden = _radweg(e,abschnitte,boden,i)
 	boden = _einmuendungen(e,abschnitte,boden)
-	boden = _villa(e,abschnitte,boden)
+	return _villa(e,abschnitte,boden)
+
+
+static func _radweg(e: Dictionary, abschnitte: Array, boden: PackedVector3Array, i: int) -> PackedVector3Array:
 	var weg: Dictionary = abschnitte[i]
 	var p: PackedVector3Array = weg.pos
 	var alt: PackedInt32Array = weg.idx
@@ -111,7 +117,7 @@ const GASSEN := [
 	[Vector2(-333,320.72), Vector2(-276,293.6), 3.13],
 	[Vector2(-319.30,314.20), Vector2(-327.7,302.55), 2.82],
 	[Vector2(-290.60,300.50), Vector2(-286.88,313.28), 2.57],
-	[Vector2(-290.60,300.50), Vector2(-295.72,289.84), 2.24],
+	[Vector2(-294.21,302.22), Vector2(-299.28,291.55), 1.88],
 	[Vector2(-397.78,364.28), Vector2(-388.70,352.90), 3.02],
 	[Vector2(-388.70,352.90), Vector2(-383.30,348), 3.02],
 	[Vector2(-383.30,348), Vector2(-375.80,342.8), 3.02],
@@ -121,12 +127,12 @@ const GASSEN := [
 
 static func _einmuendungen(e: Dictionary, teile: Array, boden: PackedVector3Array) -> PackedVector3Array:
 	var grenzen := []
-	# Am östlichen Eck laufen zwei alte Wegbänder versetzt übereinander.
-	# Den Ausschnitt bis zum anschließenden Plattenstoß neu schließen.
-	var richtung := Vector2(0.903,-0.43).normalized()
-	var mitte := Vector2(-290.60,300.50)+Vector2(-richtung.y,richtung.x)*6.65
-	var eckfeld := [mitte,mitte+richtung*12.0,3.52]
-	for g: Array in GASSEN+[eckfeld]:
+	var ausschnitte := GASSEN.duplicate()
+	for eck: Array in ANSCHLUESSE:
+		var d: Vector2 = eck[1].normalized()
+		var innen: Vector2 = eck[0]+Vector2(-d.y,d.x)*(eck[2]*0.5)
+		ausschnitte.append([innen+d*eck[3].x,innen+d*eck[3].y,absf(eck[2])*0.5])
+	for g: Array in ausschnitte:
 		var a: Vector2 = g[0]
 		var b: Vector2 = g[1]
 		var d := a.direction_to(b)
@@ -193,12 +199,14 @@ static func _einmuendungen(e: Dictionary, teile: Array, boden: PackedVector3Arra
 				wegfall[[a,b,c]] = feld
 		neu.append_array(idx.slice(start))
 		if name == "Gehweg_332":
-			var ecke := _plattenbogen(richtung)
+			var saum := PackedVector3Array()
+			var ecke := _anschluesse(saum)
+			if not boden.is_empty():
+				ersatz.append_array(ecke)
+			ecke.append_array(saum)
 			for punkt in ecke:
 				neu.append(p.size())
 				p.append(punkt)
-			if not boden.is_empty():
-				ersatz.append_array(ecke)
 		teil.pos = p
 		teil.idx = neu
 	# Nur Flächen ersetzen, die auch vorher eine Kollision hatten.
@@ -215,37 +223,82 @@ static func _einmuendungen(e: Dictionary, teile: Array, boden: PackedVector3Arra
 	ersatz.append_array(boden.slice(von))
 	return ersatz
 
-# Abgerundete Gehwegnase an der Johann-Mutter-Straße. Höhen aus
-# den Anschlusskanten. Bei der Querung läuft der Bord auf 3 cm aus.
-static func _plattenbogen(d: Vector2) -> PackedVector3Array:
+# Einmündungen im örtlichen System der Hauptstraße. Die Grenzen folgen
+# den Plattenstößen des Bestands. Die beiden Kanten des Seitenarms
+# laufen wegen der schrägen Einmündung nicht parallel zur Querachse.
+# Knoten, Längsrichtung, Rückkante, Schnittbreite, Öffnung vorne und
+# hinten, Abstand der Bordkante links/rechts, Höhenebene (y, dx, dz).
+# Links und rechts folgen die am Bestand gemessenen Höhenkorrekturen
+# in mm für Hauptstraße, Seitenstraße und den äußeren Plattenstoß.
+const ANSCHLUESSE := [
+	[Vector2(-290.6,300.5),Vector2(0.903,-0.43),9.62,Vector2(-8.77,15.22),
+			Vector2(-3.69,2.42),Vector2(-4.54,1.37),Vector2(3.97,4.05),Vector3(5.573,-0.073,-0.033),
+			Vector3(0,-30,22),Vector3(-9,-87,38)],
+	[Vector2(-290.6,300.5),Vector2(0.903,-0.43),-10.1,Vector2(-10.2,7.35),
+			Vector2(-5.93,-2.12),Vector2(-5.81,-2.01),Vector2(3.29,3.15),Vector3(5.586,-0.069,-0.026),
+			Vector3(-118,-40,-217),Vector3(-119,18,-12)],
+	[Vector2(-319.3,314.2),Vector2(0.903,-0.43),-10.16,Vector2(-6.45,7.65),
+			Vector2(-3.24,2.63),Vector2(-3.49,2.39),Vector2(4.56,3.16),Vector3(7.057,-0.025,0.009),
+			Vector3(-12,-13,-17),Vector3(-34,-2,-5)],
+	[Vector2(-388.7,352.9),Vector2(0.706,-0.708),-8.65,Vector2(-7.2,8.37),
+			Vector2(-2.83,3.08),Vector2(-2.56,3.25),Vector2(2.92,2.68),Vector3(8.815,-0.021,0.015),
+			Vector3(-17,-10,-21),Vector3(15,10,15)],
+	[Vector2(-405.8,377.4),Vector2(0.431,-0.903),8.52,Vector2(-6.05,8.92),
+			Vector2(-3.25,2.56),Vector2(-4.45,1.39),Vector2(2.86,3.28),Vector3(9.435,-0.018,0.005),
+			Vector3(-23,-17,-16),Vector3(-53,-20,-37)],
+]
+
+
+static func _anschluesse(saum := PackedVector3Array()) -> PackedVector3Array:
 	var flaeche := PackedVector3Array()
-	var links := PackedVector3Array()
-	var rechts := PackedVector3Array()
-	for k in 17:
-		var t := float(k)/16.0
-		var y := lerpf(4.55,9.63,t)
-		var u := clampf((y-4.55)/1.46,0,1)
-		var x := 3.10-0.16*y+1.54*(1.0-sqrt(u*(2.0-u)))
+	for eck: Array in ANSCHLUESSE:
+		var d: Vector2 = eck[1].normalized()
+		var n := Vector2(-d.y,d.x)*signf(eck[2])
+		var ebene: Vector3 = eck[7]
+		var tiefe := absf(eck[2])
 		for seite in 2:
-			var s := x if seite == 0 else 12.0
-			var ort := Vector2(-290.60,300.50)+d*s+Vector2(-d.y,d.x)*y
-			var h := lerpf(5.419,4.706,s/12.0)-0.031*(y-4.55)
-			if seite == 0:
-				h -= 0.071*smoothstep(0.24,0.65,t)
-			var p := Vector3(ort.x,h,ort.y)
-			if seite == 0:
-				links.append(p)
-			else:
-				rechts.append(p)
-		if k>0:
-			flaeche.append_array(PackedVector3Array([links[k-1],rechts[k-1],rechts[k],links[k-1],rechts[k],links[k]]))
-	var rand := PackedVector3Array([rechts[0]])
-	rand.append_array(links)
-	for j in range(1,rand.size()):
-		var a := rand[j-1]
-		var b := rand[j]
-		var tief := Vector3.DOWN*0.18
-		flaeche.append_array(PackedVector3Array([a,b,b+tief,a,b+tief,a+tief]))
+			var s := -1.0 if seite==0 else 1.0
+			var ausgleich: Vector3 = eck[8+seite]*0.001
+			var x: float = eck[3][seite]
+			var y: float = eck[6][seite]
+			var ziel := Vector2(eck[5][seite],tiefe)
+			var rand := Vector2(x,y)
+			var knick := Vector2(eck[4][seite],lerpf(y,3.17,0.62))
+			var vorn := knick+knick.direction_to(rand)*1.21
+			var hinten := knick+knick.direction_to(ziel)*1.21
+			# Den äußeren Gehweg umlenken. Der rückwärtige Radweg
+			# schließt an dieselbe abgesenkte Querung an.
+			var runde := PackedVector2Array([rand])
+			for j in 11:
+				var t := float(j)/10
+				runde.append(vorn.lerp(knick,t).lerp(knick.lerp(hinten,t),t))
+			runde.append(ziel)
+			var ecken := PackedVector3Array()
+			for p: Vector2 in runde:
+				var ort: Vector2 = eck[0]+d*p.x+n*p.y
+				var h := ebene.x+ebene.y*p.x+ebene.z*p.y*signf(eck[2])
+				if is_equal_approx(eck[0].x,-290.6):
+					# Gefälle wird zum Lech hin flacher.
+					h += 0.032*maxf(0,p.x-4.6)+0.012*maxf(0,-p.x-3.0)
+				h -= 0.065*(1.0-smoothstep(0.55,1.95,p.distance_to(knick)))
+				h += ausgleich.x*(1.0-smoothstep(0.0,2.41,p.distance_to(rand)))
+				h += ausgleich.y*(1.0-smoothstep(0.0,2.41,p.distance_to(ziel)))
+				ecken.append(Vector3(ort.x,h,ort.y))
+			var ort: Vector2 = eck[0]+d*x+n*tiefe
+			var anker := Vector3(ort.x,ecken[0].y-ausgleich.x+ausgleich.z+ebene.z*signf(eck[2])*(tiefe-y),ort.y)
+			if s*signf(eck[2])<0:
+				ecken.reverse()
+			# Die schmalen Stirnflächen unter dem Pflaster schließen,
+			# ohne unsichtbare Kollisionswände quer zum Weg zu erzeugen.
+			var tief := Vector3.DOWN*0.34
+			for paar: Array in [[anker,ecken[0]],[ecken[-1],anker]]:
+				var u: Vector3 = paar[0]
+				var v: Vector3 = paar[1]
+				saum.append_array(PackedVector3Array([u,v,v+tief,u,v+tief,u+tief]))
+			for j in range(1,ecken.size()):
+				var a := ecken[j-1]
+				var b := ecken[j]
+				flaeche.append_array(PackedVector3Array([anker,b,a,a,b,b+tief,a,b+tief,a+tief]))
 	return flaeche
 
 
