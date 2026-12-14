@@ -286,7 +286,7 @@ void fragment() {
 			float pfeld = fract(u / 2.7);
 			float fuge = 1.0 - smoothstep(0.003, 0.003 + fwidth(u / 2.7), min(pfeld, 1.0 - pfeld));
 			vec3 paneel = c * (0.93 + 0.08 * hash21(vec2(floor(u / 2.7), fn))) * (1.0 - 0.22 * fuge * (1.0 - band));
-			float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+			float fres = pow(1.0 - clamp(abs(dot(n, VIEW)), 0.0, 1.0), 3.0);
 			vec3 scheibe = mix(vec3(0.05, 0.075, 0.09), vec3(0.42, 0.52, 0.62), 0.12 + fres * 0.7);
 			float bueroraum = hash21(vec2(floor(zg.x/2.0),fn));
 			float jalousie = step(0.52,bueroraum);
@@ -299,13 +299,29 @@ void fragment() {
 			float rippen = 0.89+0.11*cos(u*48.0)*(1.0-smoothstep(0.012,0.06,fwz.x));
 			paneel = mix(paneel,holzton*rippen,0.85*step(0.62,modul));
 			paneel *= 0.74+0.26*smoothstep(0.0,0.09,fract(fy-0.21));
-			scheibe *= 0.89+0.31*modul;
+			// Mehrteilige Bürofenster mit verschieden tiefen Raffstores.
+			// Die Laibung schattet den oberen Glasrand und die Pfosten ab.
+			vec3 glaslicht = vec3(0.0);
+			if (band>0.0 && abstand<135.0) {
+				vec3 ray = normalize(welt-CAMERA_POSITION_WORLD);
+				vec3 norm = dot(wn,ray)>0.0 ? -wn : wn;
+				strassenreflex(welt,norm,ray,nacht,scheibe,glaslicht);
+				float kante = min(min(fx,1.0-fx),0.78-fy);
+				float schatten = smoothstep(0.01,0.105,kante);
+				scheibe *= mix(0.52,1.0,schatten);
+				glaslicht *= schatten*(1.0-smoothstep(90.0,135.0,abstand));
+			}
+			scheibe *= 0.77+0.35*modul;
+			float sockelband = smoothstep(0.0,0.022,fy-0.225)*(1.0-smoothstep(0.252,0.264,fy));
+			paneel *= 1.0-0.45*sockelband;
 			vec3 wand = mix(paneel, scheibe, band);
-			wand = mix(wand, vec3(0.64, 0.66, 0.68), clamp(pfosten * band + riegel, 0.0, 1.0));
+			vec3 alu = mix(vec3(0.14,0.16,0.17),vec3(0.55,0.54,0.49),smoothstep(0.35,0.61,modul));
+			wand = mix(wand, alu, clamp(pfosten * band + riegel, 0.0, 1.0));
 			float zu_fein = smoothstep(0.18, 0.5, aa);
 			c = mix(wand, mix(paneel, vec3(0.16, 0.2, 0.24), 0.48), zu_fein);
 			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
-			rau = mix(0.55, 0.06, glas);
+			leuchten += glaslicht*glas;
+			rau = mix(0.55, 0.15, glas);
 			spek = mix(0.35, 0.95, glas);
 			// Nachts: Bueros und Flure kaltweiss, nicht ueberall.
 			float buero = step(0.5, hash21(vec2(floor(zg.x / 3.0), fn) + 3.0));
@@ -451,6 +467,10 @@ void fragment() {
 		float r_rand = step(g.x, 0.07) + step(0.93, g.x) + step(g.y, 0.045) + step(0.955, g.y);
 		float r_pfosten = step(abs(g.x - 0.5), 0.025) * step(g.y, 0.74);
 		float r_kaempfer = step(abs(g.y - 0.74), 0.022);
+		if (wohnung==0 && altstadt<0.35 && hausart>0.45) {
+			r_pfosten = step(abs(g.x-(hausart>0.76 ? 0.34 : 0.5)),0.024);
+			r_kaempfer = 0.0;
+		}
 		if (wohnung>0) {
 			float teilung = wohnung==2 ? 0.33 : (wohnung==5 ? 0.67 : 0.50);
 			r_pfosten = (wohnung==3 ? 0.0 : 1.0-step(0.023,abs(g.x-teilung)));
@@ -494,6 +514,7 @@ void fragment() {
 		if (oeffnung > 0.0 && !trifft_laibung && im_rahmen < 0.5) {
 			wohnraum(clamp(g,vec2(0),vec2(1)), -vec2(rt,ry)/max(0.25,-rn), -rn,
 				reflect(strahl,nach_aussen).y, h, false, nacht, scheibe, zimmerlicht);
+			strassenreflex(welt,nach_aussen,strahl,nacht,scheibe,zimmerlicht);
 		}
 		vec3 profilfarbe = hausart < 0.16 ? vec3(0.112,0.17,0.16) :
 			(hausart>0.82 ? vec3(0.28,0.145,0.085) : vec3(0.80,0.79,0.72));

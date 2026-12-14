@@ -173,17 +173,7 @@ vec3 raumscheibe(vec2 feld, float variante, out vec3 licht) {
 	vec3 farbwert;
 	wohnraum(clamp(feld,vec2(0),vec2(1)),vec2(dot(v,rechts),v.y)/frontal,frontal,
 		reflect(-v,nw).y,variante,false,nacht,farbwert,licht);
-	if (welt.x < -395.0 && welt.x > -1800.0 && welt.z > -480.0 && welt.z < 870.0) {
-		// Im Streiflicht hellere Himmelsspiegelung, unten gedämpftes Grün
-		// und im oberen Glas die wandernde Kontur gegenüberliegender Dächer.
-		vec3 strahl = reflect(-v,nw);
-		float fern = dot(welt.xz,rechts.xz)+dot(strahl,rechts)*16.0/frontal;
-		float dach = 0.18 + 0.08*sin(fern*0.4) + 0.03*cos(fern*1.6);
-		float himmel = smoothstep(dach-0.03,dach+0.04,strahl.y+welt.y*0.006-0.12);
-		float spiegel = (0.24+0.33*pow(1.0-frontal,3.0))*(1.0-nacht);
-		farbwert *= 0.77-0.26*spiegel;
-		licht += mix(vec3(0.071,0.109,0.093),vec3(0.46,0.66,0.87),himmel)*spiegel;
-	}
+	strassenreflex(welt,nw,-v,nacht,farbwert,licht);
 	return farbwert;
 }
 
@@ -194,7 +184,9 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	float bruestung = mix(0.225, 0.29, moden) + 0.045*(haus-0.5);
 	float fenster = rechteck(p, vec2(bruestung, 0.265 + 0.09 * moden), aa);
 	float rahmen = rechteck(p, vec2(bruestung + 0.023, 0.295 + 0.09 * moden), aa);
-	float jalousie = step(0.79, hash21(floor(uv) + floor(anker)));
+	float wohnung = hash21(floor(uv)+floor(anker));
+	float rollo = fract(wohnung*17.3);
+	float jalousie = step(0.72,rollo)*smoothstep(0.5-aa,0.5+aa,p.y+2.53*(rollo-0.72)+0.07);
 	float lamelle = 0.82 + 0.18 * cos(welt.y * 93.0)
 			* (1.0 - smoothstep(0.012, 0.055, fwidth(welt.y)));
 	vec3 putz = mix(vec3(0.48, 0.40, 0.30), vec3(0.60, 0.58, 0.52), haus);
@@ -206,16 +198,21 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	if (uv.y < 0.28) {
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
 	}
-	float sprosse = rechteck(p + vec2(0.055 - haus * 0.11, 0.0), vec2(0.017, 0.35), aa);
+	float teilung = haus<0.32 ? 0.0 : bruestung*0.32;
+	float sprosse = rechteck(vec2((haus>0.74 ? abs(p.x) : p.x)-teilung,p.y), vec2(0.012,0.38),aa);
+	if (haus<0.32) {
+		sprosse = max(sprosse,rechteck(p-vec2(0,0.117),vec2(bruestung,0.012),aa));
+	}
 	vec3 glas = vec3(0.13,0.17,0.18);
-	if (fenster > 0.0 && jalousie < 0.5) {
+	if (fenster > 0.0 && jalousie < 1.0) {
 		glas = raumscheibe(vec2(0.5)+p/(2.0*vec2(bruestung,0.265+0.09*moden)),
-			hash21(floor(uv)+floor(anker)),licht);
-		licht *= fenster*(1.0-sprosse);
+			wohnung,licht);
+		licht *= fenster*(1.0-sprosse)*(1.0-jalousie);
 	}
 	glanz = mix(0.25, 0.42, fenster * (1.0 - jalousie));
 	rau = mix(rau, 0.40, fenster * (1.0 - jalousie));
-	vec3 c = mix(putz, vec3(0.245, 0.255, 0.237), rahmen);
+	vec3 profil = haus<0.32 ? vec3(0.12,0.19,0.17) : (haus<0.74 ? vec3(0.73,0.70,0.62) : vec3(0.23,0.13,0.075));
+	vec3 c = mix(putz, profil, rahmen);
 	c = mix(c, mix(glas, vec3(0.29, 0.30, 0.27) * lamelle, jalousie), fenster * (1.0 - sprosse));
 	// Schattenfuge und helle Fensterbank, auch bei schräger Sicht.
 	float bank = rechteck(p+vec2(0.0,0.31+0.09*moden),vec2(bruestung+0.043,0.019),aa);

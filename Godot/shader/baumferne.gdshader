@@ -10,7 +10,7 @@ varying flat float hochsicht;
 
 void vertex() {
 	float farbe = fract(dot(fract(MODEL_MATRIX[3].xz*vec2(0.1031,0.0973)),vec2(19.19,37.21)));
-	laubton = art<2.5 ? mix(vec3(0.79,0.96,1.04),vec3(1.28,1.05,0.72),farbe) : vec3(1.0);
+	laubton = art<2.5 ? mix(vec3(0.74,0.93,1.16),vec3(1.46,1.10,0.68),farbe) : vec3(1.0);
 	vec3 mitte = (MODEL_MATRIX*vec4(modellmitte,1.0)).xyz;
 	vec3 zum = normalize(CAMERA_POSITION_WORLD-mitte);
 	vec3 x = MODEL_MATRIX[0].xyz;

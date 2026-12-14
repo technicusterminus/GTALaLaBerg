@@ -41,6 +41,8 @@ const STAHL := "#41494a"
 const KALK := "#e5dcca"
 var teile: Array[Transform3D] = []
 var farben: Array[Color] = []
+var blueten: Array[Transform3D] = []
+var bluetenfarben: Array[Color] = []
 var front: Transform3D
 
 func _brett(p: Vector3, masse: Vector3, ton: String, winkel := 0.0) -> void:
@@ -137,8 +139,43 @@ func _gruppe(sektor: Node3D) -> void:
 	sektor.add_child(gruppe)
 	teile.clear()
 	farben.clear()
+	_blattwerk(sektor)
 
-func _balkon(x: float, y: float, w: float, typ: int, rng: RandomNumberGenerator) -> void:
+
+func _polster(p: Vector3, masse: Vector3, ton: String, winkel: float) -> void:
+	blueten.append(front * Transform3D(Basis(Vector3.RIGHT,winkel)*Basis.from_scale(masse),p))
+	bluetenfarben.append(Color(ton).srgb_to_linear())
+
+
+func _blattwerk(sektor: Node3D) -> void:
+	if blueten.is_empty():
+		return
+	var kugel := SphereMesh.new()
+	kugel.height = 1.0
+	kugel.radius = 0.5
+	kugel.radial_segments = 7
+	kugel.rings = 3
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = kugel
+	mm.instance_count = blueten.size()
+	for i in blueten.size():
+		mm.set_instance_transform(i,blueten[i])
+		mm.set_instance_color(i,bluetenfarben[i])
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	var blattwerk := MultiMeshInstance3D.new()
+	blattwerk.multimesh = mm
+	blattwerk.material_override = mat
+	blattwerk.visibility_range_end = 158
+	blattwerk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sektor.add_child(blattwerk)
+	blueten.clear()
+	bluetenfarben.clear()
+
+
+func _balkon(x: float, y: float, w: float, typ: int, rng: RandomNumberGenerator, gelaender := -1, sonnenschutz := false) -> void:
 	var ton: String = LACKE[typ]
 	var d := 1.42
 	_brett(Vector3(x,y,d*0.49),Vector3(w,0.17,d+0.04),KALK)
@@ -148,18 +185,44 @@ func _balkon(x: float, y: float, w: float, typ: int, rng: RandomNumberGenerator)
 		_brett(Vector3(rand,y+0.58,d),Vector3(0.055,1,0.055),STAHL)
 		_brett(Vector3(rand,y+1.10,d*0.5),Vector3(0.05,0.05,d),STAHL)
 		_brett(Vector3(rand,y+0.58,d*0.5),Vector3(0.04,0.79,d-0.08),KALK if typ==0 else ton)
-	for i in 3:
-		_brett(Vector3(x+(i-1)*w/3,y+0.58,d),Vector3(w/3-0.055,0.79,0.048),ton if i!=1 or typ!=2 else KALK)
+	# Das Geländer gehört zum Haus, die Nutzung variiert pro Wohnung.
+	var bauart := posmod(hash(front.origin),4) if gelaender<0 else gelaender
+	if bauart==0:
+		var staebe := ceili(w/0.14)
+		for i in range(1,staebe):
+			_brett(Vector3(x+w*(float(i)/staebe-0.5),y+0.60,d),Vector3(0.024,0.96,0.03),STAHL)
+		_brett(Vector3(x,y+0.14,d),Vector3(w,0.048,0.048),STAHL)
+	elif bauart==1:
+		for i in 6:
+			_brett(Vector3(x,y+0.23+i*0.145,d+0.03),Vector3(w,0.116,0.045),"#996741" if i%3 else "#85583b")
+		for dx in [-0.24,0.24]:
+			_brett(Vector3(x+dx*w,y+0.59,d-0.04),Vector3(0.05,0.96,0.06),STAHL)
+	else:
+		for i in 3:
+			_brett(Vector3(x+(i-1)*w/3,y+0.58,d),Vector3(w/3-0.055,0.79,0.048),ton if i!=1 or typ!=2 else KALK)
 	if rng.randf()<0.51:
 		var ort := x+rng.randf_range(-0.84,0.84)
 		_brett(Vector3(ort,y+0.96,d+0.13),Vector3(1.12,0.21,0.24),"#995538")
-		_brett(Vector3(ort,y+1.10,d+0.13),Vector3(1.18,0.15,0.29),"#547134")
+		var sorte: String = ["#c74343","#ffdda3","#b35583","#f1eee4"][posmod(hash(Vector2(ort,y)),4)]
 		for i in 7:
-			_brett(Vector3(ort+(i-3)*0.16,y+rng.randf_range(1.14,1.23),d+0.21),Vector3(0.13,0.12,0.16),"#cd443b" if typ%2==0 else "#ffe1bd")
-	if rng.randf()<0.26:
+			var kopf := Vector3(ort+(i-3)*0.16,y+rng.randf_range(1.14,1.23),d+0.21)
+			_polster(kopf-Vector3(0,0.085,0.055),Vector3(0.26,0.24,0.35),"#497033" if i%2 else "#65813a",i*0.83)
+			_polster(kopf,Vector3(0.12,0.11,0.145),sorte,i*0.63)
+			_polster(kopf+Vector3(0.051,-0.058,0.067),Vector3(0.096,0.09,0.11),sorte,i)
+	elif bauart==0 or bauart==1:
+		# Ein Klappstuhl hinter der Brüstung. Die Balkontür bleibt frei.
+		var sitz := Vector3(x+w*0.31,y+0.52,0.66)
+		for dx in [-0.205,0.205]:
+			for neigung in [-0.57,0.57]:
+				_brett(sitz+Vector3(dx,-0.22,0),Vector3(0.034,0.52,0.034),STAHL,neigung)
+		_brett(sitz,Vector3(0.47,0.045,0.45),ton)
+		_brett(sitz+Vector3(0,0.26,-0.245),Vector3(0.47,0.5,0.044),ton,-0.15)
+	if rng.randf()<0.26 or sonnenschutz:
 		for i in 9:
 			_brett(Vector3(x+(i-4)*w/9,y+2.39,0.76),Vector3(w/9,0.045,1.66),ton if i%2==0 else KALK,0.35)
 		_brett(Vector3(x,y+2.03,1.53),Vector3(w,0.15,0.045),ton)
+		for dx in [-0.42,0.42]:
+			_brett(Vector3(x+w*dx,y+2.21,0.75),Vector3(0.035,0.045,1.53),STAHL,0.18)
 
 
 func _eingang(x: float, y: float, lack: String) -> void:

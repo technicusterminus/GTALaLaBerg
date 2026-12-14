@@ -4,8 +4,6 @@ extends "res://scripts/wohnzeilen.gd"
 const PLAN := preload("res://strecke/stadtstrecke.json")
 const GARTEN := preload("res://scripts/katharinengarten.gd")
 const EISEN := "#303a3b"
-var blueten: Array[Transform3D] = []
-var bluetenfarben: Array[Color] = []
 const MESSING := "#c79a54"
 
 func baue(sektor: Node3D, k: Vector2i) -> void:
@@ -47,9 +45,15 @@ func baue(sektor: Node3D, k: Vector2i) -> void:
 				_vorgarten(sektor,garten,w,seite,rng)
 			if id==2412231:
 				# Doppelhaus an der Breslauer, beide Hälften teilen einen langen Garten.
-				for x in [-4.6,3.4,11.4,18.9]:
-					_balkon(x,3.19,4.25,0 if x<7 else 2,rng)
+				for x in [-4.6,3.4]:
+					_balkon(x,3.19,4.25,0,rng,0,x<0)
 				front = front.translated_local(Vector3(16.6,0,0))
+				for x in [-5.2,2.3]:
+					_balkon(x,3.19,4.25,2,rng,1)
+				for x in [-8.27,7.94]:
+					_brett(Vector3(x,3.35,0.12),Vector3(0.11,6.75,0.12),"#777a73")
+					for h in [0.52,2.9,5.94]:
+						_brett(Vector3(x,h,0.1),Vector3(0.15,0.07,0.21),STAHL)
 				_vorgarten(sektor,garten,15.4,-seite,rng)
 		elif ort.x < -155:
 			# Vorstadt: niedrige Rankspaliere an den Eingängen, Steinbänder am Laden.
@@ -180,37 +184,3 @@ func blumenkasten(ort: Vector3, seite: float, feld: int) -> void:
 			_polster(p+versatz,Vector3(0.113,0.086,0.118),ton,rng.randf())
 		if j%3==1:
 			_polster(p+Vector3(0,-0.125,seite*0.166),Vector3(0.17,0.32,0.15),"#64813f",seite*-0.28)
-
-
-func _polster(p: Vector3, masse: Vector3, ton: String, winkel: float) -> void:
-	blueten.append(front * Transform3D(Basis(Vector3.RIGHT,winkel)*Basis.from_scale(masse),p))
-	bluetenfarben.append(Color(ton).srgb_to_linear())
-
-
-func _gruppe(sektor: Node3D) -> void:
-	super._gruppe(sektor)
-	if blueten.is_empty():
-		return
-	var kugel := SphereMesh.new()
-	kugel.height = 1.0
-	kugel.radius = 0.5
-	kugel.radial_segments = 7
-	kugel.rings = 3
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = kugel
-	mm.instance_count = blueten.size()
-	for i in blueten.size():
-		mm.set_instance_transform(i,blueten[i])
-		mm.set_instance_color(i,bluetenfarben[i])
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	var blattwerk := MultiMeshInstance3D.new()
-	blattwerk.multimesh = mm
-	blattwerk.material_override = mat
-	blattwerk.visibility_range_end = 158
-	blattwerk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sektor.add_child(blattwerk)
-	blueten.clear()
-	bluetenfarben.clear()

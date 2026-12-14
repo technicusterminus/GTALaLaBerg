@@ -29,7 +29,12 @@ void vertex() {
 		// bleibt dichter und die Außenkontur folgt dem jeweiligen Wuchs.
 		float aussen = smoothstep(0.08,0.39,length(arm.xz)+0.28*hoehe);
 		float ast = sin(arm.x*9.0+individueller_ton*17.0)*cos(arm.z*11.0+arm.y*4.0);
-		float breite = 0.085*ast+0.057*lichtung-0.021;
+		// Lockere, überhängende Seitenäste und steiler aufragende Kronen.
+		// Nur die äußeren Blattgruppen verformen, damit die Zweige verbunden bleiben.
+		float form = individueller_ton-0.5;
+		float breite = 0.076*ast+0.048*lichtung-0.021+form*(0.115-0.18*hoehe);
+		float hang = smoothstep(0.16,0.42,length(arm.xz))*max(0.0,form)*0.18;
+		VERTEX.y -= hang*kronenhoehe*laubbaum;
 		vec2 neigung = vec2(sin(individueller_ton*17.0),cos(individueller_ton*23.0));
 		VERTEX.xz += neigung*(hoehe*hoehe)*kronenhoehe*0.064*laubbaum;
 		VERTEX.xz += (radial.xz*breite+vec2(0.038,-0.017)*ast)*kronenhoehe*laubbaum*aussen;
@@ -48,11 +53,17 @@ void fragment() {
 	// alle vier auf einer Karte zeigen, damit die Einzelblätter kleiner sind.
 	vec2 dx = dFdx(UV);
 	vec2 dy = dFdy(UV);
-	vec4 blatt = textureGrad(zweig,UV,dx,dy);
-	if (laubbaum>0.0 && length(VERTEX)<37.0) {
-		vec4 fein = textureGrad(zweig,fract(UV*2.0),dx*2.0,dy*2.0);
-		float nah = laubbaum*(1.0-smoothstep(19.0,37.0,length(VERTEX)));
-		blatt = mix(blatt,fein,nah);
+	vec4 blatt;
+	float distanz = length(VERTEX);
+	if (laubbaum>=1.0 && distanz<=19.0) {
+		blatt = textureGrad(zweig,fract(UV*2.0),dx*2.0,dy*2.0);
+	} else {
+		blatt = textureGrad(zweig,UV,dx,dy);
+		if (laubbaum>0.0 && distanz<37.0) {
+			vec4 fein = textureGrad(zweig,fract(UV*2.0),dx*2.0,dy*2.0);
+			float nah = laubbaum*(1.0-smoothstep(19.0,37.0,distanz));
+			blatt = mix(blatt,fein,nah);
+		}
 	}
 	ALPHA = blatt.a;
 	float breite = max(length(dx),length(dy))*512.0;
@@ -65,10 +76,14 @@ void fragment() {
 		* mix(vec3(0.87,1.01,1.02),vec3(1.08,1.02,0.87),individueller_ton);
 	if (laubbaum>0.0) {
 		float spitze = smoothstep(0.37,0.96,hoehe+0.33*lichtung);
-		vec3 schatten = vec3(0.51,0.68,0.57);
-		vec3 sonne = mix(vec3(0.78,1.07,1.06),vec3(1.68,1.27,0.64),individueller_ton);
+		vec3 schatten = mix(vec3(0.56,0.69,0.79),vec3(0.88,0.78,0.54),individueller_ton);
+		vec3 sonne = mix(vec3(0.77,1.02,1.24),vec3(1.85,1.28,0.68),individueller_ton);
 		ALBEDO *= mix(vec3(1.0),mix(schatten,sonne,spitze),laubbaum);
-		grenze += laubbaum*clamp(0.16-lichtung*0.32,0.0,0.34);
+		// Größere Lichtfenster bei einzelnen Bäumen, ohne das Laub in
+		// der Entfernung durch zu kleine Alphatest-Flächen zu verlieren.
+		float offen = smoothstep(0.26,0.76,individueller_ton);
+		grenze += laubbaum*clamp(0.14+0.14*offen-lichtung*0.41,0.0,0.45);
+		ALBEDO *= 0.94+0.19*lichtung;
 	}
 	ALPHA_SCISSOR_THRESHOLD = grenze;
 	BACKLIGHT = ALBEDO*vec3(0.35,0.44,0.19)*(1.0+0.44*laubbaum);
