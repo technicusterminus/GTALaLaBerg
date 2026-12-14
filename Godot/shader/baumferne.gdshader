@@ -5,9 +5,12 @@ uniform float art;
 uniform vec3 modellmitte;
 uniform float ausschnitt;
 varying flat vec3 auswahl;
+varying flat vec3 laubton;
 varying flat float hochsicht;
 
 void vertex() {
+	float farbe = fract(dot(fract(MODEL_MATRIX[3].xz*vec2(0.1031,0.0973)),vec2(19.19,37.21)));
+	laubton = art<2.5 ? mix(vec3(0.79,0.96,1.04),vec3(1.28,1.05,0.72),farbe) : vec3(1.0);
 	vec3 mitte = (MODEL_MATRIX*vec4(modellmitte,1.0)).xyz;
 	vec3 zum = normalize(CAMERA_POSITION_WORLD-mitte);
 	vec3 x = MODEL_MATRIX[0].xyz;
@@ -42,7 +45,7 @@ void fragment() {
 	}
 	ALPHA = blatt.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.34;
-	ALBEDO = blatt.rgb*0.80;
+	ALBEDO = blatt.rgb*0.80*laubton;
 	NORMAL = normalize(mat3(VIEW_MATRIX)*vec3(0.10,1.0,-0.13));
 	BACKLIGHT = ALBEDO*0.20;
 	ROUGHNESS = 0.93;

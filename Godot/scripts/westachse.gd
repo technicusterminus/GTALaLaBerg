@@ -2,6 +2,18 @@ extends Brueckenmodell
 ## Westliche Hauptstraßen. Bezugspunkte in Weltkoordinaten, jeweils mit
 ## Fahrtrichtung und seitlichem Abstand (+ rechts). Keine Laufzeit-Routensuche.
 const ORTE := {
+	Vector2i(-1,0): [
+		[Vector3(-282,5,296.4),Vector2(-0.90,0.43),11.7,"Baum_Ahorn",6.2],
+		[Vector3(-303,6.5,306.4),Vector2(-0.90,0.43),11.35,"Baum_Birke",7.0],
+		[Vector3(-313.5,6.8,311.4),Vector2(-0.90,0.43),11.25,"Baum_Linde",7.8],
+		[Vector3(-332,7.5,320.1),Vector2(-0.90,0.43),11.3,"Baum_Ahorn",6.1],
+		[Vector3(-348,7.8,327.5),Vector2(-0.90,0.43),-9.6,"Baum_Linde",7.3],
+		[Vector3(-374,8.5,341.5),Vector2(-0.84,0.55),9.5,"Baum_Birke",8.2],
+		[Vector3(-389,8.9,353.3),Vector2(-0.61,0.79),-9.2,"Baum_Linde",8.3],
+		[Vector3(-396,9,361.5),Vector2(-0.61,0.79),-8.9,"Baum_Ahorn",6.8],
+		[Vector3(-434,10.6,460),Vector2(-0.4,0.92),-10.1,"Baum_Birke",7.5],
+		[Vector3(-446,10.9,487),Vector2(-0.46,0.89),8.8,"Baum_Linde",7.8],
+	],
 	Vector2i(-1,1): [
 		[Vector3(-465,10.8,505),Vector2(-0.57,0.82),3.95,"Katharinenstraße"],
 	],
@@ -48,6 +60,8 @@ const ORTE := {
 }
 
 func stelle(sektor: Node3D, k: Vector2i) -> void:
+	if k == Vector2i.ZERO and DisplayServer.get_name() != "headless":
+		preload("res://scripts/bergstrasse.gd").new().stelle(sektor)
 	if not ORTE.has(k) or DisplayServer.get_name()=="headless":
 		return
 	if k in [Vector2i(-2,1),Vector2i(-3,1)]:

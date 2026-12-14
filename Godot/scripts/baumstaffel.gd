@@ -12,6 +12,16 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 	var raster := 38.0 if art == "Strauch" else 84.0
 	var zellen := {}
 	for t: Transform3D in lagen:
+		# Dieselbe Wuchsform für Modell und Fernansicht. Den Stammfuß
+		# beibehalten, auch wenn dieselbe Art in einer Allee oft vorkommt.
+		if art != "Strauch":
+			var ort := Vector2(t.origin.x,t.origin.z)
+			var breit := fposmod(sin(ort.dot(Vector2(12.9898,78.233)))*43758.545,1.0)
+			var hoehe := fposmod(sin(ort.dot(Vector2(39.61,17.83)))*17321.09,1.0)
+			var faktor := Vector3(0.74+0.42*breit,0.87+0.29*hoehe,1.08-0.28*breit)
+			if art == "Baum_Fichte":
+				faktor = faktor.lerp(Vector3.ONE,0.42)
+			t.basis = t.basis * Basis.from_scale(faktor)
 		var k := Vector2i(floori(t.origin.x/raster),floori(t.origin.z/raster))
 		if not zellen.has(k):
 			zellen[k] = []

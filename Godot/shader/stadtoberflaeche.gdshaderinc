@@ -290,6 +290,10 @@ void fragment() {
 			vec3 scheibe = mix(vec3(0.05, 0.075, 0.09), vec3(0.42, 0.52, 0.62), 0.12 + fres * 0.7);
 			float jalousie = step(0.68, hash21(vec2(floor(zg.x), fn)));
 			scheibe = mix(scheibe, vec3(0.62, 0.62, 0.58), jalousie * 0.7 * smoothstep(0.45, 0.6, fy));
+			float modul = hash21(vec2(floor(zg.x*0.3333),17.0));
+			vec3 holzton = mix(vec3(0.31,0.21,0.13),vec3(0.11,0.16,0.17),step(0.5,modul));
+			paneel = mix(paneel,holzton,0.53*step(0.68,modul));
+			scheibe *= 0.89+0.31*modul;
 			vec3 wand = mix(paneel, scheibe, band);
 			wand = mix(wand, vec3(0.64, 0.66, 0.68), clamp(pfosten * band + riegel, 0.0, 1.0));
 			float zu_fein = smoothstep(0.18, 0.5, aa);
@@ -362,6 +366,16 @@ void fragment() {
 
 		// Alterung: grosse Wasserflecken, feine Kalkkoernung, senkrechte
 		// Laufspuren vom Regen und nach oben hin unter der Traufe dunkler.
+		// Das Material der Gebäudefläche bleibt über alle Dreiecke gleich.
+		// Keine zufälligen Farbwechsel innerhalb eines langen Giebels.
+		vec3 pigmente = floor(grundton*127.0+0.5);
+		float hausart = fract(dot(pigmente,vec3(0.217,0.437,0.317))+round(wand_winkel/0.0087266)*0.137);
+		vec3 kalk = hausart < 0.20 ? vec3(0.72,0.40,0.29) :
+			(hausart < 0.42 ? vec3(0.39,0.52,0.47) :
+			(hausart < 0.60 ? vec3(0.82,0.59,0.31) :
+			(hausart < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
+		float individuell = (1.0-max(rathaus,turm))*mix(0.32,0.57,altstadt);
+		c = mix(c,kalk,individuell);
 		float putz = rauschen(vec2(u, welt.y) * 0.9);
 		c *= 0.86 + 0.18 * putz;
 		// Korn aus der Putzaufnahme, in Metern auf die Wand projiziert.
@@ -372,7 +386,7 @@ void fragment() {
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
 		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
-		float achse = mix(2.7, 2.4, altstadt);
+		float achse = mix(2.7, 2.4, altstadt) + (wohnung==0 ? (hausart-0.5)*0.56*individuell : 0.0);
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
@@ -388,7 +402,7 @@ void fragment() {
 		float zu_fein = smoothstep(0.18, 0.5, max(fwz.x, fwz.y));
 		nah *= 1.0 - zu_fein;
 
-		float bx = 0.475 / achse;           // halbe Fensterbreite in Zellenanteilen
+		float bx = (0.475 + (wohnung==0 ? 0.14*(hausart-0.35) : 0.0)) / achse;           // halbe Fensterbreite in Zellenanteilen
 		if (wohnung>0) {
 			bx *= wohnung==2 || wohnung==5 ? 1.42 : (wohnung==3 ? 1.15 : 1.0);
 		}
@@ -449,13 +463,19 @@ void fragment() {
 		float regen = step(fa.x, f.x) * step(f.x, fb.x) * smoothstep(fa.y - 0.30, fa.y - 0.02, f.y) * step(f.y, fa.y);
 		// Fensterlaeden gibt es nur ausserhalb der Altstadt.
 		// Fensterlaeden sind echte Geometrie (scripts/fassadendetail.gd), hier nicht mehr gemalt.
-		float hat_laeden = 0.0 * step(0.5, hs) * (1.0 - altstadt);
+		float hat_laeden = (wohnung==0 && hausart < 0.32 && rathaus+turm < 0.01) ? 1.0-altstadt : 0.0;
 		float laeden = hat_laeden * clamp(kasten(f, vec2(fa.x - 0.50 / achse, fa.y), vec2(fa.x - 0.02 / achse, fb.y), aa)
 				+ kasten(f, vec2(fb.x + 0.02 / achse, fa.y), vec2(fb.x + 0.50 / achse, fb.y), aa), 0.0, 1.0);
 		vec3 ladenfarbe = mix(vec3(0.07, 0.18, 0.09), vec3(0.24, 0.12, 0.06), step(0.8, hs));
 
 		vec3 wand = c;
-		wand *= 1.0 - 0.07 * regen;
+		// Gezogene Putzprofile mit Schattenfuge und flachen Fensterstürzen.
+		float band = kasten(f,vec2(-1.0,0.065),vec2(2.0,0.10),aa);
+		float kante = kasten(f,vec2(-1.0,0.043),vec2(2.0,0.065),aa);
+		float sturz = kasten(f,vec2(fa.x-0.087,fb.y+0.028),vec2(fb.x+0.087,fb.y+0.066),aa);
+		float stuckanteil = (1.0-zu_fein)*max(altstadt,step(0.73,hausart))*(1.0-max(turm,rathaus));
+		wand *= 1.0 - 0.12 * regen - 0.29*kante*stuckanteil;
+		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
 		wand = mix(wand, ladenfarbe * (0.85 + 0.15 * step(0.5, fract(f.y * 40.0)) * (1.0 - smoothstep(0.02, 0.08, fwz.y))), laeden);
 		wand = mix(wand, vec3(0.55, 0.55, 0.54), bank);
@@ -469,7 +489,8 @@ void fragment() {
 			wohnraum(clamp(g,vec2(0),vec2(1)), -vec2(rt,ry)/max(0.25,-rn), -rn,
 				reflect(strahl,nach_aussen).y, h, false, nacht, scheibe, zimmerlicht);
 		}
-		vec3 profilfarbe = vec3(0.70,0.70,0.68);
+		vec3 profilfarbe = hausart < 0.16 ? vec3(0.112,0.17,0.16) :
+			(hausart>0.82 ? vec3(0.28,0.145,0.085) : vec3(0.80,0.79,0.72));
 		if (wohnung>0) {
 			if (wohnung==2 || wohnung==4) { profilfarbe = wohnung==2 ? vec3(0.29,0.22,0.15) : vec3(0.19,0.23,0.23); }
 		}
@@ -631,6 +652,9 @@ void fragment() {
 		float jn = floor(joch);
 		float fj = fract(joch);
 		float hj = hash21(vec2(jn, 7.0));
+		float lackwahl = hash21(vec2(floor(jn*0.5), 47.0));
+		vec3 lack = lackwahl < 0.33 ? vec3(0.035,0.105,0.087) :
+			(lackwahl < 0.66 ? vec3(0.21,0.069,0.042) : vec3(0.047,0.091,0.151));
 		float pfeiler = step(fj, 0.12);
 		float rahmen = step(0.12, fj) * (step(fj, 0.145) + step(0.975, fj));
 		float sprosse = step(abs(fj - 0.56), 0.007) * step(hj, 0.5);
@@ -647,8 +671,20 @@ void fragment() {
 			auslagenlicht*=sichtbar;
 		}
 		vec3 rahmenfarbe = mix(vec3(0.08, 0.08, 0.08), vec3(0.80, 0.80, 0.78), step(0.55, hj));
-		c = innen;
-		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse, 0.0, 1.0));
+		// Holzkassetten, Messingleiste und Oberlicht auf der lokalen
+		// Ladenhöhe. Keine waagerechten Schnitte quer durch die Steigung.
+		float hoch = UV.y;
+		float licht = step(0.76,hoch)*step(hoch,0.94);
+		float stege = step(abs(fract(fj*6.0)-0.5),0.036)*licht;
+		float sockel = mix(0.12,0.29,lackwahl);
+		float holz = max(step(hoch,sockel),step(0.935,hoch));
+		float stab = max(step(abs(hoch-0.76),0.017),stege);
+		float gold = step(abs(hoch-sockel),0.007);
+		rahmenfarbe = mix(lack,rahmenfarbe,0.21);
+		c = innen * (1.05 + 0.43*hj) + licht*vec3(0.067,0.086,0.102);
+		c = mix(c,lack*(0.84+0.16*cos(fj*25.1327)),holz);
+		c = mix(c,vec3(0.64,0.43,0.17),gold);
+		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse + stab, 0.0, 1.0));
 		c = mix(c, pfeilerfarbe, pfeiler);
 		float glas = (1.0 - pfeiler) * (1.0 - clamp(rahmen + sprosse, 0.0, 1.0));
 		rau = mix(0.85, 0.12, glas);

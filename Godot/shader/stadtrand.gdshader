@@ -746,6 +746,17 @@ void fragment() {
 	if (klinikplatz && welt.y>27.3 && welt.y<29.1 && abs(wn.y)>0.60) {
 		c = vorfahrt(c,welt.xz);
 	}
+	// Keine aufgedruckten Rastermuster in den begrünten Randstreifen.
+	// Nur grüne Bodenpixel, damit Pflaster, Einfahrten und Fahrspuren frei bleiben.
+	if (abs(wn.y)>0.84 && c.g>c.r*1.13 && c.g>c.b*1.38 && hat_breslauer_belag) {
+		vec2 ort = breslauer_raster(welt.xz);
+		if (abs(ort.x)<13.0 && ort.y>0.0 && ort.y<919.0) {
+			float fleck = wert(ort*vec2(1.38,0.63));
+			float korn = wert((ort+ort.yx*vec2(-0.48,0.48))*11.3);
+			korn = mix(korn,0.50,smoothstep(10.0,32.0,length(blickposition)));
+			c = mix(vec3(0.061,0.112,0.039),vec3(0.19,0.213,0.073),fleck)*(0.57+0.75*korn);
+		}
+	}
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);
 	}

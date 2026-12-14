@@ -17,8 +17,10 @@ var polizei: Polizei
 var gestellt := {"lampen": 0, "baeume": 0, "buesche": 0, "baenke": 0, "zaeune": 0, "obst": 0,
 		"huetten": 0}
 
+var _saum := preload("res://scripts/strassensaum.gd").new()
+
 # Platzbedarf ab dem Stamm bzw. der Mitte des Möbels bis zur Außenkante.
-const HALBBREITE := {"lampen":0.4,"baeume":4.2,"buesche":1.4,"obst":3.0,
+const HALBBREITE := {"saum":0.4,"lampen":0.4,"baeume":4.2,"buesche":1.4,"obst":3.0,
 		"zaeune":2.4,"baenke":1.15,"huetten":3.0}
 
 var _plaetze := {}   # Vector2i -> {"lampen": Array, "baeume": Array, "buesche": Array}
@@ -36,6 +38,7 @@ func _ready() -> void:
 	if stadt == null or polizei == null:
 		return
 	_berechne()
+	_saum.breslauer(stadt,_plaetze,_leer)
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
@@ -180,6 +183,13 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 				raum = wurzel.get_world_3d().direct_space_state
 				beginn = Time.get_ticks_usec()
 			var ort: Vector3 = p["ort"]
+			if art == "saum":
+				var q := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*40,ort-Vector3.UP*5,1)
+				var hit := raum.intersect_ray(q)
+				if not hit.is_empty() and hit.normal.y>0.94 and hit.position.y<30:
+					p["boden"] = hit.position.y
+					gueltig.saum.append(p)
+				continue
 			var vorplatz: Rect2 = wurzel.get_meta("kapellenvorplatz", Rect2())
 			if art == "zaeune" and vorplatz.has_point(Vector2(ort.x, ort.z)):
 				continue
@@ -203,6 +213,8 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 			if art in ["zaeune", "huetten"] and not _haus_dahinter(raum, p):
 				continue
 			gueltig[art].append(p)
+		if art == "saum" and not gueltig.saum.is_empty():
+			_saum.stelle(wurzel,gueltig,["saum"])
 	if not is_instance_valid(wurzel):
 		return
 	# Laternen stellt moebel.gd (historische Leuchten in der Altstadt, Masten draussen).
@@ -211,6 +223,7 @@ func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
 	_baenke(wurzel, gueltig["baenke"])
 	_zaeune(wurzel, gueltig["zaeune"])
 	_vorgaerten(wurzel, gueltig["zaeune"])
+	_saum.stelle(wurzel,gueltig,["baeume","buesche"])
 	_obst(wurzel, gueltig["obst"])
 	_huetten(wurzel, gueltig["huetten"])
 
@@ -284,7 +297,7 @@ func _haus_dahinter(raum: PhysicsDirectSpaceState3D, p: Dictionary) -> bool:
 
 
 static func _leer() -> Dictionary:
-	return {"lampen": [], "baeume": [], "buesche": [], "baenke": [], "zaeune": [], "obst": [],
+	return {"saum": [], "lampen": [], "baeume": [], "buesche": [], "baenke": [], "zaeune": [], "obst": [],
 			"huetten": []}
 
 
