@@ -693,6 +693,97 @@ HALBE_WAGENBREITE = 0.88    # wie verkehrsauto.gd
 PARKERHALB = 1.0            # halbe Breite eines geparkten Wagens mit Spiegel
 
 
+def parker_auf_spur_pruefen(verkehr, vor, gebiet=PARKGEBIET, tempo_ms=14.3, schritt_s=0.1,
+                            abklingen=0.7, ausweichen=2.2):
+    """Simuliert jede KI-Fahrlinie wie verkehrsauto.gd: der Seitversatz klingt zum Ziel hin
+    mit Rate 0.7/s ab, das Ziel ist spur (sp/sg) bzw. spur + Ausweichen, begrenzt durch den
+    Rand (rr/rg). Fährt der Wagen bei 14.3 m/s über einen Parker, wird der Parker gestrichen.
+    Nur neu gesetzte Parker (Index >= vor) werden gestrichen; alte Kollisionen werden gezählt.
+    Liefert (gestrichen, alte Kollisionen). Die Prüfung läuft, bis keine neue mehr auftritt."""
+    x0, z0, x1, z1 = gebiet
+    zelle = 8.0
+    grid: dict = {}
+    for i, g in enumerate(verkehr["geparkt"]):
+        x, z = g["x"] / 100, g["y"] / 100
+        if x0 - 30 < x < x1 + 30 and z0 - 30 < z < z1 + 30:
+            w = np.deg2rad(g["gier"])
+            grid.setdefault((int(np.floor(x / zelle)), int(np.floor(z / zelle))), []).append(
+                (i, np.array([x, z]), np.array([np.cos(w), np.sin(w)])))
+
+    def treffer(c, e, r, o):
+        """Index des ersten Parkers, den der Wagen bei Versatz o streift, sonst None."""
+        pos = c + r * o
+        i, j = int(np.floor(pos[0] / zelle)), int(np.floor(pos[1] / zelle))
+        for di in (-1, 0, 1):
+            for dj in (-1, 0, 1):
+                for idx, q, rq in grid.get((i + di, j + dj), ()):
+                    d = q - pos
+                    if abs(np.dot(d, e)) < 3.4 and abs(np.dot(rq, e)) > 0.8 and abs(np.dot(d, r)) < HALBE_WAGENBREITE + PARKERHALB:
+                        return idx
+        return None
+
+    def fahre(p_seg, e_list, ziele, o):
+        """Eine Fahrt über eine Folge Segmente: ziele[k] = (spur, rand) für das Segment k."""
+        getroffen = set()
+        schritt = tempo_ms * schritt_s
+        for k, (a, b) in enumerate(p_seg):
+            laenge = float(np.linalg.norm(b - a))
+            if laenge < 0.05:
+                continue
+            e = (b - a) / laenge
+            r = np.array([-e[1], e[0]])
+            spur, rand = ziele[k]
+            t = 0.0
+            while True:
+                ziel = min(spur + ausweichen, max(spur, rand))
+                o += (ziel - o) * min(abklingen * schritt_s, 1.0)
+                c = a + e * min(t, laenge)
+                hit = treffer(c, e, r, o)
+                if hit is not None:
+                    getroffen.add(hit)
+                if t >= laenge:
+                    break
+                t += schritt
+        return getroffen, o
+
+    neu_gestrichen: set = set()
+    alte = 0
+    for _ in range(3):
+        treffen: set = set()
+        for auto in verkehr["autos"]:
+            p = np.asarray(auto["p"], dtype=np.float64).reshape(-1, 3)[:, :2] / 100
+            n = len(p)
+            if n < 2:
+                continue
+            bp = list(auto.get("bp", []))
+            if len(bp) != n:
+                bp = [6.0] * n
+            sp = auto.get("sp") or [round(b * 0.25, 2) for b in bp]
+            rr = auto.get("rr") or [round(max(0.0, b * 0.5 - HALBE_WAGENBREITE), 2) for b in bp]
+            sg = auto.get("sg") or sp
+            rg = auto.get("rg") or rr
+            vorwaerts = [(p[k], p[k + 1]) for k in range(n - 1)]
+            hin = [(sp[k + 1], rr[k + 1]) for k in range(n - 1)]
+            o = sp[0]
+            g1, o = fahre(vorwaerts, None, hin, o)
+            treffen |= g1
+            rueck = [(p[k + 1], p[k]) for k in reversed(range(n - 1))]
+            zurueck = [(sg[k], rg[k]) for k in reversed(range(n - 1))]
+            g2, _ = fahre(rueck, None, zurueck, o)
+            treffen |= g2
+        neu = {i for i in treffen if i >= vor} - neu_gestrichen
+        alte = len({i for i in treffen if i < vor})
+        if not neu:
+            break
+        neu_gestrichen |= neu
+    if neu_gestrichen:
+        verkehr["geparkt"] = [g for i, g in enumerate(verkehr["geparkt"]) if i not in neu_gestrichen]
+    return len(neu_gestrichen), alte
+
+
+HALBE_WAGENBREITE_PRUEF = HALBE_WAGENBREITE
+
+
 def spuren_an_parkern(verkehr, gebiet=PARKGEBIET):
     """Fahrlinien neben geparkten Wagen: je Wegpunkt der Spurversatz 'sp' (Meter rechts der
     Mitte) und der äußerste Versatz 'rr', für die Gegenrichtung 'sg' und 'rg'. Neben einem Parker rückt die Spur zur Mitte, die
@@ -1305,8 +1396,11 @@ def main() -> int:
     geparkt = verkehr["geparkt"]
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
+    vor_parker = len(verkehr["geparkt"])
     print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
     print("Spuren an Parkern:", spuren_an_parkern(verkehr))
+    gestrichen, alte = parker_auf_spur_pruefen(verkehr, vor_parker)
+    print(f"Parker auf Fahrlinie geprüft: {gestrichen} neue gestrichen, {alte} alte Kollisionen")
     buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
     for markierung in furten:
