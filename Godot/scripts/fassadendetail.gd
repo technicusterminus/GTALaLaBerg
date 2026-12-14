@@ -19,6 +19,7 @@ const ALTSTADT_R := 330.0
 const RATHAUS := Vector2(-49.8, -30.6)
 const SCHMALZTURM := Vector2(49.5, -18.5)
 const GESCHOSS := 3.25
+const WOHNZEILEN := preload("res://scripts/wohnzeilen.gd")   ## Codex: eigene Balkone und Eingänge
 const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixel
 
 var stadt: Stadt
@@ -202,7 +203,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var tueren := {}    # Achse i -> Oberkante der Tuer
 	var balkone := {}   # Achse i -> Unterkante der ersten Balkontuer (Fensterunterkante)
 	var siedlungswand := Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
-			and _traufseite(tri, y1)
+			and _traufseite(tri, y1) and not _von_wohnzeile(mitte_xz)
 	var strassenseite := siedlungswand and _zum_gehweg(raum, welt, mu, aussen)
 	if siedlungswand and not strassenseite:
 		_balkone(lagen, basis, welt, raum, tri, u0, u1, y0, achse, aussen, ebene, balkone)
@@ -392,6 +393,22 @@ func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden:
 	_lege(lagen, "stufe", Transform3D(basis, welt.call(um, boden, 0.0)))
 	_lege(lagen, "leuchte", Transform3D(basis, welt.call(um + (0.95 if w < 0.5 else -0.95), boden + 2.05, 0.0)))
 	eingaenge += 1
+
+
+## Liegt die Wand auf einer Wohnzeile von Codex (wohnzeilen.gd)? Dann baut sie ihre
+## Balkone und Eingänge selbst; hier entfällt alles, damit nichts doppelt steht.
+func _von_wohnzeile(punkt: Vector2) -> bool:
+	for k: Vector2i in WOHNZEILEN.ZEILEN:
+		for zeile: Array in WOHNZEILEN.ZEILEN[k]:
+			var a: Vector3 = zeile[0]
+			var ende: Vector2 = zeile[1]
+			var a2 := Vector2(a.x, a.z)
+			var b2 := Vector2(ende.x, ende.y)
+			var seg := b2 - a2
+			var t := clampf((punkt - a2).dot(seg) / maxf(seg.length_squared(), 0.0001), 0.0, 1.0)
+			if punkt.distance_to(a2 + seg * t) < 2.5:
+				return true
+	return false
 
 
 func _zaehle(was: String) -> void:
