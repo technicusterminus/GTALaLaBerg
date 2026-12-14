@@ -89,3 +89,47 @@ vec3 strassenbelag(vec3 alt,vec2 p) {
 	}
 	return alt;
 }
+
+
+// Materialübergänge in Weltmetern, identisch für Rand- und Innenstadtshader.
+vec3 viertelbelag(vec3 c, vec3 p, bool boden, bool platz, float dist) {
+	if (boden && p.x< -1780.0 && p.z> -110.0 && p.z< -30.0 && c.g>c.b*1.3) {
+		// Zwei ausgefahrene Spuren im Gras zwischen den Baumgruppen.
+		float breite = abs(p.z+69.0-0.13*(p.x+1880.0)-2.1*sin((p.x+1895.0)*0.074));
+		float saum = (1.0-smoothstep(0.0,1.0,abs(breite-0.75)))*smoothstep(1780.0,1825.0,-p.x)*smoothstep(-1940.0,-1905.0,p.x);
+		if (saum>0.0) {
+			float korn = streckenkorn(floor(p.xz*22.0));
+			float kies = 1.0-smoothstep(0.08,0.34,abs(breite-0.75)+0.16*(korn-0.5));
+			c = mix(c,vec3(0.28,0.221,0.133)*(0.78+0.39*korn),saum*(0.25+0.72*kies));
+		}
+	}
+	if (p.x > -1632.0 && p.x < -1480.0 && p.z > 336.1 && p.z < 717.7 && p.y>26.0 && p.y<32.0) {
+		float achse = p.z<373.5 ? -1620.1+(p.z-336.1)*0.38235 :
+			(p.z<520.7 ? -1605.8+(p.z-373.5)*0.3553 : -1553.5+(p.z-520.7)*0.3269);
+		float quer = abs(p.x-achse)*0.944;
+		// Der importierte Grünstreifen schneidet schräg durch die westliche Spur.
+		if (quer<4.03 && c.r<0.34 && c.g>c.b*1.15 && c.r<c.g*1.22) {
+			float korn = streckenkorn(floor(p.xz*30.0));
+			c = vec3(0.092,0.098,0.108)*(0.94+0.12*korn);
+		} else if (boden && quer>4.10 && quer<5.92 && c.g>c.b*1.18 && c.g>c.r*0.79) {
+			float laenge = p.z*0.944+p.x*0.33;
+			vec2 stein = vec2(quer-4.10,laenge)/vec2(0.455,0.6);
+			stein.y += 0.5*mod(floor(stein.x),2.0);
+			float fuge = max(abs(fract(stein.x)-0.5),abs(fract(stein.y)-0.5));
+			float ton = streckenkorn(floor(stein));
+			c = vec3(0.276,0.257,0.23)*(0.925+ton*0.15);
+			c *= 1.0-0.32*smoothstep(0.47,0.50,fuge)*(1.0-smoothstep(7.0,24.0,dist));
+		}
+	}
+	if (platz && p.x>70.0 && p.x<377.0 && p.z>0.0 && p.z<160.0) {
+		// Helle Granitläufer und dunkle Entwässerungsrinne entlang der Torachse.
+		float rand = abs(p.z-116.1+0.095*(p.x-325.0));
+		if (p.x>313.0 && rand>3.51 && rand<4.08) {
+			float stein = streckenkorn(floor(vec2(p.x*2.5,rand*6.0)));
+			c *= (rand<3.72 ? 0.59 : 1.26)*(0.89+0.22*stein);
+		} else {
+			c *= vec3(1.045,1.01,0.94);
+		}
+	}
+	return c;
+}

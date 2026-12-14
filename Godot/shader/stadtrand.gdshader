@@ -738,6 +738,9 @@ void fragment() {
 	}
 	if (ist_dach) { c=deckung_im_wohnhof(c,welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
+	if (abs(wn.y)>0.88) {
+		c=viertelbelag(c,welt,stil==1,streckenfahrbahn,length(VERTEX));
+	}
 	if (hat_katharinenachse_belag && abs(welt.x+1000.0)<19.0 && abs(welt.z-805.0)<17.0 && abs(wn.y)>0.70) {
 		c = platzmarken(c,welt.xz);
 	}

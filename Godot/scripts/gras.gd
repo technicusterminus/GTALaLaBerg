@@ -55,7 +55,21 @@ func _belaege_laden() -> void:
 			_belaege.append([bild, plan[1], plan[2], plan[3]])
 
 
+# Gleiche Achse wie viertelbelag() einschließlich der gepflasterten Seitenwege.
+static func _hartmannweg(p: Vector2) -> bool:
+	if p.x< -1632 or p.x> -1480 or p.y<336.1 or p.y>717.7:
+		return false
+	var achse := -1605.8+(p.y-373.5)*0.3553
+	if p.y<373.5:
+		achse = -1620.1+(p.y-336.1)*0.38235
+	elif p.y>520.7:
+		achse = -1553.5+(p.y-520.7)*0.3269
+	return absf(p.x-achse)*0.944<5.92
+
+
 func _gemalt_hart(p: Vector2) -> bool:
+	if _hartmannweg(p):
+		return true
 	for plan: Array in _belaege:
 		var ort := p
 		if plan[3]:
@@ -329,7 +343,7 @@ func _fuelle(k: Vector2i) -> void:
 			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
 			if am_platz and _hauszugang(p):
 				continue
-			if _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
+			if _hartmannweg(p) or _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 				continue
 			var treffer = _hoehe([t], p)
 			if treffer == null:

@@ -33,6 +33,16 @@ const ORTE := {
 		[Vector3(-1425,22,57.5),Vector2(-0.48,-0.88),5.0,"↑  Klinikum"],
 	],
 	Vector2i(-4,-1): [
+		[Vector3(-1867,27.7,-76.3),Vector2(1,0),0,"Baum_Ahorn",6.7],
+		[Vector3(-1863,27.7,-74.9),Vector2(1,0),0,"Baum_Birke",8.7],
+		[Vector3(-1861,27.7,-80),Vector2(1,0),0,"Baum_Birke",7.1],
+		[Vector3(-1871,27.7,-64),Vector2(1,0),0,"Baum_Linde",5.4],
+		[Vector3(-1840,27.85,-57),Vector2(1,0),0,"Baum_Birke",8.5],
+		[Vector3(-1837,27.85,-61),Vector2(1,0),0,"Baum_Birke",6.4],
+		[Vector3(-1845,27.85,-55),Vector2(1,0),0,"Baum_Ahorn",6.7],
+		[Vector3(-1821,28,-81),Vector2(1,0),0,"Baum_Linde",9.1],
+		[Vector3(-1814,28,-83),Vector2(1,0),0,"Baum_Ahorn",6.8],
+		[Vector3(-1800,28,-74),Vector2(1,0),0,"Baum_Birke",7.2],
 		[Vector3(-1586,25,-85.7),Vector2(-1,-0.07),5.8,"↑  Klinikum"],
 		[Vector3(-1674,27,-72),Vector2(-0.97,0.23),5.6,"←  Klinikum"],
 		[Vector3(-1632,27,-81.5),Vector2(0.98,-0.2),5.0,"↑  Stadtmitte"],
@@ -40,7 +50,7 @@ const ORTE := {
 	Vector2i(-4,0): [
 		[Vector3(-1704.8,28.3,94.2),Vector2(0.35,0.94),3.95,"←  Klinikum"],
 		[Vector3(-1703.6,28.3,97.4),Vector2(-0.35,-0.94),4.9,"Baum_Birke",6.6],
-		[Vector3(-1715,28,66),Vector2(-0.35,-0.94),-5.2,"Baum_Linde",8.9],
+		[Vector3(-1715,28,66),Vector2(-0.35,-0.94),-8.2,"Baum_Linde",8.9],
 	],
 	Vector2i(-3,-1): [
 		[Vector3(-1384,21.5,-112.9),Vector2(0.99,-0.1),5.65,"Holzhauser Straße"],
@@ -65,6 +75,7 @@ func stelle(sektor: Node3D, k: Vector2i) -> void:
 		# Jeweils Mittelpunkt, Tangente und Gegenkante aus S_N1_P0.col.
 		_anschluss(sektor,Vector3(-305.25,6.471,296.23),Vector3(-2.11,0.063,1),Vector3(-1.65,-0.151,0))
 		_anschluss(sektor,Vector3(-323.42,6.852,296.79),Vector3(0.538,0.003,1),Vector3(1.62,-0.216,0))
+	preload("res://scripts/stadtviertel.gd").new().baue(sektor,k)
 	if DisplayServer.get_name() != "headless":
 		preload("res://scripts/wohnzeilen.gd").new().stelle(sektor,k)
 		preload("res://scripts/dachlandschaft.gd").new().stelle(sektor,k)

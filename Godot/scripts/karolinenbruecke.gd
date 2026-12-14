@@ -63,6 +63,12 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 		return
 	_tragwerk(bruecke)
 	_gelaender(bruecke)
+	var sommer := preload("res://scripts/stadtviertel.gd").new()
+	for seite: float in [-1.0,1.0]:
+		for feld: int in [2,3,10,15,16,22,29,30]:
+			var s := _laenge*(feld+0.5)/33.0
+			sommer.blumenkasten(Vector3(s,_deck(s)+0.91,seite*(_halb+0.07)),seite,feld)
+	sommer._gruppe(bruecke)
 	_fahrbahnabschluesse(bruecke)
 	for i in 6:
 		_laterne(bruecke, _laenge * (0.12 + 0.151 * i), -1.0 if i % 2 == 0 else 1.0)

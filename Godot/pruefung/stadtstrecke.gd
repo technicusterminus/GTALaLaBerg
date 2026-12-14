@@ -59,6 +59,25 @@ func _test() -> void:
 		print("STRECKE ",etappe.name," Bodenproben=",proben," Luecken=",fehlen)
 		ok = ok and fehlen==0
 		gesamt+=proben
+	# Die niedrigen Kübel liegen unter dem üblichen Fahrbahnstrahl.
+	# Sitznischen auf Höhe der Räder prüfen, ebenso die freie Gasse dazwischen.
+	var moebel := 0
+	for ort: Vector3 in [Vector3(334,55.17,111),Vector3(347,55.34,108),Vector3(358,55.39,120)]:
+		for dx: float in [-1.66,0.0,1.66]:
+			if dx==0.0 and ort.z>115:
+				continue
+			var punkt := ort + Vector3(dx,0,-0.095*dx)
+			var probe := PhysicsRayQueryParameters3D.create(punkt+Vector3.UP, punkt+Vector3.UP*0.42,1)
+			var hit := raum.intersect_ray(probe)
+			if not hit.is_empty() and absf(hit.position.y-punkt.y-0.65)<0.08:
+				moebel+=1
+	for quer: float in [-2.5,0.0,2.5]:
+		var a := Vector3(321,55.44,116.48+quer)
+		var b := Vector3(365,55.94,112.3+quer)
+		if not raum.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,1)).is_empty():
+			hindernisse+=1
+	print("TORPLATZ Möbel mit Kollision=",moebel)
+	ok = ok and moebel==8
 	var tor := preload("res://scripts/bayertor.gd")
 	var ostblick := PhysicsRayQueryParameters3D.create(Vector3(432,59.08,102),Vector3(382,78.3,107.4),1)
 	if not raum.intersect_ray(ostblick).is_empty():

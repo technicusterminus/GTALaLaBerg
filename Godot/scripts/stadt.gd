@@ -278,6 +278,8 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			_hoehenangleich(flaechen,stellen)
 		if sektorindex == Vector2i(-4,-1):
 			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
+		if sektorindex in [Vector2i(-4,1),Vector2i.ZERO]:
+			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-3,-1):
 			flaechen = _werkstatthof(e,abschnitte,flaechen)
@@ -1200,3 +1202,29 @@ func _textur(name: String, kanal := "D") -> Texture2D:
 		var pfad := "res://daten/texturen/T_%s.png" % kennung
 		_texturen[kennung] = load(pfad) if ResourceLoader.exists(pfad, "Texture2D") else null
 	return _texturen[kennung]
+
+
+## Hartmannstraße Süd. Der frühere Hausimport hat neben den vermessenen
+## Dächern einzelne Giebeldreiecke, Gesimse und Schornsteine zurückgelassen.
+static func _altdachreste(e: Dictionary, abschnitte: Array) -> void:
+	for i in abschnitte.size():
+		var m: Dictionary = e.abschnitte[i]
+		if m.n.begins_with("LoD2_") or m.a not in ["Roof","Giebel","Gesims","Wall","Tuer","Kamin"]:
+			continue
+		if e.id=="S_P0_P0" and m.n!="Gesims_433":
+			continue
+		var a: Dictionary = abschnitte[i]
+		var p: PackedVector3Array = a.pos
+		var idx: PackedInt32Array = a.idx
+		var rest := PackedInt32Array()
+		for j in range(0,idx.size(),3):
+			var mitte := (p[idx[j]]+p[idx[j+1]]+p[idx[j+2]])/3.0
+			# Einzelnes freies Gesimsdreieck über der Alten Bergstraße.
+			if e.id=="S_P0_P0" and mitte.distance_to(Vector3(201.77,55.32,135.33))<0.1:
+				continue
+			if mitte.z>598 and mitte.z<695 and mitte.x< -1501 and mitte.x> -1553 and mitte.y>29:
+				continue
+			rest.append(idx[j])
+			rest.append(idx[j+1])
+			rest.append(idx[j+2])
+		a.idx = rest

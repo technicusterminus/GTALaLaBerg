@@ -882,6 +882,9 @@ void fragment() {
 		}
 	}
 	c=rueckwegbelag(c,welt.xz);
+	if (abs(wn.y)>0.88) {
+		c=viertelbelag(c,welt,art==1,platzraster || art==5 || streckenfahrbahn,length(VERTEX));
+	}
 	if (art != 2) {
 		nass(c, rau, spek, welt, wn);
 	}
