@@ -83,6 +83,10 @@ func _ready() -> void:
 
 	add_child(_koerper)
 	add_child(_dreher)
+	if not panzer:
+		# Auch die ungenutzte Lichtinstanz gehört zum Lebenszyklus des Fahrzeugs.
+		_feuer.visible = false
+		add_child(_feuer)
 	add_child(_heck)
 	if panzer:
 		_modell(_koerper, "SM_Panzer_Wanne")

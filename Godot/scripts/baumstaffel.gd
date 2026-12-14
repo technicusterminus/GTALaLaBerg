@@ -8,8 +8,8 @@ static var _ferne := {}
 
 static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reichweite: float) -> void:
 	var box := modell.get_aabb()
-	var nah := 50.0 if art == "Strauch" else 99.0
-	var raster := 38.0 if art == "Strauch" else 84.0
+	var nah := 34.0 if art == "Strauch" else 78.0
+	var raster := 26.0 if art == "Strauch" else 56.0
 	var zellen := {}
 	for t: Transform3D in lagen:
 		# Dieselbe Wuchsform für Modell und Fernansicht. Den Stammfuß
@@ -19,6 +19,14 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			var breit := fposmod(sin(ort.dot(Vector2(12.9898,78.233)))*43758.545,1.0)
 			var hoehe := fposmod(sin(ort.dot(Vector2(39.61,17.83)))*17321.09,1.0)
 			var faktor := Vector3(0.74+0.42*breit,0.87+0.29*hoehe,1.08-0.28*breit)
+			# Kleinere Jungbäume in lockeren Gruppen, artspezifische Silhouetten.
+			var jahrgang := sin(ort.x*0.073+ort.y*0.041)*0.5+0.5
+			var jung := smoothstep(0.64,0.96,jahrgang*0.59+hoehe*0.41)
+			if art == "Baum_Birke":
+				faktor *= Vector3(0.83,1.06,0.86)
+			elif art == "Baum_Linde":
+				faktor *= Vector3(1.04,0.97,1.05)
+			faktor *= Vector3.ONE.lerp(Vector3(0.65,0.78,0.65),jung)
 			if art == "Baum_Fichte":
 				faktor = faktor.lerp(Vector3.ONE,0.42)
 			t.basis = t.basis * Basis.from_scale(faktor)

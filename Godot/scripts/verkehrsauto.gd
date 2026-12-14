@@ -781,6 +781,16 @@ func _physics_process(delta_ein: float) -> void:
 	# Nach einem Treffer kurz fast stehen bleiben, dann wieder auf Tempo; sonst
 	# waere ein Treffer nur eine Farbe, kein Ereignis.
 	var soll := 0.1 if Time.get_ticks_msec() / 1000.0 < _stoerung_bis else 1.0
+	# Busse nehmen vor engen Kurven Tempo heraus, Räder verlieren bergauf Fahrt.
+	if modell in ["bus","fahrrad"] and weg.index>=0 and weg.index<weg.route.size():
+		var voraus := weg.route[weg.index]-weg.ort
+		if modell=="fahrrad":
+			soll *= clampf(1.0-3.8*voraus.normalized().y,0.56,1.16)
+		elif voraus.length_squared()<100.0:
+			var danach := weg.index+weg.richtung
+			if danach>=0 and danach<weg.route.size():
+				var ausfahrt := (weg.route[danach]-weg.route[weg.index]).normalized()
+				soll *= lerpf(0.53,1.0,smoothstep(0.32,0.96,_blick.dot(ausfahrt)))
 	_faktor = move_toward(_faktor, soll, 3.0 * delta)
 	_bremse_in -= delta
 	if _bremse_in <= 0.0:

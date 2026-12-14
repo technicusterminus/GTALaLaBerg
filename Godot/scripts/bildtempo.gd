@@ -12,6 +12,7 @@ var _voriger_modus: Viewport.Scaling3DMode
 var _aktiv := false
 var _schattenweite := 0.0
 var _spiegelschritte := 0
+var _leuchten := false
 var _kontaktschatten := true
 var _schattenmodus: DirectionalLight3D.ShadowMode
 var _detailgrenze := 1.0
@@ -36,6 +37,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 				port.scaling_3d_scale = 1.0
 				port.scaling_3d_mode = _voriger_modus
 				wetter.env.ssao_enabled = _kontaktschatten
+				wetter.env.glow_enabled = _leuchten
 				wetter.sonne.directional_shadow_mode = _schattenmodus
 				port.mesh_lod_threshold = _detailgrenze
 				wetter.sonne.directional_shadow_max_distance = _schattenweite
@@ -50,6 +52,7 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 		_schattenatlas = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",2048)
 		_schattenfilter = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality",2)
 		_atlas_16_bit = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits",true)
+		_leuchten = wetter.env.glow_enabled
 		_kontaktschatten = wetter.env.ssao_enabled
 		_schattenmodus = wetter.sonne.directional_shadow_mode
 		_schattenweite = wetter.sonne.directional_shadow_max_distance
@@ -96,4 +99,5 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 
 	# Ein Nahschatten-Pass entlastet die Fahrt bei weitem Blick über den Lech.
 	wetter.env.ssao_enabled = _kontaktschatten and ziel < 2
+	wetter.env.glow_enabled = _leuchten and ziel < 3
 	wetter.sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if ziel >= 2 else _schattenmodus

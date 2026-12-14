@@ -1,4 +1,4 @@
-extends RefCounted
+extends Node
 ## Kleine Gruppen zwischen Gehwegen, Grundstücken und Straßenbäumen.
 ## Der Standort wird aus dem Grünraster und dem Belag der fertigen Stadt gelesen.
 static var breslauer: Image

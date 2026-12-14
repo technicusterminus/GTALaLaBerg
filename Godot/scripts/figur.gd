@@ -668,6 +668,15 @@ static var _angefordert := {}
 static var _ladeschritt := -1
 
 
+# Auch die letzten Vorladungen abholen, wenn keine weitere Figur mehr
+# in Sicht kommt. Erst beim Verlassen der Welt darf das blockieren.
+static func ladeauftraege_abschliessen() -> void:
+	for pfad: String in _angefordert.values():
+		if ResourceLoader.load_threaded_get_status(pfad)!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			ResourceLoader.load_threaded_get(pfad)
+	_angefordert.clear()
+
+
 static func mensch_verfuegbar() -> bool:
 	return _menschen_verfuegbar
 

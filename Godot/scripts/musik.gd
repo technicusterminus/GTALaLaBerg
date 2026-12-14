@@ -18,7 +18,7 @@ var aktuell := ""
 
 var _strom := {}
 var _spieler := AudioStreamPlayer.new()
-var _atmo := AudioStreamPlayer.new()
+var _atmo: AudioStreamPlayer
 var _takt := 0.0
 
 
@@ -33,6 +33,7 @@ func _ready() -> void:
 		var mp3 := AudioStreamMP3.load_from_file(atmo)
 		if mp3 != null:
 			mp3.loop = true
+			_atmo = AudioStreamPlayer.new()
 			_atmo.stream = mp3
 			_atmo.volume_db = -16.0
 			add_child(_atmo)

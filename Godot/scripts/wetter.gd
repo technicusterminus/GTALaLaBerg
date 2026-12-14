@@ -36,6 +36,8 @@ var _klang: AudioStreamPlayer
 var _schatten := true
 var _lichttakt := 0.0
 var _wolkenzeit := 0.0
+var boee := 0.0
+var wolkenfeld := 0.0
 
 
 func richte_ein(s: DirectionalLight3D, e: Environment, h: ShaderMaterial) -> void:
@@ -102,7 +104,12 @@ func _process(delta: float) -> void:
 		naesse = minf(1.0, naesse + delta * 0.02 * regen)
 	else:
 		naesse = maxf(0.0, naesse - delta * 0.004)
-	_wolkenzeit += delta
+	# Der Wind frischt vor dem Regen auf. Auch trockene Wolkenfelder
+	# ziehen langsam durch, bei festen Fotouhrzeiten bleibt das Licht stabil.
+	if minuten_je_sekunde>0.0:
+		boee = 0.5+0.31*sin(_wolkenzeit*0.22)+0.19*sin(_wolkenzeit*0.49)
+		wolkenfeld = smoothstep(0.08,0.94,0.65*sin(_wolkenzeit*0.049)+0.35*sin(_wolkenzeit*0.083))
+	_wolkenzeit += delta*(1.0+boee*0.35+maxf(_regen_ziel,regen)*0.55)
 	_lichttakt += delta
 	# Schatten, Umgebungslicht und Reflexionshimmel ändern sich viel langsamer
 	# als das Fahrzeug. Regentropfen folgen der Kamera weiterhin in jedem Bild.
@@ -134,7 +141,7 @@ func _stelle() -> void:
 	var stand := sonnenstand()
 	var zur_sonne: Vector3 = stand[0]
 	var hoehe: float = stand[1]
-	var grau := clampf(regen * 1.2, 0.0, 1.0)           # Bewoelkung durch Regen
+	var grau := clampf(regen * 1.2+wolkenfeld*0.28, 0.0, 1.0)           # Bewoelkung durch Regen
 	var tag := smoothstep(-6.0, 8.0, hoehe)               # 0 Nacht .. 1 Tag (mit Daemmerung)
 	var gold := smoothstep(25.0, 4.0, hoehe) * smoothstep(-5.0, 1.0, hoehe)   # Abend-/Morgenlicht
 

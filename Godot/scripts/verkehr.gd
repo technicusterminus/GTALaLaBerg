@@ -4,8 +4,8 @@ extends Node3D
 ## in die Stadt. Geparkte Autos teilen sich je Modell und Straßenabschnitt ein
 ## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
-const PARKRASTER := 80.0
-const PARKNAH := 83.0
+const PARKRASTER := 48.0
+const PARKNAH := 60.0
 const PARKSICHT := 380.0
 const PLATZWEGE := [
 	[Vector3(-25, 7.685, 31), Vector3(-24, 7.658, 20), Vector3(-15, 8.201, 11),
@@ -54,6 +54,15 @@ func _ready() -> void:
 		var auto := Verkehrsauto.new()
 		auto.tempo_ms = randf_range(28.0, 46.0) / 3.6
 		auto.modell = waehle_modell(autos.size() * 7919 + 17, true)
+		# Stadtbusse nur auf durchgehend breiten Umläufen. Auf schmalen
+		# Nebenstraßen übernehmen Radfahrer einen Teil der bisherigen Fahrten.
+		var breiten: Array = a.get("bp", [])
+		if not breiten.is_empty() and breiten.size()==route.size():
+			if float(breiten.min())>=5.6 and Wagenmesh.hat_modell("bus"):
+				auto.modell = "bus"
+				auto.tempo_ms = randf_range(26.0,33.0)/3.6
+			elif auto.modell=="bus" or (int(a.get("klasse",0))==2 and autos.size()%5==1):
+				auto.modell = "fahrrad" if Wagenmesh.hat_modell("fahrrad") else "klein"
 		auto.lack = LACKE[autos.size() % LACKE.size()]
 		if auto.modell in ["sport", "super", "renn", "motorrad"]:
 			auto.lack = SPORTLACKE[autos.size() % SPORTLACKE.size()]
@@ -146,6 +155,19 @@ func _belebe_gehwege(wege: Array) -> void:
 				var zentral := p.x> -1650 and p.x<400 and p.z> -80 and p.z<880
 				if zentral and not belegt.has(feld) and absf(route[i].y-route[i-1].y)<laenge*0.26:
 					_stelle_passant(route,ziel)
+					# Zu zweit hintereinander bleiben beide auf dem erfassten Gehweg.
+					if posmod(hash(feld),5)==0 and ziel-meter>1.9:
+						var vorne := passanten.back() as Passant
+						_stelle_passant(route,ziel-1.52)
+						var hinten := passanten.back() as Passant
+						hinten.tempo_ms = vorne.tempo_ms
+						# Unterschiedliche Silhouetten, keine Sonderrollen mit langen Standzeiten.
+						var typen: Array = [[0,7],[4,5],[3,12],[6,1],[8,2],[9,0],[11,3],[5,2]]
+						var duo: Array = typen[posmod(hash(feld+Vector2i(7,3)),typen.size())]
+						vorne.modellwunsch = duo[0]
+						hinten.modellwunsch = duo[1]
+						vorne.begleitung = hinten
+						hinten.begleitung = vorne
 					belegt[feld] = true
 				ziel+=122.0 if zentral else 240.0
 			meter+=laenge
@@ -169,6 +191,7 @@ func _stelle_passant(route: PackedVector3Array, start_m := 0.0) -> void:
 				passant.weg.bewege(start_m)
 				break
 			start_m-=laenge
+	passant.add_to_group("stadtspaziergang")
 	passanten.append(passant)
 	add_child(passant)
 

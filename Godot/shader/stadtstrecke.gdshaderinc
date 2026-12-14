@@ -40,6 +40,23 @@ vec3 deckschicht(vec3 grund,vec2 p) {
 	return grund * clamp(1.0+fein*1.57+alt*1.28,0.67,1.29)*(1.0-reparatur);
 }
 
+// Ablagerungen in der Rinne und einzelne trockene Blätter in Weltmetern.
+vec3 rinnensaum(vec3 grund, vec2 sq, float randabstand, float dist) {
+	if (dist>27.0 || randabstand>0.52) { return grund; }
+	float nah=1.0-smoothstep(12.0,27.0,dist);
+	vec2 z=sq*vec2(4.8,6.2);
+	vec2 id=floor(z);
+	float k=streckenkorn(id);
+	float fleck=0.5+0.5*sin(sq.x*1.7+sin(sq.x*0.43)*2.0);
+	float saum=1.0-smoothstep(0.02,0.19+fleck*0.27,randabstand);
+	grund*=1.0-nah*saum*(0.08+0.15*fleck+0.07*k);
+	vec2 blatt=fract(z)-0.5+vec2(0.14*sin(k*33.0),0.16*cos(k*52.0));
+	blatt.x+=blatt.y*(k-0.65)*2.3;
+	float kontur=length(blatt*vec2(4.1,7.9));
+	float deckung=(1.0-smoothstep(0.56,1.0,kontur))*step(0.92-fleck*0.4,k);
+	return mix(grund,mix(vec3(0.13,0.105,0.039),vec3(0.42,0.22,0.043),k),deckung*saum*nah);
+}
+
 // Zwei aufeinanderfolgende Geraden der Holzhauser Straße. Die Markierung
 // endet vor den Knoten. Breite und Abrieb bleiben in Weltmetern stabil.
 vec3 westfahrbahn(vec3 alt,vec2 p) {
@@ -107,6 +124,7 @@ vec3 viertelbelag(vec3 c, vec3 p, bool boden, bool platz, float dist) {
 		float achse = p.z<373.5 ? -1620.1+(p.z-336.1)*0.38235 :
 			(p.z<520.7 ? -1605.8+(p.z-373.5)*0.3553 : -1553.5+(p.z-520.7)*0.3269);
 		float quer = abs(p.x-achse)*0.944;
+		c=rinnensaum(c,vec2(p.z,quer),abs(quer-4.10),dist);
 		// Der importierte Grünstreifen schneidet schräg durch die westliche Spur.
 		if (quer<4.03 && c.r<0.34 && c.g>c.b*1.15 && c.r<c.g*1.22) {
 			float korn = streckenkorn(floor(p.xz*30.0));
@@ -125,6 +143,7 @@ vec3 viertelbelag(vec3 c, vec3 p, bool boden, bool platz, float dist) {
 		// Helle Granitläufer und dunkle Entwässerungsrinne entlang der Torachse.
 		float rand = abs(p.z-116.1+0.095*(p.x-325.0));
 		if (p.x>313.0 && rand>3.51 && rand<4.08) {
+			c=rinnensaum(c,vec2(p.x,rand),abs(rand-3.69),dist);
 			float stein = streckenkorn(floor(vec2(p.x*2.5,rand*6.0)));
 			c *= (rand<3.72 ? 0.59 : 1.26)*(0.89+0.22*stein);
 		} else {

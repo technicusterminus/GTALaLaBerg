@@ -102,6 +102,8 @@ func _sektor_bereit(id: String) -> void:
 		return
 	# Das Wiesenraster wird nur während des Sektorsignals übergeben.
 	var saum := preload("res://scripts/saumgruppen.gd").new(rasen,wurzel)
+	# Der Sektor räumt die temporären Raster auch bei abgebrochenem Aufbau auf.
+	wurzel.add_child(saum)
 	# Die Kollisionsform steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -176,6 +178,7 @@ func _sektor_bereit(id: String) -> void:
 		else:
 			neu.append(t)
 	saum.stelle(wurzel)
+	saum.queue_free()
 	_mehrfach(wurzel, _netz_historisch, alt)
 	_mehrfach(wurzel, _netz_modern, neu)
 	gesetzt += alt.size() + neu.size()

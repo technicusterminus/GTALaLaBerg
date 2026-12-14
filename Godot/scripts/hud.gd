@@ -40,7 +40,6 @@ var _l_ort := Label.new()
 var _l_zusatz := Label.new()
 var _l_fps := Label.new()
 var _l_hinweis := Label.new()
-var _l_status := Label.new()
 var _leiste := PanelContainer.new()
 var _werte: Array[Label] = []
 var _ziel_tafel := Panel.new()

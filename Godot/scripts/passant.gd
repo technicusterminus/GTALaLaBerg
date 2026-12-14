@@ -25,6 +25,7 @@ static var _materialien: Array[StandardMaterial3D] = []
 
 var weg := Wegfolger.new()
 var tempo_ms := 1.3
+var begleitung: Passant
 var halt_am_ziel := Vector2.ZERO
 var farbe := 0
 var modellwunsch := -1  ## Optionaler Index in Figur.MENSCHEN für feste Rollen.
@@ -38,6 +39,7 @@ var _pause_bis := 0.0       ## bis dahin bleibt sie stehen (schaut, telefoniert 
 var _naechste_pause := randf_range(15.0, 50.0)
 var _versatz := Vector3.ZERO   ## seitliches Ausweichen vor Autos
 var _takt_versatz := 0
+var _fern_takt := 1
 var _tempo_jetzt := 0.0   ## m/s, fuer Schritte (stadtklang.gd)
 var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
 const AUSWEICHRADIUS := 9.0
@@ -194,7 +196,8 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 		_gespraech_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		_gespraech_text.font_size = 43
 		_gespraech_text.pixel_size = 0.0037
-		_gespraech_text.outline_size = 11
+		_gespraech_text.outline_size = 12
+		_gespraech_text.outline_modulate = Color("#151917")
 		_gespraech_text.modulate = Color("#fff4d9")
 		_gespraech_text.width = 620
 		_gespraech_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -341,7 +344,10 @@ func _animiere(jetzt: float) -> void:
 	elif weg.halten and weg.am_ende:
 		_figur.spiele("Idle")
 	else:
-		_figur.spiele("Walk", clampf(tempo_ms / 1.3, 0.6, 1.3))
+		if _tempo_jetzt>0.08:
+			_figur.spiele("Walk",clampf(_tempo_jetzt/1.3,0.6,1.3))
+		else:
+			_figur.spiele("Idle")
 
 
 ## Ein Schuss bei ort: wer naeher als 32 m steht, rennt davon, weg vom Knall.
@@ -461,18 +467,20 @@ func _jetzt() -> float:
 func _physics_process(delta_ein: float) -> void:
 	# Die Silhouette endet bei 250 m. Außerhalb davon läuft die Route mit
 	# derselben zurückgelegten Zeit weiter. Nah bleiben Gestik und Schritte flüssig.
-	var schritte := 1
+	_fern_rest += delta_ein
+	# Entfernung erst beim fälligen Schritt prüfen, auch nach einem Kamerawechsel
+	# bleibt die verstrichene Simulationszeit erhalten.
+	if _figur == null and _fern_takt > 1 and (Engine.get_physics_frames()+_takt_versatz)%_fern_takt != 0:
+		return
+	_fern_takt = 1
 	if _figur == null:
 		var distanz := _kameraabstand_quadrat()
 		if distanz > 500.0*500.0:
-			schritte = 24
+			_fern_takt = 24
 		elif distanz > 270.0*270.0:
-			schritte = 12
+			_fern_takt = 12
 		elif distanz > 120.0*120.0:
-			schritte = 6
-	_fern_rest += delta_ein
-	if (Engine.get_physics_frames() + _takt_versatz) % schritte != 0:
-		return
+			_fern_takt = 6
 	var delta := _fern_rest
 	_fern_rest = 0.0
 	var jetzt := _jetzt()
@@ -491,7 +499,10 @@ func _physics_process(delta_ein: float) -> void:
 		_instanz.position.y = 0.875
 	if not weg.gueltig():
 		return
-	_weiche_aus()
+	if _fern_takt == 1:
+		_weiche_aus()
+	else:
+		_versatz_ziel = Vector3.ZERO
 	if _gespraechspartner != null:
 		if not im_gespraech() or _versatz_ziel.length_squared() > 0.08 \
 				or global_position.distance_squared_to(_gespraechspartner.global_position) > 22.0:
@@ -522,6 +533,17 @@ func _physics_process(delta_ein: float) -> void:
 				_naechste_pause = randf_range(20.0, 60.0)
 				_pause_bis = jetzt + randf_range(2.5, 7.0)
 	_versatz = _versatz.lerp(_versatz_ziel, minf(4.0 * delta, 1.0))
+	# Auf die Begleitung warten und nach einer kurzen Pause wieder aufschließen.
+	if is_instance_valid(begleitung) and not in_panik() and faktor==1.0:
+		var abstand := begleitung.weg.ort-weg.ort
+		if abstand.length_squared()>100.0 or begleitung.in_panik() or begleitung.ist_ausgeschaltet():
+			begleitung = null
+		elif begleitung.weg.richtung==weg.richtung:
+			var voraus := abstand.dot(weg.blick)
+			if voraus< -1.9:
+				faktor *= 1.0-smoothstep(1.9,2.7,-voraus)
+			elif voraus>0.0:
+				faktor *= clampf((voraus-0.88)/0.61,0.0,1.18)
 	var wenden := weg.wenden
 	weg.bewege(tempo_ms * faktor * delta)
 	if weg.wenden != wenden and not in_panik():
@@ -538,6 +560,8 @@ func _physics_process(delta_ein: float) -> void:
 ## Angefahren: der Spieler sitzt in einem Wagen und ist schneller als Schritttempo
 ## bis auf Stossstangenbreite heran. Schaden nach Tempo: ab 30 km/h wird es
 ## ernst, ab 70 legt es jeden um.
+static var _spieler_tick := -1
+static var _spielerwagen: Array[Node] = []
 static var _kam_ort := Vector3.ZERO
 static var _kam_schritt := -1
 
@@ -554,7 +578,12 @@ func _kameraabstand_quadrat() -> float:
 func _pruefe_anprall(jetzt: float) -> void:
 	if jetzt < _stolpert_bis:
 		return
-	for a: Node3D in get_tree().get_nodes_in_group("spielerauto"):
+	if _spieler_tick != Engine.get_physics_frames():
+		_spieler_tick = Engine.get_physics_frames()
+		_spielerwagen = get_tree().get_nodes_in_group("spielerauto")
+	for a: Node3D in _spielerwagen:
+		if not is_instance_valid(a) or global_position.distance_squared_to(a.global_position)>14.0:
+			continue
 		var v: Vector3 = a.geschwindigkeit_ms()
 		var weg_zum := global_position - a.global_position
 		if v.length() <= 4.0 or Vector2(weg_zum.x, weg_zum.z).length() >= 2.6 \

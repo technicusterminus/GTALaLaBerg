@@ -13,6 +13,7 @@ func _pruefe() -> void:
 	var welt: Node3D = load("res://szenen/welt.tscn").instantiate()
 	szene.add_child(welt)
 	welt.drehbuch.automatisch = false
+	var alltag := _alltag(welt.verkehr)
 	var kamera := Camera3D.new()
 	szene.add_child(kamera)
 	kamera.position = Vector3(-17.5, 10.1, -23.5)
@@ -94,13 +95,18 @@ func _pruefe() -> void:
 	var mehrfach: bool = variation.size() == leben.THEMEN["Platz"].size()
 	print("AUSLAGEN ", welt.platz.schaufenster.size(), " Sitzbaenke=", welt.platz.sitzbaenke.size(), " Dialogvielfalt=", mehrfach)
 	var ok: bool = (
-		fronten and moebel and beckenrand and besucher == 12 and sichtschutz and gegruesst and antwort
+		alltag and fronten and moebel and beckenrand and besucher == 12 and sichtschutz and gegruesst and antwort
 		and begonnen and zugewandt and geantwortet and weiter and fenster and bank and mehrfach
 	)
 	print("HAUPTPLATZ_TEST Fronten=%s Terrassen=%s Beckenrand=%s Besucher=%d Wand=%s TasteE=%s Antwort=%s Paar=%s Blick=%s Erwiderung=%s Weitergehen=%s" %
 		[fronten, moebel, beckenrand, besucher, sichtschutz, gegruesst, antwort, begonnen, zugewandt, geantwortet, weiter])
 	welt.stadt.fokus = null
 	while not welt.stadt._in_arbeit.is_empty():
+		await process_frame
+	# Bereits gestartete Arbeiten der Sektorsignale dürfen nach dem
+	# letzten Sektor noch ihre nächsten Physik- und Zeichenframes abwarten.
+	welt.gras.set_process(false)
+	for i in 90:
 		await process_frame
 	szene.queue_free()
 	await process_frame
@@ -176,3 +182,29 @@ func _passant(eltern: Node3D, ort: Vector3, richtung: Vector3, farbe: int) -> Pa
 	p.weg.setze(PackedVector3Array([ort, ort + richtung * 11.0]), false)
 	eltern.add_child(p)
 	return p
+
+
+func _alltag(verkehr: Verkehr) -> bool:
+	var busse := 0
+	var raeder := 0
+	var paare := 0
+	for wagen in verkehr.autos:
+		if wagen.modell=="bus":
+			busse += 1
+			if wagen.breiten.is_empty():
+				return false
+			for breite in wagen.breiten:
+				if breite<5.59:
+					return false
+		elif wagen.modell=="fahrrad":
+			raeder += 1
+	for p in verkehr.passanten:
+		var b := p.begleitung
+		if b==null or p.farbe>b.farbe:
+			continue
+		paare += 1
+		var abstand := p.weg.ort.distance_to(b.weg.ort)
+		if b.begleitung!=p or p.modellwunsch==b.modellwunsch or absf(abstand-1.52)>0.03:
+			return false
+	print("ALLTAG Busse=",busse," Fahrräder=",raeder," Paare=",paare)
+	return busse>0 and raeder>0 and paare>0

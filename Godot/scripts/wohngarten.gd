@@ -38,6 +38,13 @@ func pflanze(front: Transform3D, beet: Array, haus: int) -> void:
 				_teil(boden,Vector3(x,0.40,rand),Vector3(0.085,0.73,0.045),"#91816c")
 			for h: float in [0.22,0.60]:
 				_teil(boden,Vector3(0,h,rand-0.04),Vector3(breite,0.055,0.046),"#72634e")
+	if stil==3 and breite>1.1:
+		var x := (halb-0.25)*seite
+		var farbe := "#365548" if haus%2 else "#873f32"
+		_teil(boden,Vector3(x,0.51,rand-0.13),Vector3(0.065,1.02,0.065),"#455a4a")
+		_teil(boden,Vector3(x,1.03,rand-0.13),Vector3(0.36,0.32,0.15),farbe)
+		_teil(boden,Vector3(x,1.115,rand-0.05),Vector3(0.27,0.028,0.025),"#252d32")
+		_teil(boden,Vector3(x,0.98,rand-0.05),Vector3(0.12,0.046,0.015),"#e0d9c8")
 	if stil==0:
 		# Hinter dem niedrigen Drahtzaun wachsen die Sträucher ineinander.
 		var felder := maxi(1,roundi(breite/1.65))
@@ -51,7 +58,18 @@ func pflanze(front: Transform3D, beet: Array, haus: int) -> void:
 			var x := -halb+(j+0.5)*breite/anzahl
 			_modell_am_boden("Strauch",boden*Vector3(x,0.025,0),Vector3(minf(1.14,breite/anzahl*1.45),rng.randf_range(0.82,1.30),minf(tiefe,1.13)),rng.randf()*TAU)
 	elif stil==2:
-		_modell_am_boden("Platz_Blumenkuebel",boden*Vector3(-halb*0.30,0.06,0),Vector3(0.58,0.64,0.58),rng.randf()*TAU)
+		if breite>2.45 and tiefe>1.05:
+			var bank := boden.translated_local(Vector3(-halb*0.33,0.06,0))
+			for x: float in [-0.52,0.52]:
+				for z: float in [-0.17,0.17]:
+					_teil(bank,Vector3(x,0.20,z),Vector3(0.055,0.40,0.055),"#455a4a")
+				_teil(bank,Vector3(x,0.59,-0.19),Vector3(0.05,0.53,0.05),"#455a4a")
+			for j in 4:
+				_teil(bank,Vector3(0,0.42,-0.165+j*0.11),Vector3(1.33,0.05,0.097),"#876e54")
+			for j in 2:
+				_teil(bank,Vector3(0,0.63+0.14*j,-0.15),Vector3(1.33,0.115,0.04),"#876e54")
+		else:
+			_modell_am_boden("Platz_Blumenkuebel",boden*Vector3(-halb*0.30,0.06,0),Vector3(0.58,0.64,0.58),rng.randf()*TAU)
 		_modell_am_boden("Strauch",boden*Vector3(halb*0.60,0.04,-rand*0.2),Vector3(0.69,0.84,0.63),rng.randf()*TAU)
 	else:
 		var gruppen := maxi(3,roundi(breite*2.2))

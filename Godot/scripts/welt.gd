@@ -58,6 +58,7 @@ var _fotomodus := false
 
 
 func _exit_tree() -> void:
+	Figur.ladeauftraege_abschliessen()
 	_bildtempo.aktualisiere(get_viewport(), wetter, false)
 
 
@@ -85,6 +86,7 @@ func _ready() -> void:
 	add_child(gras)
 	platz.stadt = stadt
 	add_child(platz)
+	stadtklang.wetter = wetter
 	add_child(stadtklang)
 	add_child(kamera)
 	add_child(spieler)

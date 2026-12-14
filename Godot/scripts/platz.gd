@@ -24,6 +24,13 @@ func _ready() -> void:
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
+func _exit_tree() -> void:
+	# Eine Fahrt kann enden, bevor der zweite Platzsektor geladen wurde.
+	if _modell_angefragt and ResourceLoader.load_threaded_get_status(MODELLPFAD)!=ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		ResourceLoader.load_threaded_get(MODELLPFAD)
+	_modell_angefragt = false
+
+
 func _sektor_bereit(id_neu: String) -> void:
 	if _fertig or id_neu not in SEKTOREN:
 		return
@@ -45,6 +52,7 @@ func _sektor_bereit(id_neu: String) -> void:
 			await get_tree().process_frame
 		if ResourceLoader.load_threaded_get_status(MODELLPFAD) == ResourceLoader.THREAD_LOAD_LOADED:
 			var paket := ResourceLoader.load_threaded_get(MODELLPFAD)
+			_modell_angefragt = false
 			var beginn := Time.get_ticks_usec()
 			for haus: PackedScene in paket.get_meta("teile"):
 				gruppe.add_child(haus.instantiate())

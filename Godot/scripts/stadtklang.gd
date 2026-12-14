@@ -14,6 +14,7 @@ const KIRCHE := Vector3(12.0, 40.0, -160.0)   ## Turm von Maria Himmelfahrt
 const ALTSTADT_MITTE := Vector2(110.0, -40.0)
 const ALTSTADT_R := 330.0
 
+var wetter: Wetter
 var _verkehr: AudioStreamPlayer
 var _voegel: AudioStreamPlayer
 var _wind: AudioStreamPlayer
@@ -96,17 +97,21 @@ func _process(delta: float) -> void:
 	var wagen: Array = []
 	for a: Node3D in get_tree().get_nodes_in_group("verkehrsauto"):
 		var d := a.global_position.distance_to(hier)
+		if a is Verkehrsauto and (a as Verkehrsauto).modell=="fahrrad":
+			continue
 		if d < 220.0 and a.has_method("geschwindigkeit_ms") and (a.geschwindigkeit_ms() as Vector3).length() > 1.0:
 			wagen.append([d, a])
 	if _verkehr != null:
 		var dichte := clampf(wagen.size() / 12.0, 0.0, 1.0)
 		_verkehr.volume_db = lerpf(_verkehr.volume_db, lerpf(-26.0, -10.0, dichte), 0.3)
+	var regen := wetter.regen if wetter else 0.0
+	var boee := wetter.boee if wetter else 0.0
 	# Im Gruenen (ausserhalb der dichten Altstadt) mehr Voegel und Wind.
 	var gruen := smoothstep(ALTSTADT_R * 0.6, ALTSTADT_R * 1.2, Vector2(hier.x, hier.z).distance_to(ALTSTADT_MITTE))
 	if _voegel != null:
-		_voegel.volume_db = lerpf(-24.0, -12.0, gruen) - clampf((hier.y - 40.0) / 4.0, 0.0, 20.0)
+		_voegel.volume_db = lerpf(-24.0, -12.0, gruen) - 23.0*Wetter.nachtwert - 12.0*regen - clampf((hier.y - 40.0) / 4.0, 0.0, 20.0)
 	if _wind != null:
-		_wind.volume_db = lerpf(-26.0, -17.0, gruen) + clampf((hier.y - 30.0) / 10.0, 0.0, 8.0)
+		_wind.volume_db = lerpf(-28.0, -19.0, gruen) + 4.0*boee + 2.5*regen + clampf((hier.y - 30.0) / 10.0, 0.0, 8.0)
 	# Die naechsten Wagen bekommen einen eigenen Motor.
 	wagen.sort_custom(func(x, y): return x[0] < y[0])
 	for i in MOTOREN:

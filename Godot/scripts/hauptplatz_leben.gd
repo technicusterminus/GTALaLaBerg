@@ -18,6 +18,20 @@ const WEGE := [
 	[Vector2(-23.3, -13.8), Vector2(-22.5, -10.7), Vector2(-21.8, -7.1), Vector2(-22.1, -3.4)],
 ]
 const THEMEN := {
+	"Westen": [
+		["Brauchst du noch was vom REWE?", "Nur Milch. Ich hol uns beim Bäcker Brezen."],
+		["Fährst du mit dem Rad runter?", "Ja, wir treffen uns am Inselbad."],
+		["Schon wieder den Bus verpasst?", "Macht nix, ich geh zu Fuß."],
+	],
+	"Lech": [
+		["Hörst du das Wehr von hier?", "Ja, der Lech hat ordentlich Wasser."],
+		["Kommst du mit zum Markt?", "Gleich. Ich wart noch auf die Anna."],
+		["Gehen wir unten am Fluss entlang?", "Gern, da ist jetzt Schatten."],
+	],
+	"Berg": [
+		["Noch bis zum Bayertor?", "Ja, oben machen wir kurz Pause."],
+		["Ich hab das Rad unten stehen lassen.", "Den Berg würd ich auch nicht rauffahren."],
+	],
 	"Auslage": [
 		["Hast du die kleine Auslage schon entdeckt?", "Ja, von hier sieht man sogar die hintere Reihe."],
 		["Schau mal, da ist was Neues im Fenster.", "Das hab ich beim letzten Mal noch nicht gesehen."],
@@ -96,7 +110,16 @@ func _physics_process(delta: float) -> void:
 		return
 	_takt = 0.32
 	if not _am_platz(kamera.global_position, 28.0):
-		_zeige_ansprechziel(_wohnnachbarn())
+		var leute := _wohnnachbarn()
+		if _ruhe<=0.0:
+			_ruhe = 1.6
+			var unterwegs: Array[Passant] = []
+			for p: Passant in get_tree().get_nodes_in_group("stadtspaziergang"):
+				if p.global_position.distance_squared_to(kamera.global_position)<32.0**2 and p.hat_figur() and p.ist_gespraechsbereit() and not p.im_gespraech():
+					unterwegs.append(p)
+			if _paar(unterwegs):
+				_ruhe = 7.5
+		_zeige_ansprechziel(leute)
 		return
 	if platz._wurzel == null:
 		return
@@ -119,6 +142,9 @@ func _wohnnachbarn() -> Array[Passant]:
 	if _kann_ansprechen():
 		for p: Passant in get_tree().get_nodes_in_group("wohnhof_nachbarn"):
 			if p.global_position.distance_squared_to(spieler.global_position) <= RUFWEITE * RUFWEITE and p.ist_gespraechsbereit() and not p.im_gespraech():
+				nahe.append(p)
+		for p: Passant in get_tree().get_nodes_in_group("stadtspaziergang"):
+			if p.global_position.distance_squared_to(spieler.global_position)<=RUFWEITE**2 and p.ist_gespraechsbereit() and not p.im_gespraech():
 				nahe.append(p)
 	return nahe
 
@@ -188,7 +214,7 @@ func _paar(nahe: Array[Passant]) -> bool:
 			var d := b.global_position - a.global_position
 			if absf(d.y) > 0.66 or d.length_squared() < 1.15 or d.length_squared() > 2.52 ** 2:
 				continue
-			if a.platzstation < 0 and b.platzstation < 0 and a.weg.blick.dot(b.weg.blick) > 0.78:
+			if a.platzstation < 0 and b.platzstation < 0 and a.weg.blick.dot(b.weg.blick) > 0.78 and a.begleitung != b:
 				continue
 			if not _in_sicht(a, b):
 				continue
@@ -234,6 +260,12 @@ func _lokale_antwort(p: Passant) -> String:
 			tipps = ["Guten Abend! Ich dreh noch eine kleine Runde.", "Jetzt gehen nach und nach die Lichter an.", "Servus! Ich bin schon auf dem Heimweg."]
 		_ansprache += 1
 		return tipps[(_ansprache+p.farbe)%tipps.size()]
+	if p.is_in_group("stadtspaziergang") and not _am_platz(p.global_position):
+		if Wetter.nachtwert>0.6:
+			return "Guten Abend! Noch unterwegs?"
+		if p.global_position.x< -900:
+			return "Grüß dich! Ich muss noch schnell zum Einkaufen."
+		return "Servus! Ich geh noch eine Runde am Lech."
 	var station := _stationsthema(p)
 	var ort := p.global_position
 	if station == "Bank":
@@ -267,7 +299,9 @@ func _dialog(a: Passant, b: Passant) -> Array:
 	if thema.is_empty():
 		var ort := (a.global_position + b.global_position) * 0.5
 		thema = "Platz"
-		if ort.x < -29.0 and ort.z > -41.0 and ort.z < -14.0:
+		if not _am_platz(ort):
+			thema = "Westen" if ort.x< -900 else ("Berg" if ort.x>80 else "Lech")
+		elif ort.x < -29.0 and ort.z > -41.0 and ort.z < -14.0:
 			thema = "Rathaus"
 		elif ort.x > 18.0:
 			thema = "Turm"
