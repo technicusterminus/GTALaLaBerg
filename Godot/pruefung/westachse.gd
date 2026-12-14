@@ -148,6 +148,19 @@ func _test() -> void:
 			abweichung = maxf(abweichung,INF if hit.is_empty() else absf(hit.position.y-p.y))
 	print("GEHWEG Wintergärten 81 Proben, maximale Höhenabweichung ",abweichung)
 	platz_frei = platz_frei and abweichung < 0.008
+	# Durchgehend befahrbare Vorfläche ohne die alten Gehweginseln.
+	var hof_max := 0.0
+	var hof_proben := 0
+	for i in range(1,106):
+		for j in range(7,77):
+			var q := Vector2(i,j)*0.25
+			var ort := Stadt.HOF_ECKE+q.rotated(-Stadt.HOF_WINKEL)
+			var p := Vector3(ort.x,20.642+q.x*0.0064+q.y*0.0218,ort.y)
+			var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP,p-Vector3.UP,1))
+			hof_max = maxf(hof_max,INF if hit.is_empty() else absf(hit.position.y-p.y))
+			hof_proben += 1
+	print("WERKSTATTHOF ",hof_proben," Proben, maximale Höhenabweichung ",hof_max)
+	platz_frei = platz_frei and hof_max<0.014
 	boden.free()
 	stadt.free()
 	quit(0 if fehler==0 and spruenge==0 and platz_frei else 1)

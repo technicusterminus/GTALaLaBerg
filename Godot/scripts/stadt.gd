@@ -279,6 +279,8 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex == Vector2i(-4,-1):
 			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		if sektorindex == Vector2i(-3,-1):
+			flaechen = _werkstatthof(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-1,0):
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
@@ -443,6 +445,73 @@ static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3
 	boden.append_array(ergaenzt)
 	boden.append_array(asphalt)
 	return boden
+
+
+# Holzhauser Str. 12. Das Luftbild zeigt hier einen durchgehenden Rangierhof.
+# Der Straßenimport hat die internen Fahrwege beidseitig mit Gehwegen versehen.
+const HOF_ECKE := Vector2(-1476.55,-136.97)
+const HOF_WINKEL := 0.104
+
+static func _werkstatthof(e: Dictionary,teile: Array,boden: PackedVector3Array) -> PackedVector3Array:
+	var entfernt := {}
+	var asphalt := PackedVector3Array()
+	for i in teile.size():
+		var art: String = e.abschnitte[i].n
+		if art not in ["Gehweg_332","Bordstein_0","Road_111"]:
+			continue
+		var p: PackedVector3Array = teile[i].pos
+		var idx: PackedInt32Array = teile[i].idx
+		if art == "Road_111":
+			# Das leichte Gefälle bleibt erhalten. Die beiden Randstreifen
+			# laufen in die bestehenden Zufahrten aus.
+			var start := p.size()
+			var spalten := [-5.05,-0.82,6.4,13.0,18.9,22.7,26.5,31.45]
+			var tiefen := [-0.2,2.9,6.9,9.42,14.2,19.6]
+			var n := spalten.size()
+			for z: float in tiefen:
+				for x: float in spalten:
+					var ort := HOF_ECKE+Vector2(x,z).rotated(-HOF_WINKEL)
+					var y := 20.642+0.0064*x+0.0218*z
+					p.append(Vector3(ort.x,y,ort.y))
+			for j in tiefen.size()-1:
+				for s in n-1:
+					if s==0 and j>=3:
+						continue
+					var a := start+j*n+s
+					for v: int in [a,a+1,a+n,a+1,a+n+1,a+n]:
+						idx.append(v)
+						asphalt.append(p[v])
+			teile[i].pos = p
+			teile[i].idx = idx
+			continue
+		var neu := PackedInt32Array()
+		var beginn := 0
+		for j in range(0,idx.size(),3):
+			var a := p[idx[j]]
+			if absf(a.x+1464)>23 or absf(a.z+131)>17:
+				continue
+			var b := p[idx[j+1]]
+			var c := p[idx[j+2]]
+			var mitte := (a+b+c)/3.0
+			var q := (Vector2(mitte.x,mitte.z)-HOF_ECKE).rotated(HOF_WINKEL)
+			if q.x < -6.8 or q.x > 30.9 or q.y < -1.0 or q.y > 19.4:
+				continue
+			if art=="Gehweg_332":
+				entfernt[[a,b,c]] = true
+			neu.append_array(idx.slice(beginn,j))
+			beginn = j+3
+		neu.append_array(idx.slice(beginn))
+		teile[i].idx = neu
+	var frei := PackedVector3Array()
+	var von := 0
+	for j in range(0,boden.size(),3):
+		var a := boden[j]
+		if absf(a.x+1464)<23 and absf(a.z+131)<17 and entfernt.has([a,boden[j+1],boden[j+2]]):
+			frei.append_array(boden.slice(von,j))
+			von = j+3
+	frei.append_array(boden.slice(von))
+	frei.append_array(asphalt)
+	return frei
 
 
 # Unter den ehemaligen Inseln fehlt die Asphaltdecke. Gemeinsame Stützpunkte

@@ -191,6 +191,19 @@ func _route(zahlen: Array) -> PackedVector3Array:
 	return r
 
 
+# Stellplätze aus dem Luftbild. Die alten Mittelpunkte belegten die Durchfahrt
+# und den Rasen. Schlüssel bleiben in Zentimetern wie in verkehr.json.
+const WERKSTATT_PARKER := {
+	Vector2i(-144720,-12020):Vector3(28.66,17.84,0),
+	Vector2i(-145260,-11970):Vector3(12.86,16.14,90),
+	Vector2i(-145790,-11920):Vector3(10.42,16.14,90),
+	Vector2i(-144500,-12580):Vector3(28.66,12.64,180),
+	Vector2i(-145040,-12530):Vector3(28.66,10.04,0),
+	Vector2i(-145570,-12480):Vector3(15.29,10.86,-90),
+	Vector2i(-146110,-12430):Vector3(7.99,10.86,-90),
+}
+
+
 ## Je Sektor und Modell ein MultiMesh.
 func _stelle_geparkte(liste: Array) -> void:
 	var gruppen := {}  # [Vector2i, modell] -> Array
@@ -223,6 +236,13 @@ func _stelle_geparkte(liste: Array) -> void:
 			var ort := Vector3(g["x"], g["z"], g["y"]) / 100.0
 			# Gier (Grad) dreht in Unreal +X Richtung +Y; auf Godots Achsen heisst das -Y-Drehung.
 			var basis := Basis(Vector3.UP, -deg_to_rad(float(g["gier"])))
+			var schluessel_ort := Vector2i(int(g["x"]),int(g["y"]))
+			if WERKSTATT_PARKER.has(schluessel_ort):
+				var feld: Vector3 = WERKSTATT_PARKER[schluessel_ort]
+				var p := Stadt.HOF_ECKE + Vector2(feld.x,feld.y).rotated(-Stadt.HOF_WINKEL)
+				ort = Vector3(p.x,20.642+feld.x*0.0064+feld.y*0.0218-einzelbox.position.y,p.y)
+				var neigung := Basis(Vector3.RIGHT,-0.0218)*Basis(Vector3.BACK,0.0064)
+				basis = Basis(Vector3.UP,Stadt.HOF_WINKEL)*neigung*Basis(Vector3.UP,deg_to_rad(feld.z))
 			var lage := Transform3D(basis, ort)
 			var box := lage * einzelbox
 			umfang = box if i == 0 else umfang.merge(box)

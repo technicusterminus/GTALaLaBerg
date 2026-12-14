@@ -52,6 +52,8 @@ func stelle(sektor: Node3D, k: Vector2i) -> void:
 		return
 	if k in [Vector2i(-2,1),Vector2i(-3,1)]:
 		preload("res://scripts/danziger_haeuser.gd").new().stelle(sektor,k)
+	if k == Vector2i(-3,-1):
+		preload("res://scripts/euromaster.gd").new().stelle(sektor)
 	var achse := self
 	var baumwelt := sektor.get_tree()
 	await baumwelt.physics_frame

@@ -701,6 +701,29 @@ void fragment() {
 	}
 
 	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
+	// Holzhauser Str. 12. Heller Splitt, Flickstelle und verwaschene Parklinien.
+	if (streckenfahrbahn && abs(welt.x+1464.0)<22.0 && abs(welt.z+131.0)<16.0) {
+		vec2 d = welt.xz-vec2(-1476.55,-136.97);
+		vec2 q = mat2(vec2(0.994597,0.103813),vec2(-0.103813,0.994597))*d;
+		if (q.x>-5.06 && q.x<31.46 && q.y>-0.21 && q.y<19.61) {
+			float korn = texture(asphaltkorn,q/2.1).r;
+			float fleck = texture(asphaltkorn,q.yx/8.6).r;
+			float aa = clamp(length(fwidth(q)),0.005,0.18);
+			float rand = min(q.y, min(31.45-q.x,q.x+5.05));
+			vec3 hof = vec3(0.224,0.20,0.177)*(0.39+0.94*korn+0.40*fleck);
+			hof *= 0.78+0.22*smoothstep(0.0,0.72,rand);
+			vec2 feld = abs(q-vec2(11.64,13.41));
+			float linie = max(min(abs(feld.x-4.87),min(feld.x,abs(feld.x-2.435))),feld.y-4.7);
+			linie = min(linie,max(min(feld.y,abs(feld.y-4.70)),feld.x-4.87));
+			vec2 ost = abs(q-vec2(28.66,13.94));
+			linie = min(linie,max(abs(ost.x-2.32),ost.y-5.2));
+			linie = min(linie,max(min(ost.y,min(abs(ost.y-2.6),abs(ost.y-5.2))),ost.x-2.32));
+			float lack = 1.0-smoothstep(0.056-aa*0.45,0.056+aa*0.55,linie);
+			float riss = abs(q.x-20.92+0.21*q.y+0.32*hof_korn(q*1.6)+0.10*korn);
+			hof *= 1.0-0.45*(1.0-smoothstep(0.016,0.041+aa,riss))*(1.0-smoothstep(3.0,5.0,abs(q.y-9.0)));
+			c = mix(hof,vec3(0.84,0.81,0.69),lack*clamp(korn*1.73,0.12,0.89));
+		}
+	}
 	if (ist_dach) { c=deckung_im_wohnhof(c,welt.xz); }
 	c=rueckwegbelag(c,welt.xz);
 	if (hat_katharinenachse_belag && abs(welt.x+1000.0)<19.0 && abs(welt.z-805.0)<17.0 && abs(wn.y)>0.70) {
