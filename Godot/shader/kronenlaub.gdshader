@@ -22,6 +22,13 @@ void vertex() {
 	float h = length(MODEL_MATRIX[1].xyz)*kronenhoehe;
 	laubbaum = nadeln ? 0.0 : smoothstep(2.0,4.3,h);
 	lichtung = 0.0;
+	if (!nadeln && laubbaum < 1.0) {
+		// Auch niedrige Sträucher erhalten eine eigene, unregelmäßige Kontur.
+		float busch = (1.0-laubbaum)*smoothstep(0.05,0.63,hoehe);
+		float trieb = sin(arm.x*12.0+individueller_ton*11.0)*cos(arm.z*9.0+arm.y*3.0);
+		VERTEX += radial*kronenhoehe*busch*(0.065*trieb+0.04*individueller_ton);
+		VERTEX.y += busch*kronenhoehe*(individueller_ton-0.5)*0.16;
+	}
 	if (laubbaum>0.0) {
 		vec3 gruppe = VERTEX*2.81+individueller_ton*21.0;
 		lichtung = dot(sin(gruppe+sin(gruppe.yzx)),vec3(0.38,0.31,0.31));
@@ -45,11 +52,19 @@ void vertex() {
 		VERTEX.xz += neigung*(hoehe*hoehe)*kronenhoehe*0.064*laubbaum;
 		VERTEX.xz += (radial.xz*breite+vec2(0.038,-0.017)*ast)*kronenhoehe*laubbaum*aussen;
 		VERTEX.y += (0.043*lichtung+0.064*ast-0.018)*kronenhoehe*laubbaum*aussen;
+		// Einseitig gewachsene Kronen. Der Stamm bleibt am ursprünglichen Ort.
+		float krone = laubbaum*aussen*smoothstep(0.10,0.85,hoehe);
+		float zug = dot(arm.xz,neigung);
+		VERTEX.xz += krone*kronenhoehe*neigung*(zug*0.17+0.045);
+		VERTEX.y += krone*kronenhoehe*(form*0.13+zug*0.10);
 		radial = normalize(radial+laubbaum*0.35*sin(gruppe.zxy));
 	}
 	// Beidseitige Blattkarten behalten die weiche Außenrichtung auch auf der Rückseite.
 	blattnormale = normalize(MODELVIEW_NORMAL_MATRIX * radial);
+	// Die Böe wandert durch den Straßenzug, Zweigspitzen schwingen nach.
+	float boe = sin(dot(stamm.xz,vec2(0.19,0.11))-TIME*1.15);
 	float zeit = TIME*1.45+individueller_ton*6.283;
+	VERTEX.xz += vec2(0.010,0.006)*boe*hoehe*hoehe*kronenhoehe*laubbaum;
 	float wind = sin(zeit+VERTEX.y*0.83+laubbaum*(VERTEX.x*0.84+lichtung))+0.34*sin(zeit*1.87+VERTEX.z*1.6);
 	VERTEX.xz += vec2(0.020,0.011)*(1.0+laubbaum*0.77)*wind*hoehe*hoehe*(nadeln ? 0.54 : 1.0);
 }

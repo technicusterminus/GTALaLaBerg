@@ -21,7 +21,7 @@ var _leine: StandardMaterial3D
 var _spinne: ArrayMesh
 var _stange: ArrayMesh
 var _haeuschen: ArrayMesh
-var _laub: StandardMaterial3D
+var _laub: ShaderMaterial
 ## Liguster, Hainbuche, Thuja, Buchs (sorte aus dem Heckenplan des Konverters).
 const HECKENLAUB := [Color("#55753b"), Color("#667a3c"), Color("#3b5631"), Color("#4a6a34")]
 const HECKENBREITE := [0.75, 0.85, 0.95, 0.6]
@@ -242,13 +242,13 @@ static func _kaesten(netz: ArrayMesh, teile: Array, stoff: Material) -> void:
 ## gerundetem Profil; Höhe und Breite wellen sich, die Enden sind abgeschrägt.
 func _hecken(wurzel: Node3D, liste: Array) -> void:
 	if _laub == null:
-		_laub = StandardMaterial3D.new()
-		_laub.vertex_color_use_as_albedo = true
-		_laub.roughness = 0.95
-		_laub.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_laub = ShaderMaterial.new()
+		_laub.shader = preload("res://shader/schnitthecke.gdshader")
+		_laub.set_shader_parameter("kleinlaub", preload("res://texturen/laub.jpg"))
+		_laub.set_shader_parameter("breitlaub", preload("res://texturen/laub2.jpg"))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0xFFFFFFFF)
+	st.set_smooth_group(0)
 	var profil := [Vector2(-0.42, 0.0), Vector2(-0.5, 0.55), Vector2(-0.4, 0.92), Vector2(-0.15, 1.0),
 			Vector2(0.15, 1.0), Vector2(0.4, 0.92), Vector2(0.5, 0.55), Vector2(0.42, 0.0)]
 	for h: Array in liste:
@@ -262,7 +262,11 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 			continue
 		var e := quer / laenge
 		var seite := Vector3(-e.z, 0.0, e.x)
-		var ton: Color = HECKENLAUB[sorte]
+		# Der Shader erwartet Thuja, Liguster, Hainbuche, Buchs.
+		st.set_uv(Vector2([1.0, 2.0, 0.0, 3.0][sorte], 0.0))
+		var pflege := _h(a.x, a.z)
+		var ton: Color = HECKENLAUB[sorte].lerp(Color("#8e9349"), pflege * 0.20).srgb_to_linear()
+		var wuchs := lerpf(0.32, 1.0, pflege) if sorte != 3 else 0.25
 		var breite: float = HECKENBREITE[sorte]
 		var schritte := maxi(2, ceili(laenge / 0.35))
 		var vorher: Array = []
@@ -271,22 +275,29 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 			var fuss := a.lerp(b, t) - Vector3.UP * 0.05
 			var s := t * laenge
 			var welle := 0.05 * sin(s * 2.3 + a.x) + 0.03 * sin(s * 5.9 + a.z)
+			# Verschieden stark geschnittene Abschnitte, mit engerer Thuja-Spitze.
+			welle = wuchs * (welle + 0.065 * sin(s * 1.1 + a.z))
 			var ende := minf(1.0, minf(s, laenge - s) / 0.35) * 0.25 + 0.75
 			var ring: Array = []
 			for q: Vector2 in profil:
-				ring.append(fuss + seite * q.x * breite * (1.0 + welle) * ende
+				var profilbreite := 1.0 - (0.29 if sorte == 2 else 0.06) * q.y * q.y
+				ring.append(fuss + seite * q.x * breite * (1.0 + welle) * ende * profilbreite
 						+ Vector3.UP * q.y * (hoehe + welle) * ende)
 			if i == 0 or i == schritte:
 				for k in range(1, ring.size() - 1):
-					_laub_dreieck(st, ring[0], ring[k], ring[k + 1], ton, s + k)
+					if i == 0:
+						_laub_dreieck(st, ring[0], ring[k], ring[k + 1], ton)
+					else:
+						_laub_dreieck(st, ring[0], ring[k + 1], ring[k], ton)
 			if not vorher.is_empty():
 				for k in profil.size() - 1:
-					_laub_dreieck(st, vorher[k], ring[k], ring[k + 1], ton, s * 3.0 + k)
-					_laub_dreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton, s * 3.0 - k)
+					_laub_dreieck(st, vorher[k], ring[k], ring[k + 1], ton)
+					_laub_dreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton)
 			vorher = ring
 		gestellt["hecken_m"] += int(laenge)
 	var netz := ArrayMesh.new()
 	st.generate_normals()
+	st.index()
 	st.commit(netz)
 	if netz.get_surface_count() == 0:
 		return
@@ -297,9 +308,7 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 	wurzel.add_child(inst)
 
 
-func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
-	var f := ton.lerp(Color("#a3a05a"), _h(s, a.y) * 0.22).darkened(_h(a.x, s) * 0.22)
-	var lin := f.srgb_to_linear()
+func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color) -> void:
+	st.set_color(ton)
 	for v: Vector3 in [a, b, c]:
-		st.set_color(lin)
 		st.add_vertex(v)

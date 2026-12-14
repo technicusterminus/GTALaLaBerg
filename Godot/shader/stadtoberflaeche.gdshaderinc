@@ -128,6 +128,8 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 // Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
 // gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
 vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
+	// Der Orthofoto-Ton bestimmt das Deckbild vor der lokalen Patina.
+	float deckung = hash21(floor(ziegel.rg*255.0+0.5));
 	// Am Lech wechseln ältere dunkelrote und jüngere orange Deckungen.
 	if (wp.x > -97.0 && wp.x < -64.0 && wp.z > 184.0 && wp.z < 248.0) {
 		vec3 ton = vec3(0.29, 0.083, 0.047);
@@ -138,27 +140,37 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 		}
 		ziegel = mix(ziegel, ton, 0.50) * (0.92 + 0.18 * rauschen(wp.xz * 0.48));
 	}
-	float reihe = wp.y / 0.155;
+	float falzziegel = step(0.46+0.42*altstadt,deckung);
+	vec2 mass = mix(vec2(0.18,0.145),vec2(0.265,0.205),falzziegel);
+	vec2 raster_dach = vec2(u,wp.y)/mass;
+	float reihe = raster_dach.y;
 	float rn = floor(reihe);
-	float spalte = u / 0.18 + 0.5 * mod(rn, 2.0);
+	float spalte = raster_dach.x + 0.5 * mod(rn, 2.0)*(1.0-falzziegel);
 	float sn = floor(spalte);
 	float fr = fract(reihe);
 	float fs = fract(spalte);
 	float stein = hash21(vec2(rn, sn));
 	float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
-	float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * smoothstep(1.0, 0.92, fs);
+	float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * (1.0-smoothstep(0.92,1.0,fs));
 	float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
+	// Seitenfalz mit Lichtkante, daneben die flache Mulde.
+	float rippe = 1.0-smoothstep(0.025,0.15,abs(fs-0.22));
+	float mulde = 1.0-smoothstep(0.02,0.19,abs(fs-0.39));
+	schatten = mix(schatten,(0.83+0.14*smoothstep(0.0,0.20,fr))*(1.0+0.16*rippe-0.15*mulde),falzziegel);
 	vec3 z = ziegel * (0.78 + 0.34 * stein) * schatten * (0.68 + 0.32 * fuge);
 	float alt = rauschen(vec2(u, wp.y) * 0.3);
 	z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
 	z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
 	float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
-	float fusspunkt = max(fwidth(u / 0.18), fwidth(wp.y / 0.155));
+	float fusspunkt = max(fwidth(raster_dach.x),fwidth(raster_dach.y));
 	float aufloesung = 1.0-smoothstep(0.20, 0.86, fusspunkt);
 	float brand = texture(dachstruktur,vec2(u,-wp.y)/vec2(3.6,2.1)).r;
 	float feld = wert(vec2(u*0.24,wp.y*0.14)+2.4);
 	vec3 verwittert = ziegel * (0.64 + 0.23 * alt + 0.18 * feld + 0.19 * (brand-0.50));
-	return mix(verwittert, z, nah * aufloesung);
+	// Breite Patina bleibt auch sichtbar, wenn die Fugen schon ausblenden.
+	float patina = smoothstep(0.36,0.84,feld)*smoothstep(0.27,0.76,alt);
+	vec3 deckfarbe = mix(verwittert, z, nah * aufloesung);
+	return deckfarbe * mix(vec3(1.0),vec3(0.79,0.84,0.78),patina*nah);
 }
 
 #include "res://shader/katharinenvorstadt.gdshaderinc"
@@ -494,8 +506,10 @@ void fragment() {
 		float im_rahmen = clamp(r_rand + r_pfosten + r_kaempfer, 0.0, 1.0);
 		// Laibung: Putz, oben im Schatten des Sturzes, unten die Fensterbank innen.
 		vec3 laibung = mix(c, vec3(0.80, 0.78, 0.74), 0.5) * (seite == 3.0 ? 0.45 : (seite == 2.0 ? 0.95 : 0.70));
-		// Fasche: das helle Putzband ums Fenster, 13 cm.
-		vec2 fasche_d = vec2(0.13 / achse, 0.13 / 3.25);
+		// Faschenbreite nach Haus, mit festem Raster für die Anbauteile.
+		float stilanteil = (1.0-max(rathaus,turm))*(wohnung==0 ? 1.0 : 0.0)*nah;
+	float breite_fasche = mix(0.13,ton<0.32 ? 0.065 : (ton<0.68 ? 0.155 : 0.20),stilanteil);
+	vec2 fasche_d = breite_fasche/vec2(achse,3.25);
 		float fasche = kasten(f, fa - fasche_d, fb + fasche_d, aa) * (1.0 - oeffnung);
 		// Fensterbank aus Blech oder Stein, etwas breiter.
 		float bank = kasten(f, vec2(fa.x - 0.07 / achse, fa.y - 0.055 / 3.25), vec2(fb.x + 0.07 / achse, fa.y), aa);
@@ -512,7 +526,13 @@ void fragment() {
 		wand *= 1.0 - 0.12 * regen - 0.29*kante*stuckanteil;
 		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
-		wand = mix(wand, vec3(0.55, 0.55, 0.54), bank);
+		// Schmale Natursteinrahmen, helle Kalkfaschen oder getönter Reibeputz.
+		vec3 einfassung = ton<0.32 ? vec3(0.42,0.40,0.35) :
+			(ton<0.68 ? vec3(0.93,0.885,0.77) : c*vec3(0.70,0.75,0.78));
+		wand = mix(wand,einfassung,0.62*fasche*stilanteil);
+		float bruestung = kasten(f,vec2(fa.x-fasche_d.x,0.115),vec2(fb.x+fasche_d.x,0.24),aa);
+		wand = mix(wand,c*vec3(0.73,0.68,0.59),bruestung*stilanteil*step(0.79,ton)*(1.0-altstadt));
+		wand = mix(wand, mix(vec3(0.55,0.55,0.54),vec3(0.29,0.31,0.30),stilanteil*step(0.68,ton)), bank);
 		// Weisse Rahmen, Pfosten, Kaempfer.
 		// Die Oeffnung zeigt, was der Strahl in ihr trifft: Laibung, Rahmen oder Glas.
 		vec3 im_loch;

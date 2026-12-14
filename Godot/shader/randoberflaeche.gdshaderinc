@@ -346,7 +346,9 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 lic
 		vec3 lack = mix(vec3(0.106, 0.19, 0.11), vec3(0.23, 0.095, 0.063), typ);
 		c = mix(c, lack * lamellen, maske);
 	}
-	float fasche = rechteck(p, halb + vec2(0.039, 0.031), aa);
+	// Die Achsen bleiben fest, die Faschen folgen dem jeweiligen Haustyp.
+	float saum = mix(0.72,1.48,smoothstep(0.23,0.81,typ));
+	float fasche = rechteck(p, halb + vec2(0.039, 0.031)*saum, aa);
 	float sims = rechteck(p - vec2(0.0, halb.y + 0.043), vec2(halb.x + 0.054, 0.016), aa);
 	float glas = rechteck(p, halb, aa);
 	float sprosse = rechteck(p, vec2(0.010, halb.y), aa);
@@ -361,7 +363,8 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 lic
 		spiegelung = raumscheibe(vec2(0.5)+vec2(p.x,-p.y)/(2.0*halb),fensterton,licht);
 		licht *= scheibe;
 	}
-	c = mix(c, rahmenfarbe, fasche * mix(0.62, 0.94, details));
+	vec3 kalkrand = mix(rahmenfarbe,vec3(0.79,0.74,0.64),0.52*step(0.64,typ));
+	c = mix(c, kalkrand, fasche * mix(0.62, 0.94, details));
 	c = mix(c, rahmenfarbe * 0.76, glas * sprosse);
 	c = mix(c, rahmenfarbe * 0.81, sims);
 	c = mix(c, spiegelung, scheibe);
