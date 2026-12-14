@@ -16,7 +16,7 @@ func breslauer(stadt: Stadt, plaetze: Dictionary, leer: Callable) -> void:
 	var pixel := Vector2(plan.get_size()) / Vector2(103,926)
 	# Im selben Koordinatensystem wie breslauer_raster im Bodenshader.
 	for i in range(10,914):
-		if rng.randf() < 0.24:
+		if rng.randf() < 0.12:
 			continue
 		var s := i+rng.randf_range(-0.36,0.36)
 		for j in range(-10,11):
@@ -48,12 +48,12 @@ func _horst(art: int) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ton: Color = [Color("#bdc581"),Color("#f6dc9c"),Color("#c6a2cb")][art]
 	# Halmgruppen mit ungleichen Wuchshöhen und lockeren Blütenständen.
-	var ziel := rng.randf_range(0.14,0.26)
+	var ziel: float = [0.23,0.34,0.29][art]
 	for i in 31:
 		var d := Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
 		var fuss := d*rng.randf_range(0.02,0.21)-Vector3.UP*0.039
-		var hoehe := rng.randf_range(0.075,ziel)
-		var bluete := art>0 and i%6==1
+		var hoehe := rng.randf_range(0.095,ziel)
+		var bluete := art>0 and i%4==1
 		var kopf := fuss+d*0.112+Vector3.UP*(hoehe+0.095 if bluete else hoehe)
 		var seite := d.cross(Vector3.UP)*rng.randf_range(0.009,0.022)
 		st.set_normal(Vector3.UP)
@@ -92,14 +92,16 @@ func stelle(sektor: Node3D, standorte: Dictionary, arten: Array) -> void:
 			var lagen: Array = felder[k]
 			var typisch := sin(ort.x*0.23+ort.z*0.18)
 			var farbe := 1 if typisch<0.0 else 2
-			var zahl := 2 if art=="saum" else (5 if art=="baeume" else 2)
+			var zahl := 3 if art=="saum" else (5 if art=="baeume" else 2)
 			for i in zahl:
 				var d := rng.randf()*TAU
-				var radius := rng.randf_range(0.26,0.51) if art!="saum" else rng.randf()*0.15
+				var radius := rng.randf_range(0.28,0.67) if art!="saum" else rng.randf()*0.12
 				var fuss := ort+Vector3.RIGHT.rotated(Vector3.UP,d)*radius
-				var g := rng.randf_range(0.61,1.20)
+				# Wechsel zwischen frisch gemähten Partien und blühenden Inseln.
+				var wuchs := smoothstep(-0.64,0.38,typisch+0.38*sin(ort.z*0.71))
+				var g := rng.randf_range(0.82,1.21)*(0.74+0.49*wuchs)
 				var sorte := farbe if rng.randf()<0.53*absf(typisch) else 0
-				lagen[sorte].append(Transform3D(Basis(Vector3.UP,d).scaled(Vector3(g*1.12,g*(1.0+typisch*0.32),g*1.12)),fuss))
+				lagen[sorte].append(Transform3D(Basis(Vector3.UP,d).scaled(Vector3(g*1.09,g*(0.88+0.34*wuchs),g*1.09)),fuss))
 	for lagen: Array in felder.values():
 		_gruppen(sektor,lagen)
 

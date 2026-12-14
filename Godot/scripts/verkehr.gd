@@ -95,6 +95,7 @@ func _ready() -> void:
 		gegenrichtung.reverse()
 		for i in 2:
 			_stelle_passant(gegenrichtung, i * 9.0 + 4.5)
+	_belebe_gehwege(d["passanten"])
 	for a: Dictionary in d["ampeln"]:
 		var ampel := Ampel.new()
 		ampel.gruppe = int(a["gruppe"])
@@ -125,6 +126,31 @@ func _ready() -> void:
 			Verkehrsauto.kreuzung_orte.size()])
 
 
+# Die meisten Gehwege sind paarweise erfasst. Zusätzliche Starts auf
+# langen Wegen nach Laufmetern verteilen, ohne neue Querungen zu erfinden.
+func _belebe_gehwege(wege: Array) -> void:
+	var belegt := {}
+	for person in passanten:
+		belegt[Vector2i(floori(person.weg.ort.x/30.0),floori(person.weg.ort.z/30.0))] = true
+	for eintrag: Dictionary in wege:
+		var route := _route(eintrag.p)
+		if route.size()<2:
+			continue
+		var meter := 0.0
+		var ziel := 45.0+float(posmod(hash(route[0]),54))
+		for i in range(1,route.size()):
+			var laenge := route[i-1].distance_to(route[i])
+			while meter+laenge>=ziel and laenge>0.0:
+				var p := route[i-1].lerp(route[i],(ziel-meter)/laenge)
+				var feld := Vector2i(floori(p.x/30.0),floori(p.z/30.0))
+				var zentral := p.x> -1650 and p.x<400 and p.z> -80 and p.z<880
+				if zentral and not belegt.has(feld) and absf(route[i].y-route[i-1].y)<laenge*0.26:
+					_stelle_passant(route,ziel)
+					belegt[feld] = true
+				ziel+=122.0 if zentral else 240.0
+			meter+=laenge
+
+
 func _stelle_passant(route: PackedVector3Array, start_m := 0.0) -> void:
 	if route.size() < 2:
 		return
@@ -133,7 +159,16 @@ func _stelle_passant(route: PackedVector3Array, start_m := 0.0) -> void:
 	passant.farbe = passanten.size()
 	passant.weg.setze(route, false)
 	if start_m > 0:
-		passant.weg.bewege(start_m)
+		# bewege() verarbeitet pro Physiktakt höchstens acht Wegpunkte.
+		# Beim Einsetzen direkt das richtige Teilstück wählen.
+		for i in range(1,route.size()):
+			var laenge := route[i-1].distance_to(route[i])
+			if start_m<=laenge:
+				passant.weg.index = i
+				passant.weg.ort = route[i-1]
+				passant.weg.bewege(start_m)
+				break
+			start_m-=laenge
 	passanten.append(passant)
 	add_child(passant)
 

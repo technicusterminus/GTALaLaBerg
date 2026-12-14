@@ -77,6 +77,7 @@ func _ready() -> void:
 	add_child(stadt)
 	bahn = stadt.get_node_or_null("Regionalbahn")
 	moebel.stadt = stadt
+	moebel.rasen = gras
 	add_child(moebel)
 	fassaden.stadt = stadt
 	add_child(fassaden)

@@ -31,7 +31,13 @@ void vertex() {
 		float ast = sin(arm.x*9.0+individueller_ton*17.0)*cos(arm.z*11.0+arm.y*4.0);
 		// Lockere, überhängende Seitenäste und steiler aufragende Kronen.
 		// Nur die äußeren Blattgruppen verformen, damit die Zweige verbunden bleiben.
-		float form = individueller_ton-0.5;
+		// Große zusammenhängende Astpartien statt einer einheitlichen Kugel.
+		float form = fract(individueller_ton*5.73)-0.5;
+		float lappen = sin(arm.x*12.0+arm.y*8.0+form*9.0)*sin(arm.z*10.0-arm.y*7.0);
+		lichtung = 0.67*lichtung+0.64*lappen;
+		float seitenast = smoothstep(0.08,0.32,length(arm.xz));
+		VERTEX.y += kronenhoehe*laubbaum*seitenast*(lappen*0.068-0.014);
+		VERTEX.xz += kronenhoehe*laubbaum*radial.xz*seitenast*(0.055*lappen+0.034);
 		float breite = 0.076*ast+0.048*lichtung-0.021+form*(0.115-0.18*hoehe);
 		float hang = smoothstep(0.16,0.42,length(arm.xz))*max(0.0,form)*0.18;
 		VERTEX.y -= hang*kronenhoehe*laubbaum;
@@ -82,8 +88,8 @@ void fragment() {
 		// Größere Lichtfenster bei einzelnen Bäumen, ohne das Laub in
 		// der Entfernung durch zu kleine Alphatest-Flächen zu verlieren.
 		float offen = smoothstep(0.26,0.76,individueller_ton);
-		grenze += laubbaum*clamp(0.14+0.14*offen-lichtung*0.41,0.0,0.45);
-		ALBEDO *= 0.94+0.19*lichtung;
+		grenze += laubbaum*clamp(0.20+0.12*offen-lichtung*0.56,0.0,0.59);
+		ALBEDO *= 1.07+0.20*lichtung;
 	}
 	ALPHA_SCISSOR_THRESHOLD = grenze;
 	BACKLIGHT = ALBEDO*vec3(0.35,0.44,0.19)*(1.0+0.44*laubbaum);

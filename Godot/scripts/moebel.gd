@@ -14,6 +14,7 @@ const ABSTAND_M := 30.0        ## Laternenabstand entlang einer Strasse
 const ALTSTADT_MITTE := Vector2(110.0, -40.0)
 const ALTSTADT_R := 330.0
 
+var rasen: Gras
 var stadt: Stadt
 
 ## Kandidaten je Sektor: Sektorindex -> Array von [Strassenpunkt, Seitenrichtung, Klasse]
@@ -99,6 +100,8 @@ func _sektor_bereit(id: String) -> void:
 	_setze_baeume(wurzel, k)
 	if not _kandidaten.has(k):
 		return
+	# Das Wiesenraster wird nur während des Sektorsignals übergeben.
+	var saum := preload("res://scripts/saumgruppen.gd").new(rasen,wurzel)
 	# Die Kollisionsform steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -126,6 +129,8 @@ func _sektor_bereit(id: String) -> void:
 		# Abstand zur Fahrbahnmitte: Altstadtgassen sind schmal, Hauptstrassen breit.
 		var versatz := 3.2 if altstadt else (5.5 if klasse <= 1 else 4.2)
 		var mitte := _boden(raum, punkt)
+		if is_finite(mitte) and not altstadt and not Klinikum.auf_vorplatz(Vector3(punkt.x,mitte,punkt.y)):
+			saum.pflanze(punkt,seite,mitte,klasse)
 		var ort := _boden(raum, punkt + seite * versatz)
 		if is_nan(mitte) or is_nan(ort):
 			continue
@@ -170,6 +175,7 @@ func _sektor_bereit(id: String) -> void:
 			alt.append(t)
 		else:
 			neu.append(t)
+	saum.stelle(wurzel)
 	_mehrfach(wurzel, _netz_historisch, alt)
 	_mehrfach(wurzel, _netz_modern, neu)
 	gesetzt += alt.size() + neu.size()
