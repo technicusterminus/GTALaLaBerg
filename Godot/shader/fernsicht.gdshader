@@ -25,7 +25,7 @@ void fragment() {
 		vec2 fw = clamp(fwidth(zelle), vec2(0.002),vec2(0.45));
 		vec2 halb = wandart == 1 ? vec2(0.36,0.27) : vec2(0.475 / achse,0.24);
 		vec2 fenster = 1.0 - smoothstep(halb - fw * 0.5, halb + fw * 0.5, abs(fract(zelle) - 0.5));
-		float glas = fenster.x * fenster.y;
+		float glas = fenster.x * fenster.y * step(0.1, abs(UV2.y - 0.25));   // WandBlind: kein Fenster
 		float luma = dot(c, vec3(0.299,0.587,0.114));
 		if (wandart <= 1) {
 			// Farbabstand der Häuser bis zum Horizont erhalten. Licht und

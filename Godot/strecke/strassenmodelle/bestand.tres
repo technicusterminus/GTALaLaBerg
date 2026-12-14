@@ -6,9 +6,9 @@ metadata/quellen = {
 "res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
 "res://scripts/stadtstrecke.gd": "53d632173ff05ab1fed70af0c95909b8",
 "res://scripts/wohngarten.gd": "e7515d08012b96435d4ef3249a05d1ba",
-"res://strecke/einschnitt.json": "cb37e225b9def4a403446c2ef60945b2",
+"res://strecke/einschnitt.json": "dee889bf95c31349c85c5a43ba4ee419",
 "res://strecke/rueckweg.json": "496d911cb33b96f3fc11437569da1605",
-"res://strecke/stadtstrecke.json": "459308688eeb34c09f28d73397bdd218"
+"res://strecke/stadtstrecke.json": "93171c83b27d11d6b8c8d65b719094c0"
 }
 metadata/sektoren = {
 "S_N1_N1": true,

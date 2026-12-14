@@ -30,14 +30,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hoehen import Relief  # noqa: E402
 from breslauer_strasse import KREUZUNGEN, breslauer_karte, breslauer_raster, strassenpunkt
-from karolinenbruecke import (BRUECKENSEKTOR, brueckenprofil, entferne_versunkene_fahrbahn,
+from karolinenbruecke import (BRUECKENSEKTOR, LAENGE, LAENGS, WEST, brueckenprofil, entferne_versunkene_fahrbahn,
                              fahrbahnstreifen, verkehr_auf_bruecke, wasser_am_brueckenkopf)
 from katharinenachse import (FAHRBAHN, FLICKEN, KREUZUNGEN as KATHARINEN_KREUZUNGEN, karolinenwehr,
                             katharinenachse_karte, katharinenachse_raster, uferkante_ost)
 from lechbruecken import BRUECKEN, KLEINBRUECKEN, bahneinschnitte, kleine_bruecken, verkehr_auf_lechbruecken
 from stadtfreiflaechen import ACKER, ASPHALT, INSEL, RASEN, hartmann_karte, katharinen_karte
+from gelaendekorrektur import GEBIETE, Korrektur
+from uferlinie import WIESE, begruene, verschiebe, verschiebungen
 from lod2_gebaeude import naturputz, Gelaende, Lod2, baue as baue_lod2
 
 WURZEL = Path(__file__).resolve().parent.parent
@@ -46,7 +47,7 @@ ZIEL = WURZEL / "Godot" / "daten"
 
 # Diese Abschnittsarten tragen: man steht darauf oder stoesst dagegen.
 KOLLISION = {"Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Wall", "Sockel", "Roof", "Rail", "Stone",
-             "Echtdach", "Haube", "Kamin", "WandModern", "WandHalle", "WandSchuppen", "WandBeton", "Flachdach"}
+             "Echtdach", "Haube", "Kamin", "WandBlind", "WandModern", "WandHalle", "WandSchuppen", "WandBeton", "Flachdach"}
 # "Giebel" entsteht erst hier (siehe genaue_art) und traegt wie die Wand.
 KOLLISION_GENAU = KOLLISION | {"Giebel"}
 STADTTEXTUREN = ("Fassade", "Ziegel", "Pflaster", "Asphalt_Real", "Gehweg", "Wiese")
@@ -1030,32 +1031,96 @@ def brueckenanschluesse(manifest):
 # Diese Abschnitte folgen dem Gelaende Punkt fuer Punkt; alles andere (Haeuser, Baeume ...) wird
 # je zusammenhaengendem Teil um denselben Betrag am Standort verschoben.
 VERTEXWEISE = {"Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Rail", "Stone", "Water"}
-RELIEF_AN = False   # siehe main(): echte Hoehen
-RELIEF_ALPHA = float(os.environ.get("LALABERG_RELIEF", "0.4"))   # 1.0 = Gelaende unveraendert
 
 
-def baue_relief(manifest) -> "Relief | None":
-    """Liest einmal alle Bodenpunkte der Stadt und baut daraus das Reliefmodell (hoehen.py)."""
-    if RELIEF_ALPHA >= 0.999:
-        return None
-    teile = []
+def baue_korrektur(manifest, lod) -> Korrektur:
+    """Gelaendekorrektur aus Boden und Wasser aller Sektoren, die ein Gebiet beruehren."""
+    boden, fest = [], []
     for eintrag in manifest["sectors"]:
-        daten = json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())
-        for a in daten["sections"]:
-            if art(a["name"]) in VERTEXWEISE:
-                teile.append(nach_godot(np.asarray(a["positions"], dtype=np.float64))[::2])
-    relief = Relief(np.concatenate(teile), alpha=RELIEF_ALPHA)
-    print("Relief: Gelaende %.0f bis %.0f m, auf %.0f %% gestaucht um %.0f m" % (
-        relief.hoehe_vorher[0], relief.hoehe_vorher[1], RELIEF_ALPHA * 100, relief.referenz))
-    return relief
+        b = [v / 100 for v in eintrag["boundsCm"]]
+        if not any(b[0] < x1 + 100 and b[2] > x0 - 100 and b[1] < z1 + 100 and b[3] > z0 - 100
+                   for x0, z0, x1, z1 in GEBIETE):
+            continue
+        for a in json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())["sections"]:
+            sorte = art(a["name"])
+            if sorte not in ("Ground", "Plaza", "Road", "Sidewalk", "Gehweg", "Water"):
+                continue
+            pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
+            if sorte == "Water":
+                fest.append(pos[:, [0, 2]])
+            else:
+                boden.append(pos[np.asarray(a["indices"]).reshape(-1, 3)])
+    # Die grossen Bruecken stehen auf vermessenen Widerlagern: auch dort bleibt der Boden.
+    enden = [b.xz[i] for b in BRUECKEN for i in (0, -1)] + [WEST, WEST + LAENGS * LAENGE]
+    # Bayertor: Durchfahrt und Torbild im Shader sitzen auf der alten Bodenhoehe.
+    enden += [np.array(p) for p in ((371, 112), (380, 110), (390, 109), (400, 107))]
+    return Korrektur(lod.haeuser, Gelaende(np.concatenate(boden)), np.concatenate(fest), np.array(enden))
+
+
+def plane_ufer(manifest, bruecken):
+    """Gemeinsame Randecken von Wasser und Land auf eine glatte Uferlinie (uferlinie.py)."""
+    wasser, land = [], []
+    for eintrag in manifest["sectors"]:
+        for a in json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())["sections"]:
+            if art(a["name"]) in ("Water", "Ground", "Plaza"):
+                pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
+                (wasser if art(a["name"]) == "Water" else land).append(pos[np.asarray(a["indices"]).reshape(-1, 3)])
+    fest = [b.xz[i] for b in bruecken for i in (0, -1)]
+    return verschiebungen(np.concatenate(wasser), np.concatenate(land), fest)
+
+
+def stadtgruen_abfrage():
+    """Gruenanteil 0..1 aus dem Luftbild, dieselbe Karte wie im Shader (rasen.gdshaderinc)."""
+    from PIL import Image
+    bild = np.asarray(Image.open(WURZEL / "Godot" / "strecke" / "stadtgruen.png").convert("RGB"))[:, :, 0] / 255.0
+    h, b = bild.shape
+
+    def gruen(x, z):
+        i, j = int((x + 3000) / 5000 * b), int((z + 2500) / 5000 * h)
+        return float(bild[j, i]) if 0 <= i < b and 0 <= j < h else 0.0
+    return gruen
+
+
+def gruenflaechen_teilen(abschnitte, gruen, ufer):
+    """Setzt die Uferecken um und legt graues Gelaende mit Bewuchs als Wiesenabschnitt an.
+    Das Altstadtpflaster begruent der Shader selbst, aber nur auf dem unveraenderten Raster;
+    am Ufer uebernimmt das deshalb auch hier die Teilung."""
+    aus = []
+    for a in abschnitte:
+        sorte = art(a["name"])
+        if sorte not in ("Water", "Ground", "Plaza"):
+            aus.append(a)
+            continue
+        pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
+        idx = np.asarray(a["indices"], dtype=np.int32)
+        bewegt = verschiebe(pos, ufer)
+        r, g, b = a["color"][:3]
+        grau = abs(r - g) < 0.02 and abs(g - b) < 0.02
+        if sorte == "Plaza" and grau:
+            wahl = bewegt[idx.reshape(-1, 3)].any(axis=1)
+        else:
+            wahl = np.full(len(idx) // 3, sorte == "Ground" and grau)
+        rest = idx.reshape(-1, 3)[~wahl].reshape(-1)
+        if len(rest):
+            aus.append({**a, "godot": pos, "indices": rest})
+        if wahl.any():
+            teile = begruene(pos, idx.reshape(-1, 3)[wahl].reshape(-1), gruen)
+            for (p, i), farbe, name in zip(teile, (a["color"], WIESE + list(a["color"][3:])),
+                                           (a["name"], "Ground_221gruen")):
+                if len(i):
+                    aus.append({**a, "name": name, "color": farbe, "godot": p, "indices": i})
+    return aus
 
 
 def relief_anwenden(relief, name: str, pos: np.ndarray, idx: np.ndarray) -> None:
     """Verschiebt pos (n, 3; Godot-Achsen, Meter) in der Hoehe um die Reliefverschiebung."""
     if relief is None:
         return
+    schub = relief.delta(pos[:, 0], pos[:, 2])
+    if art(name) == "Water" or np.abs(schub).max(initial=0.0) < 0.01:
+        return
     if art(name) in VERTEXWEISE:
-        pos[:, 1] += relief.delta_punkt(pos[:, 1]).astype(np.float32)
+        pos[:, 1] += schub
         return
     for g in komponenten(pos, idx.reshape(-1, 3)):
         p = pos[g]
@@ -1557,9 +1622,23 @@ def main() -> int:
     (ZIEL / "sektoren").mkdir(parents=True, exist_ok=True)
     dachkanten = jva_dachkanten(manifest)
     groesse = manifest["cellSizeCm"] / 100
-    alle_bruecken = (*BRUECKEN, *kleine_bruecken(brueckenanschluesse(manifest)))
+    # Verschuettete Viertel freilegen (siehe gelaendekorrektur.py). Wege, Autos und Ampeln gehen
+    # mit, bevor die Bruecken ihre Hoehen setzen.
+    lod = Lod2()
+    relief = baue_korrektur(manifest, lod)
+    anschluss = brueckenanschluesse(manifest)
+
+    def anschlusshoehe(punkt):
+        h = anschluss(punkt)
+        return None if h is None else h + float(relief.delta(punkt[0], punkt[1]))
+
+    alle_bruecken = (*BRUECKEN, *kleine_bruecken(anschlusshoehe))
     wehr = karolinenwehr()
     verkehr = json.loads((QUELLE / "Verkehr/verkehr.json").read_text(encoding="utf-8"))
+    for weg in verkehr["autos"] + verkehr["passanten"]:
+        weg["p"] = verschiebe_flach(relief, weg["p"])
+    for ding in verkehr["ampeln"] + verkehr["geparkt"]:
+        ding["z"] = int(round(ding["z"] + float(relief.delta(ding["x"] / 100, ding["y"] / 100)) * 100))
     for auto in verkehr["autos"]:
         auto["p"] = verkehr_auf_lechbruecken(verkehr_auf_bruecke(auto["p"]), alle_bruecken)
     for passant in verkehr["passanten"]:
@@ -1571,7 +1650,7 @@ def main() -> int:
             for laufrichtung in (weg, reversed(weg)):
                 verkehr["passanten"].append({"p": [wert for punkt in laufrichtung for wert in punkt]})
     netz = json.loads((QUELLE / "Verkehr/netz.json").read_text(encoding="utf-8"))
-    netz["p"] = verkehr_auf_lechbruecken(verkehr_auf_bruecke(netz["p"]), alle_bruecken)
+    netz["p"] = verkehr_auf_lechbruecken(verkehr_auf_bruecke(verschiebe_flach(relief, netz["p"])), alle_bruecken)
     hartmann, buchung, hartmann_baeume = hartmann_karte()
     katharinen, katharinen_baeume = katharinen_karte()
     breslauer, mittelinseln, strassenbaeume, strassenobjekte = breslauer_karte(
@@ -1641,8 +1720,11 @@ def main() -> int:
     # Echte Haeuser (LoD2) um den Hauptplatz: ein Vorlauf ueber die Sektoren, die
     # sie beruehren, liefert das Gelaende fuer Sockel und Laden und die Putzfarbe
     # der Exporterhaeuser, die sie ersetzen (siehe Tools/lod2_gebaeude.py).
-    lod = Lod2()
     hecken = heckenplan(manifest, groesse, lod)
+    for reihen in hecken.values():
+        for h in reihen:
+            h[1] = round(h[1] + float(relief.delta(h[0], h[2])), 2)
+            h[4] = round(h[4] + float(relief.delta(h[3], h[5])), 2)
     print("Hecken Katharinenvorstadt:", sum(len(v) for v in hecken.values()))
     sg = manifest["cellSizeCm"] / 100
     daecher = []
@@ -1666,10 +1748,9 @@ def main() -> int:
                 lod.filtere("Wall", [round(float(x), 4) for x in a["color"][:3]], pos, idx)
             else:
                 boden.append(pos[idx.reshape(-1, 3)])
+    for flaeche in boden:
+        flaeche[:, :, 1] += relief.delta(flaeche[:, :, 0], flaeche[:, :, 2])
     echte = baue_lod2(lod, Gelaende(np.concatenate(boden)), sg)
-    # Das gestauchte Relief (hoehen.py) bleibt aus: die Stadt steht auf ihren echten
-    # Hoehen - die LoD2-Haeuser, Codex' Bruecken und Schulen sind darauf vermessen.
-    relief = baue_relief(manifest) if RELIEF_AN else None
     orte = json.loads((QUELLE / "Orte" / "orte.json").read_text())
     a = orte.get("altstadt")
     altstadt = (min(a[0], a[2]) / 100, min(a[1], a[3]) / 100, max(a[0], a[2]) / 100,
@@ -1677,8 +1758,12 @@ def main() -> int:
 
     verzeichnis = []
     summe_msh = summe_col = dreiecke = 0
+    ufer = plane_ufer(manifest, alle_bruecken)
+    gruen = stadtgruen_abfrage()
+    print("Uferecken geglaettet:", len(ufer))
     for eintrag in manifest["sectors"]:
         daten = json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())
+        daten["sections"] = gruenflaechen_teilen(daten["sections"], gruen, ufer)
         abschnitte = []
         kollision = []
         baeume = []
@@ -1715,7 +1800,7 @@ def main() -> int:
         with open(ZIEL / "sektoren" / f"{eintrag['id']}.msh", "wb") as msh:
             for a in daten["sections"]:
                 abschnittsart = art(a["name"])
-                pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
+                pos = a["godot"] if "godot" in a else nach_godot(np.asarray(a["positions"], dtype=np.float64))
                 idx = np.asarray(a["indices"], dtype=np.int32)
                 if len(idx) % 3 or idx.max(initial=-1) >= len(pos):
                     raise ValueError(f"{eintrag['id']}/{a['name']}: Indizes passen nicht zu den Ecken")

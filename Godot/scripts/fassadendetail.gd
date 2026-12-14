@@ -92,6 +92,7 @@ func _sektor_bereit(id: String) -> void:
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 	var dreiecke := PackedVector3Array()
+	var blind := PackedByteArray()   # je Dreieck: 1 = ohne Fenster
 	for inst in netze:
 		var netz := inst.mesh as ArrayMesh
 		for s in netz.get_surface_count():
@@ -108,12 +109,14 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 					idx[j] = j
 			var arten = a[Mesh.ARRAY_TEX_UV2]
 			if arten is PackedVector2Array and not arten.is_empty():
-				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0).
+				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0; 0,25 = blinde Felder
+				# ohne Fenster, sie zählen nur für den Wandumriss).
 				for i in range(0, idx.size() - 2, 3):
-					if arten[idx[i]].is_equal_approx(Vector2(3, 0)):
+					if arten[idx[i]].is_equal_approx(Vector2(3, 0)) or arten[idx[i]].is_equal_approx(Vector2(3, 0.25)):
 						dreiecke.append(pos[idx[i]])
 						dreiecke.append(pos[idx[i + 1]])
 						dreiecke.append(pos[idx[i + 2]])
+						blind.append(1 if arten[idx[i]].y > 0.1 else 0)
 				continue
 			# Nicht gesetzte Parameter kommen als null (Standard: stil 0, fassade 0 = Buergerhaus).
 			var stil = m.get_shader_parameter("stil")
@@ -124,14 +127,15 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 				dreiecke.append(pos[idx[i]])
 				dreiecke.append(pos[idx[i + 1]])
 				dreiecke.append(pos[idx[i + 2]])
+				blind.append(0)
 	if dreiecke.is_empty():
 		_zaehle("sektor_ohne_wand")
 		return
-	_bestuecke(wurzel, dreiecke)
+	_bestuecke(wurzel, dreiecke, blind)
 
 
 ## Fasst die Dreiecke zu Wandflaechen zusammen und setzt deren Teile.
-func _bestuecke(wurzel: Node3D, d: PackedVector3Array) -> void:
+func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -> void:
 	var flaechen := {}
 	for i in range(0, d.size(), 3):
 		var a := d[i]
@@ -154,11 +158,13 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array) -> void:
 		var ebene := Vector2(a.x, a.z).dot(nn)
 		var schluessel := Vector2i(roundi(w / 0.0087266), roundi(ebene / 0.08))
 		if not flaechen.has(schluessel):
-			flaechen[schluessel] = {"w": w, "ebene": ebene, "tri": []}
+			flaechen[schluessel] = {"w": w, "ebene": ebene, "tri": [], "fenster": []}
 		var t := Vector2(cos(w), sin(w))
-		(flaechen[schluessel]["tri"] as Array).append([
-				Vector2(Vector2(a.x, a.z).dot(t), a.y), Vector2(Vector2(b.x, b.z).dot(t), b.y),
-				Vector2(Vector2(c.x, c.z).dot(t), c.y)])
+		var eck := [Vector2(Vector2(a.x, a.z).dot(t), a.y), Vector2(Vector2(b.x, b.z).dot(t), b.y),
+				Vector2(Vector2(c.x, c.z).dot(t), c.y)]
+		(flaechen[schluessel]["tri"] as Array).append(eck)
+		if blind[i / 3] == 0:
+			(flaechen[schluessel]["fenster"] as Array).append(eck)
 	var raum := wurzel.get_world_3d().direct_space_state
 	_wurzel = wurzel
 	var lagen := {}   # Teilname -> Array[Transform3D]
@@ -174,6 +180,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var w: float = f["w"]
 	var ebene: float = f["ebene"]
 	var tri: Array = f["tri"]
+	var fenster: Array = f["fenster"]   # nur Felder, auf denen der Shader Fenster malt
 	var t := Vector2(cos(w), sin(w))
 	var nn := Vector2(sin(w), -cos(w))
 	var u0 := INF
@@ -276,7 +283,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			if balkone.has(i) and unten >= float(balkone[i]) - 0.01:
 				continue
 			var halb := 1.025 if laeden else (0.78 if breit else 0.616)
-			if not (_innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
+			if not (_innen(fenster, Vector2(um, unten + 0.5)) and _innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
 				continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
@@ -308,7 +315,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		for k in 3:
 			var p: Vector2 = dr[k]
 			var q: Vector2 = dr[(k + 1) % 3]
-			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06 and absf(p.x - q.x) > 1.0:
+			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06 and absf(p.x - q.x) > 0.2:
 				traufen.append([minf(p.x, q.x), maxf(p.x, q.x), p.y])
 	var rohr_gesetzt := false
 	for tr: Array in traufen:
@@ -327,7 +334,11 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 					Transform3D(basis * Basis.from_scale(Vector3(1, hoehe, 1)), welt.call(ru, y0, 0.0)))
 	# Giebelseite ohne Traufe: das Fallrohr an der Ecke, wo die Dachkante am tiefsten ist.
 	if not rohr_gesetzt and y1 - y0 > 7.0:
-		var ecke := u0 + 0.15 if haus < 0.5 else u1 - 0.15
+		# Halbe Giebel (Nachbarhaus an der Firstlinie) haben eine hohe Seite: dort liefe das
+		# Rohr mitten durch die Doppelfassade bis zur Spitze.
+		var links := _oberkante(tri, u0 + 0.15)
+		var rechts := _oberkante(tri, u1 - 0.15)
+		var ecke := u0 + 0.15 if (haus < 0.5 if absf(links - rechts) < 0.5 else links < rechts) else u1 - 0.15
 		var ecke_oben := _oberkante(tri, ecke)
 		if ecke_oben - y0 > 4.0:
 			_lege(lagen, "rohr_kupfer" if haus > 0.8 else "rohr",
@@ -349,13 +360,14 @@ func n_unten(boden: float) -> int:
 
 ## Traufseite: die Wand hat eine waagerechte Oberkante (an der Giebelseite steigt sie an).
 func _traufseite(tri: Array, y1: float) -> bool:
+	var lang := 0.0   # die Wand ist an den Fensterfeldern geteilt: Stuecke zusammenzaehlen
 	for dr: Array in tri:
 		for k in 3:
 			var p: Vector2 = dr[k]
 			var q: Vector2 = dr[(k + 1) % 3]
-			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06 and absf(p.x - q.x) > 3.0:
-				return true
-	return false
+			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06:
+				lang += absf(p.x - q.x)
+	return lang > 3.0
 
 
 ## Liegt vor der Wand (3 bis 14 m) ein Gehweg oder eine Strasse? Dann ist das die Hausseite.

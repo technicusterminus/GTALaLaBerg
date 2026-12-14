@@ -124,7 +124,7 @@ func _laterne(x: float, y: float) -> void:
 ## der Platzoberfläche, Durchfahrt und Sicht auf den Torbogen bleiben frei.
 func _torplatz(sektor: Node3D) -> void:
 	var strauch: Mesh = Moebel.modell("Strauch") if DisplayServer.get_name()!="headless" else null
-	for ort: Vector3 in [Vector3(334,55.17,111),Vector3(347,55.34,108),Vector3(358,55.39,120)]:
+	for ort: Vector3 in [Vector3(334,51.12,111),Vector3(347,52.39,108),Vector3(358,54.53,120)]:
 		front = Transform3D(Basis(Vector3.UP,0.095 if ort.z<115 else PI+0.095),ort)
 		if ort.z<115:
 			for i in 5:

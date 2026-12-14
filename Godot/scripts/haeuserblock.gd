@@ -3,7 +3,8 @@ extends RefCounted
 ## UV bleibt für die Ladenfronten erhalten. UV2 speichert Oberflächen- und Fassadenart.
 const GITTER := 104.0
 const ARTEN := {
-	"Wall": Vector2(3,0), "Giebel": Vector2(3,0), "Gesims": Vector2(3,0),
+	# WandBlind: Putz wie Wall, aber ohne gemaltes Fenster (Tools/fensterfelder.py).
+	"WandBlind": Vector2(3,0.25), "Wall": Vector2(3,0), "Giebel": Vector2(3,0), "Gesims": Vector2(3,0),
 	"WandModern": Vector2(3,1), "WandHalle": Vector2(3,2), "WandSchuppen": Vector2(3,3),
 	"WandBeton": Vector2(3,4), "WandKirchenglas": Vector2(3,5),
 	"Haube": Vector2(14,0), "WandKirchenputz": Vector2(3,6), "WandKirchenfenster": Vector2(3,7), "Roof": Vector2(4,0), "Echtdach": Vector2(10,0),
@@ -26,7 +27,7 @@ static func pruefe_giebel(meta: Array, teile: Array) -> void:
 	for i in teile.size():
 		if meta[i].n == "LoD2_Gesims":
 			baender.append(i)
-		elif meta[i].n == "LoD2_Wall" and not teile[i].idx.is_empty():
+		elif meta[i].n in ["LoD2_Wall","LoD2_WandBlind"] and not teile[i].idx.is_empty():
 			for p: Vector3 in teile[i].pos:
 				var feld := Vector2i(floori(p.x/8.0),floori(p.z/8.0))
 				if not spitzen.has(feld):

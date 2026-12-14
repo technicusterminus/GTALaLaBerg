@@ -504,6 +504,8 @@ void fragment() {
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
+		// WandBlind (Tools/fensterfelder.py): hier passt kein ganzes Fenster auf die Wand.
+		if (gebaeudeblock && abs(UV2.y-0.25)<0.1) { f.x = 0.02; }
 		float h = hash21(nr + vec2(17.0,3.0) + floor(grundton.rg*73.0));
 		float hs = hash21(vec2(floor(u / 14.0), 9.0));     // je Hausbreite gleich
 		float nah = 1.0 - smoothstep(220.0, 380.0, abs(abstand));

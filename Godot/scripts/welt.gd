@@ -651,6 +651,14 @@ const FOTOS := {
 	"mark_christus": [Vector2(-265, -555), 16.0, Vector2(-233, -587), 8.0],
 	"mark_klosterkirche": [Vector2(-95, 150), 20.0, Vector2(-58, 123), 8.0],
 	"mark_lech": [Vector2(-260, 60), 25.0, Vector2(-100, 0), 5.0],
+	# Freigelegte Viertel (Tools/gelaendekorrektur.py)
+	"alt_nord_luft": [Vector2(-60, -330), 70.0, Vector2(80, -190), 0.0],
+	"alt_nord_gasse": [Vector2(52, -165), 2.2, Vector2(70, -200), 4.0],
+	"alt_torplatz": [Vector2(365, 118), 2.2, Vector2(335, 110), 1.5],
+	"alt_bergstrasse": [Vector2(165, 70), 2.2, Vector2(184, 108), 3.0],
+	"alt_sandauer": [Vector2(-45, -520), 18.0, Vector2(15, -490), 2.0],
+	"alt_kreuz_luft": [Vector2(140, 90), 60.0, Vector2(250, 30), 0.0],
+	"alt_lech_sued": [Vector2(-160, 1010), 35.0, Vector2(-240, 990), 0.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
 

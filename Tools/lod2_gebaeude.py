@@ -24,6 +24,9 @@ import math
 from pathlib import Path
 
 import numpy as np
+
+from fensterfelder import raste_wand, teile_wand
+from gelaendekorrektur import GEBIETE
 from PIL import Image, ImageDraw, ImageFilter
 
 GEODATEN = Path(__file__).resolve().parent.parent / "Content" / "SourceData" / "Geodaten"
@@ -530,7 +533,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
     eimer = {}
 
     def lege(sektor, art, farbe, pkt, tris):
-        if not tris:
+        if not len(tris):
             return
         e = eimer.setdefault(sektor, {}).setdefault((art, tuple(farbe)), {"pos": [], "idx": [], "n": 0})
         e["pos"].append(np.asarray(pkt, np.float32))
@@ -573,7 +576,9 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         boden = [gelaende.hoehe(x, z) for g in haus["grund"] for x, z in g[:, [0, 2]][::max(1, len(g) // 8)]]
         boden = [b for b in boden if b is not None]
         schub = (min(boden) - fuss) if boden else 0.0
-        if abs(schub) > 4.0:
+        # In den korrigierten Gebieten (gelaendekorrektur.py) ist auch ein groesserer Rest echt.
+        freigelegt = any(x0 < mitte[0] < x1 and z0 < mitte[1] < z1 for x0, z0, x1, z1 in GEBIETE)
+        if schub > (7.0 if freigelegt else 4.0) or schub < -4.0:
             schub = 0.0
         if schub != 0.0:
             for f in haus["flaechen"]:
@@ -620,6 +625,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             putz = SCHUPPENFARBEN[int(_streuung((haus["id"] or "") + "s") * len(SCHUPPENFARBEN)) % len(SCHUPPENFARBEN)]
 
         hauben = TURMHAUBEN.get(haus["id"], ())
+        ebenen = {}     # Wandebene -> Dreiecke; die Fensterfelder werden je Ebene geprueft
         for f in haus["flaechen"]:
             if f["typ"] == "GroundSurface":
                 continue
@@ -653,8 +659,37 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 if np.dot(n[[0, 2]], c[[0, 2]] - mitte) < 0:
                     tris = [(a, c2, b) for a, b, c2 in tris]
                 glas = haus["id"] == KIRCHE_FALTWERK and float(pkt[:, 1].min()) > fuss + 5.5
-                lege(sektor, "WandKirchenglas" if glas else wandart, putz, pkt, tris)
                 zaehler["wand"] += 1
+                if wandart == "Wall" and not glas:
+                    pkt, schritt = raste_wand(pkt, n)
+                    w = math.radians(schritt / 2)
+                    schluessel = (schritt, round((math.sin(w) * c[0] - math.cos(w) * c[2]) * 8))
+                    ebenen.setdefault(schluessel, []).append(pkt[np.asarray(tris)])
+                    continue
+                lege(sektor, "WandKirchenglas" if glas else wandart, putz, pkt, tris)
+
+        for teile in ebenen.values():
+            d = np.concatenate(teile)
+            eben = d.reshape(-1, 3)
+            folge = np.arange(len(eben)).reshape(-1, 3)
+            nrm = np.cross(d[:, 1] - d[:, 0], d[:, 2] - d[:, 0]).sum(axis=0)[[0, 2]]
+            nrm = nrm / max(np.linalg.norm(nrm), 1e-9)
+
+            def boden_vor(x, z, nrm=nrm):
+                y = gelaende.hoehe(x + nrm[0], z + nrm[1])
+                return fuss if y is None or abs(y - fuss) > 6 else y
+
+            lang = float(np.ptp(eben[:, [0, 2]] @ np.array([-nrm[1], nrm[0]])))
+            mit_laden = in_altstadt and oben - fuss >= 6.0 and lang >= 2.5
+            geteilt = teile_wand(eben, folge, boden_vor, 2.85 if mit_laden else None)
+            if geteilt is None:
+                lege(sektor, "Wall", putz, eben, folge)
+                continue
+            for wand, stuecke in zip(("Wall", "WandBlind"), geteilt):
+                if stuecke:
+                    q = np.concatenate(stuecke)
+                    lege(sektor, wand, putz, q, np.arange(len(q)).reshape(-1, 3))
+            zaehler["wand_geteilt"] = zaehler.get("wand_geteilt", 0) + 1
 
         # Sockel, Ladenzone und Gesims laufen nur an Aussenkanten: dort, wo vor
         # der Wand kein Nachbarhaus anschliesst.

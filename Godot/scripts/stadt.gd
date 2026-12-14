@@ -602,7 +602,7 @@ func _schneide_flaechen(e: Dictionary, k: Vector2i, abschnitte: Array) -> Dictio
 		a.idx = indizes
 		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
 		# Toren entstehen die Durchgänge erst im Shader.
-		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton","WandKirchenglas","WandKirchenputz","WandKirchenfenster"]:
+		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandBlind","WandModern","WandBeton","WandKirchenglas","WandKirchenputz","WandKirchenfenster"]:
 			var positionen: PackedVector3Array = a.pos
 			var versatz := sichtwaende.size()
 			for j in range(0, indizes.size(), 3):
@@ -1268,7 +1268,7 @@ static func _altdachreste(e: Dictionary, abschnitte: Array) -> void:
 		for j in range(0,idx.size(),3):
 			var mitte := (p[idx[j]]+p[idx[j+1]]+p[idx[j+2]])/3.0
 			# Einzelnes freies Gesimsdreieck über der Alten Bergstraße.
-			if e.id=="S_P0_P0" and mitte.distance_to(Vector3(201.77,55.32,135.33))<0.1:
+			if e.id=="S_P0_P0" and mitte.y>40.0 and Vector2(mitte.x,mitte.z).distance_to(Vector2(201.77,135.33))<0.1:
 				continue
 			if mitte.z>598 and mitte.z<695 and mitte.x< -1501 and mitte.x> -1553 and mitte.y>29:
 				continue
