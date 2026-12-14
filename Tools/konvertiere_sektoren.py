@@ -1399,7 +1399,9 @@ def main() -> int:
     vor_parker = len(verkehr["geparkt"])
     print("Strassenparker Katharinenvorstadt:", strassenparker(manifest, verkehr))
     print("Spuren an Parkern:", spuren_an_parkern(verkehr))
-    gestrichen, alte = parker_auf_spur_pruefen(verkehr, vor_parker)
+    # Ohne Ausweichen: ein Wagen vor einem Hindernis weicht in der Simulation nicht aus.
+    # Bewusst so gewaehlt; mit Ausweichen fielen rund 70 Parker mehr weg.
+    gestrichen, alte = parker_auf_spur_pruefen(verkehr, vor_parker, ausweichen=0.0)
     print(f"Parker auf Fahrlinie geprüft: {gestrichen} neue gestrichen, {alte} alte Kollisionen")
     buchungen,pflanzungen, inseln, objekte, fusswege, platzmarkierungen = {}, {}, {}, {}, {}, {}
     neues_gruen = {tuple(punkt) for punkt, _ in uferbaeume}
