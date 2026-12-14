@@ -706,13 +706,23 @@ void fragment() {
 		float joch = u / 3.4;
 		float jn = floor(joch);
 		float fj = fract(joch);
-		float hj = hash21(vec2(jn, 7.0));
-		float lackwahl = hash21(vec2(floor(jn*0.5), 47.0));
+		// Zwei benachbarte Auslagen teilen Ausbau und Sortiment. Parallele
+		// Straßenseiten bekommen anhand der Wandebene eigene Varianten.
+		float ebene = round(dot(welt.xz,vec2(-t.y,t.x))*0.5);
+		vec2 adresse = vec2(floor(jn*0.5),ebene);
+		float hj = 0.86*hash21(adresse+7.0)+0.14*hash21(vec2(jn,ebene));
+		float lackwahl = hash21(adresse+47.0);
+		float bauart = hash21(adresse+23.0);
+		float detailgrad = 1.0-smoothstep(34.0,76.0,abstand);
+		float feld_x = (fj-0.12)/0.88;
 		vec3 lack = lackwahl < 0.33 ? vec3(0.035,0.105,0.087) :
 			(lackwahl < 0.66 ? vec3(0.21,0.069,0.042) : vec3(0.047,0.091,0.151));
 		float pfeiler = step(fj, 0.12);
 		float rahmen = step(0.12, fj) * (step(fj, 0.145) + step(0.975, fj));
-		float sprosse = step(abs(fj - 0.56), 0.007) * step(hj, 0.5);
+		float sprosse = step(abs(fj - 0.56), 0.007) * step(bauart, 0.32);
+		if (bauart>0.76) {
+			sprosse = step(abs(abs(feld_x-0.5)-0.31),0.009);
+		}
 		vec3 pfeilerfarbe = vec3(0.70, 0.66, 0.60) * (0.9 + 0.12 * rauschen(vec2(u, welt.y) * 3.0));
 		vec3 innen = mix(vec3(0.018, 0.022, 0.028), vec3(0.16, 0.11, 0.06), hj * 0.35);
 		vec3 auslagenlicht = vec3(0.0);
@@ -729,11 +739,22 @@ void fragment() {
 		// Holzkassetten, Messingleiste und Oberlicht auf der lokalen
 		// Ladenhöhe. Keine waagerechten Schnitte quer durch die Steigung.
 		float hoch = UV.y;
-		float licht = step(0.76,hoch)*step(hoch,0.94);
-		float stege = step(abs(fract(fj*6.0)-0.5),0.036)*licht;
+		float bogen = max(0.0,1.0-4.0*(feld_x-0.5)*(feld_x-0.5));
+		float querholz = bauart<0.32 ? 0.69+0.16*bogen : (bauart<0.76 ? 0.84 : 0.70);
+		float licht = step(querholz,hoch)*step(hoch,0.94);
+		float stege = step(abs(fract(feld_x*(bauart<0.32 ? 8.0 : 4.0))-0.5),0.035)*licht*detailgrad;
 		float sockel = mix(0.12,0.29,lackwahl);
 		float holz = max(step(hoch,sockel),step(0.935,hoch));
-		float stab = max(step(abs(hoch-0.76),0.017),stege);
+		float stab = max(step(abs(hoch-querholz),0.017),stege);
+		// Stoffrollo hinter dem Glas, mit Bogenkante und Schatten auf der Auslage.
+		float stoff = 0.0;
+		if (bauart>=0.32 && bauart<0.68) {
+			float rand = 0.71+0.026*cos(feld_x*37.6991)-0.11*hj;
+			stoff = smoothstep(rand-0.005,rand+0.005,hoch)*step(hoch,querholz);
+			float streifen = mix(0.5,smoothstep(-0.08,0.08,cos(feld_x*37.6991)),detailgrad);
+			innen *= 0.71+0.29*smoothstep(0.0,0.09,rand-hoch);
+			innen = mix(innen,mix(lack*1.32,vec3(0.66,0.56,0.39),streifen),stoff);
+		}
 		float gold = step(abs(hoch-sockel),0.007);
 		rahmenfarbe = mix(lack,rahmenfarbe,0.21);
 		c = innen * (1.05 + 0.43*hj) + licht*vec3(0.067,0.086,0.102);
@@ -741,10 +762,10 @@ void fragment() {
 		c = mix(c,vec3(0.64,0.43,0.17),gold);
 		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse + stab, 0.0, 1.0));
 		c = mix(c, pfeilerfarbe, pfeiler);
-		float glas = (1.0 - pfeiler) * (1.0 - clamp(rahmen + sprosse, 0.0, 1.0));
+		float glas = (1.0-pfeiler)*(1.0-holz)*(1.0-gold)*(1.0-clamp(rahmen+sprosse+stab,0.0,1.0));
 		rau = mix(0.85, 0.12, glas);
 		spek = mix(0.3, 0.5, glas);
-		leuchten += auslagenlicht * glas;
+		leuchten += auslagenlicht * glas * (1.0-stoff);
 	} else if (art == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================
 		float brett = fract(u / 0.13);

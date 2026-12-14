@@ -22,6 +22,7 @@ var _spinne: ArrayMesh
 var _stange: ArrayMesh
 var _haeuschen: ArrayMesh
 var _laub: ShaderMaterial
+var _zaunholz: BoxMesh
 ## Liguster, Hainbuche, Thuja, Buchs (sorte aus dem Heckenplan des Konverters).
 const HECKENLAUB := [Color("#55753b"), Color("#667a3c"), Color("#3b5631"), Color("#4a6a34")]
 const HECKENBREITE := [0.75, 0.85, 0.95, 0.6]
@@ -249,6 +250,9 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
+	# Sichtweite wird vom Mittelpunkt eines MultiMesh gemessen. Kleine
+	# Gruppen verhindern, dass der Zaun direkt vor der Kamera verschwindet.
+	var abschnitte := {}
 	var profil := [Vector2(-0.42, 0.0), Vector2(-0.5, 0.55), Vector2(-0.4, 0.92), Vector2(-0.15, 1.0),
 			Vector2(0.15, 1.0), Vector2(0.4, 0.92), Vector2(0.5, 0.55), Vector2(0.42, 0.0)]
 	for h: Array in liste:
@@ -268,6 +272,14 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 		var ton: Color = HECKENLAUB[sorte].lerp(Color("#8e9349"), pflege * 0.20).srgb_to_linear()
 		var wuchs := lerpf(0.32, 1.0, pflege) if sorte != 3 else 0.25
 		var breite: float = HECKENBREITE[sorte]
+		# Die niedrigen Buchsabschnitte folgen bereits den Lücken im Heckenplan.
+		if sorte == 3 and laenge > 1.1 and absf(b.y-a.y) < laenge*0.16:
+			var zelle := Vector2i(floori((a.x+b.x)/64.0), floori((a.z+b.z)/64.0))
+			if not abschnitte.has(zelle):
+				var neu: Array[Transform3D] = []
+				abschnitte[zelle] = neu
+			_staketenzaun(abschnitte[zelle], a, b, e, seite, laenge)
+			hoehe *= 0.67
 		var schritte := maxi(2, ceili(laenge / 0.35))
 		var vorher: Array = []
 		for i in schritte + 1:
@@ -295,6 +307,15 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 					_laub_dreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton)
 			vorher = ring
 		gestellt["hecken_m"] += int(laenge)
+	if not abschnitte.is_empty():
+		if _zaunholz == null:
+			_zaunholz = BoxMesh.new()
+			var lack := StandardMaterial3D.new()
+			lack.albedo_color = Color("#94704c")
+			lack.roughness = 0.86
+			_zaunholz.material = lack
+		for zelle in abschnitte:
+			_multi(wurzel, _zaunholz, abschnitte[zelle], 95.0)
 	var netz := ArrayMesh.new()
 	st.generate_normals()
 	st.index()
@@ -306,6 +327,27 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 	inst.mesh = netz
 	inst.visibility_range_end = 220.0
 	wurzel.add_child(inst)
+
+
+# Die Riegel folgen dem Gefälle, die Latten bleiben lotrecht. Alle Teile
+# bleiben innerhalb des Buchsstreifens und teilen sich einen Zeichenaufruf.
+static func _staketenzaun(teile: Array[Transform3D], a: Vector3, b: Vector3,
+		e: Vector3, seite: Vector3, laenge: float) -> void:
+	var n := ceili(laenge / 0.16)
+	var felder := maxi(1, roundi(laenge / 1.9))
+	var lauf := (b-a)/laenge
+	for h: float in [0.32, 0.72]:
+		var riegel := Basis(lauf*(laenge-0.12), Vector3.UP*0.068, seite*0.045)
+		teile.append(Transform3D(riegel, (a+b)*0.5 + Vector3.UP*h))
+	for i in n:
+		var t := (i+0.5)/n
+		var h := 0.82 + 0.09*absf(cos(PI*t*felder))
+		var latte := Basis(e*0.088, Vector3.UP*(h-0.07), seite*0.029)
+		teile.append(Transform3D(latte, a.lerp(b,t)+Vector3.UP*((h+0.07)*0.5)+seite*0.037))
+	for i in felder+1:
+		var t := lerpf(0.06/laenge,1.0-0.06/laenge,float(i)/felder)
+		var pfosten := Basis(e*0.095, Vector3.UP*1.02, seite*0.095)
+		teile.append(Transform3D(pfosten, a.lerp(b,t)+Vector3.UP*0.46-seite*0.07))
 
 
 func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color) -> void:
