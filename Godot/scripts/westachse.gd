@@ -4,7 +4,7 @@ extends Brueckenmodell
 const ORTE := {
 	Vector2i(-1,0): [
 		[Vector3(-282,5,296.4),Vector2(-0.90,0.43),11.7,"Baum_Ahorn",6.2],
-		[Vector3(-303,6.5,306.4),Vector2(-0.90,0.43),11.35,"Baum_Birke",7.0],
+		[Vector3(-307.3,6.5,308.45),Vector2(-0.90,0.43),11.35,"Baum_Birke",7.0],
 		[Vector3(-313.5,6.8,311.4),Vector2(-0.90,0.43),11.25,"Baum_Linde",7.8],
 		[Vector3(-332,7.5,320.1),Vector2(-0.90,0.43),11.3,"Baum_Ahorn",6.1],
 		[Vector3(-348,7.8,327.5),Vector2(-0.90,0.43),-9.6,"Baum_Linde",7.3],
@@ -60,6 +60,11 @@ const ORTE := {
 }
 
 func stelle(sektor: Node3D, k: Vector2i) -> void:
+	if k == Vector2i(-1,0):
+		# Die Bordsteine verlaufen unterschiedlich schräg zum Kiesweg.
+		# Jeweils Mittelpunkt, Tangente und Gegenkante aus S_N1_P0.col.
+		_anschluss(sektor,Vector3(-305.25,6.471,296.23),Vector3(-2.11,0.063,1),Vector3(-1.65,-0.151,0))
+		_anschluss(sektor,Vector3(-323.42,6.852,296.79),Vector3(0.538,0.003,1),Vector3(1.62,-0.216,0))
 	if DisplayServer.get_name() != "headless":
 		preload("res://scripts/wohnzeilen.gd").new().stelle(sektor,k)
 		preload("res://scripts/dachlandschaft.gd").new().stelle(sektor,k)
@@ -79,6 +84,8 @@ func stelle(sektor: Node3D, k: Vector2i) -> void:
 		return
 	var raum := sektor.get_world_3d().direct_space_state
 	var garten := preload("res://scripts/katharinengarten.gd").new()
+	if k == Vector2i(-1,0):
+		achse._wiesenecke(sektor)
 	for eintrag: Array in ORTE[k]:
 		var mitte: Vector3 = eintrag[0]
 		var d: Vector2 = eintrag[1].normalized()
@@ -129,3 +136,55 @@ func _tafel(pfosten: Node3D, aufdruck: String) -> void:
 	pfosten.add_child(text)
 	for teil: GeometryInstance3D in pfosten.get_children():
 		teil.visibility_range_end = 96.0
+
+
+## Zwischen dem Gehweg und der ersten Häuserreihe an der Katharinenstraße.
+## Der geschwungene Kiesweg in hofpflaster() bleibt zwischen den Pflanzgruppen frei.
+func _wiesenecke(sektor: Node3D) -> void:
+	# Eigenes Blütennetz, damit die 48-m-Sichtweite vom Garten aus zählt.
+	var garten := preload("res://scripts/katharinengarten.gd").new()
+	var hof := Node3D.new()
+	var x := Vector3(-0.895,0,0.446).normalized()
+	hof.name = "Wiesenecke"
+	hof.transform = Transform3D(Basis(x,Vector3.UP,x.cross(Vector3.UP)),Vector3(-305.34,6.30,293.2))
+	sektor.add_child(hof)
+	garten.baum(hof,2.1,3.9,6.8,"Baum_Ahorn")
+	garten.baum(hof,12.8,7.2,8.1,"Baum_Linde")
+	garten.baum(hof,14.8,1.9,4.5,"Baum_Birke")
+	garten.beet(hof,0.5,3.8,4.4,0.85,"")
+	garten.beet(hof,1.8,4.25,3.55,0.54,"#f6e2b4")
+	garten.beet(hof,6.6,10.4,6.7,0.62,"#ad89ce")
+	garten.beet(hof,8.2,14.7,7.55,1.04,"")
+	garten.beet(hof,12.1,14.4,6.46,0.48,"#efe2ce")
+	garten.beet(hof,13.2,15.8,1.7,0.80,"")
+	garten.beet(hof,13.6,15.0,0.98,0.50,"#d99b7d")
+	garten.stelle(sektor)
+
+
+## Die untere Kante läuft unter die Grasnarbe aus. Die sichtbare Oberfläche
+## und die Gehfläche verwenden die gleichen Dreiecke.
+func _anschluss(sektor: Node3D, oben: Vector3, tangente: Vector3, lauf: Vector3) -> void:
+	var quer := tangente*0.78*signf(lauf.x)
+	var a := oben-quer-lauf*0.045
+	var b := oben+quer-lauf*0.045
+	var c := oben+quer+lauf
+	var d := oben-quer+lauf
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for p: Vector3 in [a,d,b,b,d,c]:
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(p.x,p.z)*0.44)
+		st.add_vertex(p)
+	var mesh := st.commit()
+	var koerper := StaticBody3D.new()
+	koerper.name = "KieswegAnschluss"
+	sektor.add_child(koerper,true)
+	var form := CollisionShape3D.new()
+	form.shape = mesh.create_trimesh_shape()
+	koerper.add_child(form)
+	if DisplayServer.get_name() != "headless":
+		var material := _material("#ecddbe")
+		material.albedo_texture = preload("res://daten/texturen/T_Gehweg_D.png")
+		var sicht := _modell(koerper,mesh,material)
+		sicht.visibility_range_end = 90
+		sicht.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -2,7 +2,8 @@ extends SceneTree
 ## Drei kurze Fahrten mit der echten Fahrzeugphysik. Der Windows-Teststarter
 ## übergibt --kein-mausfang. Optional schreibt --bilder=ORDNER sechs Spielbilder.
 
-## --ladeprofil erfasst Sektorwechsel und Bilder ab 50 ms. Erst nach der
+## --ladeprofil erfasst GPU- und Renderthread-Zeiten, Sektorwechsel und
+## Bilder ab 50 ms. Erst nach der
 ## Fahrt schreiben, damit die Protokollausgabe nicht die Folgebilder bremst.
 ## Startpunkte liegen jeweils auf der Fahrbahn kurz hinter dem Brückenkopf.
 const WEST := Vector2(-199.2,259.0)
@@ -176,6 +177,12 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var weg := 0.0
 	var dauer := 0.0
 	var bildzeiten: Array[float] = []
+	var gpu: Array[float] = []
+	var renderthread: Array[float] = []
+	var primitive: Array[int] = []
+	var port := root.get_viewport_rid()
+	if ladeprofil:
+		RenderingServer.viewport_set_measure_render_time(port,true)
 	var sektoren_vorher := sektorzahl
 	var min_skala := root.scaling_3d_scale
 	var motive := [0.0,34.0,88.0]
@@ -198,6 +205,11 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 		weg = start.distance_to(hier)
 		min_skala = minf(min_skala, root.scaling_3d_scale)
 		if ladeprofil:
+			var grafikzeit := RenderingServer.viewport_get_measured_render_time_gpu(port)
+			if grafikzeit>0.0:
+				gpu.append(grafikzeit)
+			renderthread.append(RenderingServer.viewport_get_measured_render_time_cpu(port))
+			primitive.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 			var neu := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
 			if sekunden >= 0.050 or not fertig.is_empty():
 				spitzen.append("LADETEST %s %.1fm %.1fms fertig=%s aktiv=%s DrawPipelines=%d Objekte=%d CPU=%.1f Physik=%.1f" % [
@@ -226,6 +238,11 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	if lenken:
 		Input.action_release("links")
 		Input.action_release("rechts")
+	if ladeprofil:
+		RenderingServer.viewport_set_measure_render_time(port,false)
+		_profil(abschnitt,"GPU_ms",gpu)
+		_profil(abschnitt,"RenderCPU_ms",renderthread)
+		_profil(abschnitt,"Primitive",primitive)
 	for eintrag in spitzen:
 		print(eintrag)
 	if streckenbilder:
@@ -313,3 +330,15 @@ func _speichere(motiv: String) -> void:
 	if root.get_texture().get_image().save_jpg(pfad, 0.97) != OK:
 		printerr("Bild konnte nicht gespeichert werden: ", pfad)
 		ok = false
+
+
+func _profil(abschnitt: String, kennzahl: String, messwerte: Array) -> void:
+	if messwerte.is_empty():
+		print("RENDERTEST ",abschnitt," ",kennzahl," nicht verfügbar")
+		return
+	messwerte.sort()
+	var n := messwerte.size()
+	var median := (float(messwerte[(n-1) >> 1])+float(messwerte[n >> 1]))*0.5
+	print("RENDERTEST ",abschnitt," ",kennzahl," N=",n,
+		" Median=",snappedf(median,0.01),
+		" P95=",snappedf(messwerte[ceili(n*0.95)-1],0.01))

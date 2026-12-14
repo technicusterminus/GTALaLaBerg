@@ -19,7 +19,6 @@ var _schattenatlas := 2048
 var _atlas_16_bit := true
 var _schattenfilter := RenderingServer.SHADOW_QUALITY_SOFT_LOW
 var _kleiner_atlas := false
-var _verdeckung := true
 
 func _setze_schattenatlas(klein: bool) -> void:
 	if klein == _kleiner_atlas:
@@ -32,7 +31,6 @@ func _setze_schattenatlas(klein: bool) -> void:
 func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	if not faehrt:
 		if _aktiv:
-			port.use_occlusion_culling = _verdeckung
 			if _stufe > 0:
 				_setze_schattenatlas(false)
 				port.scaling_3d_scale = 1.0
@@ -52,7 +50,6 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 		_schattenatlas = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size",2048)
 		_schattenfilter = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality",2)
 		_atlas_16_bit = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/16_bits",true)
-		_verdeckung = port.use_occlusion_culling
 		_kontaktschatten = wetter.env.ssao_enabled
 		_schattenmodus = wetter.sonne.directional_shadow_mode
 		_schattenweite = wetter.sonne.directional_shadow_max_distance
@@ -87,9 +84,8 @@ func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
 	if ziel == _stufe:
 		return
 	_stufe = ziel
-	# Während laufend neue Gebäude hinzukommen kostet der CPU-Verdeckungstest
-	# mehr als das Zeichnen der übrig gebliebenen, entfernungsbegrenzten Netze.
-	port.use_occlusion_culling = _verdeckung and ziel < 2
+	# Die Verdeckung durch Hauswände bleibt auf allen Stufen wie im Viewport
+	# eingestellt, damit verdeckte Häuser und Höfe keine Zeichenzeit kosten.
 	_schnelle_fenster = 0
 	port.scaling_3d_mode = _voriger_modus if ziel == 0 else Viewport.SCALING_3D_MODE_FSR
 	port.scaling_3d_scale = STUFEN[ziel]

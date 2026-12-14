@@ -28,13 +28,19 @@ void fragment() {
 		float glas = fenster.x * fenster.y;
 		float luma = dot(c, vec3(0.299,0.587,0.114));
 		if (wandart <= 1) {
-			c = mix(vec3(luma),c,0.55) * vec3(0.75,0.72,0.67);
-			c = mix(c,vec3(0.12,0.15,0.17),glas);
-			float wohnung = fract(sin(dot(floor(zelle),vec2(19.17,65.73)))*2375.0);
+			// Farbabstand der Häuser bis zum Horizont erhalten. Licht und
+			// Verschattung bleiben je Fenster stabil, auch in Bewegung.
+			c = mix(vec3(luma),c,0.78) * vec3(0.81,0.79,0.74);
+			vec3 h = fract(floor(zelle).xyx * vec3(0.1031,0.1030,0.0973));
+			h += dot(h,h.yzx+33.33);
+			float wohnung = fract((h.x+h.y)*h.z);
+			vec3 scheibe = mix(vec3(0.076,0.097,0.105),vec3(0.21,0.265,0.31),wohnung);
+			c = mix(c,scheibe,glas);
 			licht = vec3(0.64,0.36,0.15) * step(0.63,wohnung) * glas * nacht;
 		}
 	} else if (art == 4 || art == 10) {
-		c *= mix(0.84,0.74,smoothstep(0.02,0.09,c.r-c.b));
+		float ton = smoothstep(0.02,0.09,c.r-c.b);
+		c *= mix(vec3(0.84),vec3(0.83,0.71,0.65),ton);
 	} else if (art == 7) {
 		c = vec3(0.29,0.27,0.24);
 	} else if (art == 8 || art == 12) {

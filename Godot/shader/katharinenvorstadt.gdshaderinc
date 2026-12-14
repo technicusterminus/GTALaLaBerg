@@ -124,7 +124,21 @@ vec3 gerinne(vec3 c, vec2 p) {
 }
 
 vec3 hofpflaster(vec3 c, vec2 p) {
-	if (p.y<393.0) { return gerinne(c,p); }
+	if (p.y<393.0) {
+		c = gerinne(c,p);
+		if (p.x< -301.0 && p.x> -332.0 && p.y>281.0 && p.y<303.0) {
+			vec2 d = p-vec2(-305.34,293.2);
+			vec2 g = vec2(dot(d,vec2(-0.895,0.446)),dot(d,vec2(-0.446,-0.895)));
+			float bogen = 3.78*smoothstep(3.5,17.5,g.x);
+			float rand = abs(g.y-(0.42*g.x-3.55+0.73*sin(g.x*0.29)+bogen*0.42));
+			float kies = wert(p*4.1);
+			float pfad = max(rand-0.58,max(-0.8-g.x,g.x-18.6))+(kies-0.5)*0.18;
+			float fein = 1.0-smoothstep(0.035,0.15,length(fwidth(p)));
+			vec3 sand = vec3(0.35,0.274,0.171)*(0.84+0.31*kies+fein*(wert(p*23.0)-0.5)*0.53);
+			c = mix(c,sand,1.0-smoothstep(-0.09,0.16,pfad));
+		}
+		return c;
+	}
 	if (p.x>-277.0 && p.y>401.0) { return trittplatten(c,p); }
 	vec2 d = p-vec2(-368.76,472.47);
 	vec2 haus = vec2(dot(d,vec2(-0.9037,-0.4282)),dot(d,vec2(0.4282,-0.9037)));
