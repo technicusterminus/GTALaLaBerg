@@ -103,6 +103,9 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 				var basis := Basis.looking_at(normal, Vector3.UP)
 				tonnen.append(Transform3D(basis, Vector3(an_wand.x, boden.y, an_wand.z)))
 		elif w < 0.07:
+			# Die schmalen Grünstreifen am Danziger Platz sind keine Wäschehöfe.
+			if Rect2(-1060, 745, 95, 100).has_point(p):
+				continue
 			teppich.append(Transform3D(dreh, boden))
 		elif w < 0.30 and _frei_von_baeumen(datenbaeume, p, 6.0):
 			var art: String = BAUMARTEN[int(_h(p.x, p.y * 0.3) * BAUMARTEN.size()) % BAUMARTEN.size()]

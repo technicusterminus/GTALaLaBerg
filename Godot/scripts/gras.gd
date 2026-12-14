@@ -96,6 +96,7 @@ func _ready() -> void:
 		m.set_shader_parameter("sorte", ["gras", "blume", "decker", "unkraut", "laub"].find(sorte))
 		_materialien[sorte] = m
 	_netze["gras"] = _baue_bueschel(16, 0.14, 0.07, 0.17)
+	_netze["salbei"] = _salbei()
 	_netze["unkraut"] = _baue_unkraut()
 	_netze["decker"] = _baue_decker()
 	_netze["laub"] = _baue_laub()
@@ -319,6 +320,7 @@ static func _berechne(k: Vector2i, tris: Array, harte: Array, baeume: Array, pla
 	rng.seed = hash(k)
 	var x0 := k.x * ZELLE
 	var z0 := k.y * ZELLE
+	var bluehstreifen := Rect2(x0,z0,ZELLE,ZELLE).intersects(Rect2(-1060,745,95,100))
 	var am_platz := Rect2(x0,z0,ZELLE,ZELLE).intersects(Rect2(-1032,782,50,115))
 	var bei_klinik := Rect2(x0, z0, ZELLE, ZELLE).intersects(Rect2(-1640, 91, 44, 34))
 	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
@@ -338,6 +340,10 @@ static func _berechne(k: Vector2i, tris: Array, harte: Array, baeume: Array, pla
 				if am_platz and _hauszugang(p):
 					continue
 				if _belag_an(p, plaene) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
+					continue
+				# Nur auf der bereits geprüften Wiese, nie auf dem Belag oder
+				# in der Zufahrt. Gruppen folgen den beiden Straßenrichtungen.
+				if bluehstreifen and _platzblumen(lagen, p, y):
 					continue
 				var grund: Vector3 = treffer[1]
 				_bewuchs(lagen, rng, p, y, grund, baeume)
@@ -373,6 +379,34 @@ static func _berechne(k: Vector2i, tris: Array, harte: Array, baeume: Array, pla
 
 ## Was an einem Wiesenpunkt waechst: unter Baeumen Bodendecker und Laub, in Bluehflecken
 ## Blumen, sonst Gras.
+static func _platzblumen(lagen: Dictionary, p: Vector2, y: float) -> bool:
+	var q := (p - Vector2(-1040,770)).rotated(-0.588)
+	var r := (p - Vector2(-989,807)).rotated(0.1565)
+	var rand := absf(q.y) < 7.5 and q.x > -6.0 and q.x < 54.0
+	var insel := absf(r.y) < 16.0 and absf(r.x) < 24.0
+	if not rand and not insel:
+		return false
+	var ort := q if rand else r
+	var fleck := sin(ort.x*0.95 + sin(ort.y*1.8)) + 0.68*cos(ort.y*2.7 + ort.x*0.29)
+	if fleck < 0.18:
+		return false
+	var wert := fposmod(sin(p.dot(Vector2(12.9898,78.233)))*43758.5453,1.0)
+	var rot := sin(ort.x*0.41+ort.y) > 0.27
+	var art := "mohn" if rot else "hahnenfuss"
+	var ton := Color("#dc5132") if rot else Color("#f5ce63")
+	if fleck > 0.68 and wert > 0.28:
+		art = "salbei"
+		ton = Color("#8457c7") if rot else Color("#6049b4")
+	elif wert < 0.24:
+		art = "gaense"
+		ton = Color("#faf6e3")
+	var h := 0.89 + wert*0.32 if art != "gaense" else 2.0
+	var breit := 1.10 if art == "salbei" else 1.65
+	var basis := Basis(Vector3.UP, wert*TAU).scaled(Vector3(breit,h,breit))
+	_lege(lagen, art, Transform3D(basis, Vector3(p.x,y-0.012,p.y)), ton)
+	return true
+
+
 static func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, y: float, grund: Vector3, baeume: Array) -> void:
 	var drehung := Basis(Vector3.UP, rng.randf() * TAU)
 	var farbe := Color(grund.x, grund.y, grund.z, 0.0)
@@ -537,6 +571,37 @@ func _blatt(st: SurfaceTool, f: Vector3, w: float, l: float, b: float, neigung: 
 	var x := Color(0, 0, 0, art)
 	_dreieck(st, f, rp, lp, hoehe_t * 0.3, hoehe_t * 0.7, hoehe_t * 0.7, n, x)
 	_dreieck(st, lp, rp, spitze, hoehe_t * 0.7, hoehe_t * 0.7, hoehe_t, n, x)
+
+
+# Ein gemeinsames Netz für die violetten Ähren an den Platzrändern.
+func _salbei() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 13:
+		var w := i * 2.4
+		_blatt(st, Vector3.ZERO, w, 0.16+0.045*sin(w), 0.025, 0.56+0.18*cos(w), 0.35)
+	for i in 4:
+		var w := i * 2.4
+		var f := Vector3(cos(w),0,sin(w))*0.056
+		var h := 0.33+0.055*sin(2.0*w)
+		_halm(st,f,w,h,0.13,0.007,Color(0,0,0,0))
+		var kopf := f*(1.0+0.13*h/0.056)+Vector3.UP*h
+		# Versetzte Blütenquirle mit dunklerem Kelch, zur Spitze hin kleiner.
+		var achse := Vector3(cos(w)*0.21, 1.0, sin(w)*0.21)
+		for j in 6:
+			var a := w+j*2.4
+			var k := kopf + achse*(j*0.016)
+			var radius := 0.012-j*0.0012
+			for l in 3:
+				var winkel := a + l*TAU/3.0
+				var n := Vector3(cos(winkel),0,sin(winkel))
+				var seite := n.cross(Vector3.UP)*radius*0.68
+				var lippe := k+n*radius+achse*0.015
+				var farbe := Color(0,0.62+0.07*j,0,0)
+				_dreieck(st,k,lippe-seite,lippe+seite,1.0,1.0,1.0,(n+Vector3.UP).normalized(),farbe)
+				_dreieck(st,lippe+seite,lippe-seite,k+achse*0.025,1.0,1.0,1.0,n,farbe)
+	st.index()
+	return st.commit()
 
 
 func _baue_blume(art: String) -> ArrayMesh:

@@ -654,12 +654,20 @@ func _laden_netz(farbe: Color) -> ArrayMesh:
 	var hell := _mat(farbe * 1.15, 0.75)
 	var dunkel := _mat(farbe * 0.7, 0.8)
 	_kasten(netz, dunkel, Vector3(0.48, 1.55, 0.025), Vector3(0, 0.775, 0.02))
-	var y := 0.08
-	while y < 1.5:
-		_kasten(netz, hell, Vector3(0.40, 0.045, 0.02), Vector3(0, y, 0.04))
-		y += 0.075
-	_kasten(netz, hell, Vector3(0.48, 0.06, 0.03), Vector3(0, 0.03, 0.035))
-	_kasten(netz, hell, Vector3(0.48, 0.06, 0.03), Vector3(0, 1.52, 0.035))
+	# Alle hellen Profile teilen eine Oberfläche. Die dunkle Rückwand
+	# behält ihr eigenes Material, die Lamellen bleiben dreidimensional.
+	var profile := SurfaceTool.new()
+	profile.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lamelle := BoxMesh.new()
+	lamelle.size = Vector3(0.40, 0.045, 0.02)
+	for i in 19:
+		profile.append_from(lamelle, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.08 + i * 0.075, 0.04)))
+	var rahmen := BoxMesh.new()
+	rahmen.size = Vector3(0.48, 0.06, 0.03)
+	for y: float in [0.03, 1.52]:
+		profile.append_from(rahmen, 0, Transform3D(Basis.IDENTITY, Vector3(0, y, 0.035)))
+	profile.set_material(hell)
+	profile.commit(netz)
 	return netz
 
 
