@@ -191,15 +191,17 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	float haus = hash21(floor(anker / 5.0 + 0.5));
 	vec2 p = fract(uv) - vec2(0.5, 0.49);
 	float aa = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 0.6, 0.004, 0.13);
-	float bruestung = mix(0.238, 0.307, moden);
+	float bruestung = mix(0.225, 0.29, moden) + 0.045*(haus-0.5);
 	float fenster = rechteck(p, vec2(bruestung, 0.265 + 0.09 * moden), aa);
 	float rahmen = rechteck(p, vec2(bruestung + 0.023, 0.295 + 0.09 * moden), aa);
-	float stockwerk = floor(uv.y);
 	float jalousie = step(0.79, hash21(floor(uv) + floor(anker)));
 	float lamelle = 0.82 + 0.18 * cos(welt.y * 93.0)
 			* (1.0 - smoothstep(0.012, 0.055, fwidth(welt.y)));
 	vec3 putz = mix(vec3(0.48, 0.40, 0.30), vec3(0.60, 0.58, 0.52), haus);
 	putz = mix(putz, vec3(0.56, 0.56, 0.51), moden * 0.75);
+	vec3 kalk = mix(vec3(0.65,0.455,0.296),vec3(0.68,0.64,0.54),smoothstep(0.0,0.52,haus));
+	kalk = mix(kalk,vec3(0.34,0.455,0.42),smoothstep(0.62,1.0,haus));
+	putz = mix(putz,kalk,0.74);
 	putz *= mix(0.93, 1.03, wert(welt.xz * 1.6 + welt.y * 1.7));
 	if (uv.y < 0.28) {
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
@@ -215,12 +217,11 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	rau = mix(rau, 0.40, fenster * (1.0 - jalousie));
 	vec3 c = mix(putz, vec3(0.245, 0.255, 0.237), rahmen);
 	c = mix(c, mix(glas, vec3(0.29, 0.30, 0.27) * lamelle, jalousie), fenster * (1.0 - sprosse));
-	if (moden > 0.5 && stockwerk > 0.0 && fract(uv.x * 0.5) > 0.41) {
-		float balkon = rechteck(p + vec2(0.0, 0.33), vec2(0.46, 0.113), aa);
-		float stab = smoothstep(0.33, 0.44, abs(fract(uv.x * 16.0) - 0.5));
-		vec3 gelaender = mix(vec3(0.102, 0.135, 0.134), vec3(0.27, 0.36, 0.35), stab);
-		c = mix(c, gelaender, balkon * 0.83);
-	}
+	// Schattenfuge und helle Fensterbank, auch bei schräger Sicht.
+	float bank = rechteck(p+vec2(0.0,0.31+0.09*moden),vec2(bruestung+0.043,0.019),aa);
+	c = mix(c,vec3(0.66,0.64,0.57),bank);
+	float sturz = rechteck(p-vec2(0.0,0.234+0.09*moden),vec2(bruestung,0.033),aa);
+	c *= 1.0-0.26*sturz;
 	return c;
 }
 

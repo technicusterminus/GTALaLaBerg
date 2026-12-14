@@ -21,7 +21,23 @@ vec3 deckschicht(vec3 grund,vec2 p) {
 	vec2 gedreht = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*p;
 	float fein = texture(asphaltkorn,p/2.8).r - 0.43;
 	float alt = texture(asphaltkorn,gedreht/11.7).r - 0.43;
-	return grund * clamp(1.0+fein*1.35+alt*1.02,0.70,1.24);
+	// Kleinflächige Reparaturen entlang der Straßenachsen. Die Naht ist
+	// vier Zentimeter breit und wird mit dem Pixelabdruck ausgeblendet.
+	vec2 achse = p.x < -1010.0 ? normalize(vec2(0.48,0.88)) : normalize(vec2(0.82,-0.57));
+	if (p.y < -90.0 && p.x < -1049.0) { achse = normalize(vec2(1.0,-0.1)); }
+	vec2 m = vec2(dot(p,achse),dot(p,vec2(-achse.y,achse.x)));
+	vec2 raster = vec2(8.6,3.7);
+	vec2 id = floor(m/raster);
+	vec2 zufall = vec2(streckenkorn(id),streckenkorn(id+19.17));
+	vec2 ort = mod(m,raster)-raster*0.5+(zufall-0.5)*vec2(2.5,1.1);
+	vec2 kante = abs(ort)-vec2(0.65,0.28)-zufall.yx*vec2(1.82,0.72);
+	float rand = max(kante.x,kante.y)+0.34*fein+0.26*alt;
+	float aa = max(0.012,length(fwidth(p))*0.48);
+	float flicken = 1.0-smoothstep(-aa,aa,rand);
+	float naht = 1.0-smoothstep(0.0,0.04+aa,abs(rand));
+	float anteil = step(0.61,streckenkorn(id+3.7))*(1.0-smoothstep(0.14,0.55,aa));
+	float reparatur = anteil*((0.09+0.17*zufall.x)*flicken+0.31*naht*min(1.0,0.04/aa));
+	return grund * clamp(1.0+fein*1.57+alt*1.28,0.67,1.29)*(1.0-reparatur);
 }
 
 // Zwei aufeinanderfolgende Geraden der Holzhauser Straße. Die Markierung
@@ -67,13 +83,9 @@ vec3 strassenbelag(vec3 alt,vec2 p) {
 		return mix(alt,granit*(1.0-0.44*max(fuge.x,fuge.y)*nah),maske.g*0.87);
 	}
 	if (maske.r>0.02) {
-		vec2 richtung=p.x < -1010.0 ? normalize(vec2(0.48,0.88)) : normalize(vec2(0.75,-0.66));
-		vec2 m=vec2(dot(p,richtung),dot(p,vec2(-richtung.y,richtung.x)));
 		float korn=streckenkorn(floor(p*28.0))-0.5;
 		float fein=1.0-smoothstep(0.015,0.08,length(fwidth(p)));
-		float flick=sin(m.x*0.49+sin(m.y*0.34))*0.5+0.5;
-		float feld=smoothstep(0.42,0.49,flick)*smoothstep(0.68,0.77,cos(m.x*0.093+m.y*0.31));
-		return mix(alt,alt*(1.0+0.15*korn*fein-0.115*feld),maske.r);
+		return alt*(1.0+0.15*korn*fein*maske.r);
 	}
 	return alt;
 }

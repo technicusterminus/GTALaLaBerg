@@ -60,6 +60,8 @@ const ORTE := {
 }
 
 func stelle(sektor: Node3D, k: Vector2i) -> void:
+	if DisplayServer.get_name() != "headless":
+		preload("res://scripts/wohnzeilen.gd").new().stelle(sektor,k)
 	if k == Vector2i.ZERO and DisplayServer.get_name() != "headless":
 		preload("res://scripts/bergstrasse.gd").new().stelle(sektor)
 	if not ORTE.has(k) or DisplayServer.get_name()=="headless":
