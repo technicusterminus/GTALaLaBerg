@@ -33,6 +33,7 @@ class Kollisionsfeld extends RefCounted:
 	var ecken := PackedVector3Array()
 
 const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
+const Bordkanten := preload("res://scripts/bordkanten.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
 const FRONTORDNER := "res://strecke/strassenmodelle"
 var _bodenbestand: Dictionary
@@ -686,6 +687,8 @@ func _baue_sektor(d: Dictionary) -> void:
 				var netz := teil as MeshInstance3D
 				if netz.has_meta("abschnitt"):
 					var meta: Dictionary = e.abschnitte[netz.get_meta("abschnitt")]
+					if meta.n=="Bordstein_0":
+						netz.mesh = Bordkanten.aus_paket(id,netz.mesh)
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
 					netz.material_override = _material(meta.a,meta.c,hat_uv,k,String(meta.n).begins_with("LoD2_"))
 				else:
@@ -788,6 +791,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 		var meta: Dictionary = e["abschnitte"][i]
 		if indizes.is_empty() or a.has("im_block"):
 			continue  # Gebäudeflächen tragen weder Gras noch Fahrbahnpflanzen.
+		if im_spiel and meta.n=="Bordstein_0":
+			Bordkanten.schneide(id,felder)
 		var netz := ArrayMesh.new()
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var material := _material(meta["a"], meta["c"], a.has("uv"), k,

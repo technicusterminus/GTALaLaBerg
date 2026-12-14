@@ -1652,6 +1652,11 @@ def main() -> int:
                   "z": spawn["y"] / 100, "blick": spawn.get("blick", 0)},
         "sektoren": verzeichnis}, separators=(",", ":")))
 
+    # Erst die fertigen, bereits verbreiterten Asphaltflächen prüfen.
+    # Die Korrektur behält die Indizes der übrigen Importwerkzeuge bei.
+    import bordsteine as bordpruefung
+    bordpruefung.speichern(bordpruefung.pruefe(ZIEL), ZIEL.parent / "strecke" / "bordsteine.json")
+
     # Kleine Datensaetze unveraendert mitnehmen; die Skripte lesen sie aus res://daten.
     for datei in ("Orte/orte.json", "Fahrzeug/wagen.json",
                   "Story/drehbuch.json", "Story/missionen.json"):
