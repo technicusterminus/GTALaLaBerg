@@ -282,12 +282,15 @@ func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 ## Abblendlicht wie im Verkehr; mit Fahrer werfen zwei Scheinwerfer echtes Licht nach vorn.
 func _licht() -> void:
 	var an := Wetter.nachtwert > 0.3 and fahrer != null and modell != "fahrrad"
+	if _karosserie != null:
+		_karosserie.set_instance_shader_parameter("licht",1.0 if an else 0.0)
 	if an and _scheinwerfer.is_empty():
-		var seiten := [0.0] if Wagenmesh.ist_einspurig(modell) else [-0.6, 0.6]
+		var linse := Wagenmesh.linsenort(modell)
+		var seiten := [0.0] if Wagenmesh.ist_einspurig(modell) else [-linse.x,linse.x]
 		var vorn := Wagenmesh.masse(modell).x * 0.5
 		for x in seiten:
 			var l := SpotLight3D.new()
-			l.position = Vector3(x, 0.35, -vorn)
+			l.position = Vector3(x,linse.y+_huelle.position.y,-vorn)
 			l.rotation_degrees = Vector3(-6.0, 0.0, 0.0)
 			l.spot_range = 45.0
 			l.spot_angle = 32.0

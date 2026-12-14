@@ -25,6 +25,8 @@ void fragment() {
 		else if (teil == 7) { c = vec3(0.035, 0.035, 0.04); met = 0.1; rau = 0.6; } // Armaturen
 		else if (teil == 8) { c = innen_farbe * 0.8 + 0.03; met = 0.0; rau = 0.85; } // Verkleidung
 		else if (teil == 9) { c = vec3(0.085, 0.12, 0.15); met = 0.94; rau = 0.095; }
+		else if (teil == 10) { c = vec3(0.009,0.024,0.042); met = 0.0; rau = 0.27; }
+		else if (teil == 13) { c = vec3(0.22,0.23,0.24); met = 0.46; rau = 0.41; }
 		float f = mix(0.04 + 0.5 * pow(1.0 - nv, 5.0), 0.8, met);
 		// Die Bremsscheibe liegt tief im Felgenbett, abgeschattet von den Speichen.
 		if (teil == 2) {
@@ -35,6 +37,21 @@ void fragment() {
 		ROUGHNESS = rau;
 		SPECULAR = 0.6;
 		EMISSION = bild * f * spiegelung * mix(vec3(1.0), c, 0.5) * (1.0 - rau * 0.8);
+		if (teil == 11) {
+			vec2 p = UV*2.0-1.0;
+			float r = length(p);
+			float winkel = atan(p.x,-p.y);
+			float strich = smoothstep(0.63,0.91,cos(winkel*14.0))*step(0.69,r)*step(r,0.93)*step(abs(winkel),2.62);
+			float nadel = (1.0-smoothstep(0.026,0.062,abs(p.x-0.69*p.y)))*step(p.y,0.05)*step(r,0.76);
+			EMISSION = vec3(0.51,0.64,0.78)*(strich+0.36*step(abs(r-0.92),0.035))+vec3(1.0,0.12,0.018)*nadel;
+		} else if (teil == 12) {
+			vec2 p = UV-0.5;
+			vec2 linie = abs(fract(vec2(p.x*5.0+p.y,p.y*3.5-p.x))-0.5);
+			float gasse = 1.0-smoothstep(0.022,0.058,min(linie.x,linie.y));
+			float route = 1.0-smoothstep(0.012,0.028,abs(p.x-0.18*sin(p.y*6.0)-0.09*p.y));
+			EMISSION = vec3(0.013,0.037,0.065)+vec3(0.072,0.11,0.15)*gasse+vec3(0.035,0.42,0.69)*route;
+			EMISSION += vec3(1.0,0.39,0.06)*(1.0-smoothstep(0.025,0.044,length(p*vec2(1.6,1.0))));
+		}
 	} else if (glas) {
 		float f = 0.06 + 0.94 * pow(1.0 - nv, 4.0);
 		ALBEDO = vec3(0.012, 0.018, 0.024) * (1.0 - f);

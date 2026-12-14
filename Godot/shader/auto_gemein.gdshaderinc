@@ -6,7 +6,12 @@ uniform vec3 farbe = vec3(0.5);
 uniform bool lackiert = false;
 uniform bool instanziert = false;
 uniform bool glas = false;
-uniform bool kombi = false;
+uniform bool bus = false;
+uniform bool coupe = false;
+uniform vec2 linse;
+uniform vec3 optik = vec3(0.05,0.0,0.15);
+uniform vec4 fenster;
+uniform float gurt;
 uniform float rauheit : hint_range(0.0, 1.0) = 0.35;
 uniform float metall : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 leuchten = vec3(0.0);
@@ -92,7 +97,7 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	vec3 to = ansicht(tex_oben, maske_oben, vec2(u, lok.z / oben_breite + 0.5),
 			vec2(-1.0 / laenge, 1.0 / oben_breite), v.xz, v.y, mo, og);
 	// Von vorn gesehen liegt die rechte Wagenseite (+Z) links im Bild, von hinten rechts.
-	vec3 tf = ansicht(tex_front, maske_front, vec2(0.5 - lok.z / front_breite, 1.0 - lok.y / seite_hoehe),
+	vec3 tf = ansicht(tex_front, maske_front, vec2(0.5 - lok.z / (bus ? 2.14 : front_breite), 1.0 - lok.y / seite_hoehe),
 			vec2(-1.0 / front_breite, -1.0 / seite_hoehe), v.zy, v.x, mf, fg);
 	vec3 th = ansicht(tex_heck, maske_heck, vec2(0.5 + lok.z / heck_breite, 1.0 - lok.y / seite_hoehe),
 			vec2(1.0 / heck_breite, -1.0 / seite_hoehe), v.zy, v.x, mh, hg);
@@ -106,6 +111,18 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		wo *= wo;
 		wf *= wf;
 		wh *= wh;
+		// An der Haubenkante nicht ein zweites Mal die in der Draufsicht
+		// enthaltenen Lampen und Grillteile auf das Blech projizieren.
+		float nase = (1.0-smoothstep(0.08,0.19,u))*smoothstep(0.34,0.67,lnorm.y);
+		to = mix(to,vec3(0.52),nase);
+		mo = mix(mo,vec3(1.0,0.0,0.0),nase);
+		og *= 1.0-nase;
+		if (bus && u<0.14 && lok.y<gurt) {
+			float bug = 1.0-smoothstep(0.04,0.135,u);
+			wf = mix(wf,1.0,bug);
+			wo *= 1.0-bug;
+			ws *= 1.0-bug;
+		}
 	}
 	float wsum = max(ws + wo + wf + wh, 0.001);
 	vec3 tc = (ts * ws + to * wo + tf * wf + th * wh) / wsum;
@@ -115,10 +132,15 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	float lum = dot(tc, vec3(0.333));
 	float saett = max(max(tc.r, tc.g), tc.b) - min(min(tc.r, tc.g), tc.b);
 	float lack = smoothstep(0.3, 0.7, mk.r);
+	if (!ausschneiden && !coupe && lok.y<gurt) {
+		float falz = smoothstep(0.06,0.25,mk.r)*(1.0-mk.b)*ws/wsum;
+		lack = max(lack,falz);
+	}
 	// Helle Maskenreste direkt oberhalb der gezeichneten Griffmulden
 	// sollen keinen zweiten Metallgriff auf der Tuer vortaeuschen.
-	if (!ausschneiden && u>0.37 && u<0.82 && lok.y>seite_hoehe*0.44 && lok.y<seite_hoehe*0.63) {
-		lack = max(lack,smoothstep(0.08,0.32,mk.r)*ws/wsum);
+	if (!ausschneiden && u>0.23 && u<0.78 && lok.y<gurt && !coupe) {
+		float tuere = smoothstep(0.23,0.30,u)*(1.0-smoothstep(0.72,0.78,u));
+		lack = max(lack,tuere*ws/wsum*(1.0-mk.b));
 	}
 	glas_m = smoothstep(0.3, 0.7, mk.g);
 	float lampe = smoothstep(0.3, 0.7, mk.b);
@@ -131,11 +153,21 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 			* step(0.35 * tc.r, tc.g) * step(tc.g, 0.85 * tc.r);
 	float vorn = (wf + ws * step(u, 0.22)) / wsum;
 	float weiss = lampe * (1.0 - rot) * (1.0 - orange) * clamp(vorn * 1.5, 0.0, 1.0);
+	// Linse, Reflektorringe und Lichtleiter innerhalb der Lampenmaske.
+	vec2 d = vec2(abs(lok.z),lok.y)-linse;
+	float versatz = sign(d.x)*optik.y*0.5;
+	float radius = length(d-vec2(versatz,versatz*optik.z))/optik.x;
+	float kern = 1.0-smoothstep(0.33,0.76,radius);
+	float ring = 1.0-smoothstep(0.05,0.21,abs(radius-1.0));
+	float stab = 1.0-smoothstep(0.003,0.011,abs(d.y-optik.x*0.78-optik.z*d.x));
+	float lichtband = max(0.67*ring,stab);
 	float takt = step(0.5, fract(TIME * 1.5));
 	float seite_an = blinker > 1.5 ? 1.0 : step(0.5, blinker * sign(lok.z));
 	leucht = vec3(1.0, 0.04, 0.02) * rot * (0.35 + 3.0 * bremse)
 			+ vec3(1.0, 0.45, 0.05) * orange * seite_an * takt * 3.0 * step(0.5, abs(blinker))
-			+ vec3(1.0, 0.98, 0.94) * weiss * (0.085 + 1.865 * licht);
+			+ vec3(0.91,0.96,1.0)*weiss*(0.009+0.085*lichtband+licht*(0.08+3.3*kern+1.05*lichtband));
+	tc = mix(tc,vec3(0.08,0.107,0.13)+0.28*tc+vec3(0.17*ring+0.12*kern),weiss);
+	stoerung *= 1.0-0.83*weiss;
 	// Die Vorlagen enthalten bereits Studiolicht. Helle Stellen komprimieren,
 	// dabei dunkle Fugen und den Farbton der einzelnen Wagen erhalten.
 	vec3 lackton = lack_farbe * clamp(lum / 0.62, 0.0, 1.3);
@@ -146,31 +178,36 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		lackton = mix(lackton,vec3(0.107,0.091,0.078),0.13*flanke);
 		lackton *= 1.0 - 0.30 * flanke;
 	}
-	// Scheinwerfer- und Rueckleuchtenglas: klar, Innenleben heller (nicht getoent).
-	// Beim Kombi liegt die Glasmaske der Seitenaufnahme oberhalb des
-	// Fensterrahmens. Die lackierte Schulter folgt der echten Guertellinie.
-	if (kombi && abs(lok.z)>0.24*oben_breite) {
+	vec3 lackbild = mix(tc,lackton,lack);
+	// Modellabhaengiger Fensterausschnitt. Schulter und Dachkante nutzen
+	// dieselbe Linie fuer Lack, Dichtung und Durchsicht.
+	if (!ausschneiden && abs(lok.z)>0.24*oben_breite) {
 		float y = lok.y/seite_hoehe;
-		float seite = smoothstep(0.255,0.34,u)*(1.0-smoothstep(0.845,0.925,u));
+		float unten = (gurt+0.008)/seite_hoehe;
+		float links = fenster.x+0.011;
+		float rechts = fenster.w-0.01;
+		float seite = smoothstep(links-0.094,links,u)*(1.0-smoothstep(rechts,rechts+0.06,u));
+		if (bus) { seite *= 1.0-smoothstep(0.88,0.955,u); }
 		float aussen = seite*smoothstep(0.24,0.36,abs(lok.z)/oben_breite);
-		float obere_kante = min(0.922-0.53*abs(u-0.61)*abs(u-0.61),
-				min(0.715+1.51*(u-0.342),0.715+1.95*(0.869-u)));
-		float feld = smoothstep(0.718,0.734,y)*(1.0-smoothstep(obere_kante-0.012,obere_kante,y));
-		float saeule = max(1.0-smoothstep(0.009,0.016,abs(u-0.55)),
-				1.0-smoothstep(0.006,0.012,abs(u-0.735+0.086*(y-0.72))));
-		float scheibe = feld*(1.0-saeule);
-		float rahmen = smoothstep(0.705,0.717,y)*(1.0-smoothstep(obere_kante,obere_kante+0.015,y));
-		float deckung = aussen*smoothstep(0.59,0.64,y);
-		// Glas, Dichtung und Blech bleiben voneinander getrennt, auch
-		// wenn die Dachprojektion auf schraegen Flaechen mitmischt.
-		vec3 blech = lack_farbe*(0.46+0.39*lack_farbe)*(0.73+0.15*smoothstep(0.62,0.70,y));
-		vec3 rand = mix(blech,vec3(0.014,0.018,0.021),rahmen);
-		glas_m = mix(glas_m,scheibe,deckung);
+		float dach = (bus ? 0.80 : 0.911)-0.52*(u-0.61)*(u-0.61);
+		float vorne = (u-links)/max(0.045,fenster.y-links);
+		float hinten = (rechts-u)/(coupe ? 0.151 : (bus ? 0.025 : 0.088));
+		float oben = min(dach,unten+(dach-unten)*min(vorne,hinten));
+		float feld = smoothstep(unten,unten+0.014,y)*(1.0-smoothstep(oben-0.012,oben,y));
+		float steg = bus ? 0.338 : (coupe ? 0.62 : 0.55);
+		float saeule = 1.0-smoothstep(0.009,0.016,abs(u-steg));
+		if (!coupe) {
+			saeule = max(saeule,1.0-smoothstep(0.006,0.012,abs(u-0.735+0.086*(y-unten))));
+		}
+		float rahmen = smoothstep(unten-0.014,unten,y)*(1.0-smoothstep(oben,oben+0.015,y));
+		float deckung = aussen*smoothstep(unten-0.095,unten-0.046,y);
+		vec3 blech = lack_farbe*(0.46+0.39*lack_farbe)*(0.73+0.15*smoothstep(unten-0.09,unten,y));
+		glas_m = mix(glas_m,feld*(1.0-saeule),deckung);
 		chrom *= 1.0-deckung;
 		stoerung *= 1.0-deckung;
-		return mix(mix(tc * (1.0 - 0.53 * weiss * (1.0 - licht)),lackton,lack),rand,deckung);
+		lackbild = mix(lackbild,mix(blech,vec3(0.014,0.018,0.021),rahmen),deckung);
 	}
-	return mix(tc * (1.0 - 0.53 * weiss * (1.0 - licht)), lackton, lack);
+	return lackbild;
 }
 
 // Gespiegelte Umgebung fuer Klarlack, Chrom und Glas (der Compatibility-Renderer hat keine

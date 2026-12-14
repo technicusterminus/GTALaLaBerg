@@ -642,12 +642,9 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 			var b1: Vector3 = gitter[i + 1][j2]
 			for tri in [[a0, b0, a1], [a1, b0, b1]]:
 				for v: Vector3 in tri:
-					var ecke := v
-					if eingesetzt:
-						# 1,5 cm nach innen: am Rand bleibt eine dunkle Fuge wie eine Dichtung.
-						var mitte := Vector3(v.x, schwelle + (float(dach[i]) - schwelle) * 0.45, 0.0)
-						ecke -= (v - mitte).normalized() * 0.015
-					ziel.add_vertex(ecke)
+					# Gemeinsame Naht von Lack und Glas. Separate Verschiebungen
+					# pro Dreieck erzeugten Lichtspalte an den Scheiben.
+					ziel.add_vertex(v)
 	# Bug und Heck schliessen: Faecher zum Mittelpunkt.
 	for ende in [0, n - 1]:
 		var ring: PackedVector3Array = gitter[ende]
@@ -805,6 +802,15 @@ static func _rohr(st: SurfaceTool, a: Vector3, b: Vector3, radius: float, teil: 
 ## Innenraum hinter den Scheiben: Verkleidung und Himmel (Innenseite des Glashauses), Boden,
 ## Armaturenbrett, Lenkrad (links), Sitze mit Lehnen und Kopfstuetzen; Sportler zwei Sitze,
 ## der Bus mehrere Reihen. Eine Flaeche mit dem Radmaterial (Teil in UV2).
+static func _anzeige(st: SurfaceTool, ort: Vector3, groesse: Vector2, teil: int) -> void:
+	# Blick vom Fahrer nach vorne (+X).
+	for uv: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+		st.set_uv(uv)
+		st.set_uv2(Vector2(teil,0))
+		st.add_vertex(ort+Vector3(0,(0.5-uv.y)*groesse.y,(uv.x-0.5)*groesse.x))
+	st.set_uv(Vector2.ZERO)
+
+
 static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe: Array,
 		dach: Array, gitter: Array) -> void:
 	var laenge: float = p["laenge"]
@@ -816,6 +822,7 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(-1)
+	st.set_uv(Vector2.ZERO)
 	var x_vorn := (0.5 - float(wind[0])) * laenge
 	var x_hinten := (0.5 - float(heck[1])) * laenge
 	var i_mitte := clampi(roundi((float(wind[1]) + float(heck[0])) * 0.5 * (n - 1)), 0, n - 1)
@@ -844,6 +851,9 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			var j2 := (j + 1) % RING
 			var mitte_q := (ra[j] + ra[j2] + rb[j] + rb[j2]) * 0.25
 			var achse := Vector3(mitte_q.x, boden + (float(dach[i]) - boden) * 0.45, 0.0)
+			# Freier Durchblick statt eines geschlossenen Innenkastens.
+			if halb >= 6 and (halb < 8 or i < int(float(wind[1])*n) or i >= int(float(heck[0])*n)):
+				continue
 			var teil := 6 if halb >= 8 else 8
 			_viereck(st, ra[j], rb[j], rb[j2], ra[j2], achse - mitte_q, teil)
 	for ende in [i0, i1]:
@@ -853,26 +863,79 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			mitte_w += v
 		mitte_w /= ring.size()
 		var nach_innen := Vector3(-1.0 if ende == i0 else 1.0, 0.0, 0.0)
+		for k in ring.size():
+			ring[k].y = minf(gurt-0.04,ring[k].y)
+		mitte_w.y = minf(mitte_w.y,gurt-0.04)
 		for j in RING:
 			_dreieck(st, ring[j], ring[(j + 1) % RING], mitte_w, nach_innen, 8)
 	# Boden
 	_viereck(st, Vector3(x_vorn, boden, -b), Vector3(x_vorn, boden, b),
 			Vector3(x_hinten, boden, b), Vector3(x_hinten, boden, -b), Vector3.UP, 7)
 	# Armaturenbrett unter der Windschutzscheibe, Mittelkonsole.
+	# Die Dachholme folgen der Neigung der beiden Fensterenden.
+	var dachstart := clampi(int(float(wind[1])*n),i0+1,i1-1)
+	var dachende := clampi(int(float(heck[0])*n),dachstart+1,i1)
+	for paar in [[i0,dachstart],[i1,dachende]]:
+		var unten: int = paar[0]
+		var oben: int = paar[1]
+		for seite in [-1.0,1.0]:
+			var a := Vector3((0.5-float(unten)/(n-1))*laenge,gurt-0.02,seite*(halbringe[unten][6].x-0.064))
+			# Exakter Anschluss an die Innenkante des Dachhimmels.
+			var himmel: PackedVector3Array = innen_ring.call(oben)
+			var bogen := himmel[8 if seite>0 else 10]
+			var richtung := bogen-a
+			var basis := Basis.looking_at(richtung.normalized(),Vector3.UP)
+			_quader(st,Transform3D(basis,(a+bogen)*0.5),Vector3(0.066,0.061,richtung.length()+0.028),8)
+	var dachrand: PackedVector3Array = innen_ring.call(dachstart)
+	var halter := dachrand[9]
+	_quader(st,Transform3D(Basis(),halter-Vector3.UP*0.048),Vector3(0.024,0.101,0.026),7)
+	var spiegel := halter-Vector3.UP*0.109
+	_quader(st,Transform3D(Basis(),spiegel),Vector3(0.034,0.081,0.235),7)
+	_quader(st,Transform3D(Basis(),spiegel-Vector3.RIGHT*0.018),Vector3(0.006,0.063,0.214),9)
 	var x_brett := x_vorn - 0.28
 	_quader(st, Transform3D(Basis(), Vector3(x_brett, gurt - 0.08, 0.0)),
 			Vector3(0.42, 0.20, b * 1.9), 7)
 	_quader(st, Transform3D(Basis(), Vector3(x_brett - 0.45, boden + 0.15, 0.0)),
 			Vector3(0.6, 0.22, 0.2), 7)
-	# Lenkrad links (Fahrerseite -Z): Kranz aus acht Stuecken, schraeg zum Fahrer.
-	var zentrum := Vector3(x_brett - 0.32, gurt + 0.02, -b * 0.45)
-	var schraeg := Basis(Vector3.BACK, 0.45)
-	for k in 10:
-		var w := TAU * float(k) / 10.0
-		var ort := zentrum + schraeg * Vector3(0.0, sin(w) * 0.17, cos(w) * 0.17)
-		_quader(st, Transform3D(schraeg * Basis(Vector3.RIGHT, -w), ort),
-				Vector3(0.035, 0.035, 0.11), 7)
-	_quader(st, Transform3D(schraeg, zentrum), Vector3(0.05, 0.08, 0.08), 7)
+	# Instrumentenhaube, eingefasstes Display, Duesen, Schaltknauf.
+	var front := x_brett-0.213
+	# Bodenanschluss der Mittelkonsole und durchgehende Tuerauflagen.
+	var sockel := maxf(0.12,gurt-boden-0.28)
+	_quader(st,Transform3D(Basis(),Vector3(front+0.016,boden+sockel*0.5,0.026)),Vector3(0.185,sockel,0.279),7)
+	for s in [-1.0,1.0]:
+		var auflage := Vector3(x_vorn-0.85,gurt-0.225,b*s*0.91)
+		_quader(st,Transform3D(Basis(),auflage),Vector3(0.615,0.075,0.124),7)
+		_quader(st,Transform3D(Basis(),auflage+Vector3(0.095,0.098,0.0)),Vector3(0.128,0.022,0.052),13)
+	var fahrer := -b*0.45
+	_quader(st,Transform3D(Basis(),Vector3(front+0.053,gurt+0.041,fahrer)),Vector3(0.15,0.104,0.39),7)
+	_quader(st,Transform3D(Basis(),Vector3(front+0.09,gurt-0.202,0)),Vector3(0.21,0.18,b*1.82),7)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.012,gurt-0.143,0)),Vector3(0.018,0.012,b*1.82),13)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.23,0.026)),Vector3(0.064,0.275,0.30),7)
+	for z: float in [fahrer-0.077,fahrer+0.077]:
+		_quader(st,Transform3D(Basis(),Vector3(front-0.023,gurt+0.018,z)),Vector3(0.012,0.108,0.119),10)
+		_anzeige(st,Vector3(front-0.031,gurt+0.018,z),Vector2(0.108,0.108),11)
+	_quader(st,Transform3D(Basis(),Vector3(front,gurt-0.056,0)),Vector3(0.05,0.205,0.304),7)
+	_anzeige(st,Vector3(front-0.029,gurt-0.056,0),Vector2(0.267,0.165),12)
+	for i in 5:
+		_quader(st,Transform3D(Basis(),Vector3(front-0.053,gurt-0.19,0.026+(i-2)*0.048)),Vector3(0.017,0.021,0.038),13)
+	for z: float in [-b*0.78,b*0.78,0.27]:
+		for k in 3:
+			_quader(st,Transform3D(Basis(),Vector3(front-0.004,gurt-0.046-k*0.021,z)),Vector3(0.016,0.008,0.119),13)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.295,0)),Vector3(0.043,0.13,0.039),13)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.37,0)),Vector3(0.076,0.057,0.068),7)
+	# Geschlossener Lenkradkranz mit drei Speichen und Lenksaeule.
+	var zentrum := Vector3(front-0.222,gurt-0.061,fahrer)
+	var schraeg := Basis(Vector3.BACK,0.29)
+	var lenker := Transform3D(schraeg,zentrum)
+	for k in 24:
+		var w := TAU*float(k)/24.0
+		var ort := lenker*Vector3(0.0,sin(w)*0.164,cos(w)*0.164)
+		_quader(st,Transform3D(schraeg*Basis(Vector3.RIGHT,-w),ort),Vector3(0.031,0.045,0.029),7)
+	for w: float in [-0.17,PI+0.17,-PI/2]:
+		var speiche := lenker*Transform3D(Basis(Vector3.RIGHT,-w),Vector3(0,sin(w)*0.105,cos(w)*0.105))
+		_quader(st,speiche,Vector3(0.023,0.035,0.115),13)
+	_quader(st,lenker,Vector3(0.076,0.095,0.135),7)
+	_quader(st,Transform3D(Basis(),zentrum+Vector3.RIGHT*0.117),Vector3(0.234,0.067,0.069),7)
 	# Sitze: Hoehe nach dem Platz unter dem Dach ueber der Reihe (Kopfstuetzen sollen nicht
 	# durch eine schraege Heckscheibe stossen).
 	var dach_bei := func(x: float) -> float:
@@ -901,7 +964,12 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			var y0 := boden + 0.25 * platz
 			_quader(st, Transform3D(Basis(), Vector3(x_sitz, y0, z)),
 					Vector3(0.5, 0.12, breite), 5)
-			var lehne := Basis(Vector3.BACK, 0.25)
+			var lehne := Basis(Vector3.BACK,0.22)
+			if r == 0:
+				for seite in [-1.0,1.0]:
+					var rand: float = z+seite*(breite*0.43)
+					_quader(st,Transform3D(lehne,Vector3(x_sitz-0.249,y0+0.31*platz,rand)),Vector3(0.136,0.54*platz,0.082),8)
+					_quader(st,Transform3D(lehne,Vector3(x_sitz-0.38,y0+0.632*platz,z+seite*0.064)),Vector3(0.015,0.125,0.015),13)
 			_quader(st, Transform3D(lehne, Vector3(x_sitz - 0.3, y0 + 0.33 * platz, z)),
 					Vector3(0.12, 0.62 * platz, breite), 5)
 			_quader(st, Transform3D(lehne, Vector3(x_sitz - 0.39, y0 + 0.72 * platz, z)),
@@ -910,6 +978,19 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 
 
 ## Hat die Linienzeichnung (Texturen aus Tools/baue_auto_profil.py), liegt sie auf dem Lack.
+# Abstand zur Laengsachse und Hoehe der Projektoren in der Frontaufnahme.
+static func linsenort(modell: String) -> Vector2:
+	match modell:
+		"klein": return Vector2(0.64,0.73)
+		"limousine": return Vector2(0.66,0.68)
+		"kombi": return Vector2(0.69,0.71)
+		"bus": return Vector2(0.71,1.29)
+		"sport": return Vector2(0.72,0.70)
+		"renn": return Vector2(0.65,0.53)
+		"super": return Vector2(0.71,0.67)
+	return Vector2(0.0,0.68)
+
+
 static func _zeichnung_zuweisen(m: ShaderMaterial, p: Dictionary, modell: String) -> void:
 	for ansicht in ["seite", "oben", "front", "heck"]:
 		if _textur(modell, ansicht) == null:
@@ -921,7 +1002,26 @@ static func _zeichnung_zuweisen(m: ShaderMaterial, p: Dictionary, modell: String
 	m.set_shader_parameter("heck_breite", p.get("heck_breite", 2.08))
 	m.set_shader_parameter("laenge", p["laenge"])
 	m.set_shader_parameter("seite_hoehe", p.get("seite_hoehe", 1.59))
-	m.set_shader_parameter("kombi", modell == "kombi")
+	m.set_shader_parameter("linse",linsenort(modell))
+	# Linsenradius, Abstand der Doppelprojektoren und Steigung der Lichtleiste.
+	var optik: Vector3 = {
+		"klein":Vector3(0.057,0.0,0.16),
+		"limousine":Vector3(0.036,0.096,0.17),
+		"kombi":Vector3(0.044,0.0,0.10),
+		"bus":Vector3(0.068,0.0,0.32),
+		"sport":Vector3(0.033,0.088,0.21),
+		"renn":Vector3(0.031,0.084,0.13),
+		"super":Vector3(0.027,0.0,0.39)
+	}.get(modell,Vector3(0.05,0.0,0.15))
+	m.set_shader_parameter("optik",optik)
+	if not p.get("einspurig",false):
+		var seite: Array = p["seitenfenster"]
+		var wind: Array = p["windschutz"]
+		var heck: Array = p["heckscheibe"]
+		m.set_shader_parameter("fenster",Vector4(seite[0],wind[1],heck[0],seite[1]))
+		m.set_shader_parameter("gurt",p["gurt"])
+		m.set_shader_parameter("bus",modell=="bus")
+		m.set_shader_parameter("coupe",modell in ["sport","renn","super"])
 	m.set_shader_parameter("oben_breite", p.get("oben_breite", 1.94))
 	m.set_shader_parameter("detail_an", true)
 
