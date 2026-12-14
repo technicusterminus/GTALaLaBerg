@@ -184,15 +184,21 @@ static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	_drehflaeche(st, Vector2(0.60 * fg * r, -0.2 * h * s), Vector2(0.0, -0.2 * h * s), 24,
 			TEIL_INNEN, 2, s)
 	# Speichen: Sportler zehn schmale, sonst fuenf breite; vorn gewoelbt (Nabe steht vor).
-	var anzahl := 10 if modell in ["sport", "super", "renn"] else 5
-	var breit_innen := 0.20 if anzahl == 5 else 0.085
-	var breit_aussen := 0.15 if anzahl == 5 else 0.06
+	var anzahl := 5
+	match modell:
+		"bus": anzahl = 8
+		"kombi": anzahl = 6
+		"limousine", "sport", "super", "renn": anzahl = 10
+	var breit_innen := 0.96 / float(anzahl)
+	var breit_aussen := (0.52 if modell != "bus" else 1.02) / float(anzahl)
 	for k in anzahl:
 		var w := TAU * float(k) / anzahl
+		if modell in ["limousine","super"]:
+			w += 0.145 if k % 2 == 0 else -0.145
 		var innen := 0.14 * fg * r
 		var aussen := 0.615 * fg * r
-		var z_innen := 0.88 * h * s
-		var z_aussen := 0.80 * h * s
+		var z_innen := 0.86 * h * s
+		var z_aussen := 0.91 * h * s
 		var tief := -0.05 * s
 		var e := [
 			_polar(innen, w - breit_innen, z_innen), _polar(innen, w + breit_innen, z_innen),
@@ -551,9 +557,31 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		var bogen := float(p["raeder"][0]["r"]) * 2.0 + 0.06
 		for l: Vector2 in laeufe:
 			var dx := absf(x - l.x)
-			if dx < l.y:
-				bogen = l.y / 1.12 + sqrt(l.y * l.y - dx * dx)
-		var hp := _halbring(dach[i], maxf(breiten[i], 0.25), schwelle, gurt, bogen)
+			# Auch der letzte Schnitt am Radlauf muss unten am Bogen
+			# enden. Sonst springt die Kante wieder auf die volle Reifenhoehe.
+			if dx <= l.y + 0.5 * laenge / float(n - 1):
+				bogen = l.y / 1.12 + sqrt(maxf(0.0, l.y * l.y - dx * dx))
+		# Den Umriss der Vorlage an der Schulter halten, darunter das Blech
+		# einziehen. Die Woelbung der Radhaeuser folgt den echten Achsen.
+		var sport := modell in ["sport","renn","super"]
+		var breite := maxf(breiten[i],0.25)
+		var muskel := 0.0
+		for rad: Vector2 in laeufe:
+			muskel = maxf(muskel, 1.0-smoothstep(rad.y*0.64,rad.y*1.78,absf(x-rad.x)))
+		var hp := _halbring(dach[i], breite, schwelle, gurt, bogen)
+		var auszug := (0.039 if sport else 0.022) * muskel
+		hp[2].x += auszug - 0.028
+		hp[3].x += auszug
+		hp[4].x += 0.013
+		hp[5].x += 0.015
+		if float(dach[i]) > gurt + 0.12:
+			var einzug := 0.062 if sport else (-0.066 if modell == "bus" else 0.018)
+			hp[7].x -= einzug
+			hp[8].x -= einzug
+			hp[8].y -= 0.023
+		elif u < 0.31 and modell != "bus":
+			# Lichtkante entlang der Haube, nach vorne weich auslaufend.
+			hp[7].y += 0.026*smoothstep(0.0,0.11,u)*(1.0-smoothstep(0.21,0.31,u))
 		halbringe.append(hp)
 		var ring := PackedVector3Array()
 		for k in 10:
@@ -583,6 +611,15 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		var im_radlauf := false
 		for l: Vector2 in laeufe:
 			im_radlauf = im_radlauf or absf(xm - l.x) < l.y
+		if im_radlauf and not ferne:
+			# Dunkler Falz am Kotfluegel, direkt am Blech entlang.
+			# Mit dem Unterbau gebuendelt, kein eigener Zeichenaufruf.
+			for punkt in [3, RING - 3]:
+				var a: Vector3 = gitter[i][punkt]
+				var b: Vector3 = gitter[i+1][punkt]
+				var seite_rad := Vector3.BACK * signf(a.z)
+				var lippe := seite_rad * 0.009 + Vector3.DOWN * 0.019
+				_viereck(unterbau,a,b,b+lippe,a+lippe,seite_rad,-1)
 		for j in RING:
 			var halb := j if j <= 8 else 17 - j
 			var ziel := lackflaeche
@@ -611,15 +648,6 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 						var mitte := Vector3(v.x, schwelle + (float(dach[i]) - schwelle) * 0.45, 0.0)
 						ecke -= (v - mitte).normalized() * 0.015
 					ziel.add_vertex(ecke)
-	# Aussenspiegel auf dem Lack: die Textur der Seitenansicht zeigt dort den gezeichneten
-	# Spiegel (Gehaeuse mit Fuss, von Hand, damit das Format der Lackflaeche bleibt).
-	for s in [1.0, -1.0]:
-		var w: float = halbringe[roundi(0.34 * (n - 1))][3].x
-		var ort := Vector3(laenge * 0.16, gurt + 0.04, s * (w + 0.07))
-		_quader(lackflaeche, Transform3D(Basis(Vector3.UP, s * 0.12), ort),
-				Vector3(0.10, 0.09, 0.13), -1)
-		_quader(lackflaeche, Transform3D(Basis(), ort + Vector3(0.02, -0.04, -s * 0.07)),
-				Vector3(0.05, 0.03, 0.06), -1)
 	# Bug und Heck schliessen: Faecher zum Mittelpunkt.
 	for ende in [0, n - 1]:
 		var ring: PackedVector3Array = gitter[ende]
@@ -893,6 +921,7 @@ static func _zeichnung_zuweisen(m: ShaderMaterial, p: Dictionary, modell: String
 	m.set_shader_parameter("heck_breite", p.get("heck_breite", 2.08))
 	m.set_shader_parameter("laenge", p["laenge"])
 	m.set_shader_parameter("seite_hoehe", p.get("seite_hoehe", 1.59))
+	m.set_shader_parameter("kombi", modell == "kombi")
 	m.set_shader_parameter("oben_breite", p.get("oben_breite", 1.94))
 	m.set_shader_parameter("detail_an", true)
 
@@ -941,15 +970,75 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 				for v: Vector3 in tri:
 					schalen.set_uv2(Vector2.ZERO)   # gleiches Format wie die Spiegel (_quader)
 					schalen.add_vertex(v)
-	# Aussenspiegel: Gehaeuse auf einem Fuss (append_from wuerde die Ecken der Schale
-	# verwerfen, weil die Formate verschieden sind; deshalb von Hand).
-	for s in [1.0, -1.0]:
-		var w: float = halbringe[roundi(0.34 * (n - 1))][2].x
-		var ort := Vector3(laenge * 0.16, p["gurt"] + 0.04, s * (w + 0.05))
-		_quader(schalen, Transform3D(Basis(Vector3.UP, s * 0.12), ort),
-				Vector3(0.09, 0.08, 0.15), 0)
-		_quader(schalen, Transform3D(Basis(), ort + Vector3(0.02, -0.05, -s * 0.05)),
-				Vector3(0.04, 0.03, 0.06), 0)
+	# Anbauteile teilen die Oberflaeche der Radhaeuser. Die UV2-Kennung
+	# trennt Metall, Dichtung und Spiegelglas ohne neue Zeichenaufrufe.
+	var fenster: Array = p["seitenfenster"]
+	var spiegel_u := float(fenster[0])+0.023
+	var sp := roundi(spiegel_u*(n-1))
+	var hoehe: float = p["gurt"]
+	# Mittelpunkte in der Seitenvorlage (u von vorne, v von unten).
+	var griffe: Array = {
+		"klein":[Vector2(0.542,0.57),Vector2(0.754,0.591)],
+		"kombi":[Vector2(0.501,0.50),Vector2(0.703,0.514)],
+		"limousine":[Vector2(0.507,0.54),Vector2(0.710,0.579)],
+		"sport":[Vector2(0.577,0.583)]
+	}.get(modell,[])
+	for s in [1.0,-1.0]:
+		var seitlich := Vector3.BACK * float(s)
+		var fuss: Vector3 = Vector3((0.5-spiegel_u)*laenge,hoehe-0.07,0)+seitlich*halbringe[sp][5].x
+		var spiegel := fuss+seitlich*0.13+Vector3(-0.05,0.052,0)
+		var dreh := Basis(Vector3.UP,s*0.25)
+		_quader(schalen,Transform3D(Basis(Vector3.RIGHT,-s*0.46),fuss+seitlich*0.056),
+				Vector3(0.078,0.044,0.188),7)
+		# Abgerundete, nach vorn verjuengte Kappe mit zurueckgesetztem Glas.
+		var t := Transform3D(dreh,spiegel)
+		var kontur := [Vector2(-0.080,-0.047),Vector2(0.064,-0.047),Vector2(0.096,-0.027),
+				Vector2(0.098,0.019),Vector2(0.065,0.051),Vector2(-0.051,0.057),
+				Vector2(-0.092,0.031),Vector2(-0.098,-0.021)]
+		for k in kontur.size():
+			var a: Vector2 = kontur[k]
+			var b: Vector2 = kontur[(k+1)%kontur.size()]
+			var va := Vector3(0,a.y,a.x)
+			var vb := Vector3(0,b.y,b.x)
+			var na := t * (va+Vector3.LEFT*0.046)
+			var nb := t * (vb+Vector3.LEFT*0.046)
+			var ga := t * (va*0.82+Vector3.LEFT*0.041)
+			var gb := t * (vb*0.82+Vector3.LEFT*0.041)
+			var vorn := Vector3.RIGHT*0.041
+			var fa := t * (va*0.74+vorn)
+			var fb := t * (vb*0.74+vorn)
+			_viereck(schalen,na,nb,fb,fa,dreh*(va+vb),7)
+			_dreieck(schalen,fa,fb,t*(vorn*1.55),dreh.x,7)
+			_viereck(schalen,na,nb,gb,ga,-dreh.x,7)
+			_dreieck(schalen,ga,gb,t*(-vorn),-dreh.x,9)
+		for griff: Vector2 in griffe:
+			var j := roundi(griff.x*(n-1))
+			var y := griff.y*float(p["seite_hoehe"])
+			var ort: Vector3 = Vector3((0.5-griff.x)*laenge,y,0)+seitlich*halbringe[j][3].x
+			_quader(schalen,Transform3D(Basis(),ort),Vector3(0.198,0.046,0.043),7)
+			_quader(schalen,Transform3D(Basis(),ort+seitlich*0.021+Vector3.UP*0.007),
+					Vector3(0.164,0.027,0.032),TEIL_FELGE)
+		# Schweller zwischen den Reifen, unmittelbar unter der Tuerhaut.
+		var vorn: Dictionary = p["raeder"][0]
+		var hinten: Dictionary = p["raeder"][1]
+		var start := (0.5-float(vorn["u"]))*laenge-1.15*float(vorn["r"])
+		var ende := (0.5-float(hinten["u"]))*laenge+1.15*float(hinten["r"])
+		var leiste: Vector3 = Vector3((start+ende)*0.5,float(p["schwelle"])+0.072,0)
+		leiste += seitlich*(halbringe[n/2][2].x-0.024)
+		_quader(schalen, Transform3D(Basis(),leiste),Vector3(start-ende,0.066,0.092),7)
+		if modell == "kombi":
+			# Dachreling mit drei Fuessen, der Dachlinie folgend.
+			var alt := Vector3.ZERO
+			for k in 7:
+				var j := roundi((0.47+0.35*k/6.0)*(n-1))
+				var punkt: Vector3 = Vector3((0.5-float(j)/(n-1))*laenge,halbringe[j][8].y+0.07,0)+seitlich*0.55
+				if k%3 == 0:
+					_quader(schalen,Transform3D(Basis(),punkt-Vector3.UP*0.047),Vector3(0.104,0.096,0.05),7)
+				if k>0:
+					var achse := alt-punkt
+					_quader(schalen,Transform3D(Basis(Vector3.BACK,atan2(achse.y,achse.x)),(alt+punkt)*0.5),
+							Vector3(achse.length()+0.004,0.036,0.045),TEIL_FELGE)
+				alt = punkt
 	if p.has("fluegel"):
 		var f: Dictionary = p["fluegel"]
 		var x0: float = (0.5 - float(f["u"][0])) * laenge
@@ -969,7 +1058,7 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 			anbau.append_from(_kasten(Vector3(0.06, hoch - unter + 0.04, 0.015)), 0,
 					Transform3D(Basis(), Vector3(xm + 0.05, (hoch + unter) * 0.5, s * halb_b * 0.4)))
 	# Radhausschalen und Spiegel teilen sich eine dunkle Flaeche (ein Zeichenaufruf weniger).
-	_anfuegen(netz, schalen, _material(Color(0.014, 0.014, 0.016), false, false, false, 0.8))
+	_anfuegen(netz, schalen, _radmaterial(modell))
 	if p.has("fluegel"):
 		_anfuegen(netz, anbau, _material(Color(0.03, 0.03, 0.035), false, false, false, 0.35, 0.2))
 	if not mit_raedern:

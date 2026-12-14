@@ -481,13 +481,20 @@ void fragment() {
 			(ton < 0.42 ? vec3(0.39,0.52,0.47) :
 			(ton < 0.60 ? vec3(0.82,0.59,0.31) :
 			(ton < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
-		float individuell = (1.0-max(rathaus,turm))*mix(0.06,0.42,altstadt);
+		float individuell = (1.0-max(rathaus,turm))*mix(0.15,0.42,altstadt);
 		c = mix(c,kalk,individuell);
-		float putz = rauschen(vec2(u, welt.y) * 0.9);
-		c *= 0.86 + 0.18 * putz;
-		// Korn aus der Putzaufnahme, in Metern auf die Wand projiziert.
-		float korn = texture(detail_putz, vec2(u,welt.y) * 0.74).r;
-		c *= 0.95 + 0.45 * (korn-0.82);
+		// Kalklasur, Scheibenputz und feiner Reibeputz. Die Aufnahme ist
+		// sehr hell (Mittelwert 236/255, Streuung nur 2.6/255).
+		float grob = fract(ton*3.71);
+		vec2 meter = vec2(u,welt.y);
+		float putz = rauschen(meter * 0.9);
+		float kalkwolke = rauschen(meter*0.235 + ton*17.0);
+		float korn = texture(detail_putz, meter * mix(0.85,0.38,grob)).r;
+		float relief = clamp((korn-0.925)*38.0,-2.5,2.5);
+		float nahe_wand = 1.0-smoothstep(14.0,58.0,abstand);
+		float tiefe = mix(0.024,0.064,grob)*nahe_wand;
+		vec2 gefaelle = vec2(dFdx(relief),dFdy(relief));
+		c *= 0.92 + 0.19*(putz-0.5) + 0.14*(kalkwolke-0.5) + relief*tiefe;
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
 		c *= 1.0 - 0.10 * smoothstep(0.55, 0.85, laeufe);
 
@@ -584,7 +591,15 @@ void fragment() {
 		float kante = kasten(f,vec2(-1.0,0.043),vec2(2.0,0.065),aa);
 		float sturz = kasten(f,vec2(fa.x-0.087,fb.y+0.028),vec2(fb.x+0.087,fb.y+0.066),aa);
 		float stuckanteil = (1.0-zu_fein)*max(altstadt,step(0.73,hausart))*(1.0-max(turm,rathaus));
-		wand *= 1.0 - 0.12 * regen - 0.29*kante*stuckanteil;
+		// Abtropfspuren beginnen an den beiden Enden der Fensterbank.
+		float unter_bank = (fa.y-f.y)*3.25;
+		float tropfen = abs(abs(f.x-0.5)-bx)*achse;
+		float spur = (1.0-smoothstep(0.018,0.115+aa.x*achse,tropfen))*step(0.0,unter_bank)
+				*(1.0-smoothstep(0.0,0.28+0.55*laeufe,unter_bank));
+		wand *= 1.0 - 0.13 * regen - 0.22*spur*nahe_wand - 0.29*kante*stuckanteil;
+		// Ableitungen liegen im Bildraum. Scheiben und Profile bleiben glatt.
+		vec3 versatz_putz = vec3(gefaelle,0.0)*tiefe*(1.0-max(oeffnung,fasche));
+		n = normalize(n - versatz_putz + n*dot(n,versatz_putz));
 		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
 		// Schmale Natursteinrahmen, helle Kalkfaschen oder getönter Reibeputz.
@@ -637,8 +652,8 @@ void fragment() {
 		float anteil_fenster = (fb.x - fa.x) * (fb.y - fa.y);
 		vec3 mittel = mix(mix(c, vec3(0.74, 0.72, 0.68), 0.12), vec3(0.08, 0.085, 0.09), anteil_fenster * 0.8);
 		c = mix(mix(c, mittel, zu_fein), wand, nah);
-		rau = mix(rau, 0.06, glas * nah);
-		spek = mix(spek, 0.95, glas * nah);
+		rau = mix(rau, 0.19, glas * nah);
+		spek = mix(spek, 0.44, glas * nah);
 		// Nachts brennt in gut jedem dritten Fenster Licht: warm, verschieden hell, hinter
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
 		leuchten += vec3(1.0,0.68,0.42) * nacht * anteil_fenster * 0.08 * (1.0-nah) * (1.0-turm);

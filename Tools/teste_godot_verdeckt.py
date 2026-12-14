@@ -48,6 +48,14 @@ def main():
     if "--" not in args:
         args.append("--")
     args.extend(["--kein-mausfang", "--testkonto"])
+    # Nur auf ausdrücklichen Wunsch sichtbar. Testkonto, stumme Ausgabe
+    # und freier Mauszeiger bleiben auch bei der Vorführung erhalten.
+    if "--sichtbar" in args[:args.index("--")]:
+        args.remove("--sichtbar")
+        info = subprocess.STARTUPINFO()
+        info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        info.wShowWindow = 4  # SW_SHOWNOACTIVATE
+        return subprocess.run([str(exe), *args], startupinfo=info).returncode
     user = ctypes.WinDLL("user32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     create_desktop = api(user, "CreateDesktopW", wt.HANDLE, wt.LPCWSTR, wt.LPCWSTR, wt.LPVOID,

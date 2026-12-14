@@ -32,6 +32,11 @@ void fragment() {
 	ton *= clamp(1.01+wolken*1.68+0.85*(kies-0.90),0.75,1.12);
 	ton *= 1.0-0.22*schlieren*(gesims+sockel);
 	ton *= mix(vec3(1.04,1.0,0.93),vec3(0.965,0.989,1.02),feld);
+	float relief = clamp((putz-0.925)*38.0,-2.5,2.5);
+	float tiefe = 0.048*(1.0-smoothstep(14.0,52.0,length(VERTEX)));
+	vec3 da = vec3(dFdx(relief),dFdy(relief),0.0)*tiefe;
+	NORMAL = normalize(NORMAL - da + NORMAL*dot(da,NORMAL));
+	ton *= 0.94 + relief*tiefe + clamp(wolken*3.1,-0.09,0.09);
 	ALBEDO = mix(ton,ton*vec3(0.76,0.75,0.59),schmutz);
 	ROUGHNESS = 0.86+0.11*schmutz;
 	SPECULAR = 0.19;

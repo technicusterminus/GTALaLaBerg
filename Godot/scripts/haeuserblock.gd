@@ -18,6 +18,60 @@ var uv := PackedVector2Array()
 var arten := PackedVector2Array()
 
 
+# Der LoD2-Konverter setzt bei gleich hohen Enden auch quer ueber
+# Giebelfenster eine Traufe. Echte Traufen haben darueber keine Wandspitze.
+static func pruefe_giebel(meta: Array, teile: Array) -> void:
+	var spitzen := {}
+	var baender: Array[int] = []
+	for i in teile.size():
+		if meta[i].n == "LoD2_Gesims":
+			baender.append(i)
+		elif meta[i].n == "LoD2_Wall" and not teile[i].idx.is_empty():
+			for p: Vector3 in teile[i].pos:
+				var feld := Vector2i(floori(p.x/8.0),floori(p.z/8.0))
+				if not spitzen.has(feld):
+					spitzen[feld] = []
+				spitzen[feld].append(p)
+	for i in baender:
+		var pos: PackedVector3Array = teile[i].pos
+		var idx: PackedInt32Array = teile[i].idx
+		# quader_band in lod2_gebaeude.py: acht Punkte und sechs Dreiecke.
+		if idx.size()*8 != pos.size()*18:
+			continue
+		var behalten := PackedInt32Array()
+		for j in range(0,pos.size(),8):
+			var a := pos[j+6]
+			var b := pos[j+7]
+			var y := pos[j+2].y
+			var fenster := fposmod(y-0.4,3.25)
+			if fenster>0.27*3.25 and fenster<0.27*3.25+1.55+0.36 and _hat_spitze(spitzen,a,b,y):
+				continue
+			var start := j/8*18
+			behalten.append_array(idx.slice(start,start+18))
+		teile[i].idx = behalten
+
+
+static func _hat_spitze(spitzen: Dictionary, a: Vector3, b: Vector3, y: float) -> bool:
+	var anfang := Vector2(a.x,a.z)
+	var ende := Vector2(b.x,b.z)
+	var achse := ende-anfang
+	var laenge := achse.length()
+	if laenge < 1.4:
+		return false
+	achse /= laenge
+	var lo := Vector2i(((anfang.min(ende)-Vector2.ONE*0.08)/8.0).floor())
+	var hi := Vector2i(((anfang.max(ende)+Vector2.ONE*0.08)/8.0).floor())
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			for p: Vector3 in spitzen.get(Vector2i(x,z),[]):
+				if p.y < y+0.45 or p.y > y+10.0:
+					continue
+				var v := Vector2(p.x,p.z)-anfang
+				if absf(v.cross(achse))<0.08 and v.dot(achse)>0.35 and v.dot(achse)<laenge-0.35:
+					return true
+	return false
+
+
 static func sammle(gruppen: Dictionary, abschnitt: Dictionary, meta: Dictionary) -> void:
 	var pos: PackedVector3Array = abschnitt.pos
 	var idx: PackedInt32Array = abschnitt.idx

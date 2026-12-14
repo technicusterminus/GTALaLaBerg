@@ -315,6 +315,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		if not pruefmaterial:
+			Gebaeudegruppe.pruefe_giebel(e.abschnitte,abschnitte)
 			for i in abschnitte.size():
 				var a: Dictionary = e.abschnitte[i]
 				var abschnitt: Dictionary = abschnitte[i]

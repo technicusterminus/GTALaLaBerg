@@ -24,12 +24,29 @@ const WOHNZEILEN := preload("res://scripts/wohnzeilen.gd")   ## Codex: eigene Ba
 const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixel
 
 var stadt: Stadt
+# Geladene Randsektoren erst bei Annaeherung ausstatten.
+var _wartend := {}
+
 var gesetzt := 0                    ## Fensterbaenke, fuer den Rauchtest
 var _teile := {}                    ## Name -> Mesh
 var _zaehler := {}                  ## Ausschlussgruende, fuer die Fehlersuche
 var eingaenge := 0                  ## Hauseingaenge der Siedlung, fuer den Rauchtest
 var _wurzel: Node3D                 ## Sektor, der gerade bestueckt wird
 
+
+func _physics_process(_delta: float) -> void:
+	if _wartend.is_empty() or not is_instance_valid(stadt.fokus):
+		return
+	var p := Vector2(stadt.fokus.global_position.x,stadt.fokus.global_position.z)
+	for id: String in _wartend.keys():
+		var eintrag: Array = _wartend[id]
+		if not is_instance_valid(eintrag[0]) or eintrag[0] != stadt.wurzel_von(id):
+			_wartend.erase(id)
+			continue
+		if (eintrag[1] as Rect2).grow(215.0).has_point(p):
+			_wartend.erase(id)
+			_ausstatten(eintrag[0],eintrag[2])
+			break
 
 func _ready() -> void:
 	_baue_teile()
@@ -66,13 +83,14 @@ func _sektor_bereit(id: String) -> void:
 		netze.append(inst)
 	if netze.is_empty():
 		return
-	# Nur die Innenstadt (Altstadt und Vorstadt bis gut 900 m vom Hauptplatz) und die
-	# Nachkriegssiedlung der Katharinenvorstadt (siedlungshof.gd).
-	var mitte := box.get_center()
-	var siedlung := Rect2(Siedlungshof.GEBIET).grow(60.0).intersects(
-			Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
-	if Vector2(mitte.x, mitte.z).distance_to(ALTSTADT_MITTE) > ALTSTADT_R + 650.0 and not siedlung:
+	var bereich := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
+	if bereich.get_center().distance_to(ALTSTADT_MITTE) > ALTSTADT_R+650.0 and not Rect2(Siedlungshof.GEBIET).grow(60).intersects(bereich):
+		_wartend[id] = [wurzel,bereich,netze]
 		return
+	_ausstatten(wurzel,netze)
+
+
+func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 	var dreiecke := PackedVector3Array()
 	for inst in netze:
 		var netz := inst.mesh as ArrayMesh
@@ -205,7 +223,8 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var haus := _hash(Vector2(roundf(mu), roundf(ebene)))
 	# An den Wohnzeilen und entlang der Stadtstrecke sind die Fenster breiter (Maske im
 	# Shader); Klapplaeden laegen dort auf dem Glas.
-	var laeden := not altstadt and haus > 0.5 and not _breite_fenster(mitte_xz)
+	var breit := _breite_fenster(mitte_xz)
+	var laeden := not altstadt and haus > 0.5 and not breit
 	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
 	# dem Laden - nicht jedes Haus hat alles.
 	var zweit := _hash(Vector2(roundf(ebene), roundf(mu)) + Vector2(3.1, 7.7))
@@ -256,12 +275,19 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			# Hinter der Balkonbruestung: Balkontuer, keine Fensterbank.
 			if balkone.has(i) and unten >= float(balkone[i]) - 0.01:
 				continue
-			var halb := 0.475 + (0.55 if laeden else 0.12)
+			var halb := 1.025 if laeden else (0.78 if breit else 0.616)
 			if not (_innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
 				continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
 			gesetzt += 1
+			if not breit:
+				var sockel := Transform3D(basis,welt.call(um,unten,0.0))
+				if not laeden:
+					_lege(lagen,"fasche_alt" if altstadt else "fasche",sockel)
+				# Keine Kaesten im Erdgeschoss oder vor Tueren und Balkonen.
+				if n>n0 and _hash(Vector2(um,unten+ebene)) < (0.27 if altstadt else 0.16):
+					_lege(lagen,"blumen",sockel)
 			if verdachung and _innen(tri, Vector2(um, oben + 0.45)):
 				_lege(lagen, "verdachung", Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
 			if laeden:
@@ -486,6 +512,22 @@ func _lege(lagen: Dictionary, name: String, t: Transform3D) -> void:
 
 
 func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
+	# Eine Sichtgrenze am Sektormittelpunkt blendet nahe Haeuser am Rand
+	# aus. Lokale Gruppen lassen sich ausserdem hinter der Kamera verwerfen.
+	if name not in ["fasche","fasche_alt","blumen","laden_gruen","laden_braun","bank","bank_alt"]:
+		_gruppe(wurzel,name,lagen)
+		return
+	var gruppen := {}
+	for lage: Transform3D in lagen:
+		var zelle := Vector2i(floori(lage.origin.x/128.0),floori(lage.origin.z/128.0))
+		if not gruppen.has(zelle):
+			gruppen[zelle] = []
+		gruppen[zelle].append(lage)
+	for gruppe: Array in gruppen.values():
+		_gruppe(wurzel,name,gruppe)
+
+
+func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _teile[name]
@@ -496,6 +538,11 @@ func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
 	inst.multimesh = mm
 	inst.name = "Fassade_" + name
 	inst.visibility_range_end = SICHT * (1.6 if name.begins_with("rinne") or name.begins_with("rohr") else 1.0)
+	if name in ["blumen","fasche_alt","fasche"]:
+		inst.visibility_range_end = 118.0
+		inst.visibility_range_end_margin = 8.0
+	elif name.begins_with("laden_"):
+		inst.visibility_range_end = 152.0
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	wurzel.add_child(inst)
 
@@ -513,6 +560,9 @@ func _baue_teile() -> void:
 	_teile["bank"] = _kasten_netz(blech, Vector3(1.15, 0.035, 0.11), Vector3(0, -0.02, 0.05))
 	# Gesimse aus Putz (hell, wie die Faschen im Shader): gestufte Profile, die Schatten werfen.
 	var putz := _mat(Color(0.80, 0.78, 0.73), 0.9)
+	_teile["fasche"] = _fensterprofil(_mat(Color(0.84,0.82,0.77),0.89),false)
+	_teile["fasche_alt"] = _fensterprofil(stein,true)
+	_teile["blumen"] = _blumenkasten()
 	var traufe := ArrayMesh.new()
 	_kasten(traufe, putz, Vector3(1.0, 0.10, 0.10), Vector3(0, -0.20, 0.05))
 	_kasten(traufe, putz, Vector3(1.0, 0.08, 0.18), Vector3(0, -0.11, 0.09))
@@ -622,6 +672,28 @@ func _baue_teile() -> void:
 		_teile[f[0]] = netz
 
 
+	# Gestufte Gesimse und Schilder bestehen aus mehreren Quadern mit
+	# demselben Material. Pro Material reicht ein Drawcall je Gruppe.
+	for name: String in _teile:
+		var original := _teile[name] as ArrayMesh
+		if original == null or original.get_surface_count() < 2:
+			continue
+		var nach_material := {}
+		for i in original.get_surface_count():
+			var mat := original.surface_get_material(i)
+			if not nach_material.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st.set_material(mat)
+				nach_material[mat] = st
+			nach_material[mat].append_from(original,i,Transform3D.IDENTITY)
+		if nach_material.size() < original.get_surface_count():
+			var gemeinsam := ArrayMesh.new()
+			for st: SurfaceTool in nach_material.values():
+				st.commit(gemeinsam)
+			_teile[name] = gemeinsam
+
+
 func _mat(farbe: Color, rau: float, metall := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = farbe
@@ -646,6 +718,57 @@ func _kasten(netz: ArrayMesh, mat: Material, groesse: Vector3, mitte: Vector3) -
 	a[Mesh.ARRAY_VERTEX] = pos
 	netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	netz.surface_set_material(netz.get_surface_count() - 1, mat)
+
+
+# Ein Netz je Profil, mit seitlichen Gewaenden und vorspringendem Sturz.
+func _fensterprofil(mat: Material, historisch: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := BoxMesh.new()
+	var b := 0.118 if historisch else 0.074
+	var tief := 0.083 if historisch else 0.051
+	box.size = Vector3(b,1.58,tief)
+	for seite in [-1,1]:
+		st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(seite*(0.477+b*0.5),0.763,tief*0.5-0.008)))
+	box.size = Vector3(0.955+2*b,b,tief+0.022)
+	st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,1.55+b*0.5,tief*0.5)))
+	if historisch:
+		box.size = Vector3(0.15,0.16,0.132)
+		st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,1.60,0.058)))
+	st.set_material(mat)
+	return st.commit()
+
+
+# Topf und Bepflanzung als eine farbige Oberflaeche pro Instanz.
+func _farbteil(st: SurfaceTool, mesh: PrimitiveMesh, lage: Transform3D, farbe: Color) -> void:
+	var arrays := mesh.get_mesh_arrays()
+	var ecken: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normalen: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		st.set_color(farbe)
+		st.set_normal(normalen[i])
+		st.add_vertex(lage*ecken[i])
+
+
+func _blumenkasten() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var mat := _mat(Color.WHITE,0.91)
+	mat.vertex_color_use_as_albedo = true
+	var topf := BoxMesh.new()
+	topf.size = Vector3(0.86,0.165,0.185)
+	_farbteil(st,topf,Transform3D(Basis.IDENTITY,Vector3(0,0.056,0.105)),Color("95573c"))
+	var blatt := SphereMesh.new()
+	blatt.radial_segments = 4
+	blatt.rings = 1
+	blatt.radius = 0.112
+	blatt.height = 0.19
+	for i in 5:
+		var p := Vector3((i-2)*0.16,0.155+0.023*sin(i*4.0),0.14)
+		_farbteil(st,blatt,Transform3D(Basis.IDENTITY,p),Color("406032") if i%2 else Color("5c772c"))
+		_farbteil(st,blatt,Transform3D(Basis.from_scale(Vector3.ONE*0.42),p+Vector3(0.03,0.064,0.062)),Color("c53740") if i%2 else Color("ebaaa1"))
+	st.set_material(mat)
+	return st.commit()
 
 
 func _laden_netz(farbe: Color) -> ArrayMesh:

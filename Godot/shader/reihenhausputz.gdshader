@@ -21,10 +21,14 @@ void fragment() {
 	float korn = texture(putz, meter * masstab).g;
 	float kalk = texture(putz, meter * vec2(0.24,0.18)).r;
 	float wolke = texture(putz, meter.yx * 0.081).g;
-	float tiefe = mix(0.14,0.43,koernigkeit * 0.5);
-	float trocken = 1.0 + (korn-0.52)*tiefe + (kalk-0.5)*0.17 + (wolke-0.5)*0.13;
-	vec2 da = vec2(dFdx(korn),dFdy(korn));
-	NORMAL = normalize(NORMAL - TANGENT*da.x*tiefe - BINORMAL*da.y*tiefe);
+	// putz.jpg ist fast weiss (R 236, G 229). Korn um den Messwert
+	// zentrieren, damit grober Putz nicht heller wird als glatter.
+	float tiefe = mix(0.025,0.067,koernigkeit * 0.5)*(1.0-smoothstep(12.0,42.0,length(VERTEX)));
+	float relief = clamp((korn-0.897)*38.0,-2.5,2.5);
+	float trocken = 0.93 + relief*tiefe + clamp((kalk-0.925)*3.1+(wolke-0.897)*4.0,-0.15,0.15);
+	vec3 da = vec3(dFdx(relief),dFdy(relief),0.0)*tiefe;
+	NORMAL = normalize(NORMAL - da + NORMAL*dot(da,NORMAL));
+	SPECULAR = 0.21;
 	float saum = (1.0-smoothstep(0.32,0.73+0.12*kalk,wandfuss))*mix(0.45,1.0,wolke);
 	vec3 mineral = mix(anstrich.rgb,anstrich.rgb*vec3(0.80,0.77,0.68),saum*(0.55+0.22*koernigkeit));
 	ALBEDO = mineral * trocken * (1.0-0.10*naesse);

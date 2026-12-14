@@ -19,15 +19,15 @@ void fragment() {
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 r_welt = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz);
 	vec3 bild = umwelt(r_welt);
-	float f_glas = 0.07 + 0.93 * pow(1.0 - nv, 4.0);
-	float f_lack = 0.08 + 0.92 * pow(1.0 - nv, 4.0);
+	float f_glas = 0.055 + 0.945 * pow(1.0 - nv, 5.0);
+	float f_lack = 0.045 + 0.955 * pow(1.0 - nv, 5.0);
 	float f = mix(f_lack, f_glas, glas_m);
 	vec3 deckend = mix(farbe_z, vec3(0.04), chrom) * (1.0 - f * 0.6);
 	ALBEDO = mix(deckend, vec3(0.010, 0.014, 0.018), glas_m);
-	ROUGHNESS = mix(rauheit * 0.5, 0.03, glas_m);
-	SPECULAR = 0.9;
+	ROUGHNESS = mix(rauheit + 0.055, 0.18, glas_m);
+	SPECULAR = mix(0.21, 0.23, glas_m);
 	METALLIC = chrom * 0.6;
 	EMISSION = bild * f * spiegelung * mix(0.65, 1.0, glas_m) + leucht;
 	// Getoentes Glas: von vorn gut durchsichtig, zum Rand hin deckend (Fresnel).
-	ALPHA = mix(1.0, mix(0.32, 0.95, f_glas), glas_m);
+	ALPHA = mix(1.0, mix(0.45, 0.94, f_glas), glas_m);
 }

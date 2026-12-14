@@ -266,6 +266,12 @@ const WERKSTATT_PARKER := {
 func _stelle_geparkte(liste: Array) -> void:
 	var gruppen := {}  # [Vector2i, modell] -> Array
 	for g: Dictionary in liste:
+		# Westlicher Zufahrtsweg: die alte Parkreihe liegt quer auf dem Weg.
+		# Nur diese Reihe aus beiden Sichtstufen nehmen, die Hofseite bleibt.
+		var weg := Vector2(g["x"],g["y"])/100.0 - Vector2(-1801.13,34.51)
+		if Vector2(g["x"],g["y"]) == Vector2(-181005,1145) or (
+				weg.y >= -0.1 and weg.y <= 60.1 and absf(weg.x-0.3146*weg.y)<0.15):
+			continue
 		var k := Vector2i(floori(g["x"] / 100.0 / PARKRASTER), floori(g["y"] / 100.0 / PARKRASTER))
 		var modell := waehle_modell(int(g["x"]) * 31 + int(g["y"]), false)
 		var schluessel := [k, modell]

@@ -175,6 +175,14 @@ vec3 raumscheibe(vec2 feld, float variante, out vec3 licht) {
 	return farbwert;
 }
 
+// Massstab in Metern, unabhaengig von Geschosshoehe und Fensterteilung.
+float reibeputz(float sorte) {
+	vec2 p = vec2(welt.x+welt.z*0.83,welt.y+0.37*(welt.z-welt.x));
+	float koernung = wert(p*mix(16.0,37.0,sorte));
+	float sichtbar = 1.0-smoothstep(0.014,0.062,max(fwidth(p.x),fwidth(p.y)));
+	return 0.93 + 0.17*(wert(p*0.61)-0.5) + sichtbar*(koernung-0.5)*mix(0.14,0.32,sorte);
+}
+
 vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout float glanz, inout vec3 licht) {
 	float haus = hash21(floor(anker / 5.0 + 0.5));
 	vec2 p = fract(uv) - vec2(0.5, 0.49);
@@ -192,7 +200,7 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	vec3 kalk = mix(vec3(0.65,0.455,0.296),vec3(0.68,0.64,0.54),smoothstep(0.0,0.52,haus));
 	kalk = mix(kalk,vec3(0.34,0.455,0.42),smoothstep(0.62,1.0,haus));
 	putz = mix(putz,kalk,0.74);
-	putz *= mix(0.93, 1.03, wert(welt.xz * 1.6 + welt.y * 1.7));
+	putz *= reibeputz(haus) * mix(0.93, 1.03, wert(welt.xz * 1.6 + welt.y * 1.7));
 	if (uv.y < 0.28) {
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
 	}
@@ -308,7 +316,7 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 lic
 	float roh = texture(detail, koordinaten).r;
 	float putz = clamp(roh, 0.37, 0.52);
 	float koernung = wert(welt.xz * 0.71 + welt.y * 0.52);
-	c *= mix(0.88, 1.13, typ) * mix(0.91, 1.06, koernung) * mix(0.94, 1.05, (putz - 0.37) / 0.15);
+	c *= reibeputz(details) * mix(0.88, 1.13, typ) * mix(0.91, 1.06, koernung) * mix(0.94, 1.05, (putz - 0.37) / 0.15);
 	if (altstadt) {
 		vec3 pigment = mix(vec3(0.43, 0.28, 0.19), vec3(0.19, 0.31, 0.27), details);
 		c = mix(c, pigment, 0.13 + 0.23 * typ);
