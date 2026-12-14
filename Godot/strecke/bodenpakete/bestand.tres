@@ -7,12 +7,12 @@ metadata/quellen = {
 "res://scripts/gras.gd": "d114e3504afce503f7ef86d64c889fb4",
 "res://scripts/haeuserblock.gd": "565086a0f0b6832ae8211f7143130b05",
 "res://scripts/hauptplatz_fronten.gd": "5d274e3b6a047775114b7c29c265bd1a",
-"res://scripts/inselbad.gd": "3a9f56cdf83d7d09091abe776b08f00c",
+"res://scripts/inselbad.gd": "5caa7e022784df7e778d175b42ac707d",
 "res://scripts/karolinenbruecke.gd": "c2789a4b1df49cdf9711a4b1e7948531",
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
-"res://scripts/rueckweg.gd": "501d7d7f96d6fe2105190b3ec24aa612",
+"res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
 "res://scripts/stadt.gd": "2872f5deb9bcc6ec713486d832c5805f",
-"res://strecke/einschnitt.json": "95c272140e0aebe7aa2b226911a5cc9b"
+"res://strecke/einschnitt.json": "55f06d065d073d0251991d02d98d24d1"
 }
 metadata/sektoren = {
 "S_N1_N1": true,
