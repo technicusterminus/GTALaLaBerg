@@ -12,7 +12,7 @@ metadata/quellen = {
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
 "res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
 "res://scripts/stadt.gd": "2872f5deb9bcc6ec713486d832c5805f",
-"res://strecke/einschnitt.json": "55f06d065d073d0251991d02d98d24d1"
+"res://strecke/einschnitt.json": "801e3aa68a09cfe1aae2416bdbd8ff02"
 }
 metadata/sektoren = {
 "S_N1_N1": true,

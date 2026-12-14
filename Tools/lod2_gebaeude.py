@@ -244,6 +244,7 @@ class Lod2:
         self.althaus = None      # Hausnummer der Exporterhaeuser je Pixel, siehe plane_althaeuser
         self.althaus_weg = None  # je Hausnummer: entfaellt ganz?
         self.flachdach = {}      # geschuetztes Exporterhaus -> [(x, z, Traufhoehe)], siehe ebne_dach
+        self.satteldaecher = []  # (a, b, nach hinten, Traufhoehe): neue Daecher geschuetzter Haeuser
         self.ersetzt = set()     # LoD2-Haeuser, die einem geschuetzten Exporterhaus weichen
 
     def _px(self, x, z):
@@ -290,8 +291,9 @@ class Lod2:
             for dj, di in ((0, 1), (0, -1), (1, 0), (-1, 0)):
                 nr = np.where(nr == 0, np.roll(nr, (dj, di), (0, 1)), nr)
         fest = set()
-        traufen = {}
-        for x, z, traufe in geschuetzt:
+        traufen, geneigt, flache = {}, set(), 0
+        for (ax, az), (bx, bz), traufe in geschuetzt:
+            x, z = (ax + bx) / 2, (az + bz) / 2
             i, j, drin = self._ij(np.array([x]), np.array([z]))
             if drin[0] and nr[j[0], i[0]]:
                 fest.add(int(nr[j[0], i[0]]))
@@ -308,12 +310,32 @@ class Lod2:
                 unter = np.bincount(self.nummer[nr == f], minlength=len(self.haeuser) + 1)[1:]
                 flach = sum(int(unter[k]) for k in np.nonzero(unter)[0]
                             if self.haeuser[k]["dachart"] in ("1000", "2100", "2200"))
+                self.flachdach[f] = traufen[f]
                 if flach > 0.5 * max(int(unter.sum()), 1):
-                    self.flachdach[f] = traufen[f]
+                    flache += 1
+                else:
+                    geneigt.add(f)
+            # Alle erfundenen Zwerchgiebel verschwinden. Wo das echte Haus ein geneigtes Dach
+            # hat, entsteht ueber der Wandlinie ein schlichtes Satteldach.
+            ecken = np.concatenate([t.reshape(-1, 3) for t in daecher])
+            for (ax, az), (bx, bz), traufe in geschuetzt:
+                i, j, drin = self._ij(np.array([(ax + bx) / 2]), np.array([(az + bz) / 2]))
+                if int(nr[j[0], i[0]]) not in geneigt:
+                    continue
+                a, b = np.array([ax, az]), np.array([bx, bz])
+                laenge = np.linalg.norm(b - a)
+                t = (b - a) / laenge
+                quer = np.array([-t[1], t[0]])
+                r = ecken[:, [0, 2]] - a
+                u, v = r @ t, r @ quer
+                nah = (u > -0.5) & (u < laenge + 0.5) & (np.abs(v) < 20) & (np.abs(ecken[:, 1] - traufe) < 1.2)
+                tiefe = float(v[nah][np.abs(v[nah]).argmax()]) if nah.any() else 0.0
+                if 5.0 < abs(tiefe) < 20.0:
+                    self.satteldaecher.append((a, b, quer * tiefe, traufe))
         weg[0] = False
         self.althaus, self.althaus_weg = nr, weg
         return {"althaeuser": n, "entfallen": int(weg.sum()), "geschuetzt": len(fest),
-                "lod2_gewichen": len(self.ersetzt), "davon_flach": len(self.flachdach)}
+                "lod2_gewichen": len(self.ersetzt), "davon_flach": flache, "satteldaecher": len(self.satteldaecher)}
 
     def ebne_dach(self, art: str, pos: np.ndarray) -> None:
         """Erfundene Zwerchgiebel auf geschuetzten Haeusern bis zur Traufe herunternehmen."""
@@ -679,6 +701,31 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             liste.append((art, list(farbe), np.concatenate(e["pos"]), np.concatenate(e["idx"])))
         aus[sektor] = liste
     print("LoD2: " + ", ".join(f"{k} {v}" for k, v in zaehler.items()))
+    # Schlichte Satteldaecher auf den stehen gebliebenen Wohnzeilen (siehe plane_althaeuser).
+    for a, b, hinten, traufe in lod.satteldaecher:
+        tiefe = np.linalg.norm(hinten)
+        t, n = (b - a) / np.linalg.norm(b - a), hinten / tiefe
+        first = traufe + 0.12 + tiefe * 0.5 * 0.58
+        vor = 0.4
+
+        def punkt(xz, y):
+            return np.array([xz[0], y, xz[1]])
+
+        mitte = (a + b) / 2 + hinten / 2
+        sektor = (math.floor(mitte[0] / sektorgroesse), math.floor(mitte[1] / sektorgroesse))
+        f0, f1 = punkt(a + hinten / 2, first), punkt(b + hinten / 2, first)
+        for kante, weg in ((0.0, -vor), (tiefe, vor)):
+            y = traufe + 0.12 - vor * 0.58
+            p0, p1 = punkt(a + n * (kante + weg), y), punkt(b + n * (kante + weg), y)
+            pkt = [p0, p1, f1, f0]
+            hoch = np.cross(p1 - p0, f1 - p0)[1] > 0
+            lege(sektor, "Echtdach", ersatz, pkt, [(0, 1, 2), (0, 2, 3)] if hoch else [(0, 2, 1), (0, 3, 2)])
+        putz = naturputz((0.9, 0.9, 0.9), f"{a[0]:.0f}{a[1]:.0f}", False)
+        for e, spitze, aussen in ((a, f0, -t), (b, f1, t)):
+            pkt = [punkt(e, traufe), punkt(e + hinten, traufe), spitze]
+            nrm = np.cross(pkt[1] - pkt[0], pkt[2] - pkt[0])
+            lege(sektor, "Wall", putz, pkt, [(0, 1, 2) if nrm[[0, 2]] @ aussen > 0 else (0, 2, 1)])
+
     return aus
 
 

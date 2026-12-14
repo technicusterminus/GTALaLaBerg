@@ -244,6 +244,9 @@ void fragment() {
 		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
 		if (c.g > c.r * 1.05 && c.g > c.b) {
 			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, abstand);
+		} else if (c.g > c.b * 2.0 && abs(c.r - c.g) < 0.02) {
+			// Der Olivton (0,5/0,5/0,25) der Daten ist Wiese; unveraendert war er senfgelb.
+			c = rasen(vec3(0.105,0.158,0.058) * mix(0.90,1.12,gruenanteil(welt.xz)), welt.xz, abstand);
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}

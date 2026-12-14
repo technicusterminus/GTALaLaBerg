@@ -71,14 +71,14 @@ def art(name: str) -> str:
 
 
 def wohnzeilen_punkte() -> list:
-    """Wandmitten (x, z) und Traufhoehen der Wohnzeilen aus wohnzeilen.gd: an ihnen haengen Balkone und Eingaenge,
+    """Wandanfang, Wandende (x, z) und Traufhoehe der Wohnzeilen aus wohnzeilen.gd: an ihnen haengen Balkone und Eingaenge,
     dort muss das Exporterhaus vollstaendig stehen bleiben."""
     quelltext = (WURZEL / "Godot" / "scripts" / "wohnzeilen.gd").read_text(encoding="utf-8")
     zahl = r"([-\d.]+)"
     funde = re.findall(rf"\[Vector3\({zahl},\s*{zahl},\s*{zahl}\),\s*Vector2\({zahl},\s*{zahl}\),\s*{zahl}", quelltext)
     if not funde:
         raise ValueError("wohnzeilen.gd: keine Wandsegmente gefunden")
-    return [((float(a) + float(d)) / 2, (float(c) + float(e)) / 2, float(h)) for a, _, c, d, e, h in funde]
+    return [((float(a), float(c)), (float(d), float(e)), float(h)) for a, _, c, d, e, h in funde]
 
 
 def genaue_art(name: str, pos: np.ndarray, idx: np.ndarray) -> str:
@@ -1072,6 +1072,77 @@ def verschiebe_flach(relief, zahlen: list) -> list:
     return np.rint(a).astype(int).reshape(-1).tolist()
 
 
+def gehweg_beschneiden(pos, idx, raster):
+    """Schneidet Gehwegflaechen an der Fahrbahn ab, die an Einmuendungen quer darueber liegen.
+
+    Nur Dreiecke, die mehr als einen Meter tief in die Fahrbahn reichen: schmale
+    Ueberlappungen am Bordstein sind gewollt und bleiben. -> (pos, idx) mit neuen Ecken."""
+    def tief(x, z):
+        return all(raster.enthaelt(x + dx, z + dz) for dx, dz in
+                   ((0, 0), (0.9, 0), (-0.9, 0), (0, 0.9), (0, -0.9)))
+
+    neu_pos, neu_idx, zahl = [], [], len(pos)
+    for t in idx.reshape(-1, 3):
+        d = pos[t].astype(float)
+        e1, e2 = d[1] - d[0], d[2] - d[0]
+        nrm = np.cross(e1, e2)
+        n = max(2, int(np.ceil(max(np.linalg.norm(e1), np.linalg.norm(e2), np.linalg.norm(e2 - e1)) / 0.8)))
+        proben = [d[0] + e1 * (i / n) + e2 * (j / n) for i in range(n + 1) for j in range(n + 1 - i)]
+        if not any(tief(q[0], q[2]) for q in proben):
+            neu_idx.extend(int(v) for v in t)
+            continue
+        if abs(nrm[1]) < 0.02:    # senkrechte Schuerze: faellt, wenn sie auf der Fahrbahn steht
+            m = d.mean(axis=0)
+            if not tief(m[0], m[2]):
+                neu_idx.extend(int(v) for v in t)
+            continue
+        # Nacheinander jedes Fahrbahndreieck abziehen; die Reste bleiben konvex.
+        lo = np.floor(d[:, [0, 2]].min(axis=0) / raster.zelle).astype(int)
+        hi = np.floor(d[:, [0, 2]].max(axis=0) / raster.zelle).astype(int)
+        nummern = {k for i in range(lo[0], hi[0] + 1) for j in range(lo[1], hi[1] + 1)
+                   for k in raster.raster.get((i, j), ())}
+        reste = [d]
+        for k in nummern:
+            a, b, c = (np.asarray(v, float) for v in raster.tris[k])
+            flaeche = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            if abs(flaeche) < 1e-4:
+                continue
+            if flaeche < 0:
+                b, c = c, b
+            offen = []
+            for rest in reste:
+                innen = rest
+                stuecke = []
+                for p, q in ((a, b), (b, c), (c, a)):
+                    s = (q[0] - p[0]) * (innen[:, 2] - p[1]) - (q[1] - p[1]) * (innen[:, 0] - p[0])
+                    drin, draussen = [], []
+                    for i in range(len(innen)):
+                        j = (i + 1) % len(innen)
+                        (drin if s[i] >= 0 else draussen).append(innen[i])
+                        if (s[i] >= 0) != (s[j] >= 0):
+                            schnitt = innen[i] + (innen[j] - innen[i]) * (s[i] / (s[i] - s[j]))
+                            drin.append(schnitt)
+                            draussen.append(schnitt)
+                    if len(draussen) > 2:
+                        stuecke.append(np.array(draussen))
+                    innen = np.array(drin)
+                    if len(innen) < 3:
+                        break
+                # Beruehrt das Fahrbahndreieck den Rest gar nicht, bleibt er ungeteilt.
+                offen.extend([rest] if len(innen) < 3 else stuecke)
+            reste = offen
+        for rest in reste:
+            for i in range(1, len(rest) - 1):
+                q = np.array([rest[0], rest[i], rest[i + 1]])
+                if np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) > 0.01:
+                    neu_idx.extend((zahl, zahl + 1, zahl + 2))
+                    neu_pos.append(q)
+                    zahl += 3
+    if neu_pos:
+        pos = np.concatenate([pos, np.concatenate(neu_pos).astype(pos.dtype)])
+    return pos, np.asarray(neu_idx, dtype=np.int32)
+
+
 class Flaechenraster:
     """Schnelle Abfrage, ob ein Punkt (x, z) auf einer der gegebenen Flaechen liegt (2D)."""
 
@@ -1540,7 +1611,9 @@ def main() -> int:
                             behalten.append(i)
                     if not behalten:
                         continue
-                    idx = tri[behalten].reshape(-1)
+                    pos, idx = gehweg_beschneiden(pos, tri[behalten].reshape(-1), strassenraster)
+                    if not len(idx):
+                        continue
                 relief_anwenden(relief, a["name"], pos, idx)
                 lod.ebne_dach(abschnittsart, pos)
                 if art(a["name"]) == "Roof":

@@ -52,7 +52,15 @@ func _sektor_bereit(id: String) -> void:
 	var box := AABB()
 	for k in wurzel.get_children():
 		var inst := k as MeshInstance3D
-		if inst == null or not inst.mesh is ArrayMesh or inst.material_override != null 				or inst.get_meta("ferne", false):
+		if inst == null or not inst.mesh is ArrayMesh or inst.get_meta("ferne", false):
+			continue
+		# Gebackene Pakete setzen das Material als Override, der direkte Aufbau am Netz. Nur
+		# Waende im Stadtshader tragen das Fensterraster dieser Teile: Fernstufe und
+		# Stadtrand-Shader (Exporterhaeuser mit eigenen UV-Fenstern) bleiben ohne.
+		var stoff := inst.material_override as ShaderMaterial
+		if stoff == null:
+			stoff = inst.mesh.surface_get_material(0) as ShaderMaterial if inst.mesh.get_surface_count() > 0 else null
+		if stoff == null or stoff.shader == null or stoff.shader.resource_path.get_file() not in ["stadt.gdshader", "hausblock.gdshader"]:
 			continue
 		box = inst.get_aabb() if netze.is_empty() else box.merge(inst.get_aabb())
 		netze.append(inst)
@@ -70,11 +78,16 @@ func _sektor_bereit(id: String) -> void:
 		var netz := inst.mesh as ArrayMesh
 		for s in netz.get_surface_count():
 			var m := inst.get_active_material(s) as ShaderMaterial
-			if m == null:
+			if m == null or m.shader == null or m.shader.resource_path.get_file() not in ["stadt.gdshader", "hausblock.gdshader"]:
 				continue
 			var a := netz.surface_get_arrays(s)
 			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			# Ohne Indexliste stehen die Dreiecksecken direkt hintereinander.
+			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			if idx.is_empty():
+				idx.resize(pos.size())
+				for j in pos.size():
+					idx[j] = j
 			var arten = a[Mesh.ARRAY_TEX_UV2]
 			if arten is PackedVector2Array and not arten.is_empty():
 				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0).
