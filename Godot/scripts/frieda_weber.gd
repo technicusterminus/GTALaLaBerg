@@ -1,6 +1,6 @@
 extends Node3D
-## Einstiege an den Außenwänden der LoD2-Reihenhäuser. Endpunkte so geordnet,
-## dass die positive lokale Z-Achse zum Vorgarten weist.
+## Außenwände der LoD2-Reihenhäuser. Lokales +Z weist bei Haus 0 bis 6 in
+## den Garten, bei den übrigen Häusern zum Eingang.
 const FRONTEN := [
 	Vector4(-1611.41,-46.83,-1609.73,-41.72), Vector4(-1609.73,-41.72,-1608.11,-36.77),
 	Vector4(-1608.11,-36.77,-1606.49,-31.83), Vector4(-1606.49,-31.83,-1604.80,-26.72),
@@ -263,6 +263,73 @@ func _boden(p: Vector2) -> float:
 	return t["position"].y
 
 
+# Die ersten sieben FRONTEN sind die Gartenseiten. Die gegenüberliegende
+# Traufe liegt rund 11,46 m weiter Richtung REWE (OSM 107666962).
+const REIHENTIEFE := 11.46
+var reihengaerten := 0
+
+
+func _terrasse(t: Transform3D, b: float, x: float, i: int, putz: String) -> void:
+	reihengaerten += 1
+	_teil(t,Vector3(0,1.33,0.065),Vector3(b-0.07,3.03,0.14),putz)
+	_teil(t,Vector3(0,0.115,0.13),Vector3(b-0.07,0.24,0.14),SOCKELTON[ANSTRICHE[i]])
+	_wohnfenster(t,x,1.17,1.31,1.94,Fenster.TEILUNG)
+	_wohnfenster(t,-x,1.38,1.85,1.48,FENSTERFOLGE[i])
+	_obergeschoss(t,b,putz,i)
+	_vorgarten(t,b,x,i)
+	if i in [0,1]:
+		_hausweg(t,x,i)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7019+i
+	var rand := b*0.5-0.13
+	var hoehe := rng.randf_range(0.75,1.24)
+	if i in [0,2,5]:
+		_schnitthecke(t,-rand,x-0.71,4.18,hoehe,i%4,rng)
+		_schnitthecke(t,x+0.71,rand,4.18,hoehe,i%4,rng)
+	else:
+		_schnitthecke(t,-rand,rand,4.18,hoehe,i%4,rng)
+	if i==0 or i>=2:
+		var seitlich := t*Transform3D(Basis(Vector3.UP,-PI/2),Vector3(-rand,0,0))
+		_schnitthecke(seitlich,0.52,4.11,0,1.18,i%4,rng)
+	if i in [0,3,5]:
+		var stoff: String = {0:"#b77a52",3:"#64836e",5:"#b9a372"}[i]
+		var dach := t*Transform3D(Basis(Vector3.RIGHT,0.22),Vector3(0,2.59,0.96))
+		for j in 15:
+			_teil(dach,Vector3((j-7)*0.29,0,0),Vector3(0.29,0.045,1.64),stoff if j%2==0 else "#f3ebd4")
+		_teil(dach,Vector3(0,-0.07,0.81),Vector3(4.35,0.15,0.04),stoff)
+	# Holzbank auf der Terrasse neben der Glastür.
+	if i in [0,1,4,6]:
+		var p := _gartenpunkt(t,-x,3.29)
+		if is_finite(p.y):
+			var bank := Transform3D(t.basis*Basis(Vector3.UP,PI),p)
+			for s: float in [-0.54,0.54]:
+				_teil(bank,Vector3(s,0.20,0),Vector3(0.07,0.42,0.39),"#45463d")
+				_teil(bank,Vector3(s,0.59,-0.20),Vector3(0.05,0.53,0.05),"#45463d")
+			for j in 3:
+				_teil(bank,Vector3(0,0.43,j*0.145-0.145),Vector3(1.38,0.045,0.13),"#966947")
+				_teil(bank,Vector3(0,0.56+j*0.12,-0.16),Vector3(1.38,0.10,0.04),"#976b48")
+
+
+func _zugang(t: Transform3D, x: float, i: int) -> void:
+	for j in 4:
+		var p := _gartenpunkt(t,x,0.52+j*0.45)
+		if not is_finite(p.y) or absf(p.y-t.origin.y)>0.42:
+			break
+		_teil(Transform3D(t.basis,p),Vector3.ZERO,Vector3(1.19,0.05,0.44),"#b5aca0" if i%2 else "#b49a82")
+	if i==0:
+		var nummer := Label3D.new()
+		nummer.name = "Hausnummer102"
+		nummer.text = "102"
+		nummer.pixel_size = 0.0025
+		nummer.font_size = 44
+		nummer.modulate = Color("#203241")
+		nummer.outline_size = 0
+		nummer.visibility_range_end = 38
+		nummer.transform = t*Transform3D(Basis.IDENTITY,Vector3(x-0.78,1.49,0.21))
+		_teil(t,Vector3(x-0.78,1.49,0.19),Vector3(0.24,0.15,0.03),"#f5f3eb")
+		add_child(nummer)
+
+
 func _eingang(koordinaten: Vector4, i: int) -> void:
 	var a := Vector2(koordinaten.x, koordinaten.y)
 	var b := Vector2(koordinaten.z, koordinaten.w)
@@ -282,6 +349,13 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	var putz := "Putz%d" % anstrich
 	var tuer := -breite * (0.22 if i % 3 else -0.21)
 	var fenster := -tuer * 0.84
+	if i<7:
+		_terrasse(ort,breite,tuer,i,putz)
+		var vorne := m-n*REIHENTIEFE
+		fuss = _boden(vorne-n*0.94)
+		if not is_finite(fuss):
+			return
+		ort = Transform3D(Basis(Vector3.UP,-r.angle()+PI),Vector3(vorne.x,fuss,vorne.y))
 	_teil(ort,Vector3(0,1.33,0.065),Vector3(breite-0.07,3.03,0.14),putz)
 	var sockel: float = SOCKELHOEHE[anstrich]
 	_teil(ort, Vector3(0,sockel*0.5-0.025,0.13), Vector3(breite-0.07,sockel+0.05,0.14), SOCKELTON[anstrich])
@@ -319,7 +393,10 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 		_teil(ort,Vector3(seite*(breite*0.5-0.145),1.52,0.143),Vector3(0.22,2.63,0.032),"Putz0")
 	_wohnfenster(ort,fenster,bruestung+fh/2,fw,fh,typ)
 	_teil(ort,Vector3(tuer+0.68,1.12,0.26),Vector3(0.24,0.27,0.13),"#565e5b")
-	_vorgarten(ort,breite,tuer,i)
+	if i<7:
+		_zugang(ort,tuer,i)
+	else:
+		_vorgarten(ort,breite,tuer,i)
 	_obergeschoss(ort,breite,putz,i)
 	_hausalltag(ort,tuer,fenster,i)
 	fronten += 1
@@ -353,30 +430,34 @@ func _hausalltag(ort: Transform3D, tuer: float, fenster: float, i: int) -> void:
 			add_child(rad)
 	if i == 13:
 		_garagenhof(ort,tuer)
-	if i in [0,1,2,13,20]:
-		var endpunkt := 13.5 if i==2 else -7.0 if i==13 else 9.0
-		# Der Zugang im mittleren Hof führt erst zwischen den Garagen hindurch.
-		var abstand := 8.9 if i==13 else 5.55
-		var ecken := PackedVector2Array([Vector2(tuer,0.70),Vector2(tuer,abstand-0.45),
-			Vector2(tuer+signf(endpunkt)*0.45,abstand),Vector2(tuer+endpunkt,abstand)])
-		if i in [0,1]:
-			var v := FRONTEN[i] as Vector4
-			var grenze := Vector2(v.x,v.y).distance_to(Vector2(v.z,v.w))*0.5
-			var seite := 1.0 if i==0 else -1.0
-			ecken = PackedVector2Array([Vector2(tuer,0.72),Vector2(tuer,3.28),
-				Vector2(seite*(grenze-0.69),3.40)])
-			if i==0:
-				_nachbarzaun(ort,grenze)
-		var weg := PackedVector3Array()
-		for j in range(1,ecken.size()):
-			var schritte := ceili(ecken[j-1].distance_to(ecken[j]))
-			for k in range(0 if j==1 else 1,schritte+1):
-				var f := ecken[j-1].lerp(ecken[j],float(k)/schritte)
-				var p := _gartenpunkt(ort,f.x,f.y)
-				if not is_finite(p.y) or absf(p.y-ort.origin.y)>0.75 or (not weg.is_empty() and absf(weg[-1].y-p.y)>0.24):
-					return
-				weg.append(p+Vector3.UP*0.025)
-		_hauswege[i] = weg
+	if i in [2,13,20]:
+		_hausweg(ort,tuer,i)
+
+
+func _hausweg(ort: Transform3D, tuer: float, i: int) -> void:
+	var endpunkt := -9.0 if i==2 else -7.0 if i==13 else 9.0
+	# Der Zugang im mittleren Hof führt erst zwischen den Garagen hindurch.
+	var abstand := 8.9 if i==13 else 1.76 if i==2 else 5.55
+	var ecken := PackedVector2Array([Vector2(tuer,0.70),Vector2(tuer,abstand-0.45),
+		Vector2(tuer+signf(endpunkt)*0.45,abstand),Vector2(tuer+endpunkt,abstand)])
+	if i in [0,1]:
+		var v := FRONTEN[i] as Vector4
+		var grenze := Vector2(v.x,v.y).distance_to(Vector2(v.z,v.w))*0.5
+		var seite := 1.0 if i==0 else -1.0
+		ecken = PackedVector2Array([Vector2(tuer,0.72),Vector2(tuer,3.28),
+			Vector2(seite*(grenze-0.69),3.40)])
+		if i==0:
+			_nachbarzaun(ort,grenze)
+	var weg := PackedVector3Array()
+	for j in range(1,ecken.size()):
+		var schritte := ceili(ecken[j-1].distance_to(ecken[j]))
+		for k in range(0 if j==1 else 1,schritte+1):
+			var f := ecken[j-1].lerp(ecken[j],float(k)/schritte)
+			var p := _gartenpunkt(ort,f.x,f.y)
+			if not is_finite(p.y) or absf(p.y-ort.origin.y)>0.75 or (not weg.is_empty() and absf(weg[-1].y-p.y)>0.24):
+				return
+			weg.append(p+Vector3.UP*0.025)
+	_hauswege[i] = weg
 
 
 func _nachbarzaun(ort: Transform3D,x: float) -> void:

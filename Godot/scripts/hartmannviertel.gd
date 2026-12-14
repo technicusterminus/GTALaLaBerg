@@ -19,6 +19,8 @@ func baue(sektor: Node3D, k: Vector2i, breslauer_objekte: Array) -> void:
 		hof.name = "FriedaWeberWohnhof"
 		hof.sektor = k
 		sektor.add_child(hof)
+		if k == Vector2i(-4,-1):
+			hof.add_child(preload("res://scripts/hauskatze.gd").new())
 	match k:
 		Vector2i(-4, 0):
 			_rewe(sektor)

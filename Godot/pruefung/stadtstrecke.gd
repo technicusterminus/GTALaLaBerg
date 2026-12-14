@@ -15,7 +15,13 @@ func _test() -> void:
 	root.add_child(stadt)
 	var daten: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
 	var zuletzt := ""
-	var ok := true
+	var ok := _ausstattung(stadt)
+	# Sonst baut die Fahrt die Stadt unbemerkt aus Rohdaten neu auf.
+	var pakete := not stadt._bodenbestand.is_empty() and not stadt._frontbestand.is_empty()
+	print("STADTPAKETE Boden=",stadt._bodenbestand.size()," Straßenverzeichnis=",stadt._frontbestand.size())
+	if not pakete:
+		printerr("Stadtpakete fehlen oder sind veraltet. Tools/backe_bodenpakete.gd und Tools/backe_strassenfronten.gd prüfen.")
+	ok = ok and pakete
 	var bodenhoehe := 22.0
 	var gesamt := 0
 	var hindernisse := 0
@@ -106,3 +112,33 @@ func _test() -> void:
 	kamera.queue_free()
 	await process_frame
 	quit(0 if ok else 1)
+
+
+# Ein weiter Sektor wird erst vor der Sichtgrenze eingerichtet, auch wenn
+# der ursprüngliche Sektor zwischenzeitlich entladen und neu geladen wurde.
+func _ausstattung(stadt: Stadt) -> bool:
+	var fern := Node3D.new()
+	fern.set_meta(&"index",Vector2i.ZERO)
+	var zaehler := [0]
+	var auftrag := func(): zaehler[0] += 1
+	stadt.vormerken(fern,350.0,auftrag)
+	var ok: bool = zaehler[0]==0
+	fern.free()
+	stadt._ausstattung_nachziehen(Vector2.ZERO)
+	ok = ok and zaehler[0]==0
+	var neu := Node3D.new()
+	neu.set_meta(&"index",Vector2i.ZERO)
+	stadt.vormerken(neu,350.0,auftrag)
+	stadt._ausstattung_nachziehen(Vector2(-500,20))
+	ok = ok and zaehler[0]==0
+	stadt._ausstattung_nachziehen(Vector2(-440,20))
+	stadt._ausstattung_nachziehen(Vector2.ZERO)
+	ok = ok and zaehler[0]==1
+	# Zwei Detailstufen belegen nur einen Standort, auch westlich von x=0.
+	var lage := Transform3D(Basis.IDENTITY,Vector3(-0.2,0,2))
+	preload("res://scripts/baumstaffel.gd").stelle(neu,"Strauch",BoxMesh.new(),[lage],125.0)
+	var raster: Dictionary = neu.get_meta(&"baumstandorte",{})
+	ok = ok and neu.get_child_count()==2 and raster.get(Vector2i(-1,0),[]).size()==1
+	neu.free()
+	print("AUSSTATTUNG Aufträge=",zaehler[0]," Baumzellen=",raster.size()," ok=",ok)
+	return ok

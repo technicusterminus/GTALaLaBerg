@@ -60,30 +60,31 @@ static func _krone(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array[int]
 	mm.use_colors = true
 	mm.mesh = netz
 	mm.instance_count = liste.size()
+	var mm_fern := MultiMesh.new()
+	mm_fern.transform_format = MultiMesh.TRANSFORM_3D
+	mm_fern.use_colors = true
+	mm_fern.mesh = fern
+	mm_fern.instance_count = mm.instance_count
 	for j in liste.size():
 		var o := liste[j] * SPALTEN
 		var gier := fposmod(zeilen[o] * 12.9898 + zeilen[o + 2] * 78.233, TAU)
 		var basis := Basis(Vector3.UP, gier) * Basis.from_scale(
 				Vector3(zeilen[o + 4], zeilen[o + 5], zeilen[o + 4]))
 		var ort := Vector3(zeilen[o], zeilen[o + 1] + zeilen[o + 3], zeilen[o + 2])
-		mm.set_instance_transform(j, Transform3D(basis, ort))
+		var lage := Transform3D(basis, ort)
+		mm.set_instance_transform(j, lage)
+		mm_fern.set_instance_transform(j, lage)
 		var z := fposmod(sin(zeilen[o] * 3.7 + zeilen[o + 2] * 5.1) * 43758.5, 1.0)
-		mm.set_instance_color(j, Color(0.85 + 0.3 * z, 0.9 + 0.2 * fposmod(z * 7.0, 1.0),
-				0.85 + 0.3 * fposmod(z * 13.0, 1.0)))
+		var ton := Color(0.85 + 0.3 * z, 0.9 + 0.2 * fposmod(z * 7.0, 1.0),
+				0.85 + 0.3 * fposmod(z * 13.0, 1.0))
+		mm.set_instance_color(j, ton)
+		mm_fern.set_instance_color(j, ton)
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.material_override = material
 	inst.visibility_range_end = NAH_KRONE
 	wurzel.add_child(inst)
 	# Ferne Stufe: dieselben Instanzen mit einfacher Kugel, ohne Schatten.
-	var mm_fern := MultiMesh.new()
-	mm_fern.transform_format = MultiMesh.TRANSFORM_3D
-	mm_fern.use_colors = true
-	mm_fern.mesh = fern
-	mm_fern.instance_count = mm.instance_count
-	for j in mm.instance_count:
-		mm_fern.set_instance_transform(j, mm.get_instance_transform(j))
-		mm_fern.set_instance_color(j, mm.get_instance_color(j))
 	var weit := MultiMeshInstance3D.new()
 	weit.multimesh = mm_fern
 	weit.material_override = material

@@ -11,6 +11,10 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 	var nah := 34.0 if art == "Strauch" else 78.0
 	var raster := 26.0 if art == "Strauch" else 56.0
 	var zellen := {}
+	# Standorte einmalig aus den Quelldaten übernehmen. Nur Sektorwurzeln
+	# liefern Grasstandorte, nicht die Untergruppen für Beete und Dekoration.
+	var registrieren := eltern.has_meta(&"index")
+	var standorte: Dictionary = eltern.get_meta(&"baumstandorte",{})
 	for t: Transform3D in lagen:
 		# Dieselbe Wuchsform für Modell und Fernansicht. Den Stammfuß
 		# beibehalten, auch wenn dieselbe Art in einer Allee oft vorkommt.
@@ -30,10 +34,18 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			if art == "Baum_Fichte":
 				faktor = faktor.lerp(Vector3.ONE,0.42)
 			t.basis = t.basis * Basis.from_scale(faktor)
+		if registrieren:
+			var feld := Vector2i(floori(t.origin.x/Gras.ZELLE),floori(t.origin.z/Gras.ZELLE))
+			if not standorte.has(feld):
+				standorte[feld] = []
+			var radius := (1.6 if art=="Strauch" else 3.2)*clampf(t.basis.x.length(),0.6,1.6)
+			standorte[feld].append([t.origin,radius])
 		var k := Vector2i(floori(t.origin.x/raster),floori(t.origin.z/raster))
 		if not zellen.has(k):
 			zellen[k] = []
 		zellen[k].append(t)
+	if registrieren:
+		eltern.set_meta(&"baumstandorte",standorte)
 	for liste: Array in zellen.values():
 		var erster: Transform3D = liste[0]
 		var umfang := erster * box

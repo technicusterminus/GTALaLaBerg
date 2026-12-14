@@ -104,6 +104,10 @@ func _sektor_bereit(id: String) -> void:
 	var saum := preload("res://scripts/saumgruppen.gd").new(rasen,wurzel)
 	# Der Sektor räumt die temporären Raster auch bei abgebrochenem Aufbau auf.
 	wurzel.add_child(saum)
+	stadt.vormerken(wurzel,350.0,_stelle_licht.bind(wurzel,k,saum))
+
+
+func _stelle_licht(wurzel: Node3D, k: Vector2i, saum: Node) -> void:
 	# Die Kollisionsform steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame

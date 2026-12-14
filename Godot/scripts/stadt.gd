@@ -59,6 +59,7 @@ var _hartmannviertel := Hartmannviertel.new()
 var _kopf_typ := -1     # Variant-Typkennung von PackedVector3Array, -1 = langsamer Weg
 var _fernladen_ab := 0
 var _takt := 0.0
+var _ausstattung: Array[Dictionary] = []
 
 
 var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
@@ -140,6 +141,27 @@ func eintrag_fuer(pos: Vector3) -> Dictionary:
 	return _eintraege.get(sektor_an(pos), {})
 
 
+# Detailarbeit erst vor der jeweiligen Sichtweite starten. Der Vorlauf
+# deckt die Kamera hinter dem Auto und mehrere Sekunden Anfahrt ab.
+func vormerken(wurzel: Node3D, sicht: float, auftrag: Callable) -> void:
+	var k: Vector2i = wurzel.get_meta(&"index")
+	var radius := sicht+130.0
+	if fokus==null or _entfernung_zum_sektor(k,Vector2(fokus.global_position.x,fokus.global_position.z))<=radius:
+		auftrag.call()
+		return
+	_ausstattung.append({"sektor":wurzel,"index":k,"radius":radius,"auftrag":auftrag})
+
+
+func _ausstattung_nachziehen(ort: Vector2) -> void:
+	for i in range(_ausstattung.size()-1,-1,-1):
+		var eintrag := _ausstattung[i]
+		if not is_instance_valid(eintrag.sektor) or eintrag.sektor.is_queued_for_deletion():
+			_ausstattung.remove_at(i)
+		elif _entfernung_zum_sektor(eintrag.index,ort)<=eintrag.radius:
+			_ausstattung.remove_at(i)
+			eintrag.auftrag.call()
+
+
 func _aktualisiere() -> void:
 	var mitte := sektor_an(fokus.global_position)
 	var gewuenscht: Array = []
@@ -149,6 +171,7 @@ func _aktualisiere() -> void:
 			if _eintraege.has(k):
 				gewuenscht.append(k)
 	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
+	_ausstattung_nachziehen(ort)
 	var blick := ort
 	var fahrend := fokus is VehicleBody3D
 	var kamera := get_viewport().get_camera_3d()

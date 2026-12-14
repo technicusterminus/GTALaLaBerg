@@ -19,7 +19,6 @@ const ZELLE := 12.0
 const WEIT := 36.0
 const DICHTE := 10.0                 ## Grasbueschel je Quadratmeter Wiese
 const UNKRAUT := 0.35                ## Unkraut je Quadratmeter Pflaster (in Gruppen)
-const BAUMNAMEN := ["Linden", "Fichten", "Baum_", "Strauch"]
 ## Blumen: Name, Anteil, Bluetenfarbe
 const BLUMEN := [["gaense", 0.38, Color(0.96, 0.95, 0.92)], ["loewenzahn", 0.24, Color(0.98, 0.78, 0.08)],
 		["klee", 0.18, Color(0.78, 0.45, 0.62)], ["hahnenfuss", 0.16, Color(0.98, 0.86, 0.12)],
@@ -31,7 +30,6 @@ var _zelle_im_aufbau := false
 var bueschel_zahl := 0               ## gerade stehende Pflanzen, fuer Rauchtest und Messung
 var _wiese := {}                     ## Sektorwurzel -> {Vector2i: Array [a, b, c, farbe, Rect2]}
 var _hart := {}                      ## Sektorwurzel -> {Vector2i: Array [a, b, c, pflaster, Rect2]}
-var _baeume := {}                    ## Sektorwurzel -> [Kinderzahl, {Vector2i: Array [Vector3, Radius]}]
 var _zellen := {}                    ## Vector2i -> Node3D (oder null: nichts zu tun)
 var _netze := {}                     ## Sorte -> Mesh
 var _materialien := {}               ## Sorte -> ShaderMaterial
@@ -195,39 +193,6 @@ static func _eintragen(ziel: Dictionary,p0: Vector3,p1: Vector3,p2: Vector3,basi
 			(ziel[k] as Array).append(eintrag)
 
 
-## Baumstandorte eines Sektors (aus den Baum-MultiMeshes; Strassenbaeume kommen spaeter dazu,
-## deshalb neu lesen, wenn sich die Kinder des Sektors geaendert haben).
-func _baeume_von(wurzel: Node3D) -> Dictionary:
-	var zahl := wurzel.get_child_count()
-	if _baeume.has(wurzel) and int(_baeume[wurzel][0]) == zahl:
-		return _baeume[wurzel][1]
-	var raster := {}
-	for k in wurzel.get_children():
-		if not k is MultiMeshInstance3D:
-			continue
-		var name := String(k.name)
-		var ist_baum := false
-		for b: String in BAUMNAMEN:
-			if name.begins_with(b):
-				ist_baum = true
-		if not ist_baum:
-			continue
-		var mm := (k as MultiMeshInstance3D).multimesh
-		var strauch := name.begins_with("Strauch")
-		for i in mm.instance_count:
-			var t := (k as MultiMeshInstance3D).global_transform * mm.get_instance_transform(i)
-			var r := (1.6 if strauch else 3.2) * clampf(t.basis.x.length(), 0.6, 1.6)
-			var zk := Vector2i(floori(t.origin.x / ZELLE), floori(t.origin.z / ZELLE))
-			for dx in range(-1, 2):
-				for dz in range(-1, 2):
-					var kk := zk + Vector2i(dx, dz)
-					if not raster.has(kk):
-						raster[kk] = []
-					(raster[kk] as Array).append([t.origin, r])
-	_baeume[wurzel] = [zahl, raster]
-	return raster
-
-
 # --- Zellen um die Kamera -------------------------------------------------------------
 
 func _process(_delta: float) -> void:
@@ -239,7 +204,6 @@ func _process(_delta: float) -> void:
 		if not is_instance_valid(w):
 			_wiese.erase(w)
 			_hart.erase(w)
-			_baeume.erase(w)
 	var mitte := Vector2i(floori(hier.x / ZELLE), floori(hier.z / ZELLE))
 	var fahrend := stadt.fokus is VehicleBody3D
 	var reichweite := 24.0 if fahrend else WEIT
@@ -279,9 +243,14 @@ func _fuelle(k: Vector2i) -> void:
 		var z: Dictionary = _wiese[w]
 		if z.has(k):
 			tris.append_array(z[k])
-			var b := _baeume_von(w)
-			if b.has(k):
-				baeume.append_array(b[k])
+			# Nur die neun benötigten Zellen ansehen. Die beiden Detailstufen
+			# eines Baums teilen sich denselben Eintrag in Baumstaffel.
+			var standorte: Dictionary = w.get_meta(&"baumstandorte",{})
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var feld := k+Vector2i(dx,dz)
+					if standorte.has(feld):
+						baeume.append_array(standorte[feld])
 		var h: Dictionary = _hart[w]
 		if h.has(k):
 			harte.append_array(h[k])
@@ -499,6 +468,7 @@ func _baue_bueschel(halme: int, streu: float, h0: float, h1: float) -> ArrayMesh
 		var r := rng.randf() * streu
 		_halm(st, Vector3(cos(w) * r, 0, sin(w) * r), w, rng.randf_range(h0, h1),
 				rng.randf_range(0.15, 0.55), rng.randf_range(0.008, 0.014), Color(0, 0, 0, 0))
+	st.index()
 	return st.commit()
 
 
@@ -615,6 +585,7 @@ func _baue_blume(art: String) -> ArrayMesh:
 				var a := kopf + Vector3(cos(bw), 0.1, sin(bw)) * r * 0.28 + Vector3(0, 0.003, 0)
 				var b := kopf + Vector3(cos(bw + TAU / 6.0), 0.1, sin(bw + TAU / 6.0)) * r * 0.28 + Vector3(0, 0.003, 0)
 				_dreieck(st, kopf + Vector3(0, 0.005, 0), a, b, 1.0, 1.0, 1.0, Vector3.UP, mitte_c)
+	st.index()
 	return st.commit()
 
 
@@ -630,6 +601,7 @@ func _baue_decker() -> ArrayMesh:
 		var f := Vector3(cos(w) * r, rng.randf_range(0.0, 0.10), sin(w) * r)
 		_blatt(st, f, rng.randf() * TAU, rng.randf_range(0.05, 0.085), rng.randf_range(0.025, 0.04),
 				rng.randf_range(0.05, 0.35), clampf(f.y / 0.12 + 0.3, 0.0, 1.0))
+	st.index()
 	return st.commit()
 
 
@@ -643,6 +615,7 @@ func _baue_laub() -> ArrayMesh:
 		var w := rng.randf() * TAU
 		var f := Vector3(cos(w), 0, sin(w)) * rng.randf() * 0.2
 		_blatt(st, f, rng.randf() * TAU, rng.randf_range(0.05, 0.08), rng.randf_range(0.025, 0.035), 0.02, 0.0, 0.5)
+	st.index()
 	return st.commit()
 
 
@@ -657,4 +630,5 @@ func _baue_unkraut() -> ArrayMesh:
 	for i in 6:
 		var w := rng.randf() * TAU
 		_halm(st, Vector3(cos(w), 0, sin(w)) * 0.02, w, rng.randf_range(0.04, 0.10), 0.4, 0.006, Color(0, 0, 0, 0))
+	st.index()
 	return st.commit()

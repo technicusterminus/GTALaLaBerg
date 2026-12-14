@@ -75,6 +75,7 @@ func _horst(art: int) -> ArrayMesh:
 	mat.emission_enabled = true
 	mat.emission = Color("#303517")
 	st.set_material(mat)
+	st.index()
 	return st.commit()
 
 

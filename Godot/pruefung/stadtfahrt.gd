@@ -47,6 +47,13 @@ func _initialize() -> void:
 	_pruefe.call_deferred()
 
 
+func _physics_process(_delta: float) -> bool:
+	if is_instance_valid(wagen) and (not wagen.global_transform.is_finite() or not wagen.linear_velocity.is_finite()):
+		printerr("FAHRTEST Fahrzeugzustand ungültig, Lauf abgebrochen")
+		quit(1)
+	return false
+
+
 func _pruefe() -> void:
 	var args := OS.get_cmdline_user_args()
 	if "--kein-mausfang" not in args or "--testkonto" not in args or DisplayServer.get_name() == "headless":
@@ -83,7 +90,6 @@ func _pruefe() -> void:
 		quit(1)
 		return
 	wagen = welt.auto
-	welt._steige_ein(wagen)
 	welt.stadt.sektor_bereit.connect(func(id: String):
 		sektorzahl += 1
 		if ladeprofil:
@@ -143,9 +149,16 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var richtung := a.direction_to(b)
 	var spurmitte := 2.85 if abschnitt == "Breslauer" else 1.35
 	a += Vector2(-richtung.y, richtung.x) * spurmitte
-	var lenken := brueckenfahrt or abschnitt in ["Breslauer", "Bruecke"]
+	var lenken := brueckenfahrt or abschnitt in ["Breslauer", "Bruecke", "Altstadt"]
+	# Für jede unabhängige Messstrecke ein frisches Fahrwerk. Beim Versetzen
+	# über Kilometer können alte Radkontakte den nächsten Lauf verfälschen.
+	wagen.queue_free()
+	welt.auto = wagen.get_script().new()
+	wagen = welt.auto
 	wagen.freeze = true
-	wagen.position = Vector3(a.x, 35, a.y)
+	wagen.position = Vector3(a.x,55,a.y)
+	welt.add_child(wagen)
+	welt._steige_ein(welt.auto)
 	if not await _geladen(a):
 		ok = false
 		return
@@ -154,8 +167,11 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 		printerr("Kein Boden am Start von ", abschnitt)
 		ok = false
 		return
-	wagen.position = Vector3(a.x, y + 1.0, a.y)
-	wagen.rotation = Vector3(0, atan2(-richtung.x, -richtung.y), 0)
+	wagen.global_transform = Transform3D(Basis(Vector3.UP,atan2(-richtung.x,-richtung.y)),Vector3(a.x,y+1.0,a.y))
+	wagen.reset_physics_interpolation()
+	# Das Fahrwerk erst am neuen Ort wieder in die Simulation aufnehmen.
+	await physics_frame
+	await physics_frame
 	wagen.linear_velocity = Vector3.ZERO
 	wagen.angular_velocity = Vector3.ZERO
 	welt.kamera.yaw = wagen.rotation.y
@@ -196,6 +212,11 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var zielweg := 140.0 if zufahrt else (90.0 if brueckenfahrt or abschnitt == "Bruecke" else 54.0)
 	while weg < zielweg and dauer < (35.0 if zufahrt else (16.0 if brueckenfahrt else 18.0)):
 		await RenderingServer.frame_post_draw
+		if not wagen.global_transform.is_finite() or not wagen.linear_velocity.is_finite():
+			printerr("FAHRTEST ungültige Fahrzeugposition in ",abschnitt)
+			Input.action_release("vorwaerts")
+			ok = false
+			return
 		var jetzt := Time.get_ticks_usec()
 		var sekunden := (jetzt - vorher) / 1000000.0
 		vorher = jetzt

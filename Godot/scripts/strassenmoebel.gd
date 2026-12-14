@@ -156,7 +156,7 @@ func _sektor_bereit(id: String) -> void:
 	var k: Vector2i = wurzel.get_meta("index")
 	if not _plaetze.has(k):
 		return
-	_stelle(wurzel, _plaetze[k])
+	stadt.vormerken(wurzel,500.0,_stelle.bind(wurzel,_plaetze[k]))
 
 
 func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:

@@ -33,6 +33,7 @@ func _pruefe() -> void:
 		await process_frame
 	for i in 6:
 		await physics_frame
+	var katze_ok := false
 	var anzahl := 0
 	var einfahrten := 0
 	var paar: Array[Passant] = []
@@ -42,6 +43,13 @@ func _pruefe() -> void:
 		var sektor: Node3D = welt.stadt.wurzel_von(id)
 		if sektor != null and sektor.has_node("FriedaWeberWohnhof"):
 			var hof := sektor.get_node("FriedaWeberWohnhof")
+			if id == "S_N4_N1":
+				var tier = hof.get_node_or_null("Hauskatze102")
+				katze_ok = tier != null and tier.pfad.size() == 7 and tier.katze.global_position.is_finite()
+				var nummer := hof.get_node_or_null("Hausnummer102") as Label3D
+				katze_ok = katze_ok and hof.reihengaerten == 7 and nummer != null and nummer.text == "102"
+				katze_ok = katze_ok and nummer.global_position.x > tier.global_position.x + 10.0
+				print("KATZE Eckgarten und Eingang Richtung REWE=", katze_ok)
 			anzahl += hof.fronten
 			einfahrten += hof.garagenzufahrten
 			paar.append_array(hof._zaunpaar)
@@ -50,7 +58,7 @@ func _pruefe() -> void:
 					startorte[kind] = kind.global_position
 				elif kind is SpotLight3D:
 					lampen.append(kind)
-	var ok := anzahl == 27
+	var ok := katze_ok and anzahl == 27
 	var raum := szene.get_world_3d().direct_space_state
 	const Hof := preload("res://scripts/frieda_weber.gd")
 	var stufe := 0.0
