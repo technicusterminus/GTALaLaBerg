@@ -1587,6 +1587,9 @@ def main() -> int:
         ort = katharinenachse_raster(np.array([x, z]))
         return katharinenachse.farbe_an(ort)[:3] in ((30, 32, 34), (24, 26, 28))
 
+    baumdatei = QUELLE / "Geodaten" / "Stadt" / "luftbildbaeume.json"
+    luftbildbaeume = json.loads(baumdatei.read_text()) if baumdatei.exists() else []
+    luftbild_gesetzt = 0
     fahrbahnfeld = geglaettetes_feld(katharinenachse, ((30, 32, 34), (24, 26, 28)), katharinenachse_raster)
 
     def ohne_bordstein(x, z):
@@ -1679,6 +1682,7 @@ def main() -> int:
         abschnitte = []
         kollision = []
         baeume = []
+        bodenstuecke = []
         daten_kronen = []   # Kronen der Datenbaeume: nur als Abstand fuer neue Pflanzungen
         wiesen = []
         hindernisse = []
@@ -1804,6 +1808,8 @@ def main() -> int:
                     baeume += baeume_aus_staemmen(pos, idx.reshape(-1, 3)[:, [0, 2, 1]].reshape(-1))
                 if abschnittsart in KOLLISION:  # Giebel stecken im Sockel-Namen
                     kollision.append(pos[idx])
+                if abschnittsart == "Ground":
+                    bodenstuecke.append(pos[idx].reshape(-1, 3, 3))
                 if abschnittsart == "Ground" and a["color"][1] > a["color"][2]:
                     wiesen.append(pos[idx].reshape(-1, 3, 3))
                 elif abschnittsart in FREIHALTEN:
@@ -1919,6 +1925,30 @@ def main() -> int:
             h = bodenhoehe(punkt)
             if h is not None:
                 wiesenstreuung.append([round(punkt[0], 3), round(h, 3), round(punkt[1], 3)])
+        # Baeume aus dem Luftbild, wo die Daten keine haben: nur auf freiem, unbemaltem Boden.
+        b = eintrag["boundsCm"]
+        kandidaten = [q for q in luftbildbaeume if b[0] <= q[0] * 100 < b[2] and b[1] <= q[1] * 100 < b[3]]
+        if kandidaten and bodenstuecke:
+            boden_an, sperre = hoehenabfrage(bodenstuecke), hoehenabfrage(hindernisse)
+            stehend = [(q[0], q[2]) for q in baeume] + [(q[0], q[2]) for q in kronen]
+            for x, z, groesse, t in kandidaten:
+                if any((x - sx) ** 2 + (z - sz) ** 2 < 36.0 for sx, sz in stehend):
+                    continue
+                ort = np.array([x, z])
+                farben = [karte.farbe_an(o) for karte, o in (
+                    (katharinenachse, katharinenachse_raster(ort)), (hartmann, ort), (katharinen, ort),
+                    (breslauer, breslauer_raster(ort)))]
+                if any(f[3] and f[:3] not in {RASEN, INSEL} for f in farben):
+                    continue
+                if any(sperre(ort + np.array(d)) is not None for d in
+                       ((0, 0), (1.9, 0), (-1.9, 0), (0, 1.9), (0, -1.9), (1.3, 1.3), (-1.3, 1.3), (1.3, -1.3), (-1.3, -1.3))):
+                    continue
+                h = boden_an(ort)
+                if h is None:
+                    continue
+                stehend.append((x, z))
+                baeume.append([x, round(float(h) + 0.15, 2), z, groesse, t])
+                luftbild_gesetzt += 1
         sektor_info = {"id": eintrag["id"], "index": eintrag["index"],
                        "grenzen": [b[0] / 100, b[1] / 100, b[2] / 100, b[3] / 100],
                        "kollision_ecken": int(len(flaechen)), "abschnitte": abschnitte,
@@ -1957,6 +1987,7 @@ def main() -> int:
     (ZIEL.parent / "strecke" / "einschnitt.json").write_text(
         json.dumps(baue_bahneinschnitt.erstelle(WURZEL), separators=(",", ":")), encoding="utf8")
     print("Bahneinschnitt neu erzeugt")
+    print("Baeume aus dem Luftbild:", luftbild_gesetzt, "von", len(luftbildbaeume))
 
     # Kleine Datensaetze unveraendert mitnehmen; die Skripte lesen sie aus res://daten.
     for datei in ("Orte/orte.json", "Fahrzeug/wagen.json",

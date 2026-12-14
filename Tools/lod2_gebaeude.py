@@ -407,6 +407,17 @@ class Lod2:
         rand = np.asarray(Image.fromarray(nr).filter(ImageFilter.MinFilter(3)), dtype=np.int32)
         nr = np.where(rand == nr, nr, 0)
         farben = []
+        messung = ORDNER.parent / "Stadt" / "dachfarben.json"
+        stadt = json.loads(messung.read_text(encoding="utf-8")) if messung.exists() else {}
+
+        def entdunsten(c):
+            # Das DOP40 ist aus der Luft durch Dunst aufgenommen: alles wird blass
+            # und rosa. Gegenrechnen - Kontrast und Saettigung zurueck, dann sind
+            # Biberschwaenze wieder orangerot und Blech grau.
+            hell = float(c @ np.array([0.299, 0.587, 0.114]))
+            ziel = (hell - 0.5) * 1.1 + 0.42
+            return np.clip(ziel + (c - hell) * 1.75, 0.03, 0.95)
+
         flach = np.ravel(nr)
         pix = foto.reshape(-1, 3)
         ordnung = np.argsort(flach, kind="stable")
@@ -414,7 +425,9 @@ class Lod2:
         for k in range(len(self.haeuser)):
             sel = ordnung[grenzen[k + 1]:grenzen[k + 2]]
             if len(sel) < 6:
-                farben.append(None)
+                # Ausserhalb des Hauptplatzfotos: Messung aus dem DOP40 (Tools/dachfarben.py).
+                c = stadt.get(self.haeuser[k]["id"])
+                farben.append(None if c is None else entdunsten(np.array(c) / 255))
                 continue
             p = pix[sel]
             hell = p @ np.array([0.299, 0.587, 0.114])
@@ -423,13 +436,7 @@ class Lod2:
             if not len(p):
                 farben.append(None)
                 continue
-            # Das DOP40 ist aus der Luft durch Dunst aufgenommen: alles wird blass
-            # und rosa. Gegenrechnen - Kontrast und Saettigung zurueck, dann sind
-            # Biberschwaenze wieder orangerot und Blech grau.
-            c = p.mean(axis=0)
-            hell = float(c @ np.array([0.299, 0.587, 0.114]))
-            ziel = (hell - 0.5) * 1.1 + 0.42
-            farben.append(np.clip(ziel + (c - hell) * 1.75, 0.03, 0.95))
+            farben.append(entdunsten(p.mean(axis=0)))
         return farben
 
 
@@ -504,7 +511,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
     Abschnitte gleicher Art und Farbe eines Sektors werden zusammengelegt."""
     roh = lod.dachfarben()
     gueltig = [k for k, f in enumerate(roh) if f is not None]
-    mitten, zu = _kmeans(np.array([roh[k] for k in gueltig]), 12)
+    mitten, zu = _kmeans(np.array([roh[k] for k in gueltig]), 16)
     dachfarbe = {}
     for n, k in enumerate(gueltig):
         dachfarbe[k] = [round(float(v), 4) for v in mitten[zu[n]]]
@@ -888,7 +895,7 @@ def _zwiebelhaube(h, schub, sektor, lege) -> None:
 
     # Kraeftiges Gesims: verdeckt die ungleich hohen Wandkronen der Vermessung.
     quader("WandKirchenputz", [0.90, 0.88, 0.82], m, h["halb"] + 0.22, h["halb"] + 0.22, g0, g1)
-    hoch, seiten = h["spitze"] + schub - g1, 16
+    hoch, seiten = h["spitze"] + schub - g1, 28
 
     def ring(r, y):
         return [(m[0] + r * math.cos(2 * math.pi * i / seiten), y, m[1] + r * math.sin(2 * math.pi * i / seiten))
@@ -955,6 +962,8 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
         if f["typ"] != "WallSurface":
             continue
         r = f["ringe"][0]
+        if any(_gehoert_zur_haube(q, r, schub) for q in TURMHAUBEN.get(haus["id"], ())):
+            continue    # diese Wand ist der Zwiebelhaube gewichen
         if np.allclose(r[0], r[-1]):
             r = r[:-1]
         xz = r[:, [0, 2]]
@@ -990,6 +999,10 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
             oben_am_turm = any(np.linalg.norm(m - np.array(q["mitte"])) < q["halb"] * 1.5
                                and traufe > q["gesims"][0] + schub - 3.0
                                for q in TURMHAUBEN.get(haus["id"], ()))
+            # Zeigt die Wand zum Nachbarturm, liegt davor das Kirchendach: kein Zifferblatt.
+            tuerme = [np.array(q["mitte"]) for q in TURMHAUBEN.get(haus["id"], ())]
+            if any(np.linalg.norm(z - m) > 8.0 and (z - m) @ raus > 0.8 * np.linalg.norm(z - m) for z in tuerme):
+                oben_am_turm = False
             if oben_am_turm:
                 # Uhrblatt unter der Haube, darunter die Schalloeffnung.
                 r_uhr = min(1.45, laenge * 0.24)
