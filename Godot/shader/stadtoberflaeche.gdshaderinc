@@ -286,6 +286,14 @@ void fragment() {
 		c = mix(vec3(0.54, 0.464, 0.349), vec3(0.28, 0.127, 0.078),
 				stein * offen * (1.0 - smoothstep(28.0, 75.0, abstand))) * korn;
 		rau = 0.91;
+	} else if (art == 14) {
+		// Kupferblech der Turmhauben: Patina in Laeufen, matter Glanz. Zifferblaetter und
+		// vergoldete Kugeln laufen ueber dieselbe Art, nur ihre Farbe unterscheidet sich.
+		float patina = step(c.r, c.g * 0.9);
+		c *= 0.86 + 0.22 * rauschen(vec2(welt.x + welt.z, welt.y * 0.25) * 3.0);
+		c = mix(c, c * vec3(0.55, 0.62, 0.60), patina * 0.5 * smoothstep(0.5, 0.85, rauschen(vec2((welt.x - welt.z) * 5.0, welt.y * 0.5))));
+		rau = 0.55;
+		spek = 0.55;
 	} else if (art == 3 && wandart > 0 && wohnung==0 && abs(wn.y) < 0.12) {
 		// === Fassaden nach Gebaeudeart ============================================
 		if (wandart == 1) {

@@ -612,9 +612,12 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             # Garagen und Schuppen: Holz (Braun), Putz (Weiss, Grau) - nicht die Farbe des Nachbarhauses.
             putz = SCHUPPENFARBEN[int(_streuung((haus["id"] or "") + "s") * len(SCHUPPENFARBEN)) % len(SCHUPPENFARBEN)]
 
+        hauben = TURMHAUBEN.get(haus["id"], ())
         for f in haus["flaechen"]:
             if f["typ"] == "GroundSurface":
                 continue
+            if any(_gehoert_zur_haube(h, f["ringe"][0], schub) for h in hauben):
+                continue    # vereinfachte Pyramide der Vermessung: dort sitzt die Zwiebelhaube
             ringe = [r.copy() for r in f["ringe"]]
             if f["typ"] == "WallSurface":
                 for r in ringe:
@@ -735,7 +738,10 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                     zaehler["gesims"] += 1
 
         if art == "kirche":
-            _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler)
+            _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, schub)
+            for h in hauben:
+                _zwiebelhaube(h, schub, sektor, lege)
+                zaehler["zwiebelhaube"] = zaehler.get("zwiebelhaube", 0) + 1
 
         if haus["id"] == KIRCHTURM:
             # Kreuz auf dem Turm: Stahl, vergoldet, 4 m hoch.
@@ -819,17 +825,116 @@ def _im_ring(ring, s, y) -> bool:
     return drin
 
 
-def _bogen(breite, unten, oben, schritte=8) -> list:
-    """Rundbogenoeffnung als (s, y), Mitte bei s = 0, gegen den Uhrzeigersinn."""
+def _bogen(breite, unten, oben, schritte=8, spitz=False) -> list:
+    """Rund- oder Spitzbogenoeffnung als (s, y), Mitte bei s = 0, gegen den Uhrzeigersinn."""
     r = breite / 2
+    if spitz:
+        kaempfer = oben - r * 3 ** 0.5
+        halb = [(x, kaempfer + math.sqrt(max(0.0, 4 * r * r - (x + r) ** 2)))
+                for x in np.linspace(r, 0, schritte // 2 + 1)]
+        return [(-r, unten), (r, unten)] + halb + [(-x, y) for x, y in halb[-2::-1]]
     return [(-r, unten), (r, unten)] + [(r * math.cos(w), oben - r + r * math.sin(w))
                                         for w in np.linspace(0, math.pi, schritte + 1)]
 
 
-def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler) -> None:
+# Zwiebelhauben nach Fotos (Wikimedia Commons). Lage, Schaftbreite und Hoehen aus dem LoD2;
+# der Turm der Stadtpfarrkirche ist 70,6 m hoch. Mitte, Turmachse, halbe Breite, Gesims von/bis,
+# Spitze, Farbe, ab welcher Hoehe die vereinfachten Flaechen entfallen.
+TURMHAUBEN = {
+    "DEBY_LOD2_2462047": [dict(mitte=(9.4, -160.8), achse=(7.3, 0.7), halb=3.65, gesims=(65.4, 66.5),
+                               spitze=75.9, farbe=[0.17, 0.155, 0.16], ab=65.5)],
+    "DEBY_LOD2_2462133": [dict(mitte=(219.0, 25.35), achse=(0.9, 5.3), halb=2.7, gesims=(81.4, 83.2),
+                               spitze=93.4, farbe=[0.27, 0.44, 0.37], ab=80.0),
+                          dict(mitte=(216.0, 6.55), achse=(0.9, 5.3), halb=2.7, gesims=(81.4, 83.2),
+                               spitze=93.4, farbe=[0.27, 0.44, 0.37], ab=80.0)],
+}
+# Halbmesser und Hoehe, bezogen auf Haubenbreite und Haubenhoehe.
+HAUBENPROFIL = ((0.88, 0.0), (0.98, 0.05), (1.03, 0.12), (1.02, 0.19), (0.93, 0.27), (0.76, 0.34),
+                (0.55, 0.40), (0.40, 0.44), (0.34, 0.47), (0.30, 0.48), (0.30, 0.57), (0.38, 0.58),
+                (0.46, 0.63), (0.47, 0.68), (0.40, 0.74), (0.27, 0.79), (0.14, 0.84), (0.06, 0.89), (0.03, 1.0))
+GOLD = [0.80, 0.60, 0.22]
+
+
+def _gehoert_zur_haube(h, ring, schub) -> bool:
+    nah = np.linalg.norm(ring[:, [0, 2]] - np.array(h["mitte"]), axis=1).max() < h["halb"] * 1.9
+    y = ring[:, 1] - schub
+    return bool(nah and y.max() > h["gesims"][1] + 1.0 and y.min() > h["ab"])
+
+
+def _zwiebelhaube(h, schub, sektor, lege) -> None:
+    m = np.array(h["mitte"])
+    t = np.array(h["achse"]) / np.linalg.norm(h["achse"])
+    q = np.array([-t[1], t[0]])
+    g0, g1 = (v + schub for v in h["gesims"])
+
+    def flaeche(art, farbe, pkt, weg):
+        pkt = [np.asarray(p, float) for p in pkt]
+        tris = []
+        for i in range(1, len(pkt) - 1):
+            n = np.cross(pkt[i] - pkt[0], pkt[i + 1] - pkt[0])
+            if np.linalg.norm(n) > 1e-6:
+                tris.append((0, i, i + 1) if n @ weg > 0 else (0, i + 1, i))
+        lege(sektor, art, farbe, pkt, tris)
+
+    def quader(art, farbe, mitte, halb_t, halb_q, y0, y1):
+        ecken = [mitte + t * a * halb_t + q * b * halb_q for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for i in range(4):
+            a, b = ecken[i], ecken[(i + 1) % 4]
+            weg = (a + b) / 2 - mitte
+            flaeche(art, farbe, [(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])],
+                    np.array([weg[0], 0.0, weg[1]]))
+        flaeche("Haube", farbe, [(e[0], y1, e[1]) for e in ecken], np.array([0.0, 1.0, 0.0]))
+        flaeche("Haube", farbe, [(e[0], y0, e[1]) for e in ecken], np.array([0.0, -1.0, 0.0]))
+
+    # Kraeftiges Gesims: verdeckt die ungleich hohen Wandkronen der Vermessung.
+    quader("WandKirchenputz", [0.90, 0.88, 0.82], m, h["halb"] + 0.22, h["halb"] + 0.22, g0, g1)
+    hoch, seiten = h["spitze"] + schub - g1, 16
+
+    def ring(r, y):
+        return [(m[0] + r * math.cos(2 * math.pi * i / seiten), y, m[1] + r * math.sin(2 * math.pi * i / seiten))
+                for i in range(seiten)]
+
+    def drehe(profil):
+        for (r0, y0, farbe), (r1, y1, _) in zip(profil, profil[1:]):
+            unten, oben = ring(r0, y0), ring(r1, y1)
+            for i in range(seiten):
+                j = (i + 1) % seiten
+                w = 2 * math.pi * (i + 0.5) / seiten
+                weg = np.array([math.cos(w) * (y1 - y0), r0 - r1, math.sin(w) * (y1 - y0)])
+                flaeche("Haube", farbe, [unten[i], unten[j], oben[j], oben[i]], weg)
+
+    dunkel = [0.06, 0.06, 0.06]
+    drehe([(r * h["halb"], g1 + y * hoch, dunkel if abs(y - 0.48) < 1e-6 else h["farbe"]) for r, y in HAUBENPROFIL])
+    for i in range(8):      # Pfosten der Laterne vor der dunklen Glockenstube
+        w = 2 * math.pi * i / 8
+        quader("Haube", h["farbe"], m + 0.30 * h["halb"] * np.array([math.cos(w), math.sin(w)]), 0.10, 0.10,
+               g1 + 0.475 * hoch, g1 + 0.58 * hoch)
+    y = g1 + 0.97 * hoch
+    drehe([(0.02, y - 0.26, GOLD), (0.19, y - 0.18, GOLD), (0.26, y, GOLD), (0.19, y + 0.18, GOLD), (0.02, y + 0.26, GOLD)])
+    quader("Haube", GOLD, m, 0.045, 0.045, y + 0.2, y + 1.75)
+    quader("Haube", GOLD, m, 0.42, 0.045, y + 1.10, y + 1.20)
+
+
+def _uhr(setze_flaeche, mitte_s, mitte_y, r) -> None:
+    for radius, farbe, dick in ((r, [0.86, 0.80, 0.62], 0.10), (r * 0.90, [0.07, 0.07, 0.08], 0.13)):
+        setze_flaeche([(mitte_s + radius * math.cos(w), mitte_y + radius * math.sin(w))
+                       for w in np.linspace(0, 2 * math.pi, 24, endpoint=False)], farbe, dick)
+    for i in range(12):
+        w = 2 * math.pi * i / 12
+        c, s = math.cos(w), math.sin(w)
+        setze_flaeche([(mitte_s + a * c - b * s, mitte_y + a * s + b * c)
+                       for a, b in ((r * 0.70, -0.03), (r * 0.84, -0.03), (r * 0.84, 0.03), (r * 0.70, 0.03))], GOLD, 0.15)
+    for w, l in ((2.45, 0.48), (0.9, 0.74)):       # zehn nach zehn
+        c, s = math.cos(w), math.sin(w)
+        setze_flaeche([(mitte_s + a * c - b * s, mitte_y + a * s + b * c)
+                       for a, b in ((0, -0.05), (r * l, -0.03), (r * l, 0.03), (0, 0.05))], GOLD, 0.17)
+
+
+def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, schub=0.0) -> None:
     """Hohe Rundbogenfenster im Schiff, Scharten und Schalloeffnungen an Tuermen, ein Portal."""
     rahmen = [round(min(1.0, v * 0.6 + 0.37), 4) for v in putz]
     portale = []
+    gotisch = haus["id"] == "DEBY_LOD2_2462047"     # Spitzbogenfenster der Stadtpfarrkirche
 
     def setze(t, raus, fuss2, ring, s, form, saum, art, farbe) -> bool:
         if not all(_im_ring(ring, s + p * 1.15, y + (0.25 if y > form[0][1] + 0.01 else 0.0)) for p, y in form):
@@ -882,6 +987,24 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler) 
         h = traufe - unten
         turm = laenge <= 11.0 and (h >= 15.0 or (vor == k and h >= 3.5))
         if turm:
+            oben_am_turm = any(np.linalg.norm(m - np.array(q["mitte"])) < q["halb"] * 1.5
+                               and traufe > q["gesims"][0] + schub - 3.0
+                               for q in TURMHAUBEN.get(haus["id"], ()))
+            if oben_am_turm:
+                # Uhrblatt unter der Haube, darunter die Schalloeffnung.
+                r_uhr = min(1.45, laenge * 0.24)
+                s_m, y_m = laenge / 2, traufe - 2.6
+                if r_uhr > 0.9 and all(_im_ring(ring, s_m + a, y_m + b) for a, b in
+                                       ((r_uhr, 0), (-r_uhr, 0), (0, r_uhr), (0, -r_uhr))):
+                    def scheibe(form, farbe, dick):
+                        pkt = [np.array([a[0] + t[0] * s + raus[0] * dick, y, a[1] + t[1] * s + raus[1] * dick])
+                               for s, y in form]
+                        vorn = np.cross(pkt[1] - pkt[0], pkt[2] - pkt[0])[[0, 2]] @ raus > 0
+                        lege(sektor, "Haube", farbe, pkt, [(0, i, i + 1) if vorn else (0, i + 1, i)
+                                                           for i in range(1, len(pkt) - 1)])
+                    _uhr(scheibe, s_m, y_m, r_uhr)
+                    zaehler["turmuhr"] = zaehler.get("turmuhr", 0) + 1
+                    traufe -= 3.6
             # Schalloeffnung in der Glockenstube, darunter kleine Scharten.
             if h >= 3.5 and setze(t, raus, a, ring, laenge / 2,
                                   _bogen(min(1.5, max(0.45, laenge * 0.26)), traufe - min(5.0, h * 0.8), traufe - 1.3),
@@ -897,7 +1020,7 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler) 
             for s_i in range(zahl):
                 s = laenge * (s_i + 0.5) / zahl
                 for y1 in (0.82, 0.70, 0.58):
-                    if setze(t, raus, a, ring, s, _bogen(breite, unten + max(h * 0.30, min(2.5, h * 0.45)), unten + h * y1), 0.17,
+                    if setze(t, raus, a, ring, s, _bogen(breite, unten + max(h * 0.30, min(2.5, h * 0.45)), unten + h * y1, spitz=gotisch), 0.17,
                              "WandKirchenfenster", [0.15, 0.16, 0.16]):
                         zaehler["kirchenfenster"] = zaehler.get("kirchenfenster", 0) + 1
                         break

@@ -46,7 +46,7 @@ ZIEL = WURZEL / "Godot" / "daten"
 
 # Diese Abschnittsarten tragen: man steht darauf oder stoesst dagegen.
 KOLLISION = {"Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Wall", "Sockel", "Roof", "Rail", "Stone",
-             "Echtdach", "Kamin", "WandModern", "WandHalle", "WandSchuppen", "WandBeton", "Flachdach"}
+             "Echtdach", "Haube", "Kamin", "WandModern", "WandHalle", "WandSchuppen", "WandBeton", "Flachdach"}
 # "Giebel" entsteht erst hier (siehe genaue_art) und traegt wie die Wand.
 KOLLISION_GENAU = KOLLISION | {"Giebel"}
 STADTTEXTUREN = ("Fassade", "Ziegel", "Pflaster", "Asphalt_Real", "Gehweg", "Wiese")
@@ -1075,12 +1075,12 @@ def verschiebe_flach(relief, zahlen: list) -> list:
 def gehweg_beschneiden(pos, idx, raster, immer=frozenset()):
     """Schneidet Gehwegflaechen an der Fahrbahn ab, die an Einmuendungen quer darueber liegen.
 
-    Nur Dreiecke, die mehr als einen Meter tief in die Fahrbahn reichen: schmale
+    Nur Dreiecke, die mehr als 40 cm tief in die Fahrbahn reichen: schmale
     Ueberlappungen am Bordstein sind gewollt und bleiben. 'immer': Nummern der Dreiecke,
     die in jedem Fall zugeschnitten werden. -> (pos, idx) mit neuen Ecken."""
     def tief(x, z):
         return all(raster.enthaelt(x + dx, z + dz) for dx, dz in
-                   ((0, 0), (0.9, 0), (-0.9, 0), (0, 0.9), (0, -0.9)))
+                   ((0, 0), (0.4, 0), (-0.4, 0), (0, 0.4), (0, -0.4)))
 
     neu_pos, neu_idx, zahl = [], [], len(pos)
     for nr, t in enumerate(idx.reshape(-1, 3)):
@@ -1139,12 +1139,6 @@ def gehweg_beschneiden(pos, idx, raster, immer=frozenset()):
             inhalt = abs(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))) / 2
             if inhalt < 0.06 or 2 * inhalt / max(np.linalg.norm(kanten, axis=1).max(), 1e-6) < 0.25:
                 continue
-            # Streifen in einer Fuge zwischen zwei Fahrbahnstuecken: die Fuge schliesst
-            # fahrbahnspalten_schliessen, der Gehweg laege quer ueber der Kreuzung.
-            mx, mz = rest[:, 0].mean(), rest[:, 2].mean()
-            if nr in immer and any(raster.enthaelt(mx + dx, mz + dz) and raster.enthaelt(mx - dx, mz - dz)
-                                   for dx, dz in ((1, 0), (0, 1), (0.71, 0.71), (0.71, -0.71))):
-                continue
             for i in range(1, len(rest) - 1):
                 q = np.array([rest[0], rest[i], rest[i + 1]])
                 if np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) > 0.01:
@@ -1154,6 +1148,86 @@ def gehweg_beschneiden(pos, idx, raster, immer=frozenset()):
     if neu_pos:
         pos = np.concatenate([pos, np.concatenate(neu_pos).astype(pos.dtype)])
     return pos, np.asarray(neu_idx, dtype=np.int32)
+
+
+def geglaettetes_feld(karte, farben, nach_karte):
+    """Anteil (0..1) der genannten Farben rund um einen Punkt, weich zwischen den Bildpunkten.
+    Die Linie 0,5 folgt dem Rand der gemalten Flaeche ohne deren Pixeltreppen."""
+    maske = np.zeros(karte.belge.shape[:2], np.float32)
+    for f in farben:
+        maske[(karte.belge[:, :, :3] == f).all(axis=2)] = 1.0
+    for _ in range(3):
+        for achse in (0, 1):
+            maske = sum(np.roll(maske, v, axis=achse) for v in range(-2, 3)) / 5.0
+
+    def feld(x, z):
+        u, v = (nach_karte(np.array([x, z])) - karte.grenzen[:2]) / karte.schritt - 0.5
+        i, j = int(np.floor(u)), int(np.floor(v))
+        if not (0 <= i < karte.breite - 1 and 0 <= j < karte.hoehe - 1):
+            return 0.0
+        u, v = u - i, v - j
+        return float((maske[j, i] * (1 - u) + maske[j, i + 1] * u) * (1 - v)
+                     + (maske[j + 1, i] * (1 - u) + maske[j + 1, i + 1] * u) * v)
+    return feld
+
+
+def gehwege_bereinigen(pos, idx, raster, gemalt, feld):
+    """Gehwegdreiecke von Fahrbahnnetz und gemalter Fahrbahn befreien. Frueher fiel ein
+    Dreieck ganz oder gar nicht weg; auf Verkehrsinseln blieben davon Zacken."""
+    def belegt(x, z):
+        return raster.enthaelt(x, z) or gemalt(x, z)
+
+    # Erst am Fahrbahnnetz schneiden: dort fallen Splitter weg, die Dreiecke sind noch gross.
+    immer = set()
+    for n, t in enumerate(idx.reshape(-1, 3)):
+        d = pos[t].astype(float)
+        m = d.mean(axis=0)
+        ring = [(m[0] + 2.5 * np.cos(w), m[2] + 2.5 * np.sin(w)) for w in np.linspace(0, 2 * np.pi, 8, endpoint=False)]
+        if (belegt(m[0], m[2]) or sum(belegt(*r) for r in ring) >= 6
+                or sum(belegt(q[0], q[2]) for q in [m] + [m + 0.8 * (e - m) for e in d]) >= 3):
+            immer.add(n)
+    pos, idx = gehweg_beschneiden(pos, idx, raster, immer)
+
+    # Dann an der gemalten Fahrbahn, fein genug fuer runde Ecken.
+    neu_pos, neu_idx = [], []
+
+    def dazu(d):
+        neu_idx.append((len(neu_pos), len(neu_pos) + 1, len(neu_pos) + 2))
+        neu_pos.extend(d)
+
+    def teile(d):
+        k = [np.linalg.norm((d[(i + 1) % 3] - d[i])[[0, 2]]) for i in range(3)]
+        i = int(np.argmax(k))
+        if k[i] > 0.9:
+            m = (d[i] + d[(i + 1) % 3]) / 2
+            teile(np.array([d[i], m, d[(i + 2) % 3]]))
+            teile(np.array([m, d[(i + 1) % 3], d[(i + 2) % 3]]))
+            return
+        # Feines Dreieck an der Linie feld = 0,5 schneiden, der freie Teil bleibt.
+        w = [feld(q[0], q[2]) - 0.5 for q in d]
+        rest = []
+        for n in range(3):
+            q, r, wq, wr = d[n], d[(n + 1) % 3], w[n], w[(n + 1) % 3]
+            if wq <= 0:
+                rest.append(q)
+            if (wq <= 0) != (wr <= 0):
+                rest.append(q + (r - q) * (wq / (wq - wr)))
+        for n in range(1, len(rest) - 1):
+            dazu(np.array([rest[0], rest[n], rest[n + 1]]))
+
+    for t in np.asarray(idx).reshape(-1, 3):
+        d = np.asarray(pos)[t].astype(float)
+        # Raster von hoechstens 0,9 m ueber das Dreieck legen: trifft es die gemalte Flaeche?
+        n = max(2, int(np.ceil(max(np.linalg.norm(d[0] - d[1]), np.linalg.norm(d[1] - d[2]),
+                                   np.linalg.norm(d[2] - d[0])) / 0.9)))
+        if any(feld(*((d[0] * i + d[1] * j + d[2] * (n - i - j)) / n)[[0, 2]]) > 0.05
+               for i in range(n + 1) for j in range(n + 1 - i)):
+            teile(d)
+        else:
+            dazu(d)
+    if not neu_pos:
+        return pos, np.zeros(0, np.int32)
+    return np.asarray(neu_pos, dtype=np.asarray(pos).dtype), np.asarray(neu_idx, np.int32).reshape(-1)
 
 
 class Flaechenraster:
@@ -1513,6 +1587,8 @@ def main() -> int:
         ort = katharinenachse_raster(np.array([x, z]))
         return katharinenachse.farbe_an(ort)[:3] in ((30, 32, 34), (24, 26, 28))
 
+    fahrbahnfeld = geglaettetes_feld(katharinenachse, ((30, 32, 34), (24, 26, 28)), katharinenachse_raster)
+
     def ohne_bordstein(x, z):
         # Zur gemalten Fahrbahn kommt der rote Radweg (86, 39, 28): auch dort steht kein Stein.
         return gemalte_fahrbahn(x, z) or katharinenachse.farbe_an(
@@ -1627,6 +1703,11 @@ def main() -> int:
                 vp = nach_godot(np.asarray(a["positions"], dtype=np.float64))
                 vorab.append((vp, np.asarray(a["indices"], dtype=np.int32)))
         strassenraster = Flaechenraster(vorab)
+        # Fahrbahn mit geschlossenen Fugen, wie sie unten gebaut wird: Massstab fuer Gehwege.
+        zu = [(p.copy(), i.copy()) for p, i in vorab]
+        for p, i in zu:
+            fahrbahnspalten_schliessen(p, i, strassenraster)
+        geschlossen = Flaechenraster(vorab + zu)
         with open(ZIEL / "sektoren" / f"{eintrag['id']}.msh", "wb") as msh:
             for a in daten["sections"]:
                 abschnittsart = art(a["name"])
@@ -1635,31 +1716,7 @@ def main() -> int:
                 if len(idx) % 3 or idx.max(initial=-1) >= len(pos):
                     raise ValueError(f"{eintrag['id']}/{a['name']}: Indizes passen nicht zu den Ecken")
                 if art(a["name"]) in ("Gehweg", "Sidewalk") and vorab:
-                    tri = idx.reshape(-1, 3)
-                    # Schwerpunkt und drei Punkte nahe den Ecken: Lange, schmale Gehwegdreiecke
-                    # auf der Fahrbahn haben ihren Schwerpunkt oft neben der Strasse und blieben
-                    # als heller, treppiger Streifen mitten auf der Katharinenstrasse liegen.
-                    mitten = pos[tri].mean(axis=1)
-
-                    def auf_fahrbahn(x, z):
-                        return strassenraster.enthaelt(x, z) or gemalte_fahrbahn(x, z)
-
-                    behalten, zuschneiden = [], set()
-                    for i, m in enumerate(mitten):
-                        proben = [m] + [m + 0.8 * (pos[e] - m) for e in tri[i]]
-                        ring = sum(auf_fahrbahn(m[0] + 2.5 * np.cos(w), m[2] + 2.5 * np.sin(w))
-                                   for w in np.linspace(0, 2 * np.pi, 8, endpoint=False))
-                        if (not auf_fahrbahn(m[0], m[2]) and ring < 6
-                                and sum(auf_fahrbahn(q[0], q[2]) for q in proben) < 3):
-                            behalten.append(i)
-                        elif not any(gemalte_fahrbahn(q[0], q[2]) for q in proben):
-                            # Auf dem Fahrbahnnetz genuegt der Zuschnitt. Ganz entfernt fehlte
-                            # bei schmalen Mittelstreifen jedes zweite Dreieck (Saegezaehne).
-                            zuschneiden.add(len(behalten))
-                            behalten.append(i)
-                    if not behalten:
-                        continue
-                    pos, idx = gehweg_beschneiden(pos, tri[behalten].reshape(-1), strassenraster, zuschneiden)
+                    pos, idx = gehwege_bereinigen(pos, idx, geschlossen, gemalte_fahrbahn, fahrbahnfeld)
                     if not len(idx):
                         continue
                 relief_anwenden(relief, a["name"], pos, idx)

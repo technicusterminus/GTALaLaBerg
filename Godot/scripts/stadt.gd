@@ -1093,6 +1093,8 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 			m.set_shader_parameter("stil", 3)
 			m.set_shader_parameter("fassade", ["WandModern", "WandHalle", "WandSchuppen", "WandBeton", "WandKirchenglas","WandKirchenputz","WandKirchenfenster"].find(art) + 1)
 			m.set_shader_parameter("rauheit", 0.8)
+		"Haube":
+			m.set_shader_parameter("stil", 14)
 		"Flachdach":
 			m.set_shader_parameter("stil", 11)
 			m.set_shader_parameter("rauheit", 0.95)
