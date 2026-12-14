@@ -15,6 +15,8 @@ const SONDER_M := 9.0
 var stadt := Stadt.new()
 var spieler := Spieler.new()
 var kamera := Kamera.new()
+const Cockpit = preload("res://scripts/cockpit.gd")
+var cockpit: Cockpit
 var hud := Hud.new()
 var wetter := Wetter.new()
 var karte := Karte.new()
@@ -175,6 +177,8 @@ func _fokus_auf(wer: Node3D) -> void:
 ## Vom Drehbuch bei Szenen: Film an, die Spielfigur und der Wagen stehen still, das
 ## HUD ist weg und die Polizei ruht. Nach dem Film kommt die Spielkamera zurueck.
 func kino_modus(an: bool) -> void:
+	if an:
+		_cockpit_aus()
 	spieler.gesperrt = an
 	if auto != null:
 		auto.gesperrt = an
@@ -274,7 +278,15 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
+	if event.is_action_pressed("cockpit") and aktuelles_auto != null and not karte.voll and not karte.menue_offen and not spieler.gesperrt:
+		if is_instance_valid(cockpit):
+			_cockpit_aus()
+		elif not Wagenmesh.ist_einspurig(aktuelles_auto.modell):
+			cockpit = Cockpit.new()
+			cockpit.einbauen(aktuelles_auto,karte,polizei)
+			hud._tacho.visible = false
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("einsteigen") and auto != null:
 		if karte.menue_offen or karte.voll or spieler.gesperrt:
@@ -441,7 +453,16 @@ func _steige_ein_sonder(s: Sonderfahrzeug) -> void:
 	print("LALABERG_SONDER eingestiegen art=%d" % s.art)
 
 
+func _cockpit_aus() -> void:
+	if is_instance_valid(cockpit):
+		kamera.aktivieren()
+		hud._tacho.visible = true
+		cockpit.queue_free()
+		cockpit = null
+
+
 func _aussteigen() -> void:
+	_cockpit_aus()
 	radio.fahrt(false)
 	if aktuelles_sonder != null:
 		var s := aktuelles_sonder
@@ -487,6 +508,8 @@ func _process(delta: float) -> void:
 		kamera.folge_yaw = atan2(-vor.x, -vor.z) if aktuelles_auto.tempo_ms > 2.0 else NAN
 		hud.tempo_ms = aktuelles_auto.tempo_ms
 		hud.hinweis = "F  aussteigen"
+		if not Wagenmesh.ist_einspurig(aktuelles_auto.modell):
+			hud.hinweis += "   V  Ansicht   M  Navi"
 	elif bahn and spieler.kann_interagieren() and not bahn.einstieg(spieler.global_position).is_empty():
 		hud.hinweis = "F  einsteigen · RB 69 nach "+bahn.fahrtziel()
 	elif auto != null and spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M:
@@ -779,7 +802,7 @@ func _eingaben() -> void:
 		"vorwaerts": [KEY_W, KEY_UP], "rueckwaerts": [KEY_S, KEY_DOWN],
 		"links": [KEY_A, KEY_LEFT], "rechts": [KEY_D, KEY_RIGHT],
 		"rennen": [KEY_SHIFT], "springen": [KEY_SPACE], "handbremse": [KEY_SPACE],
-		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R],
+		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R], "cockpit": [KEY_V],
 		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4],
 	}
 	for aktion: String in tasten:

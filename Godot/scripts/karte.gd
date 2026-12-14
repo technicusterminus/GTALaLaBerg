@@ -14,6 +14,7 @@ var fokus: Node3D
 var kamera: Kamera
 var auftraege: Auftraege
 var voll := false
+var markierung := Vector3.INF
 var menue_offen := false
 
 var _bild: Texture2D
@@ -46,7 +47,8 @@ func _ready() -> void:
 	_mini.draw.connect(_zeichne_mini)
 	add_child(_mini)
 	_gross.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_gross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gross.mouse_filter = Control.MOUSE_FILTER_STOP
+	_gross.gui_input.connect(_markiere)
 	_gross.visible = false
 	_gross.draw.connect(_zeichne_gross)
 	add_child(_gross)
@@ -200,12 +202,28 @@ func _zeichne_mini() -> void:
 	_mini.draw_colored_polygon(_kreis, Color.WHITE, _uvs, _bild)
 	var faktor := _mini.size.x / (halb * 2.0)
 	var mitte_mini := _mini.size / 2.0
-	if auftraege != null and auftraege.unterwegs:
+	if markierung.is_finite():
+		var punkt := (bild_punkt(markierung)-mitte)*faktor
+		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
+	elif auftraege != null and auftraege.unterwegs:
 		var d := (bild_punkt(auftraege.ziel_ort()) - mitte) * faktor
 		d = d.limit_length(MINI_PX / 2.0 - 8.0)
 		_mini.draw_circle(mitte_mini + d, 6.0, ZIEL)
 	_pfeil(_mini, mitte_mini, 9.0)
 	_mini.draw_arc(_mini.size / 2.0, radius - 1.5, 0.0, TAU, 64, Color(0.65, 0.8, 1.0, 0.9), 3.0, true)
+
+
+func _markiere(event: InputEvent) -> void:
+	if not voll or not event is InputEventMouseButton or not event.pressed:
+		return
+	var faktor := minf(_gross.size.x/_bild.get_width(),(_gross.size.y-60.0)/_bild.get_height())
+	var pixel: Vector2 = (event.position-_gross.size*0.5)/faktor+_bild.get_size()*0.5
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		markierung = Vector3.INF
+	elif event.button_index == MOUSE_BUTTON_LEFT and Rect2(Vector2.ZERO,_bild.get_size()).has_point(pixel):
+		var p: Vector2 = _ursprung+pixel*_m_je_px
+		markierung = Vector3(p.x,0,p.y)
+	_gross.queue_redraw()
 
 
 func _zeichne_gross() -> void:
@@ -219,7 +237,9 @@ func _zeichne_gross() -> void:
 	_gross.draw_texture_rect(_bild, Rect2(oben_links, bildgroesse * faktor), false)
 	if fokus != null:
 		_pfeil(_gross, oben_links + bild_punkt(fokus.global_position) * faktor, 12.0)
-	if auftraege != null and auftraege.unterwegs:
+	if markierung.is_finite():
+		_gross.draw_circle(oben_links+bild_punkt(markierung)*faktor,9.0,SPIELER)
+	elif auftraege != null and auftraege.unterwegs:
 		_gross.draw_circle(oben_links + bild_punkt(auftraege.ziel_ort()) * faktor, 8.0, ZIEL)
 	_gross.draw_string(ThemeDB.fallback_font, Vector2(24, 36),
-			"Landsberg am Lech – M oder Esc schließen", HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+			"Navi · Linksklick Ziel setzen · Rechtsklick löschen · M schließen", HORIZONTAL_ALIGNMENT_LEFT, -1, 22)

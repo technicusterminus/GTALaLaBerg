@@ -26,6 +26,12 @@ void fragment() {
 		else if (teil == 8) { c = innen_farbe * 0.8 + 0.03; met = 0.0; rau = 0.85; } // Verkleidung
 		else if (teil == 9) { c = vec3(0.085, 0.12, 0.15); met = 0.94; rau = 0.095; }
 		else if (teil == 10) { c = vec3(0.009,0.024,0.042); met = 0.0; rau = 0.27; }
+		else if (teil == 14) {
+			float naht = smoothstep(0.42,0.49,abs(fract((lok.x+lok.y)*12.0)-0.5));
+			c = mix(innen_farbe,vec3(0.21,0.19,0.17),0.32)*(0.86-0.26*naht);
+			met = 0.0;
+			rau = 0.91;
+		}
 		else if (teil == 13) { c = vec3(0.22,0.23,0.24); met = 0.46; rau = 0.41; }
 		float f = mix(0.04 + 0.5 * pow(1.0 - nv, 5.0), 0.8, met);
 		// Die Bremsscheibe liegt tief im Felgenbett, abgeschattet von den Speichen.

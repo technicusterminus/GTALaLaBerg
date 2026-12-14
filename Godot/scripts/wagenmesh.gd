@@ -811,6 +811,25 @@ static func _anzeige(st: SurfaceTool, ort: Vector3, groesse: Vector2, teil: int)
 	st.set_uv(Vector2.ZERO)
 
 
+# Abgerundete Polster mit eingezogenen Kanten und Kontrastmittelbahn.
+static func _polster(st: SurfaceTool, lage: Transform3D, masse: Vector3) -> void:
+	var profil := [Vector2(-0.74,-1),Vector2(0.74,-1),Vector2(1,-0.62),Vector2(1,0.62),
+			Vector2(0.74,1),Vector2(-0.74,1),Vector2(-1,0.62),Vector2(-1,-0.62)]
+	var alt := PackedVector3Array()
+	for schnitt: Vector2 in [Vector2(-1,0.73),Vector2(-0.8,1),Vector2(0.8,1),Vector2(1,0.73)]:
+		var ring := PackedVector3Array()
+		for p: Vector2 in profil:
+			ring.append(lage*(Vector3(p.x*schnitt.y,schnitt.x,p.y*schnitt.y)*masse*0.5))
+		for i in 8:
+			var j := (i+1)%8
+			if not alt.is_empty():
+				var n := (ring[i]+ring[j]+alt[i]+alt[j])*0.25-lage.origin
+				_viereck(st,alt[i],alt[j],ring[j],ring[i],n,14 if i==2 and schnitt.x>0.7 and schnitt.x<0.9 else 5)
+			if absf(schnitt.x)==1.0:
+				_dreieck(st,ring[i],ring[j],lage*Vector3(0,schnitt.x*masse.y*0.5,0),lage.basis.y*schnitt.x,5)
+		alt = ring
+
+
 static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe: Array,
 		dach: Array, gitter: Array) -> void:
 	var laenge: float = p["laenge"]
@@ -888,10 +907,14 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			_quader(st,Transform3D(basis,(a+bogen)*0.5),Vector3(0.066,0.061,richtung.length()+0.028),8)
 	var dachrand: PackedVector3Array = innen_ring.call(dachstart)
 	var halter := dachrand[9]
-	_quader(st,Transform3D(Basis(),halter-Vector3.UP*0.048),Vector3(0.024,0.101,0.026),7)
-	var spiegel := halter-Vector3.UP*0.109
-	_quader(st,Transform3D(Basis(),spiegel),Vector3(0.034,0.081,0.235),7)
-	_quader(st,Transform3D(Basis(),spiegel-Vector3.RIGHT*0.018),Vector3(0.006,0.063,0.214),9)
+	_quader(st,Transform3D(Basis(),halter-Vector3.UP*0.048),Vector3(0.024,0.071,0.026),7)
+	var spiegel := halter-Vector3.UP*0.064
+	_quader(st,Transform3D(Basis(),spiegel),Vector3(0.026,0.063,0.199),7)
+	_quader(st,Transform3D(Basis(),spiegel-Vector3.RIGHT*0.018),Vector3(0.006,0.048,0.182),9)
+	# Durchgehende Fussraumverkleidung bis zur Unterkante der Tueren.
+	for seite in [-1.0,1.0]:
+		var kante := Vector3((x_vorn+x_hinten)/2,boden+(gurt-boden)*0.25,seite*(b-0.024))
+		_quader(st,Transform3D(Basis(),kante),Vector3(x_vorn-x_hinten,(gurt-boden)*0.58,0.058),7)
 	var x_brett := x_vorn - 0.28
 	_quader(st, Transform3D(Basis(), Vector3(x_brett, gurt - 0.08, 0.0)),
 			Vector3(0.42, 0.20, b * 1.9), 7)
@@ -910,7 +933,7 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 	_quader(st,Transform3D(Basis(),Vector3(front+0.053,gurt+0.041,fahrer)),Vector3(0.15,0.104,0.39),7)
 	_quader(st,Transform3D(Basis(),Vector3(front+0.09,gurt-0.202,0)),Vector3(0.21,0.18,b*1.82),7)
 	_quader(st,Transform3D(Basis(),Vector3(front-0.012,gurt-0.143,0)),Vector3(0.018,0.012,b*1.82),13)
-	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.23,0.026)),Vector3(0.064,0.275,0.30),7)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.26,0.026)),Vector3(0.064,0.207,0.30),7)
 	for z: float in [fahrer-0.077,fahrer+0.077]:
 		_quader(st,Transform3D(Basis(),Vector3(front-0.023,gurt+0.018,z)),Vector3(0.012,0.108,0.119),10)
 		_anzeige(st,Vector3(front-0.031,gurt+0.018,z),Vector2(0.108,0.108),11)
@@ -924,7 +947,7 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.295,0)),Vector3(0.043,0.13,0.039),13)
 	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.37,0)),Vector3(0.076,0.057,0.068),7)
 	# Geschlossener Lenkradkranz mit drei Speichen und Lenksaeule.
-	var zentrum := Vector3(front-0.222,gurt-0.061,fahrer)
+	var zentrum := Vector3(front-0.195,gurt-0.164,fahrer)
 	var schraeg := Basis(Vector3.BACK,0.29)
 	var lenker := Transform3D(schraeg,zentrum)
 	for k in 24:
@@ -962,18 +985,18 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			var z: float = float(zf) * b
 			var breite := 0.48 if plaetze.size() == 2 else 0.42
 			var y0 := boden + 0.25 * platz
-			_quader(st, Transform3D(Basis(), Vector3(x_sitz, y0, z)),
-					Vector3(0.5, 0.12, breite), 5)
+			_polster(st, Transform3D(Basis(Vector3.BACK,PI/2), Vector3(x_sitz, y0, z)),
+					Vector3(0.12, 0.5, breite))
 			var lehne := Basis(Vector3.BACK,0.22)
 			if r == 0:
 				for seite in [-1.0,1.0]:
 					var rand: float = z+seite*(breite*0.43)
-					_quader(st,Transform3D(lehne,Vector3(x_sitz-0.249,y0+0.31*platz,rand)),Vector3(0.136,0.54*platz,0.082),8)
+					_polster(st,Transform3D(lehne,Vector3(x_sitz-0.249,y0+0.31*platz,rand)),Vector3(0.136,0.54*platz,0.082))
 					_quader(st,Transform3D(lehne,Vector3(x_sitz-0.38,y0+0.632*platz,z+seite*0.064)),Vector3(0.015,0.125,0.015),13)
-			_quader(st, Transform3D(lehne, Vector3(x_sitz - 0.3, y0 + 0.33 * platz, z)),
-					Vector3(0.12, 0.62 * platz, breite), 5)
-			_quader(st, Transform3D(lehne, Vector3(x_sitz - 0.39, y0 + 0.72 * platz, z)),
-					Vector3(0.10, 0.17, breite * 0.55), 5)
+			_polster(st, Transform3D(lehne, Vector3(x_sitz - 0.3, y0 + 0.33 * platz, z)),
+					Vector3(0.12, 0.62 * platz, breite))
+			_polster(st, Transform3D(lehne, Vector3(x_sitz - 0.39, y0 + 0.72 * platz, z)),
+					Vector3(0.135, 0.17, breite * 0.59))
 	_anfuegen(netz, st, _radmaterial(modell))
 
 
