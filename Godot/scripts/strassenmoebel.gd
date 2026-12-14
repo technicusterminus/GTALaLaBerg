@@ -39,7 +39,7 @@ func _ready() -> void:
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
 
-func _hash(a: float, b: float) -> float:
+static func _hash(a: float, b: float) -> float:
 	return fposmod(sin(a * 12.9898 + b * 78.233) * 43758.5453, 1.0)
 
 
@@ -352,6 +352,15 @@ var _vorgartenboden: ShaderMaterial
 var _laub: StandardMaterial3D
 var _schnitt: ShaderMaterial
 
+var _gartenjobs := {}
+var _wuerfel := PackedVector3Array()
+
+
+func _exit_tree() -> void:
+	for job: int in _gartenjobs:
+		WorkerThreadPool.wait_for_task_completion(job)
+	_gartenjobs.clear()
+
 func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 	if liste.is_empty():
 		return
@@ -368,16 +377,18 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 		_laub.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var boden := SurfaceTool.new()
 	boden.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hecken := SurfaceTool.new()
-	hecken.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tonnen := SurfaceTool.new()
-	tonnen.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hecken := []
+	var tonnen := []
+	var beginn := Time.get_ticks_usec()
 	var lagen := {"Strauch": []}
 	var hat_beet := false
-	var hat_hecke := false
-	var hat_tonne := false
 	var laden: Transform3D = wurzel.get_meta(&"ladenfront_25", Transform3D.IDENTITY)
 	for p: Dictionary in liste:
+		if Time.get_ticks_usec() - beginn >= BODENPRUEFUNG_US:
+			await get_tree().process_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			beginn = Time.get_ticks_usec()
 		var tief := float(p.get("hausabstand", 0.0))
 		if tief < 0.9:
 			continue
@@ -427,34 +438,64 @@ func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
 					Vector3(g, g * lerpf(0.6, 1.1, w2), g)), stelle))
 		# Geschnittene Hecke 40 cm hinter dem Zaun, wo der Garten tief genug ist.
 		if w < 0.38 and tief > 3.2:
-			hat_hecke = true
-			_hecke(hecken, fuss + z * 0.45, x, z, -2.85, 2.85, lerpf(0.85, 1.25, w2),
-					HECKENTON[int(w2 * 2.99)], w * 50.0)
+			hecken.append([fuss + z * 0.45, x, z, -2.85, 2.85, lerpf(0.85, 1.25, w2),
+					HECKENTON[int(w2 * 2.99)], w * 50.0])
 		# Mülltonnen nahe am Zugang, an der Zaunseite.
 		elif w > 0.8:
-			hat_tonne = true
 			for j in 2 + int(w2 * 1.99):
 				var ort := fuss + x * (2.1 - j * 0.68) + z * 0.75
-				_tonne(tonnen, ort, x, z, TONNENDECKEL[(j + int(w * 7.0)) % 4])
+				tonnen.append([ort, x, z, TONNENDECKEL[(j + int(w * 7.0)) % 4]])
 	if not hat_beet:
 		return
 	var netz := ArrayMesh.new()
 	boden.commit(netz)
 	netz.surface_set_material(0, _vorgartenboden)
-	if hat_hecke:
-		hecken.generate_normals()
-		hecken.commit(netz)
-		netz.surface_set_material(netz.get_surface_count() - 1, _schnitt)
-	if hat_tonne:
-		tonnen.generate_normals()
-		tonnen.commit(netz)
-		netz.surface_set_material(netz.get_surface_count() - 1, _laub)
+	# Nur lokale Daten in den Worker geben. Bodenabfragen, Materialien und
+	# der Szenenbaum bleiben im Hauptthread. Der Sektor kann inzwischen entladen.
+	if not hecken.is_empty() or not tonnen.is_empty():
+		if _wuerfel.is_empty():
+			var box := BoxMesh.new()
+			box.size = Vector3.ONE
+			var arrays := box.get_mesh_arrays()
+			for i in arrays[Mesh.ARRAY_INDEX]:
+				_wuerfel.append(arrays[Mesh.ARRAY_VERTEX][i])
+		var flaechen := {}
+		var job := WorkerThreadPool.add_task(_gartenflaechen.bind(hecken, tonnen, _wuerfel, flaechen))
+		_gartenjobs[job] = true
+		while not WorkerThreadPool.is_task_completed(job):
+			await get_tree().process_frame
+			if not _gartenjobs.has(job):
+				return
+		WorkerThreadPool.wait_for_task_completion(job)
+		_gartenjobs.erase(job)
+		if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+			return
+		for art: String in flaechen:
+			netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, flaechen[art])
+			netz.surface_set_material(netz.get_surface_count()-1, _schnitt if art == "Hecken" else _laub)
 	var inst := MeshInstance3D.new()
 	inst.mesh = netz
 	inst.visibility_range_end = 160.0
 	wurzel.add_child(inst)
 	if not lagen["Strauch"].is_empty() and Moebel.modell("Strauch") != null:
 		Moebel.stelle_modelle(wurzel, lagen, 160.0)
+
+
+static func _gartenflaechen(hecken: Array, tonnen: Array, wuerfel: PackedVector3Array, ausgabe: Dictionary) -> void:
+	if not hecken.is_empty():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for h: Array in hecken:
+			_hecke(st, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
+		st.generate_normals()
+		ausgabe["Hecken"] = st.commit_to_arrays()
+	if not tonnen.is_empty():
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for t: Array in tonnen:
+			_tonne(st, t[0], t[1], t[2], t[3], wuerfel)
+		st.generate_normals()
+		ausgabe["Tonnen"] = st.commit_to_arrays()
 
 
 func _westen(p: Vector3) -> bool:
@@ -472,7 +513,7 @@ func _beet_auf_strasse(wurzel: Node3D, ecken: Array) -> bool:
 
 
 ## Hecke als Strang mit leicht welligem, oben abgerundetem Profil und Laubfarbenrauschen.
-func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r: float,
+static func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r: float,
 		h: float, ton: Color, phase: float) -> void:
 	var profil := [Vector2(-0.30, 0.0), Vector2(-0.34, 0.65), Vector2(-0.24, 0.95),
 			Vector2(0.0, 1.0), Vector2(0.24, 0.95), Vector2(0.34, 0.65), Vector2(0.30, 0.0)]
@@ -495,7 +536,7 @@ func _hecke(st: SurfaceTool, mitte: Vector3, x: Vector3, z: Vector3, l: float, r
 		vorher = ring
 
 
-func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
+static func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color, s: float) -> void:
 	var f := ton.lerp(Color("#a9a35c"), _hash(s, a.y) * 0.25).darkened(_hash(a.x, s) * 0.2)
 	st.set_smooth_group(0xFFFFFFFF)
 	st.set_uv(Vector2(1.0 if ton == HECKENTON[0] else 2.0,0))
@@ -505,24 +546,19 @@ func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Colo
 
 
 ## Eine 240-l-Tonne: grauer Korpus, farbiger Deckel nach Abfallart.
-func _tonne(st: SurfaceTool, fuss: Vector3, x: Vector3, z: Vector3, deckel: Color) -> void:
+static func _tonne(st: SurfaceTool, fuss: Vector3, x: Vector3, z: Vector3, deckel: Color, wuerfel: PackedVector3Array) -> void:
 	var basis := Basis(x, Vector3.UP, z)
 	if basis.determinant() < 0.0:
 		basis = Basis(x, Vector3.UP, -z)
-	_kasten(st, basis, fuss + Vector3.UP * 0.5, Vector3(0.58, 1.0, 0.72), Color("#3c4042"))
-	_kasten(st, basis, fuss + Vector3.UP * 1.03, Vector3(0.62, 0.06, 0.78), deckel)
+	_kasten(st, wuerfel, basis, fuss + Vector3.UP * 0.5, Vector3(0.58, 1.0, 0.72), Color("#3c4042"))
+	_kasten(st, wuerfel, basis, fuss + Vector3.UP * 1.03, Vector3(0.62, 0.06, 0.78), deckel)
 
 
-func _kasten(st: SurfaceTool, basis: Basis, mitte: Vector3, groesse: Vector3, farbe: Color) -> void:
-	var b := BoxMesh.new()
-	b.size = groesse
-	var arrays := b.get_mesh_arrays()
-	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+static func _kasten(st: SurfaceTool, wuerfel: PackedVector3Array, basis: Basis, mitte: Vector3, groesse: Vector3, farbe: Color) -> void:
 	st.set_smooth_group(0xFFFFFFFF)
-	for i in idx:
-		st.set_color(farbe.srgb_to_linear())
-		st.add_vertex(basis * v[i] + mitte)
+	st.set_color(farbe.srgb_to_linear())
+	for v in wuerfel:
+		st.add_vertex(basis * (v * groesse) + mitte)
 
 
 ## Kleine Gartenbäume mit verzweigter Krone und je Standort variierender Wuchsform.

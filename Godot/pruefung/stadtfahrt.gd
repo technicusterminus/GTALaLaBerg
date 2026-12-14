@@ -2,20 +2,23 @@ extends SceneTree
 ## Drei kurze Fahrten mit der echten Fahrzeugphysik. Der Windows-Teststarter
 ## übergibt --kein-mausfang. Optional schreibt --bilder=ORDNER sechs Spielbilder.
 
-const STRECKEN := [
-	["Breslauer", Vector2(-1423.5, 60.3), Vector2(-1340.8, 210.7)],
-	["Bruecke", Vector2(-198.2, 258.3), Vector2(-96.5, 215.0)],
-	["Altstadt", Vector2(69.4, -10.8), Vector2(128.3, 37.1)],
-]
+## --ladeprofil erfasst Sektorwechsel und Bilder ab 50 ms. Erst nach der
+## Fahrt schreiben, damit die Protokollausgabe nicht die Folgebilder bremst.
 ## Startpunkte liegen jeweils auf der Fahrbahn kurz hinter dem Brückenkopf.
 const WEST := Vector2(-199.2,259.0)
 const OST := Vector2(-102.4,217.51)
+const ANFAHRT := Vector2(-237.4,275.74)
+const STRECKEN := [
+	["Bruecke", ANFAHRT, OST],
+	["Breslauer", Vector2(-1423.5, 60.3), Vector2(-1340.8, 210.7)],
+	["Altstadt", Vector2(69.4, -10.8), Vector2(128.3, 37.1)],
+]
 const BRUECKENFAHRTEN := [
 	["Ost1", WEST, OST], ["West1", OST, WEST],
 	["Ost2", WEST, OST], ["West2", OST, WEST],
 ]
 ## 38 m Katharinenstraße vor dem westlichen Brückenkopf, dann über den Lech.
-const ZUFAHRT := [["Zufahrt", Vector2(-237.4,275.74), OST]]
+const ZUFAHRT := [["Zufahrt", ANFAHRT, OST]]
 const HAUSANSICHTEN := [
 	["Garagenzufahrt", Vector2(-1651.64,-32.0), Vector2(-1624.24,-38.5)],
 	["Garagengasse", Vector2(-1646.75,-32.41), Vector2(-1625.8,-39.35)],
@@ -32,6 +35,8 @@ var brueckenfahrt := false
 var zufahrt := false
 var streckenbilder := false
 var sektorzahl := 0
+var ladeprofil := false
+var fertig: Array[String] = []
 var ok := true
 var wiese_gesehen := false
 
@@ -47,6 +52,7 @@ func _pruefe() -> void:
 		printerr("Die Fahrmessung braucht Grafikausgabe, --kein-mausfang und --testkonto.")
 		quit(2)
 		return
+	ladeprofil = "--ladeprofil" in args
 	zufahrt = "--brueckenzufahrt" in args
 	streckenbilder = zufahrt and "--streckenbilder" in args
 	brueckenfahrt = zufahrt or "--brueckenfahrt" in args
@@ -77,7 +83,10 @@ func _pruefe() -> void:
 		return
 	wagen = welt.auto
 	welt._steige_ein(wagen)
-	welt.stadt.sektor_bereit.connect(func(_id: String): sektorzahl += 1)
+	welt.stadt.sektor_bereit.connect(func(id: String):
+		sektorzahl += 1
+		if ladeprofil:
+			fertig.append(id))
 	var strecken := BRUECKENFAHRTEN if brueckenfahrt else STRECKEN
 	for strecke in (ZUFAHRT if zufahrt else strecken):
 		await _fahre(strecke[0], strecke[1], strecke[2])
@@ -131,7 +140,9 @@ func _hoehe(p: Vector2) -> float:
 
 func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var richtung := a.direction_to(b)
-	a += Vector2(-richtung.y, richtung.x) * 1.35
+	var spurmitte := 2.85 if abschnitt == "Breslauer" else 1.35
+	a += Vector2(-richtung.y, richtung.x) * spurmitte
+	var lenken := brueckenfahrt or abschnitt in ["Breslauer", "Bruecke"]
 	wagen.freeze = true
 	wagen.position = Vector3(a.x, 35, a.y)
 	if not await _geladen(a):
@@ -160,7 +171,7 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 			printerr("Stadt lädt noch bei ", abschnitt)
 			ok = false
 	wagen.freeze = false
-	await create_timer(0.4 if zufahrt else 4.0).timeout
+	await create_timer(0.4 if zufahrt or abschnitt == "Bruecke" else 4.0).timeout
 	var start := Vector2(wagen.position.x, wagen.position.z)
 	var weg := 0.0
 	var dauer := 0.0
@@ -168,12 +179,15 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var sektoren_vorher := sektorzahl
 	var min_skala := root.scaling_3d_scale
 	var motive := [0.0,34.0,88.0]
+	fertig.clear()
+	var spitzen: Array[String] = []
+	var pipelines := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) if ladeprofil else 0
 	var vorher := Time.get_ticks_usec()
 	Input.action_press("vorwaerts")
 	var spurfehler := 0.0
 	var quer := Vector2(-richtung.y, richtung.x)
-	var zielweg := 140.0 if zufahrt else (90.0 if brueckenfahrt else 54.0)
-	while weg < zielweg and dauer < (35.0 if zufahrt else (16.0 if brueckenfahrt else 11.0)):
+	var zielweg := 140.0 if zufahrt else (90.0 if brueckenfahrt or abschnitt == "Bruecke" else 54.0)
+	while weg < zielweg and dauer < (35.0 if zufahrt else (16.0 if brueckenfahrt else 18.0)):
 		await RenderingServer.frame_post_draw
 		var jetzt := Time.get_ticks_usec()
 		var sekunden := (jetzt - vorher) / 1000000.0
@@ -183,9 +197,20 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 		var hier := Vector2(wagen.position.x, wagen.position.z)
 		weg = start.distance_to(hier)
 		min_skala = minf(min_skala, root.scaling_3d_scale)
+		if ladeprofil:
+			var neu := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+			if sekunden >= 0.050 or not fertig.is_empty():
+				spitzen.append("LADETEST %s %.1fm %.1fms fertig=%s aktiv=%s DrawPipelines=%d Objekte=%d CPU=%.1f Physik=%.1f" % [
+					abschnitt, weg, sekunden*1000, fertig, welt.stadt._in_arbeit.keys(), neu-pipelines,
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+					Performance.get_monitor(Performance.TIME_PROCESS)*1000, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000])
+			fertig.clear()
+			pipelines = neu
 		if streckenbilder and not motive.is_empty() and weg >= motive.front():
 			_speichere("Zufahrt-%03d-m" % int(motive.pop_front()))
-		if brueckenfahrt:
+		if lenken and not brueckenfahrt:
+			_abstand_halten(richtung)
+		if lenken:
 			var versatz := (hier - a).dot(quer)
 			spurfehler = maxf(spurfehler, absf(versatz))
 			var voraus := maxf(6.0, wagen.linear_velocity.length() * 0.65)
@@ -197,9 +222,12 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 			if absf(lenkung) > 0.005:
 				Input.action_press("rechts" if lenkung > 0.0 else "links", absf(lenkung))
 	Input.action_release("vorwaerts")
-	if brueckenfahrt:
+	Input.action_release("handbremse")
+	if lenken:
 		Input.action_release("links")
 		Input.action_release("rechts")
+	for eintrag in spitzen:
+		print(eintrag)
 	if streckenbilder:
 		ok = ok and motive.is_empty() and weg >= zielweg and spurfehler <= 1.65
 		print("BILDERFAHRT Meter=",weg," MinSkala=",min_skala," FehlendeMotive=",motive.size())
@@ -212,17 +240,45 @@ func _fahre(abschnitt: String, a: Vector2, b: Vector2) -> void:
 	var fps := bildzeiten.size() / dauer
 	print("FAHRTEST ", abschnitt, " Meter=", snappedf(weg, 0.1),
 			" FPS=", snappedf(fps, 0.1), " P95_ms=", snappedf(p95 * 1000.0, 0.1),
-			" P99_ms=", snappedf(p99 * 1000.0, 0.1), " Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel)
+			" P99_ms=", snappedf(p99 * 1000.0, 0.1), " Skala=", root.scaling_3d_scale, " Grasbueschel=", bueschel,
+			" Spurfehler_m=", snappedf(spurfehler,0.01), " Max_ms=", snappedf(bildzeiten[-1]*1000,0.1), " Ueber100ms=", bildzeiten.filter(func(t: float): return t>0.1).size())
 	if brueckenfahrt:
 		var streckenfortschritt := (Vector2(wagen.position.x, wagen.position.z) - start).dot(richtung)
 		var scharf := min_skala >= 0.61 - 0.00001
-		var stabil := scharf and streckenfortschritt >= zielweg - 4.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
+		var stabil := bildzeiten[-1] <= 0.100 and scharf and streckenfortschritt >= zielweg - 4.0 and spurfehler <= 1.65 and fps >= 30.0 and p95 <= 1.0 / 30.0
 		print("BRUECKENZIEL ", abschnitt, " Strecke_m=", snappedf(streckenfortschritt, 0.1), " Spurfehler_m=", snappedf(spurfehler, 0.1), " MinSkala=", snappedf(min_skala,0.01), " NeueSektoren=", sektorzahl - sektoren_vorher, " Max_ms=", snappedf(bildzeiten[-1]*1000,0.1), " stabil=", stabil)
 		ok = ok and stabil and (not zufahrt or sektorzahl > sektoren_vorher)
 	else:
-		ok = ok and weg >= 48.0
+		ok = ok and weg >= zielweg - 4.0 and (not lenken or spurfehler <= 1.65)
 	if not bildordner.is_empty():
 		_speichere("Fahrt-" + abschnitt)
+
+
+## In der gemischten Stadtfahrt kann ein vorausfahrender Wagen auf der
+## Spur sein. Die separaten Belastungstests fahren weiter mit Vollgas.
+func _abstand_halten(richtung: Vector2) -> void:
+	var tempo := wagen.linear_velocity.length()
+	var ziel := INF
+	for auto in welt.verkehr.autos:
+		if not is_instance_valid(auto):
+			continue
+		var d: Vector3 = auto.position_jetzt() - wagen.global_position
+		var flach := Vector2(d.x, d.z)
+		var weiter := flach.dot(richtung)
+		if absf(d.y) > 3 or weiter <= 0 or weiter > 40 or absf(flach.cross(richtung)) > 2.15:
+			continue
+		var v: Vector3 = auto.geschwindigkeit_ms()
+		var voraus := maxf(0, Vector2(v.x,v.z).dot(richtung))
+		ziel = minf(ziel, maxf(0, voraus + (weiter-7.0-tempo*0.65)*0.6))
+	if tempo > ziel+0.5:
+		Input.action_release("vorwaerts")
+		Input.action_press("handbremse")
+	else:
+		Input.action_release("handbremse")
+		if tempo < ziel:
+			Input.action_press("vorwaerts")
+		else:
+			Input.action_release("vorwaerts")
 
 
 func _fotografiere() -> void:
