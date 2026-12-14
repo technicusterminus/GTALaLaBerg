@@ -19,6 +19,7 @@ const ALTSTADT_R := 330.0
 const RATHAUS := Vector2(-49.8, -30.6)
 const SCHMALZTURM := Vector2(49.5, -18.5)
 const GESCHOSS := 3.25
+static var _maske: Image
 const WOHNZEILEN := preload("res://scripts/wohnzeilen.gd")   ## Codex: eigene Balkone und Eingänge
 const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixel
 
@@ -189,7 +190,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	if basis.determinant() < 0.0:
 		basis = Basis(-lang3, Vector3.UP, raus3)
 	var haus := _hash(Vector2(roundf(mu), roundf(ebene)))
-	var laeden := not altstadt and haus > 0.5
+	# An den Wohnzeilen und entlang der Stadtstrecke sind die Fenster breiter (Maske im
+	# Shader); Klapplaeden laegen dort auf dem Glas.
+	var laeden := not altstadt and haus > 0.5 and not _breite_fenster(mitte_xz)
 	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
 	# dem Laden - nicht jedes Haus hat alles.
 	var zweit := _hash(Vector2(roundf(ebene), roundf(mu)) + Vector2(3.1, 7.7))
@@ -393,6 +396,22 @@ func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden:
 	_lege(lagen, "stufe", Transform3D(basis, welt.call(um, boden, 0.0)))
 	_lege(lagen, "leuchte", Transform3D(basis, welt.call(um + (0.95 if w < 0.5 else -0.95), boden + 2.05, 0.0)))
 	eingaenge += 1
+
+
+## Dieselbe Maske wie "wohnung" in stadtoberflaeche.gdshaderinc (Blaukanal, 1 m je Pixel).
+func _breite_fenster(punkt: Vector2) -> bool:
+	if _von_wohnzeile(punkt):
+		return true
+	if _maske == null:
+		_maske = preload("res://strecke/stadtstrecke.png").get_image()
+		if _maske.is_compressed():
+			_maske.decompress()
+	for dx in [-1.0, 0.0, 1.0]:
+		for dz in [-1.0, 0.0, 1.0]:
+			var p := Vector2i((punkt + Vector2(1500.0 + dx, 64.0 + dz)).floor())
+			if Rect2i(Vector2i.ZERO, _maske.get_size()).has_point(p) and roundi(_maske.get_pixelv(p).b * 255.0 / 40.0) > 0:
+				return true
+	return false
 
 
 ## Liegt die Wand auf einer Wohnzeile von Codex (wohnzeilen.gd)? Dann baut sie ihre

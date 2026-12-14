@@ -64,6 +64,12 @@ static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array
 	if not patches.has(e.id):
 		return flaechen
 	var patch: Dictionary=patches[e.id]
+	# Der Einschnitt adressiert Abschnitte ueber ihre Nummer. Passt die Flaechenart nicht,
+	# stammt er aus einer aelteren Umwandlung und wuerde fremde Objekte zerschneiden.
+	for k: String in patch.mesh:
+		if k.to_int() >= abschnitte.size() or e.abschnitte[k.to_int()].a != patch.mesh[k].get("art",""):
+			push_error("Bahneinschnitt veraltet (%s, Abschnitt %s): python Tools/baue_bahneinschnitt.py" % [e.id,k])
+			return flaechen
 	for k: String in patch.mesh:
 		var a: Dictionary=abschnitte[k.to_int()]
 		var teile: Dictionary=patch.mesh[k]

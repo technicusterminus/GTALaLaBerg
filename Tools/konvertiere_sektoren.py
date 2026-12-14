@@ -38,7 +38,7 @@ from katharinenachse import (FAHRBAHN, FLICKEN, KREUZUNGEN as KATHARINEN_KREUZUN
                             katharinenachse_karte, katharinenachse_raster, uferkante_ost)
 from lechbruecken import BRUECKEN, KLEINBRUECKEN, bahneinschnitte, kleine_bruecken, verkehr_auf_lechbruecken
 from stadtfreiflaechen import ACKER, ASPHALT, INSEL, RASEN, hartmann_karte, katharinen_karte
-from lod2_gebaeude import Gelaende, Lod2, baue as baue_lod2
+from lod2_gebaeude import naturputz, Gelaende, Lod2, baue as baue_lod2
 
 WURZEL = Path(__file__).resolve().parent.parent
 QUELLE = WURZEL / "Content" / "SourceData"
@@ -68,6 +68,17 @@ HARTMANN_FLACHDAECHER = ((-1549.60, 404.02, 39.45), (-1513.75, 391.25, 39.26),
 
 def art(name: str) -> str:
     return re.sub(r"_.*", "", name)
+
+
+def wohnzeilen_punkte() -> list:
+    """Wandmitten (x, z) und Traufhoehen der Wohnzeilen aus wohnzeilen.gd: an ihnen haengen Balkone und Eingaenge,
+    dort muss das Exporterhaus vollstaendig stehen bleiben."""
+    quelltext = (WURZEL / "Godot" / "scripts" / "wohnzeilen.gd").read_text(encoding="utf-8")
+    zahl = r"([-\d.]+)"
+    funde = re.findall(rf"\[Vector3\({zahl},\s*{zahl},\s*{zahl}\),\s*Vector2\({zahl},\s*{zahl}\),\s*{zahl}", quelltext)
+    if not funde:
+        raise ValueError("wohnzeilen.gd: keine Wandsegmente gefunden")
+    return [((float(a) + float(d)) / 2, (float(c) + float(e)) / 2, float(h)) for a, _, c, d, e, h in funde]
 
 
 def genaue_art(name: str, pos: np.ndarray, idx: np.ndarray) -> str:
@@ -1441,6 +1452,12 @@ def main() -> int:
     hecken = heckenplan(manifest, groesse, lod)
     print("Hecken Katharinenvorstadt:", sum(len(v) for v in hecken.values()))
     sg = manifest["cellSizeCm"] / 100
+    daecher = []
+    for eintrag in manifest["sectors"]:
+        daten = json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())
+        daecher += [nach_godot(np.asarray(a["positions"], dtype=np.float64))[np.asarray(a["indices"]).reshape(-1, 3)]
+                    for a in daten["sections"] if art(a["name"]) == "Roof"]
+    print("Exporterhaeuser:", lod.plane_althaeuser(daecher, wohnzeilen_punkte()))
     boden = []
     for eintrag in manifest["sectors"]:
         b = [v / 100 for v in eintrag["boundsCm"]]
@@ -1525,12 +1542,13 @@ def main() -> int:
                         continue
                     idx = tri[behalten].reshape(-1)
                 relief_anwenden(relief, a["name"], pos, idx)
+                lod.ebne_dach(abschnittsart, pos)
                 if art(a["name"]) == "Roof":
                     # Barockgiebel und Gauben nur auf Exporterhaeusern ausserhalb des LoD2.
                     giebel_zeilen.extend(z for z in giebel_aus(pos, idx.reshape(-1, 3), altstadt)
-                                         if not lod.deckt(z[0], z[2]))
+                                         if not lod.entfaellt(z[0], z[2])[0])
                     gauben_zeilen.extend(z for z in dach_details(pos, idx.reshape(-1, 3))
-                                         if not lod.deckt(z[0], z[2]))
+                                         if not lod.entfaellt(z[0], z[2])[0])
                 if art(a["name"]) == "Road":
                     fahrbahnspalten_schliessen(pos, idx, strassenraster)
                     strassen_netze.append((pos.copy(), idx.copy()))
@@ -1586,6 +1604,8 @@ def main() -> int:
                 idx = lod.filtere(abschnittsart, farbe_c, pos, idx)
                 if not len(idx):
                     continue
+                if abschnittsart == "Wall":
+                    farbe_c = naturputz(farbe_c, f"{eintrag['id']}{a['name']}", False)
                 uvs = None
                 if abschnittsart == "Wall" and "uvs" in a:
                     uvs = np.asarray(a["uvs"], dtype=np.float32)
@@ -1752,6 +1772,13 @@ def main() -> int:
     # Die Korrektur behält die Indizes der übrigen Importwerkzeuge bei.
     import bordsteine as bordpruefung
     bordpruefung.speichern(bordpruefung.pruefe(ZIEL), ZIEL.parent / "strecke" / "bordsteine.json")
+
+    # Der Gleiseinschnitt zaehlt Abschnitte und Dreiecke der Sektoren ab: nach jeder
+    # Umwandlung neu erzeugen, sonst schneidet er in Hauswaende statt ins Gelaende.
+    import baue_bahneinschnitt
+    (ZIEL.parent / "strecke" / "einschnitt.json").write_text(
+        json.dumps(baue_bahneinschnitt.erstelle(WURZEL), separators=(",", ":")), encoding="utf8")
+    print("Bahneinschnitt neu erzeugt")
 
     # Kleine Datensaetze unveraendert mitnehmen; die Skripte lesen sie aus res://daten.
     for datei in ("Orte/orte.json", "Fahrzeug/wagen.json",

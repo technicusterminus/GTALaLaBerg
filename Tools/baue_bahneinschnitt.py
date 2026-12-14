@@ -178,6 +178,8 @@ def erstelle(projekt):
                 vorher.update(neue_formen)
         koll = np.fromfile(ordner / (sektor_id+".col"), "<f4").reshape(-1,3,3)
         physik, _ = schnitt(koll, bereiche, ebenen, vorher)
+        for i, patch in patches.items():
+            patch["art"] = abschnitte[int(i)][0]["a"]   # Gegenprobe beim Laden (rueckweg.gd)
         result[sektor_id] = {"mesh":patches, "kollision":physik, "bett":abschnittsprofile[k]}
     return result
 

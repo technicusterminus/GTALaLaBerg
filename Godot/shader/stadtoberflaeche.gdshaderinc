@@ -296,10 +296,12 @@ void fragment() {
 			float lamelle = 0.92+0.08*cos(welt.y*81.0)*(1.0-smoothstep(0.01,0.035,fwz.y));
 			scheibe *= mix(0.6,1.28,fy);
 			scheibe = mix(scheibe, vec3(0.62, 0.62, 0.58), jalousie*0.74*lamelle*smoothstep(saum-fwz.y,saum+fwz.y,fy));
-			float modul = hash21(vec2(floor(zg.x*0.3333),17.0));
+			// Verkleidung, Glaston und Profile je Gebaeude einheitlich. Alle vier Meter neu
+			// gewuerfelt ergab ein Schachbrett aus hellen und dunklen Platten.
+			float modul = hash21(floor(grundton.rg*255.0+0.5)+floor(grundton.b*255.0+0.5));
 			vec3 holzton = mix(vec3(0.31,0.21,0.13),vec3(0.11,0.16,0.17),step(0.5,modul));
 			float rippen = 0.89+0.11*cos(u*48.0)*(1.0-smoothstep(0.012,0.06,fwz.x));
-			paneel = mix(paneel,holzton*rippen,0.85*step(0.62,modul));
+			paneel = mix(paneel,holzton*rippen,0.80*step(0.80,modul));
 			paneel *= 0.74+0.26*smoothstep(0.0,0.09,fract(fy-0.21));
 			// Mehrteilige Bürofenster mit verschieden tiefen Raffstores.
 			// Die Laibung schattet den oberen Glasrand und die Pfosten ab.
@@ -380,7 +382,9 @@ void fragment() {
 		float grau_w = dot(c, vec3(0.299, 0.587, 0.114));
 		c = mix(c, vec3(grau_w) * vec3(1.06, 1.0, 0.88), lila * 0.75);
 		c *= vec3(1.0, 0.96, 0.89);
-		c *= 0.80;
+		// Ausserhalb der Altstadt helle Anstriche: zusammen mit Korn und Flecken wurde
+		// aus Kalkweiss sonst ein schmutziges Grau.
+		c *= mix(1.10, 0.84, altstadt);
 
 		float turm = 1.0 - smoothstep(6.0, 7.5, distance(welt.xz, SCHMALZTURM));
 		float rathaus = 1.0 - smoothstep(9.0, 11.0, distance(welt.xz, RATHAUS));
@@ -394,11 +398,14 @@ void fragment() {
 		// Keine zufälligen Farbwechsel innerhalb eines langen Giebels.
 		vec3 pigmente = floor(grundton*127.0+0.5);
 		float hausart = fract(dot(pigmente,vec3(0.217,0.437,0.317))+round(wand_winkel/0.0087266)*0.137);
-		vec3 kalk = hausart < 0.20 ? vec3(0.72,0.40,0.29) :
-			(hausart < 0.42 ? vec3(0.39,0.52,0.47) :
-			(hausart < 0.60 ? vec3(0.82,0.59,0.31) :
-			(hausart < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
-		float individuell = (1.0-max(rathaus,turm))*mix(0.32,0.57,altstadt);
+		// Der Farbton haengt nur am Haus, nicht an der Wandrichtung: sonst traegt jede
+		// Seite desselben Hauses einen anderen Anstrich.
+		float ton = fract(dot(pigmente,vec3(0.217,0.437,0.317)));
+		vec3 kalk = ton < 0.20 ? vec3(0.72,0.40,0.29) :
+			(ton < 0.42 ? vec3(0.39,0.52,0.47) :
+			(ton < 0.60 ? vec3(0.82,0.59,0.31) :
+			(ton < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
+		float individuell = (1.0-max(rathaus,turm))*mix(0.06,0.42,altstadt);
 		c = mix(c,kalk,individuell);
 		float putz = rauschen(vec2(u, welt.y) * 0.9);
 		c *= 0.86 + 0.18 * putz;
@@ -410,7 +417,7 @@ void fragment() {
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
 		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
-		float achse = mix(2.7, 2.4, altstadt) + (wohnung==0 ? (hausart-0.5)*0.56*individuell : 0.0);
+		float achse = mix(2.7, 2.4, altstadt);
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
@@ -426,7 +433,9 @@ void fragment() {
 		float zu_fein = smoothstep(0.18, 0.5, max(fwz.x, fwz.y));
 		nah *= 1.0 - zu_fein;
 
-		float bx = (0.475 + (wohnung==0 ? 0.14*(hausart-0.35) : 0.0)) / achse;           // halbe Fensterbreite in Zellenanteilen
+		// Raster und Breite sind fest: Laeden, Fensterbaenke, Tueren und Balkone aus
+		// fassadendetail.gd sitzen auf genau diesen Achsen.
+		float bx = 0.475 / achse;           // halbe Fensterbreite in Zellenanteilen
 		if (wohnung>0) {
 			bx *= wohnung==2 || wohnung==5 ? 1.42 : (wohnung==3 ? 1.15 : 1.0);
 		}
@@ -491,11 +500,6 @@ void fragment() {
 		float regen = step(fa.x, f.x) * step(f.x, fb.x) * smoothstep(fa.y - 0.30, fa.y - 0.02, f.y) * step(f.y, fa.y);
 		// Fensterlaeden gibt es nur ausserhalb der Altstadt.
 		// Fensterlaeden sind echte Geometrie (scripts/fassadendetail.gd), hier nicht mehr gemalt.
-		float hat_laeden = (wohnung==0 && hausart < 0.32 && rathaus+turm < 0.01) ? 1.0-altstadt : 0.0;
-		float laeden = hat_laeden * clamp(kasten(f, vec2(fa.x - 0.50 / achse, fa.y), vec2(fa.x - 0.02 / achse, fb.y), aa)
-				+ kasten(f, vec2(fb.x + 0.02 / achse, fa.y), vec2(fb.x + 0.50 / achse, fb.y), aa), 0.0, 1.0);
-		vec3 ladenfarbe = mix(vec3(0.07, 0.18, 0.09), vec3(0.24, 0.12, 0.06), step(0.8, hs));
-
 		vec3 wand = c;
 		// Gezogene Putzprofile mit Schattenfuge und flachen Fensterstürzen.
 		float band = kasten(f,vec2(-1.0,0.065),vec2(2.0,0.10),aa);
@@ -505,7 +509,6 @@ void fragment() {
 		wand *= 1.0 - 0.12 * regen - 0.29*kante*stuckanteil;
 		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
-		wand = mix(wand, ladenfarbe * (0.85 + 0.15 * step(0.5, fract(f.y * 40.0)) * (1.0 - smoothstep(0.02, 0.08, fwz.y))), laeden);
 		wand = mix(wand, vec3(0.55, 0.55, 0.54), bank);
 		// Weisse Rahmen, Pfosten, Kaempfer.
 		// Die Oeffnung zeigt, was der Strahl in ihr trifft: Laibung, Rahmen oder Glas.

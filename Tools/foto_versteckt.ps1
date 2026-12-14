@@ -31,6 +31,6 @@ $p.WaitForExit()
 "exit=$($p.ExitCode)"
 if (Test-Path "$env:TEMP/lalaberg_helfer.txt") { Get-Content "$env:TEMP/lalaberg_helfer.txt" | Select-Object -Last 3 }
 if (Test-Path $log) {
-	Select-String -Path $log -Pattern "LALABERG_RAUCHTEST ende|ok=false|SCRIPT ERROR|Parse Error|LALABERG_BILD" |
+	Select-String -Path $log -Pattern "LALABERG_RAUCHTEST ende|ok=false|^ERROR|SCRIPT ERROR|Parse Error|LALABERG_BILD" |
 		ForEach-Object { $_.Line.Substring(0, [Math]::Min(220, $_.Line.Length)) }
 }

@@ -30,7 +30,7 @@ void fragment() {
 		if (wandart <= 1) {
 			// Farbabstand der Häuser bis zum Horizont erhalten. Licht und
 			// Verschattung bleiben je Fenster stabil, auch in Bewegung.
-			c = mix(vec3(luma),c,0.78) * vec3(0.81,0.79,0.74);
+			c = mix(vec3(luma),c,0.78) * mix(vec3(0.81,0.79,0.74),vec3(0.93,0.90,0.82),smoothstep(290.0,370.0,distance(welt.xz,vec2(110.0,-40.0))));
 			vec3 h = fract(floor(zelle).xyx * vec3(0.1031,0.1030,0.0973));
 			h += dot(h,h.yzx+33.33);
 			float wohnung = fract((h.x+h.y)*h.z);

@@ -36,6 +36,7 @@ SAUM_PX = 2                        # +-1 m: so weit duerfen Exporterhaeuser dane
 ARTEN_HAUS = {"Wall", "Roof", "Sockel", "Giebel", "Gesims", "Kamin", "Laden", "Tuer"}
 ALTSTADT_MITTE = (110.0, -40.0)
 ALTSTADT_R = 330.0
+ALTHAUS_ANTEIL = 0.3               # ab diesem Anteil LoD2 auf seiner Flaeche entfaellt ein Exporterhaus ganz
 UEBERSTAND = 0.45                  # Dachueberstand an der Traufe, in der Dachebene
 TIEFER = 2.0                       # Waende reichen so weit unter den LoD2-Fuss
 
@@ -167,6 +168,39 @@ def _godot(p) -> np.ndarray:
     return np.stack([p[..., 0] - URSPRUNG[0], p[..., 1] - HOEHE_NULL, p[..., 2] - URSPRUNG[1]], axis=-1)
 
 
+def _zusammenhang(bild: np.ndarray) -> tuple:
+    """Zusammenhaengende Flaechen einer Maske nummerieren (4er-Nachbarschaft), ohne SciPy:
+    Laeufe je Zeile, Union-Find ueber benachbarte Zeilen. -> (Nummer je Pixel, Anzahl)"""
+    d = np.diff(np.pad(bild.astype(np.int8), ((0, 0), (1, 1))), axis=1)
+    zeile, a = np.nonzero(d == 1)
+    e = np.nonzero(d == -1)[1]
+    eltern = list(range(len(zeile)))
+
+    def wurzel(x):
+        while eltern[x] != x:
+            eltern[x] = eltern[eltern[x]]
+            x = eltern[x]
+        return x
+
+    start = np.searchsorted(zeile, np.arange(bild.shape[0] + 1))
+    for k in range(bild.shape[0] - 1):
+        i, i1, j, j1 = start[k], start[k + 1], start[k + 1], start[k + 2]
+        while i < i1 and j < j1:
+            if a[i] < e[j] and a[j] < e[i]:
+                eltern[wurzel(i)] = wurzel(j)
+            if e[i] < e[j]:
+                i += 1
+            else:
+                j += 1
+    aus = np.zeros(bild.shape, np.int32)
+    if not len(zeile):
+        return aus, 0
+    _, nr = np.unique([wurzel(x) for x in range(len(zeile))], return_inverse=True)
+    for k in range(len(zeile)):
+        aus[zeile[k], a[k]:e[k]] = nr[k] + 1
+    return aus, int(nr.max()) + 1
+
+
 class Lod2:
     def __init__(self):
         quelle = STADT if STADT.exists() else ORDNER / "lod2-buildings-game.json"
@@ -207,6 +241,10 @@ class Lod2:
                 breit = np.where(breit == 0, nach, breit)
         self.nummer_breit = breit
         self.wandfarben = [dict() for _ in self.haeuser]
+        self.althaus = None      # Hausnummer der Exporterhaeuser je Pixel, siehe plane_althaeuser
+        self.althaus_weg = None  # je Hausnummer: entfaellt ganz?
+        self.flachdach = {}      # geschuetztes Exporterhaus -> [(x, z, Traufhoehe)], siehe ebne_dach
+        self.ersetzt = set()     # LoD2-Haeuser, die einem geschuetzten Exporterhaus weichen
 
     def _px(self, x, z):
         return ((x - self.x0) / RASTER, (z - self.z0) / RASTER)
@@ -227,6 +265,81 @@ class Lod2:
         return int(self.nummer[j[0], i[0]]) - 1 if drin[0] else -1
 
     # -------------------------------------------------------- Exporter raus
+    def plane_althaeuser(self, daecher: list, geschuetzt: list) -> dict:
+        """Entscheidet je Exporterhaus, ob es ganz bleibt oder ganz entfaellt.
+
+        Frueher fiel jedes Dreieck fuer sich, sobald sein Schwerpunkt auf einem LoD2-Haus
+        lag. Die Haeuser des Exporters stehen aber meist ein paar Meter versetzt: von 1767
+        Haeusern blieben halbe Waende, Giebel und Traufbretter vor den echten Fassaden
+        stehen (354 000 m2). Ein Haus ist hier eine zusammenhaengende Dachflaeche.
+
+        daecher: Dachdreiecke (n, 3, 3) je Abschnitt. geschuetzt: Punkte (x, z) auf Waenden,
+        an denen Spielskripte haengen; dort bleibt das Exporterhaus, das LoD2-Haus weicht."""
+        bild = Image.new("1", (self.b, self.h))
+        zeichne = ImageDraw.Draw(bild)
+        for tri in daecher:
+            for t in tri:
+                zeichne.polygon([self._px(x, z) for x, z in t[:, [0, 2]]], fill=1)
+        nr, n = _zusammenhang(np.asarray(bild))
+        lod_hier = self.nummer > 0
+        flaeche = np.bincount(nr.ravel(), minlength=n + 1)
+        anteil = np.bincount(nr.ravel(), weights=lod_hier.ravel(), minlength=n + 1) / np.maximum(flaeche, 1)
+        weg = anteil >= ALTHAUS_ANTEIL
+        # Waende, Sockel und Traufen stehen bis 1,5 m neben der Dachflaeche.
+        for _ in range(3):
+            for dj, di in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                nr = np.where(nr == 0, np.roll(nr, (dj, di), (0, 1)), nr)
+        fest = set()
+        traufen = {}
+        for x, z, traufe in geschuetzt:
+            i, j, drin = self._ij(np.array([x]), np.array([z]))
+            if drin[0] and nr[j[0], i[0]]:
+                fest.add(int(nr[j[0], i[0]]))
+                traufen.setdefault(int(nr[j[0], i[0]]), []).append((x, z, traufe))
+        for f in fest:
+            weg[f] = False
+        if fest:
+            auf_fest = np.isin(nr, list(fest))
+            eigen = np.bincount(self.nummer.ravel(), minlength=len(self.haeuser) + 1)
+            dort = np.bincount(self.nummer.ravel(), weights=auf_fest.ravel(), minlength=len(self.haeuser) + 1)
+            self.ersetzt = {int(k) - 1 for k in np.nonzero(dort > 0.3 * np.maximum(eigen, 1))[0] if k > 0}
+            # Hat das echte Haus ueberwiegend ein Flachdach, bekommt es auch das stehen gebliebene.
+            for f in fest:
+                unter = np.bincount(self.nummer[nr == f], minlength=len(self.haeuser) + 1)[1:]
+                flach = sum(int(unter[k]) for k in np.nonzero(unter)[0]
+                            if self.haeuser[k]["dachart"] in ("1000", "2100", "2200"))
+                if flach > 0.5 * max(int(unter.sum()), 1):
+                    self.flachdach[f] = traufen[f]
+        weg[0] = False
+        self.althaus, self.althaus_weg = nr, weg
+        return {"althaeuser": n, "entfallen": int(weg.sum()), "geschuetzt": len(fest),
+                "lod2_gewichen": len(self.ersetzt), "davon_flach": len(self.flachdach)}
+
+    def ebne_dach(self, art: str, pos: np.ndarray) -> None:
+        """Erfundene Zwerchgiebel auf geschuetzten Haeusern bis zur Traufe herunternehmen."""
+        if art not in ARTEN_HAUS or not self.flachdach or not len(pos):
+            return
+        i, j, drin = self._ij(pos[:, 0], pos[:, 2])
+        nr = np.where(drin, self.althaus[j, i], 0)
+        for f, orte in self.flachdach.items():
+            hier = np.nonzero(nr == f)[0]
+            if not len(hier):
+                continue
+            orte = np.asarray(orte)
+            d = (pos[hier, 0, None] - orte[:, 0]) ** 2 + (pos[hier, 2, None] - orte[:, 1]) ** 2
+            # Schornsteine verschwinden unter der neuen Dachflaeche.
+            grenze = orte[d.argmin(axis=1), 2] + (-0.4 if art == "Kamin" else 0.12)
+            pos[hier, 1] = np.minimum(pos[hier, 1], grenze)
+
+    def entfaellt(self, x, z) -> np.ndarray:
+        """Faellt ein Bauteil des Exporters an dieser Stelle weg? Je Haus einheitlich."""
+        i, j, drin = self._ij(np.atleast_1d(x), np.atleast_1d(z))
+        frei = drin & self.maske[j, i]
+        if self.althaus is None:
+            return frei
+        nr = self.althaus[j, i]
+        return np.where(drin & (nr > 0), self.althaus_weg[nr], frei)
+
     def filtere(self, art: str, farbe: list, pos: np.ndarray, idx: np.ndarray) -> np.ndarray:
         """Entfernt Hausdreiecke des Exporters, die auf einem LoD2-Haus liegen,
         und merkt sich dabei die Putzfarbe fuer das echte Haus."""
@@ -243,6 +356,7 @@ class Lod2:
             for k in np.nonzero(weg & (nr >= 0))[0]:
                 wf = self.wandfarben[nr[k]]
                 wf[schluessel] = wf.get(schluessel, 0.0) + fl[k]
+        weg = self.entfaellt(m[:, 0], m[:, 2])
         return np.ascontiguousarray(idx.reshape(-1, 3)[~weg]).reshape(-1)
 
     # -------------------------------------------------------- Dachfarben
@@ -319,6 +433,43 @@ SIEDLUNGSPUTZ = [(0.93, 0.91, 0.84), (0.95, 0.88, 0.64), (0.90, 0.79, 0.58), (0.
                  (0.94, 0.86, 0.70), (0.80, 0.84, 0.82)]
 
 
+# Anstriche der uebrigen Stadt, nach Haeufigkeit: Kalkweiss und Creme ueberwiegen, dazu
+# Hellgelb, Sand, Ocker, wenig Lachs, Blassgruen und Hellgrau.
+STADTPUTZ = [(0.95, 0.93, 0.87), (0.94, 0.91, 0.82), (0.96, 0.94, 0.90), (0.93, 0.89, 0.78),
+             (0.95, 0.90, 0.74), (0.94, 0.86, 0.66), (0.90, 0.85, 0.74), (0.92, 0.82, 0.64),
+             (0.91, 0.89, 0.85), (0.94, 0.84, 0.74), (0.85, 0.87, 0.78), (0.86, 0.86, 0.84)]
+# In der Altstadt behaelt jedes Haus seinen Farbton aus den Daten, aber als Kalkfarbe statt
+# als Platzhalter: der Exporter kennt nur Stufen aus 0,75 und 1,0 (Bonbonrosa, Flieder).
+ALTSTADTPUTZ = {
+    "rosa": [(0.91, 0.77, 0.67), (0.93, 0.83, 0.72), (0.87, 0.71, 0.60)],
+    "gelb": [(0.94, 0.85, 0.62), (0.92, 0.79, 0.53), (0.95, 0.90, 0.74)],
+    "gruen": [(0.79, 0.84, 0.72), (0.84, 0.87, 0.77)],
+    "blau": [(0.82, 0.85, 0.85), (0.90, 0.89, 0.85), (0.77, 0.82, 0.82)],
+    "grau": [(0.93, 0.91, 0.86), (0.90, 0.86, 0.77)],
+}
+
+
+def naturputz(farbe, schluessel: str, altstadt: bool) -> list:
+    """Glaubhafter Anstrich statt der Platzhalterfarbe des Exporters, je Haus fest gewaehlt."""
+    w = _streuung(schluessel + "putz")
+    if altstadt:
+        r, g, b = farbe[:3]
+        if max(r, g, b) - min(r, g, b) < 0.06:
+            art = "grau"
+        elif b > r:
+            art = "blau"
+        elif g > r:
+            art = "gruen"
+        else:
+            art = "gelb" if g - b > r - g else "rosa"
+        toene = ALTSTADTPUTZ[art]
+    else:
+        toene = STADTPUTZ
+    ton = toene[int(w * len(toene)) % len(toene)]
+    hell = (0.96, 0.98, 1.0)[int(_streuung(schluessel + "alt") * 3) % 3]
+    return [round(v * hell, 4) for v in ton]
+
+
 def _streuung(s: str) -> float:
     h = 0
     for ch in s:
@@ -383,7 +534,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         alle = np.concatenate([r for f in haus["flaechen"] for r in f["ringe"]])
         # Den Umriss zum Freistellen des alten Stadtmodells beibehalten.
         # Fahrbahn und Gehwege liefert das eingemessene Brückenprofil.
-        if haus["id"] == "DEBY_LOD2_107650003":
+        if haus["id"] == "DEBY_LOD2_107650003" or k in lod.ersetzt:
             continue
         mitte = alle[:, [0, 2]].mean(axis=0)
         sektor = (math.floor(mitte[0] / sektorgroesse), math.floor(mitte[1] / sektorgroesse))
@@ -408,6 +559,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             putz = list(max(wf, key=wf.get))
         else:
             putz = list(PUTZ[int(_streuung(haus["id"]) * len(PUTZ)) % len(PUTZ)])
+        putz = naturputz(putz, haus["id"] or str(k), in_altstadt)
         if SIEDLUNG[0] < mitte[0] < SIEDLUNG[2] and SIEDLUNG[1] < mitte[1] < SIEDLUNG[3]:
             # Jedes Haus seinen Anstrich, leicht verwittert und je Haus um ein paar Prozent
             # verschoben, damit Nachbarn derselben Farbe nicht wie aus einem Eimer wirken.
