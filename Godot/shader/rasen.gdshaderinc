@@ -21,7 +21,7 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	float gemaeht = step(0.45, hash21(feld + vec2(4.0, 9.0)));
 	float w = hash21(feld + vec2(1.0, 2.0)) * 3.14159;
 	float entlang = dot(p, vec2(cos(w), sin(w)));
-	float streifen = step(0.5, fract(entlang / 2.8));
+	float streifen = smoothstep(-0.45,0.45,sin(entlang*2.244+gross));
 	float nah_streifen = 1.0 - smoothstep(60.0, 140.0, abstand);
 	c *= 1.0 + (streifen - 0.5) * 0.10 * gemaeht * nah_streifen;
 
@@ -34,8 +34,14 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	c = mix(c, vec3(0.20, 0.15, 0.09), erde * 0.75);
 
 	// Feines Halmrauschen, in der Ferne geglaettet.
+	if (abstand>70.0) { return c; }
 	float nah = 1.0 - smoothstep(25.0, 70.0, abstand);
 	c *= 1.0 + (wert(p * 9.0) - 0.5) * 0.22 * nah;
+
+	// Inseln von trockenem Altgras mit weichen, ausgefransten Rändern.
+	float stroh = smoothstep(0.54,0.76,wert(p*0.59+gross)*0.64+wert(p*2.3)*0.36);
+	c = mix(c,vec3(0.235,0.197,0.079),stroh*nah*0.47);
+	if (abstand>=22.0) { return c; }
 
 	// Bluemchen: in manchen Flaechen dicht, sonst vereinzelt. Nur in der Naehe (sonst flimmert es).
 	float bluehen = smoothstep(0.35, 0.75, wert(p / 14.0 + vec2(2.0, 8.0))) * (1.0 - erde);

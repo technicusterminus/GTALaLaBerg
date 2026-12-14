@@ -47,13 +47,15 @@ func _horst(art: int) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var ton: Color = [Color("#bdc581"),Color("#f6dc9c"),Color("#c6a2cb")][art]
-	for i in 48:
+	# Halmgruppen mit ungleichen Wuchshöhen und lockeren Blütenständen.
+	var ziel := rng.randf_range(0.14,0.26)
+	for i in 31:
 		var d := Vector3.RIGHT.rotated(Vector3.UP,rng.randf()*TAU)
 		var fuss := d*rng.randf_range(0.02,0.21)-Vector3.UP*0.039
-		var hoehe := rng.randf_range(0.10,0.265)
+		var hoehe := rng.randf_range(0.075,ziel)
 		var bluete := art>0 and i%6==1
 		var kopf := fuss+d*0.112+Vector3.UP*(hoehe+0.095 if bluete else hoehe)
-		var seite := d.cross(Vector3.UP)*rng.randf_range(0.007,0.019)
+		var seite := d.cross(Vector3.UP)*rng.randf_range(0.009,0.022)
 		st.set_normal(Vector3.UP)
 		st.set_color(Color("#6c793d").srgb_to_linear())
 		st.add_vertex(fuss-seite)
@@ -62,10 +64,10 @@ func _horst(art: int) -> ArrayMesh:
 		st.add_vertex(kopf)
 		if bluete:
 			st.set_color(ton.srgb_to_linear())
-			for j in 5:
+			for j in 3:
 				st.add_vertex(kopf+Vector3.UP*0.030)
-				st.add_vertex(kopf+Vector3.RIGHT.rotated(Vector3.UP,j*TAU/5)*0.033)
-				st.add_vertex(kopf+Vector3.RIGHT.rotated(Vector3.UP,(j+1)*TAU/5)*0.033)
+				st.add_vertex(kopf+Vector3.RIGHT.rotated(Vector3.UP,j*TAU/3)*0.047)
+				st.add_vertex(kopf+Vector3.RIGHT.rotated(Vector3.UP,(j+1)*TAU/3)*0.047)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -95,9 +97,9 @@ func stelle(sektor: Node3D, standorte: Dictionary, arten: Array) -> void:
 				var d := rng.randf()*TAU
 				var radius := rng.randf_range(0.26,0.51) if art!="saum" else rng.randf()*0.15
 				var fuss := ort+Vector3.RIGHT.rotated(Vector3.UP,d)*radius
-				var g := rng.randf_range(0.63,1.12)
+				var g := rng.randf_range(0.61,1.20)
 				var sorte := farbe if rng.randf()<0.53*absf(typisch) else 0
-				lagen[sorte].append(Transform3D(Basis(Vector3.UP,d).scaled(Vector3(g,g,g)),fuss))
+				lagen[sorte].append(Transform3D(Basis(Vector3.UP,d).scaled(Vector3(g*1.12,g*(1.0+typisch*0.32),g*1.12)),fuss))
 	for lagen: Array in felder.values():
 		_gruppen(sektor,lagen)
 

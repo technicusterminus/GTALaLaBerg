@@ -87,6 +87,18 @@ func stelle(sektor: Node3D, k: Vector2i) -> void:
 			garten.beet(haus,-seitlich,-seitlich+3.7,7.4,0.86,"")
 			garten.beet(haus,-seitlich+0.6,-seitlich+2.3,6.7,0.57,"#ecd7ba")
 			garten.baum(haus,-seitlich+0.9,6.1,3.9,"Baum_Ahorn")
+		# Auf der breiter werdenden Wiese hinter dem Gehweg bleiben die
+		# Sichtachsen zu den drei Haustüren und die Zufahrt im Süden frei.
+		if a.is_equal_approx(Vector3(-1404.6,22.55,149.4)):
+			garten.beet(haus,3.1,7.6,10.7,0.82,"")
+			garten.beet(haus,4.8,6.7,11.3,0.47,"#f0dcaf")
+			garten.beet(haus,2.6,5.3,10.0,0.65,"#bf93b9")
+		elif a.is_equal_approx(Vector3(-1400,22.51,170)):
+			garten.baum(haus,-4.7,13.4,7.1,"Baum_Birke")
+			garten.baum(haus,-6.8,12.7,5.2,"Baum_Birke")
+			garten.beet(haus,-8.2,-4.3,13.1,0.92,"")
+			garten.beet(haus,-5.7,-2.6,13.7,0.52,"#ddcd91")
+			garten.beet(haus,4.1,6.3,15.9,0.68,"#eac6ba")
 	garten.stelle(sektor)
 	_gruppe(sektor)
 

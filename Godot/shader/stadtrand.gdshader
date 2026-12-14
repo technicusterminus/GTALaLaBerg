@@ -416,6 +416,17 @@ vec3 ladenzone(vec2 uv, inout float rau, inout float glanz, inout vec3 raumlicht
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// Die alte Gaubenverkleidung und drei freistehende Trennwände ragen
+	// aus den Zwerchgiebeln. Nur diese zwei Streifen im Randmodell senken.
+	// Das durchgehende LoD2-Hauptdach nutzt einen eigenen Shader.
+	if (welt.y>37.4 && welt.y<40.15 && welt.x>-1415.0 && welt.x< -1394.0 && welt.z>128.8 && welt.z<191.8) {
+		vec2 d = welt.xz-vec2(-1409.2,128.9);
+		float tiefe = dot(d,vec2(-0.97584,0.2185));
+		if ((tiefe>2.18 && tiefe<4.0) || abs(tiefe)<0.13) {
+			VERTEX.y -= welt.y-36.65;
+			welt.y = 36.65;
+		}
+	}
 	zum_auge = CAMERA_POSITION_WORLD - welt;
 	blickposition = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (oben) {
