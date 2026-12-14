@@ -20,6 +20,10 @@ var _bild: Texture2D
 var _ursprung := Vector2.ZERO   # Meter (x, z) der linken oberen Ecke
 var _m_je_px := 3.0
 var _mini := Control.new()
+var _kreis := PackedVector2Array()
+var _rand_uv := PackedVector2Array()
+var _uvs := PackedVector2Array()
+var _letzte_groesse := Vector2.ZERO
 var _gross := Control.new()
 var _menue := PanelContainer.new()
 var _l_titel := Label.new()
@@ -179,16 +183,21 @@ func _zeichne_mini() -> void:
 		return
 	var halb := MINI_SICHT_M / _m_je_px / 2.0
 	var mitte := bild_punkt(fokus.global_position)
-	var quelle := Rect2(mitte - Vector2(halb, halb), Vector2(halb, halb) * 2.0)
-	var kreis := PackedVector2Array()
-	var uvs := PackedVector2Array()
 	var radius := _mini.size.x / 2.0
+	# Kreis und Randabstände ändern sich nur beim Skalieren der Anzeige.
+	if _mini.size != _letzte_groesse:
+		_letzte_groesse = _mini.size
+		_kreis.resize(64)
+		_rand_uv.resize(64)
+		_uvs.resize(64)
+		for i in 64:
+			var d := Vector2.from_angle(TAU * float(i) / 64.0)
+			_kreis[i] = _mini.size / 2.0 + d * radius
+			_rand_uv[i] = d * halb
+	var bildgroesse := _bild.get_size()
 	for i in 64:
-		var w := TAU * float(i) / 64.0
-		var d := Vector2(cos(w), sin(w))
-		kreis.append(_mini.size / 2.0 + d * radius)
-		uvs.append((quelle.get_center() + d * halb) / _bild.get_size())
-	_mini.draw_colored_polygon(kreis, Color.WHITE, uvs, _bild)
+		_uvs[i] = (mitte + _rand_uv[i]) / bildgroesse
+	_mini.draw_colored_polygon(_kreis, Color.WHITE, _uvs, _bild)
 	var faktor := _mini.size.x / (halb * 2.0)
 	var mitte_mini := _mini.size / 2.0
 	if auftraege != null and auftraege.unterwegs:

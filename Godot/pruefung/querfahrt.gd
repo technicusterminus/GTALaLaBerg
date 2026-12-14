@@ -1,0 +1,130 @@
+extends SceneTree
+## Fester Kamerapfad im echten Fahrmodus. Verkehr, Passanten und Streaming
+## bleiben aktiv. Misst die Darstellung, nicht die Fahrphysik oder Kollisionen.
+## Letzter westlicher Netzknoten mit durchgehendem Kollisionsboden.
+const WEST := [[-2154.4,43.2],[-1936.1,-9],[-1748.8,-54.5]]
+const KLINIK := [[-1748.8,-54.5],[-1738.9,-8.9],[-1731.9,16.2],[-1727.8,28.5],[-1716.5,62.3],[-1711.1,77.1],[-1700.1,106.8],[-1697.4,113.7],[-1694.8,120.5],[-1697.4,113.7],[-1700.1,106.8],[-1711.1,77.1],[-1716.5,62.3],[-1727.8,28.5],[-1731.9,16.2],[-1738.9,-8.9],[-1748.8,-54.5]]
+const REWE := [[-1748.8,-54.5],[-1658.9,-75.5],[-1641.4,-79.5],[-1625.4,-82.7],[-1608.8,-84.9],[-1592.9,-86.2],[-1575.7,-85],[-1560.8,-82.4],[-1552.1,-80],[-1543.5,-77.2],[-1528.8,-71.6],[-1520.9,-67.9],[-1507.3,-60],[-1500.1,-54.7],[-1494.5,-50.2],[-1489.2,-45.1],[-1484.5,-40.2],[-1471.9,-24.2],[-1468.8,-19.8],[-1464.7,-13.6],[-1460.4,-6.1],[-1456.3,0.8]]
+const TEMPO := 20.0
+var welt: Node3D
+var wagen: VehicleBody3D
+var kurs := Curve2D.new()
+var hoehe := 29.55
+var fehler := 0
+var stabil := true
+var bildzeiten: Array[float] = []
+var gesamt: Array[float] = []
+var skala := 1.0
+var spitze := 0.0
+var spitzenort := Vector3.ZERO
+var spitzenlast := ""
+
+
+func _initialize() -> void:
+	seed(4713)
+	_test.call_deferred()
+
+
+func _stelle(m: float) -> void:
+	var p := kurs.sample_baked(m)
+	var d := kurs.sample_baked(maxf(0,m-2)).direction_to(kurs.sample_baked(m+3))
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x,hoehe+2,p.y),Vector3(p.x,hoehe-3,p.y),1)
+	q.exclude = [wagen.get_rid()]
+	var hit := welt.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		hoehe = hit.position.y
+	else:
+		fehler += 1
+	if d.is_zero_approx():
+		d = kurs.sample_baked(m-2).direction_to(p)
+	var winkel := atan2(-d.x,-d.y)
+	wagen.transform = Transform3D(Basis(Vector3.UP,winkel),Vector3(p.x,hoehe+0.74,p.y))
+	welt.kamera.yaw = winkel
+
+
+func _bericht(titel: String, werte: Array[float]) -> void:
+	werte.sort()
+	var p95 := werte[ceili(werte.size()*0.95)-1]
+	var p99 := werte[ceili(werte.size()*0.99)-1]
+	var fps := 1000.0*werte.size()/float(werte.reduce(func(a,b): return a+b,0.0))
+	var langsamere := werte.filter(func(t): return t>1000.0/30.0).size()
+	var ziel := langsamere==0
+	stabil = stabil and ziel
+	print("QUER ",titel," FPS=%.1f P95=%.1f P99=%.1f Max=%.1f Budget=%d/%d Skala=%.2f" % [fps,p95,p99,werte[-1],langsamere,werte.size(),skala]," Spitze=",spitzenort if titel!="Gesamt" else "-", " Last=",spitzenlast if titel!="Gesamt" else "-")
+
+
+func _test() -> void:
+	var args := OS.get_cmdline_user_args()
+	if "--testkonto" not in args or "--kein-mausfang" not in args or DisplayServer.get_name()=="headless":
+		quit(2)
+		return
+	var etappen := [{"name":"Westrand","linie":WEST},{"name":"Klinik","linie":KLINIK},{"name":"REWE","linie":REWE}]
+	var daten: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
+	etappen.append_array(daten.etappen)
+	var grenzen := []
+	for etappe: Dictionary in etappen:
+		for punkt: Array in etappe.linie:
+			var p := Vector2(punkt[0],punkt[1])
+			if kurs.point_count==0 or kurs.get_point_position(kurs.point_count-1)!=p:
+				kurs.add_point(p)
+		grenzen.append(kurs.get_baked_length())
+	change_scene_to_file("res://szenen/welt.tscn")
+	await scene_changed
+	welt = current_scene
+	welt.drehbuch.automatisch = false
+	welt.wetter.stunde = 13.5
+	welt.wetter.minuten_je_sekunde = 0.0
+	welt.wetter._regen_uhr = INF
+	var frist := Time.get_ticks_msec()+90000
+	while welt.auto==null and Time.get_ticks_msec()<frist:
+		await process_frame
+	if welt.auto==null:
+		quit(2)
+		return
+	wagen = welt.auto
+	wagen.freeze = true
+	wagen.position = Vector3(WEST[0][0],hoehe+0.74,WEST[0][1])
+	welt._steige_ein(wagen)
+	welt.stadt._aktualisiere()
+	while not welt.stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
+		await process_frame
+	if not welt.stadt.umgebung_geladen():
+		printerr("Startsektoren unvollständig")
+		quit(2)
+		return
+	_stelle(0)
+	await create_timer(5.0).timeout
+	fehler = 0
+	print("QUER Start ",wagen.position," m=",kurs.get_baked_length())
+	var vorher := Time.get_ticks_usec()
+	var meter := 0.0
+	var index := 0
+	var pipelines := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+	while index<grenzen.size():
+		await RenderingServer.frame_post_draw
+		var jetzt := Time.get_ticks_usec()
+		var ms := (jetzt-vorher)*0.001
+		vorher = jetzt
+		bildzeiten.append(ms)
+		gesamt.append(ms)
+		skala = minf(skala,root.scaling_3d_scale)
+		var neu := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+		if ms>125.0:
+			print("RUCKLER m=",roundi(meter)," ms=",ms," Pipelines=",neu-pipelines," Sektoren=",welt.stadt._in_arbeit.keys()," Physik_ms=",Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0)
+		pipelines = neu
+		if ms>spitze:
+			spitze = ms
+			spitzenort = wagen.position
+			spitzenlast = str(welt.stadt._in_arbeit.keys())
+		if meter>=grenzen[index]:
+			_bericht(etappen[index].name,bildzeiten)
+			bildzeiten.clear()
+			index += 1
+			spitze = 0
+		meter = minf(kurs.get_baked_length(),meter+TEMPO*minf(ms,100)*0.001)
+		_stelle(meter)
+	_bericht("Gesamt",gesamt)
+	print("QUER Ziel ",wagen.position," Bodenfehler=",fehler," stabil=",stabil)
+	await preload("res://pruefung/stadtfahrt.gd").ladeende(welt)
+	await process_frame
+	quit(0 if stabil and fehler==0 else 1)

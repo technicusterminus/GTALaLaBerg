@@ -38,6 +38,9 @@ var _lichter: Array[OmniLight3D] = []
 var _licht_uhr := 0.0
 
 
+var auftraege_aktiv := 0
+
+
 func _ready() -> void:
 	_netz_historisch = _baue_historisch()
 	_netz_modern = _baue_modern()
@@ -108,6 +111,12 @@ func _sektor_bereit(id: String) -> void:
 
 
 func _stelle_licht(wurzel: Node3D, k: Vector2i, saum: Node) -> void:
+	auftraege_aktiv += 1
+	await _stelle_licht_ausfuehren(wurzel, k, saum)
+	auftraege_aktiv -= 1
+
+
+func _stelle_licht_ausfuehren(wurzel: Node3D, k: Vector2i, saum: Node) -> void:
 	# Die Kollisionsform steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -208,11 +217,16 @@ func _freier_rand(wurzel: Node3D, k: Vector2i, pos: Vector2, y: float, seite: Ve
 func _process(delta: float) -> void:
 	var nacht := Wetter.nachtwert
 	if _glas_material != null:
-		_glas_material.emission_energy_multiplier = lerpf(0.25, 5.0, nacht)
+		var glanz := lerpf(0.25, 5.0, nacht)
+		if _glas_material.emission_energy_multiplier != glanz:
+			_glas_material.emission_energy_multiplier = glanz
 	_licht_uhr -= delta
 	for l in _lichter:
-		l.light_energy = move_toward(l.light_energy, float(l.get_meta("ziel", 0.0)), delta * 4.0)
-		l.visible = l.light_energy > 0.01
+		var ziel := float(l.get_meta("ziel", 0.0))
+		if not is_equal_approx(l.light_energy,ziel):
+			l.light_energy = move_toward(l.light_energy, ziel, delta * 4.0)
+		if l.visible != (l.light_energy > 0.01):
+			l.visible = l.light_energy > 0.01
 	if _licht_uhr > 0.0:
 		return
 	_licht_uhr = 0.5

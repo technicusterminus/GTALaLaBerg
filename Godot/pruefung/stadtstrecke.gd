@@ -15,7 +15,7 @@ func _test() -> void:
 	root.add_child(stadt)
 	var daten: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
 	var zuletzt := ""
-	var ok := _ausstattung(stadt)
+	var ok := _ausstattung(stadt) and _materialien(stadt)
 	# Sonst baut die Fahrt die Stadt unbemerkt aus Rohdaten neu auf.
 	var pakete := not stadt._bodenbestand.is_empty() and not stadt._frontbestand.is_empty()
 	print("STADTPAKETE Boden=",stadt._bodenbestand.size()," Straßenverzeichnis=",stadt._frontbestand.size())
@@ -141,4 +141,18 @@ func _ausstattung(stadt: Stadt) -> bool:
 	ok = ok and neu.get_child_count()==2 and raster.get(Vector2i(-1,0),[]).size()==1
 	neu.free()
 	print("AUSSTATTUNG Aufträge=",zaehler[0]," Baumzellen=",raster.size()," ok=",ok)
+	return ok
+
+
+func _materialien(stadt: Stadt) -> bool:
+	var tor := stadt._gebaeudestoff(Vector2i.ZERO)
+	var normal := stadt._gebaeudestoff(Vector2i(-3,0))
+	var ok := tor != normal and tor == stadt._gebaeudestoff(Vector2i(0,-1))
+	for parameter in ["gebaeudeblock","hat_wohndach","wohndachkarte","streckenmaske","detail_putz","reliefkarte"]:
+		if tor.get_shader_parameter(parameter) != normal.get_shader_parameter(parameter):
+			printerr("Abweichendes Hausmaterial ",parameter)
+			ok = false
+	var markierung := stadt._material_rand("Markierung",[1.0,1.0,1.0],false)
+	ok = ok and markierung.shader != Stadt.SHADER_RAND and markierung.get_shader_parameter("bad_altweg")==true
+	print("STADTMATERIAL Torbögen, Putz und Inselbad ok=",ok)
 	return ok

@@ -45,6 +45,10 @@ func _sektor_bereit(id_neu: String) -> void:
 	_raum = stadt.get_world_3d().direct_space_state
 	var gruppe := Node3D.new()
 	gruppe.name = "Hauptplatz"
+	# Beim Fernladen den unfertigen Platz nicht kurz einblenden.
+	var kamera := get_viewport().get_camera_3d()
+	if kamera != null:
+		gruppe.visible = kamera.global_position.distance_squared_to(Vector3(-4,9,-12)) < 260.0 ** 2
 	stadt.add_child(gruppe)
 	var anzahl := 0
 	if _modell_angefragt:
@@ -98,10 +102,14 @@ func _process(delta: float) -> void:
 	_wurzel.visible = kamera.global_position.distance_squared_to(Vector3(-4, 9, -12)) < 260.0 ** 2
 	if not _wurzel.visible:
 		return
+	var nacht := smoothstep(0.37, 0.9, Wetter.nachtwert)
 	for l in _leuchten:
 		var abstand := l.global_position.distance_squared_to(kamera.global_position)
-		var nacht := smoothstep(0.37, 0.9, Wetter.nachtwert)
-		l.light_energy = float(l.get_meta("nachtstaerke", 0.8)) * nacht * (1.0 - smoothstep(900.0, 2800.0, abstand))
+		var an := nacht > 0.0 and abstand < 2800.0
+		if l.visible != an:
+			l.visible = an
+		if an:
+			l.light_energy = float(l.get_meta("nachtstaerke", 0.8)) * nacht * (1.0 - smoothstep(900.0, 2800.0, abstand))
 
 
 func _ausstatten() -> void:
@@ -120,6 +128,8 @@ func _ausstatten() -> void:
 	var terrassendetails := Node3D.new()
 	terrassendetails.name = "Tassen und Speisekarten"
 	_wurzel.add_child(terrassendetails)
+	var tassen: Array[Transform3D] = []
+	var karten: Array[Transform3D] = []
 	var tasse := CylinderMesh.new()
 	tasse.height = 0.09
 	tasse.top_radius = 0.049
@@ -146,9 +156,21 @@ func _ausstatten() -> void:
 				if not is_nan(sy):
 					_lage(lagen, "Stuhl", s, sy, t[1] + winkel)
 			var tp := Vector3(e.x, y + 0.79, e.y)
-			bauteil._modell(terrassendetails, tasse, keramik).position = tp + Vector3(0.21, 0.04, 0.11)
-			bauteil._quader(terrassendetails, tp - Vector3(0.12, 0.02, 0.10),
-					Vector3(0.16, 0.019, 0.22), speisekarte).rotation.y = i + 0.17
+			tassen.append(Transform3D(Basis.IDENTITY,tp + Vector3(0.21,0.04,0.11)))
+			var dreh := Basis(Vector3.UP,i+0.17)*Basis.from_scale(Vector3(0.16,0.019,0.22))
+			karten.append(Transform3D(dreh,tp - Vector3(0.12,0.02,0.10)))
+	if not tassen.is_empty():
+		bauteil._sammelnetz(terrassendetails,karten,speisekarte)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = tasse
+		mm.instance_count = tassen.size()
+		for i in tassen.size():
+			mm.set_instance_transform(i,tassen[i])
+		var inst := MultiMeshInstance3D.new()
+		inst.multimesh = mm
+		inst.material_override = keramik
+		terrassendetails.add_child(inst)
 	for bank: Array in HauptplatzDaten.BAENKE:
 		var p: Vector2 = bank[0]
 		var y := boden(p)

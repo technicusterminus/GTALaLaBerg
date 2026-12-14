@@ -40,7 +40,7 @@ var _bodenbestand: Dictionary
 var _frontbestand: Dictionary
 const Strassenfronten := preload("res://scripts/stadtstrecke.gd")
 var _strassenfronten: Strassenfronten
-const AUFBAU_US := 2300
+const AUFBAU_US := 1450
 var _baubild := -1
 var _baubeginn := 0
 var _aufbau := {}  # Bereits erzeugte, noch nicht in der Spielwelt registrierte Sektoren.
@@ -48,6 +48,7 @@ var _ladejobs := {}  # Sektor-ID -> WorkerThreadPool-Auftrag.
 var _sperre := Mutex.new()
 var _materialien := {}
 var _blockmaterial: ShaderMaterial
+var _block_ohne_tor: ShaderMaterial
 var _fernmaterial := ShaderMaterial.new()
 var _texturen := {}
 var _hartmann_belag: Texture2D
@@ -681,6 +682,9 @@ func _ladepause() -> void:
 		_baubeginn = Time.get_ticks_usec()
 	elif Time.get_ticks_usec() - _baubeginn >= AUFBAU_US:
 		await get_tree().process_frame
+		if _baubild != Engine.get_process_frames():
+			_baubild = Engine.get_process_frames()
+			_baubeginn = Time.get_ticks_usec()
 
 
 func _baue_sektor(d: Dictionary) -> void:
@@ -715,7 +719,7 @@ func _baue_sektor(d: Dictionary) -> void:
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
 					netz.material_override = _material(meta.a,meta.c,hat_uv,k,String(meta.n).begins_with("LoD2_"))
 				else:
-					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff()
+					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff(k)
 			teil.owner = null
 			vorbereitet.remove_child(teil)
 			wurzel.add_child(teil)
@@ -737,6 +741,9 @@ func _baue_sektor(d: Dictionary) -> void:
 		return
 	_bepflanzung.baue(wurzel, k, sektorgroesse, e.get("wiese", []), e.get("kronen", []))
 	if k == Klinikum.SEKTOR and DisplayServer.get_name() != "headless":
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		Klinikum.new().baue(wurzel)
 	if k == JvaTorbau.SEKTOR and DisplayServer.get_name() != "headless":
 		JvaTorbau.new().baue(wurzel)
@@ -772,6 +779,9 @@ func _baue_sektor(d: Dictionary) -> void:
 	if e.has("lechbruecken"):
 		var bruecken := Lechbruecken.new()
 		for profil in e["lechbruecken"]:
+			await _ladepause()
+			if not _aufbau.has(id):
+				return
 			bruecken.baue(wurzel, profil)
 	if d.bodenpaket != null:
 		var paket: Resource = d.bodenpaket
@@ -846,7 +856,7 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 			if not _aufbau.has(id):
 				return []
 		var start := wurzel.get_child_count()
-		block.stelle(wurzel,_gebaeudestoff(),_fernmaterial,SICHTWEITE)
+		block.stelle(wurzel,_gebaeudestoff(k),_fernmaterial,SICHTWEITE)
 		if not im_spiel:
 			for j in range(start,wurzel.get_child_count()):
 				var gebaeude := wurzel.get_child(j) as MeshInstance3D
@@ -958,14 +968,21 @@ func _begrenze_kleinteile(wurzel: Node3D) -> void:
 		teil.visibility_range_end_margin = teil.visibility_range_end * 0.08
 
 
-func _gebaeudestoff() -> ShaderMaterial:
+func _gebaeudestoff(k: Vector2i) -> ShaderMaterial:
 	if _blockmaterial == null:
 		_blockmaterial = _material_stadt("Wall",[0.7,0.7,0.7]).duplicate()
 		_blockmaterial.set_shader_parameter("gebaeudeblock",true)
 		_blockmaterial.set_shader_parameter("hat_wohndach",true)
 		_blockmaterial.set_shader_parameter("wohndachkarte",preload("res://scripts/frieda_weber.gd").dachkarte())
 		_belagrelief(_blockmaterial,"Roof",true)
-	return _blockmaterial
+	# Schmalzturm und Bayertor brauchen die exakten Ausschnitte auch
+	# im Schattenpass. Alle übrigen Hausblöcke sind vollständig opak.
+	if k==Vector2i(0,-1) or k==Vector2i.ZERO:
+		return _blockmaterial
+	if _block_ohne_tor == null:
+		_block_ohne_tor = _blockmaterial.duplicate()
+		_block_ohne_tor.shader = preload("res://shader/hausblock.gdshader")
+	return _block_ohne_tor
 
 
 ## Zwei Handschriften: die Innenstadt (shader/stadt.gdshader, alles aus der
@@ -1108,7 +1125,7 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 	if _materialien.has(schluessel):
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
-	m.shader = SHADER_RAND
+	m.shader = preload("res://shader/badmarkierung.gdshader") if art=="Markierung" else SHADER_RAND
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
 	if art in ["Roof","Echtdach"]:
 		m.set_shader_parameter("hat_wohndach",true)

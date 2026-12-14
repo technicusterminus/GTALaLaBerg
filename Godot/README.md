@@ -185,6 +185,34 @@ xvfb-run godot --rendering-method gl_compatibility --rendering-driver opengl3 \
 `--ohneschatten` schaltet die Sonnenschatten ab (zum Eingrenzen von Bildfehlern).
 Rauch- und Filmtest schreiben nur in eine eigene Spielstanddatei.
 
+### Bildzeiten vom westlichen Stadtrand bis zum Bayertor
+
+Im Repository-Stamm unter Windows laufen diese beiden Tests auf einem eigenen
+Desktop ohne Mausfang, Ton oder Zugriff auf den Spielstand. `$godot` enthält
+den vollständigen Pfad zur Godot-EXE. Für Vergleichsmessungen dieselbe Hardware,
+Fenstergröße und Renderer-Einstellung verwenden und beide Tests nacheinander ausführen.
+
+```powershell
+python Tools/teste_godot_verdeckt.py $godot --path Godot --resolution 1600x900 --log-file "$PWD/querfahrt.log" -s res://pruefung/querfahrt.gd
+python Tools/teste_godot_verdeckt.py $godot --path Godot --resolution 1600x900 --log-file "$PWD/stadtfahrt.log" -s res://pruefung/stadtfahrt.gd -- --ladeprofil
+```
+
+Die Querfahrt führt den Wagen mit 20 m/s entlang einer 3,91 km langen Linie
+mit Abstecher zur Klinik. Sie beginnt am westlichsten Netzknoten der Route mit
+durchgehendem Straßenboden. Verkehr, Vegetation, Nachladen und die normale
+dynamische Auflösung bleiben aktiv. Der Zeitgeber misst die realen Abstände
+zwischen gerenderten Bildern. Bei langen Pausen ist nur der Wegvorschub auf
+zwei Meter pro Bild begrenzt. Die zweite Messung prüft die Fahrphysik auf
+drei kurzen Strecken.
+
+In den `QUER`-Zeilen zählt `Budget` die Bilder über 33,33 ms im Verhältnis zu
+allen Bildern. `P95` und `P99` sind Bildzeiten in Millisekunden. `Skala`
+ist der kleinste bisher verwendete Auflösungsfaktor. Die Querfahrt meldet
+nur dann Erfolg, wenn jedes Bild im Zeitbudget bleibt und alle Bodenproben
+treffen. `RUCKLER` vermerkt Pausen über 125 ms. Die Sektorliste zeigt die
+gleichzeitig aktiven Ladeaufträge und lässt allein keinen Rückschluss auf
+die Ursache zu.
+
 ### Grafik manuell prüfen
 
 1. Nach Konvertierung und Import den Prolog starten. Beim Kameraflug am Klinikum

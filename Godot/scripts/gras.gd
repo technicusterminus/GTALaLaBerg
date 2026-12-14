@@ -25,7 +25,7 @@ const BLUMEN := [["gaense", 0.38, Color(0.96, 0.95, 0.92)], ["loewenzahn", 0.24,
 		["mohn", 0.04, Color(0.85, 0.10, 0.06)]]
 
 var stadt: Stadt
-const AUFBAU_US := 1100
+var _auftrag := -1
 var _zelle_im_aufbau := false
 var bueschel_zahl := 0               ## gerade stehende Pflanzen, fuer Rauchtest und Messung
 var _wiese := {}                     ## Sektorwurzel -> {Vector2i: Array [a, b, c, farbe, Rect2]}
@@ -66,9 +66,13 @@ static func _hartmannweg(p: Vector2) -> bool:
 
 
 func _gemalt_hart(p: Vector2) -> bool:
+	return _belag_an(p, _belaege)
+
+
+static func _belag_an(p: Vector2, plaene: Array) -> bool:
 	if _hartmannweg(p):
 		return true
-	for plan: Array in _belaege:
+	for plan: Array in plaene:
 		var ort := p
 		if plan[3]:
 			var d := p - Vector2(-1014.70, 788.60)
@@ -257,68 +261,22 @@ func _fuelle(k: Vector2i) -> void:
 	if tris.is_empty() and harte.is_empty():
 		_zellen[k] = null
 		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(k)
-	var lagen := {}       # Sorte -> [Array[Transform3D], Array[Color]]
-	var arbeitsbeginn := Time.get_ticks_usec()
-	var x0 := k.x * ZELLE
-	var z0 := k.y * ZELLE
-	var am_platz := Rect2(x0,z0,ZELLE,ZELLE).intersects(Rect2(-1032,782,50,115))
-	var bei_klinik := Rect2(x0, z0, ZELLE, ZELLE).intersects(Rect2(-1640, 91, 44, 34))
-	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
-	if not tris.is_empty():
-		var schritt := 1.0 / sqrt(DICHTE)
-		var n := int(ZELLE / schritt)
-		for ix in n:
-			if Time.get_ticks_usec() - arbeitsbeginn >= AUFBAU_US:
-				await get_tree().process_frame
-				arbeitsbeginn = Time.get_ticks_usec()
-			for iz in n:
-				var p := Vector2(x0 + (ix + rng.randf()) * schritt, z0 + (iz + rng.randf()) * schritt)
-				var treffer = _hoehe(tris, p)
-				if treffer == null:
-					continue
-				var y: float = treffer[0]
-				var hart = _hoehe(harte, p)
-				if hart != null and float(hart[0]) > y - 0.3:
-					continue
-				if am_platz and _hauszugang(p):
-					continue
-				if _gemalt_hart(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
-					continue
-				var grund: Vector3 = treffer[1]
-				_bewuchs(lagen, rng, p, y, grund, baeume)
-	# Pflaster: Unkraut in den Fugen, in Gruppen (vor allem an Raendern und wenig betretenen Stellen).
-	for t: Array in harte:
-		if Time.get_ticks_usec() - arbeitsbeginn >= AUFBAU_US:
-			await get_tree().process_frame
-			arbeitsbeginn = Time.get_ticks_usec()
-		if t.size() < 7 or not t[6]:
-			continue
-		var b_koeff: Vector2 = t[1]
-		var c_koeff: Vector2 = t[2]
-		var det := b_koeff.cross(c_koeff)
-		var a: Vector2 = t[0]
-		var ecke_b := a + Vector2(c_koeff.y, -c_koeff.x) / det
-		var ecke_c := a + Vector2(-b_koeff.y, b_koeff.x) / det
-		var lo := a.min(ecke_b).min(ecke_c)
-		var rect := Rect2(lo, a.max(ecke_b).max(ecke_c) - lo)
-		var flaeche := 0.5 / absf(det)
-		var stueck := rect.intersection(Rect2(x0, z0, ZELLE, ZELLE))
-		if stueck.get_area() <= 0.0:
-			continue
-		var zahl := int(flaeche * stueck.get_area() / maxf(rect.get_area(), 0.01) * UNKRAUT * 3.0)
-		for i in mini(zahl, 300):
-			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
-			if am_platz and _hauszugang(p):
-				continue
-			if _hartmannweg(p) or _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
-				continue
-			var treffer = _hoehe([t], p)
-			if treffer == null:
-				continue
-			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.6))
-			_lege(lagen, "unkraut", Transform3D(b, Vector3(p.x, float(treffer[0]) + 0.004, p.y)), Color(0, 0, 0, 0))
+	# Pro Zelle genau ein Auftrag. Der Worker liest nur die kopierten Listen
+	# und unveränderlichen Belagsbilder. Szene und Renderer bleiben hier.
+	var lagen := {}
+	_auftrag = WorkerThreadPool.add_task(_berechne.bind(k, tris, harte, baeume, _belaege, lagen))
+	while _auftrag >= 0 and not WorkerThreadPool.is_task_completed(_auftrag):
+		await get_tree().process_frame
+	if _auftrag < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_auftrag)
+	_auftrag = -1
+	var kam := get_viewport().get_camera_3d()
+	if kam == null:
+		return
+	var mitte := (Vector2(k)+Vector2(0.5,0.5))*ZELLE
+	if mitte.distance_to(Vector2(kam.global_position.x,kam.global_position.z)) > WEIT+ZELLE:
+		return
 	var knoten := Node3D.new()
 	var gesamt := 0
 	for sorte: String in lagen:
@@ -350,9 +308,72 @@ func _fuelle(k: Vector2i) -> void:
 	bueschel_zahl += gesamt
 
 
+func _exit_tree() -> void:
+	if _auftrag >= 0:
+		WorkerThreadPool.wait_for_task_completion(_auftrag)
+		_auftrag = -1
+
+
+static func _berechne(k: Vector2i, tris: Array, harte: Array, baeume: Array, plaene: Array, lagen: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(k)
+	var x0 := k.x * ZELLE
+	var z0 := k.y * ZELLE
+	var am_platz := Rect2(x0,z0,ZELLE,ZELLE).intersects(Rect2(-1032,782,50,115))
+	var bei_klinik := Rect2(x0, z0, ZELLE, ZELLE).intersects(Rect2(-1640, 91, 44, 34))
+	# Wiese: Raster mit Zufallsversatz - gleichmaessig dicht, ohne Klumpen und Luecken.
+	if not tris.is_empty():
+		var schritt := 1.0 / sqrt(DICHTE)
+		var n := int(ZELLE / schritt)
+		for ix in n:
+			for iz in n:
+				var p := Vector2(x0 + (ix + rng.randf()) * schritt, z0 + (iz + rng.randf()) * schritt)
+				var treffer = _hoehe(tris, p)
+				if treffer == null:
+					continue
+				var y: float = treffer[0]
+				var hart = _hoehe(harte, p)
+				if hart != null and float(hart[0]) > y - 0.3:
+					continue
+				if am_platz and _hauszugang(p):
+					continue
+				if _belag_an(p, plaene) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
+					continue
+				var grund: Vector3 = treffer[1]
+				_bewuchs(lagen, rng, p, y, grund, baeume)
+	# Pflaster: Unkraut in den Fugen, in Gruppen (vor allem an Raendern und wenig betretenen Stellen).
+	for t: Array in harte:
+		if t.size() < 7 or not t[6]:
+			continue
+		var b_koeff: Vector2 = t[1]
+		var c_koeff: Vector2 = t[2]
+		var det := b_koeff.cross(c_koeff)
+		var a: Vector2 = t[0]
+		var ecke_b := a + Vector2(c_koeff.y, -c_koeff.x) / det
+		var ecke_c := a + Vector2(-b_koeff.y, b_koeff.x) / det
+		var lo := a.min(ecke_b).min(ecke_c)
+		var rect := Rect2(lo, a.max(ecke_b).max(ecke_c) - lo)
+		var flaeche := 0.5 / absf(det)
+		var stueck := rect.intersection(Rect2(x0, z0, ZELLE, ZELLE))
+		if stueck.get_area() <= 0.0:
+			continue
+		var zahl := int(flaeche * stueck.get_area() / maxf(rect.get_area(), 0.01) * UNKRAUT * 3.0)
+		for i in mini(zahl, 300):
+			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
+			if am_platz and _hauszugang(p):
+				continue
+			if _hartmannweg(p) or _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
+				continue
+			var treffer = _hoehe([t], p)
+			if treffer == null:
+				continue
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.6))
+			_lege(lagen, "unkraut", Transform3D(b, Vector3(p.x, float(treffer[0]) + 0.004, p.y)), Color(0, 0, 0, 0))
+
+
 ## Was an einem Wiesenpunkt waechst: unter Baeumen Bodendecker und Laub, in Bluehflecken
 ## Blumen, sonst Gras.
-func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, y: float, grund: Vector3, baeume: Array) -> void:
+static func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, y: float, grund: Vector3, baeume: Array) -> void:
 	var drehung := Basis(Vector3.UP, rng.randf() * TAU)
 	var farbe := Color(grund.x, grund.y, grund.z, 0.0)
 	# Unter einem Baum: zum Stamm hin Efeu/Giersch statt Gras, dazwischen Laub.
@@ -400,7 +421,7 @@ static func _hauszugang(p: Vector2) -> bool:
 	return minf(absf(r.x-5.47),absf(r.x-11.93))<1.45 and r.y>=0 and r.y<4.36
 
 
-func _lege(lagen: Dictionary, sorte: String, t: Transform3D, c: Color) -> void:
+static func _lege(lagen: Dictionary, sorte: String, t: Transform3D, c: Color) -> void:
 	if not lagen.has(sorte):
 		lagen[sorte] = [[], []]
 	(lagen[sorte][0] as Array).append(t)
@@ -435,7 +456,7 @@ static func auf_fahrbahn(wurzel: Node3D, boden: Vector3) -> bool:
 	var tris: Array = raster.get(zelle, [])
 	return _hoehe(tris, Vector2(boden.x, boden.z), boden.y) != null
 
-func _gruppe(p: Vector2) -> float:
+static func _gruppe(p: Vector2) -> float:
 	var i := p.floor()
 	var f := p - i
 	f = f * f * (Vector2(3, 3) - 2.0 * f)
@@ -446,12 +467,12 @@ func _gruppe(p: Vector2) -> float:
 	return lerpf(lerpf(a, b, f.x), lerpf(c, d, f.x), f.y)
 
 
-func _h(p: Vector2) -> float:
+static func _h(p: Vector2) -> float:
 	return fposmod(sin(p.dot(Vector2(127.1, 311.7))) * 43758.5453, 1.0)
 
 
 ## Gemaehte Felder (60 m), wie die Maehstreifen im Rasenshader.
-func _gemaeht(p: Vector2) -> bool:
+static func _gemaeht(p: Vector2) -> bool:
 	return _h(Vector2(floorf(p.x / 60.0), floorf(p.y / 60.0)) + Vector2(4.0, 9.0)) >= 0.45
 
 

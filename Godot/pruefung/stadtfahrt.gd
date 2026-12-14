@@ -119,10 +119,7 @@ func _pruefe() -> void:
 	ok = ok and nativ and maus_frei and (brueckenfahrt or wiese_gesehen)
 	if not bildordner.is_empty() and not streckenbilder:
 		await _fotografiere()
-	welt.stadt.fokus = null
-	while not welt.stadt._in_arbeit.is_empty():
-		await process_frame
-	welt.queue_free()
+	await ladeende(welt)
 	await process_frame
 	await process_frame
 	quit(0 if ok else 1)
@@ -363,3 +360,14 @@ func _profil(abschnitt: String, kennzahl: String, messwerte: Array) -> void:
 	print("RENDERTEST ",abschnitt," ",kennzahl," N=",n,
 		" Median=",snappedf(median,0.01),
 		" P95=",snappedf(messwerte[ceili(n*0.95)-1],0.01))
+
+
+## Keine neuen Sektoren anfordern. Der Sektor ist schon befahrbar, während
+## Lampen, Vorgärten und Gras ihre letzten Arbeitsschritte noch abschließen.
+static func ladeende(szene: Node3D) -> void:
+	szene.stadt.fokus = null
+	szene.gras.set_process(false)
+	while not szene.stadt._in_arbeit.is_empty() or szene.gras._zelle_im_aufbau \
+			or szene.strassenmoebel.auftraege_aktiv > 0 or szene.moebel.auftraege_aktiv > 0:
+		await szene.get_tree().process_frame
+	szene.queue_free()

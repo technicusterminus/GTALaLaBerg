@@ -195,7 +195,9 @@ void fragment() {
 	int wandart = gebaeudeblock ? int(round(UV2.y)) : fassade;
 	bool waagerecht = gebaeudeblock ? art==4 : oben;
 	vec3 grundton = gebaeudeblock ? COLOR.rgb : farbe;
+#ifndef HAUSBLOCK
 	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
+#endif
 #endif
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	if (dot(n, VIEW) < 0.0) {
@@ -780,6 +782,7 @@ void fragment() {
 			spek = mix(0.45, 0.25, ton);
 		}
 	}
+#ifndef HAUSBLOCK
 	if (!waagerecht && welt.x>43.0 && welt.x<57.0 && welt.z>-25.0 && welt.z< -12.0) {
 		vec2 p=welt.xz-vec2(49.74,-18.59);
 		float lauf=dot(p,vec2(0.9265,0.3763));
@@ -813,6 +816,7 @@ void fragment() {
 			}
 		}
 	}
+#endif
 #endif
 	if (platzraster && gitterpunkt>0.999 && !am_hauptplatz(welt.xz)) {
 		float gruen = gruenanteil(welt.xz);

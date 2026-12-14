@@ -34,6 +34,9 @@ const ALTSTADT_R := 330.0
 var _mat_licht: StandardMaterial3D
 
 
+var auftraege_aktiv := 0
+
+
 func _ready() -> void:
 	if stadt == null or polizei == null:
 		return
@@ -160,6 +163,12 @@ func _sektor_bereit(id: String) -> void:
 
 
 func _stelle(wurzel: Node3D, plaetze: Dictionary) -> void:
+	auftraege_aktiv += 1
+	await _stelle_ausfuehren(wurzel, plaetze)
+	auftraege_aktiv -= 1
+
+
+func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 	# Der Sektor hat gerade erst seine Kollision bekommen; die Strahlen brauchen sie.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -375,6 +384,12 @@ func _exit_tree() -> void:
 	_gartenjobs.clear()
 
 func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
+	auftraege_aktiv += 1
+	await _vorgaerten_ausfuehren(wurzel, liste)
+	auftraege_aktiv -= 1
+
+
+func _vorgaerten_ausfuehren(wurzel: Node3D, liste: Array) -> void:
 	if liste.is_empty():
 		return
 	if _vorgartenboden == null:

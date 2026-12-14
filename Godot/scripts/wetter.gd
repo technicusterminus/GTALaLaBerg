@@ -34,6 +34,9 @@ var himmel: ShaderMaterial
 var _tropfen: GPUParticles3D
 var _klang: AudioStreamPlayer
 var _schatten := true
+# Beim ersten SSR-Bild lädt Forward+ die erweiterten Shader für die ganze Szene.
+# Das während des Stadtstarts erledigen, lange bevor die Kamera den Lech erreicht.
+var _startbild := 0
 var _lichttakt := 0.0
 var _wolkenzeit := 0.0
 var boee := 0.0
@@ -45,6 +48,8 @@ func richte_ein(s: DirectionalLight3D, e: Environment, h: ShaderMaterial) -> voi
 	env = e
 	himmel = h
 	_schatten = s.shadow_enabled
+	if DisplayServer.get_name() != "headless":
+		_startbild = Engine.get_frames_drawn()+2
 	_zufall.seed = 20260801
 	_regen_uhr = _zufall.randf_range(1.5, 4.0)
 	var args := OS.get_cmdline_user_args()
@@ -190,7 +195,7 @@ func _stelle() -> void:
 	# Auch bei trockenem Wetter spiegeln sich sichtbare Uferpartien im Lech.
 	var kamera := get_viewport().get_camera_3d()
 	var am_fluss := kamera != null and absf(kamera.global_position.x + 170.0) < 430.0
-	env.ssr_enabled = _schatten and (am_fluss or naesse > 0.12)
+	env.ssr_enabled = _schatten and (Engine.get_frames_drawn() < _startbild or am_fluss or naesse > 0.12)
 	RenderingServer.global_shader_parameter_set("naesse", naesse)
 	# Fenster gehen in der Daemmerung an, bei dunklem Regenwetter auch tagsueber ein paar.
 	var licht := maxf(smoothstep(4.0, -4.0, hoehe), grau * 0.3)
