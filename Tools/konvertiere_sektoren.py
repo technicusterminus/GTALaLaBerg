@@ -1072,28 +1072,29 @@ def verschiebe_flach(relief, zahlen: list) -> list:
     return np.rint(a).astype(int).reshape(-1).tolist()
 
 
-def gehweg_beschneiden(pos, idx, raster):
+def gehweg_beschneiden(pos, idx, raster, immer=frozenset()):
     """Schneidet Gehwegflaechen an der Fahrbahn ab, die an Einmuendungen quer darueber liegen.
 
     Nur Dreiecke, die mehr als einen Meter tief in die Fahrbahn reichen: schmale
-    Ueberlappungen am Bordstein sind gewollt und bleiben. -> (pos, idx) mit neuen Ecken."""
+    Ueberlappungen am Bordstein sind gewollt und bleiben. 'immer': Nummern der Dreiecke,
+    die in jedem Fall zugeschnitten werden. -> (pos, idx) mit neuen Ecken."""
     def tief(x, z):
         return all(raster.enthaelt(x + dx, z + dz) for dx, dz in
                    ((0, 0), (0.9, 0), (-0.9, 0), (0, 0.9), (0, -0.9)))
 
     neu_pos, neu_idx, zahl = [], [], len(pos)
-    for t in idx.reshape(-1, 3):
+    for nr, t in enumerate(idx.reshape(-1, 3)):
         d = pos[t].astype(float)
         e1, e2 = d[1] - d[0], d[2] - d[0]
         nrm = np.cross(e1, e2)
         n = max(2, int(np.ceil(max(np.linalg.norm(e1), np.linalg.norm(e2), np.linalg.norm(e2 - e1)) / 0.8)))
         proben = [d[0] + e1 * (i / n) + e2 * (j / n) for i in range(n + 1) for j in range(n + 1 - i)]
-        if not any(tief(q[0], q[2]) for q in proben):
+        if nr not in immer and not any(tief(q[0], q[2]) for q in proben):
             neu_idx.extend(int(v) for v in t)
             continue
         if abs(nrm[1]) < 0.02:    # senkrechte Schuerze: faellt, wenn sie auf der Fahrbahn steht
             m = d.mean(axis=0)
-            if not tief(m[0], m[2]):
+            if not (raster.enthaelt(m[0], m[2]) if nr in immer else tief(m[0], m[2])):
                 neu_idx.extend(int(v) for v in t)
             continue
         # Nacheinander jedes Fahrbahndreieck abziehen; die Reste bleiben konvex.
@@ -1132,6 +1133,18 @@ def gehweg_beschneiden(pos, idx, raster):
                 offen.extend([rest] if len(innen) < 3 else stuecke)
             reste = offen
         for rest in reste:
+            # Splitter schmaler als 25 cm weglassen: sie lagen als helle Striche auf dem Asphalt.
+            kanten = np.roll(rest, -1, axis=0)[:, [0, 2]] - rest[:, [0, 2]]
+            x, z = rest[:, 0], rest[:, 2]
+            inhalt = abs(np.dot(x, np.roll(z, -1)) - np.dot(z, np.roll(x, -1))) / 2
+            if inhalt < 0.06 or 2 * inhalt / max(np.linalg.norm(kanten, axis=1).max(), 1e-6) < 0.25:
+                continue
+            # Streifen in einer Fuge zwischen zwei Fahrbahnstuecken: die Fuge schliesst
+            # fahrbahnspalten_schliessen, der Gehweg laege quer ueber der Kreuzung.
+            mx, mz = rest[:, 0].mean(), rest[:, 2].mean()
+            if nr in immer and any(raster.enthaelt(mx + dx, mz + dz) and raster.enthaelt(mx - dx, mz - dz)
+                                   for dx, dz in ((1, 0), (0, 1), (0.71, 0.71), (0.71, -0.71))):
+                continue
             for i in range(1, len(rest) - 1):
                 q = np.array([rest[0], rest[i], rest[i + 1]])
                 if np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])) > 0.01:
@@ -1243,8 +1256,33 @@ def bordsteine(teile: list, grenzen_m, ohne=None, hoehe: float = 0.14, breite: f
     rand = np.isin(code, werte[anzahl == 1])
     x0, z0, x1, z1 = grenzen_m
     ecken, flaechen = [], []
+    raender = []
     for (ia, ib), ic in zip(roh[rand], roh_gegen[rand]):
         a, b, c = alle_p[ia], alle_p[ib], alle_p[ic]
+        laenge = float(np.linalg.norm((b - a)[[0, 2]]))
+        if gemalt is None or laenge < 2.0:
+            raender.append((a, b, c))
+            continue
+        # Lange Kanten, die nur teilweise an gemalter Fahrbahn liegen, dort auftrennen:
+        # vorher entschied allein die Kantenmitte, Reste standen auf dem Asphalt.
+        n = int(np.ceil(laenge / 1.0))
+        quer = np.array([(b - a)[2], -(b - a)[0]]) / laenge
+        if np.dot(quer, (c - a)[[0, 2]]) > 0:
+            quer = -quer
+        voll = []
+        for i in range(n):
+            m = a + (b - a) * ((i + 0.5) / n)
+            voll.append(any(gemalt(m[0] + quer[0] * w, m[2] + quer[1] * w) for w in (0.4, 0.9)))
+        if all(voll) or not any(voll):
+            raender.append((a, b, c))
+            continue
+        start = 0
+        for i in range(1, n + 1):
+            if i == n or voll[i] != voll[start]:
+                if not voll[start]:
+                    raender.append((a + (b - a) * (start / n), a + (b - a) * (i / n), c))
+                start = i
+    for a, b, c in raender:
         auf_grenze = any(abs(a[k] - g) < 0.05 and abs(b[k] - g) < 0.05
                          for k, g in ((0, x0), (0, x1), (2, z0), (2, z1)))
         richtung = np.array([b[0] - a[0], b[2] - a[2]])
@@ -1475,6 +1513,11 @@ def main() -> int:
         ort = katharinenachse_raster(np.array([x, z]))
         return katharinenachse.farbe_an(ort)[:3] in ((30, 32, 34), (24, 26, 28))
 
+    def ohne_bordstein(x, z):
+        # Zur gemalten Fahrbahn kommt der rote Radweg (86, 39, 28): auch dort steht kein Stein.
+        return gemalte_fahrbahn(x, z) or katharinenachse.farbe_an(
+            katharinenachse_raster(np.array([x, z])))[:3] == (86, 39, 28)
+
     geparkt = verkehr["geparkt"]
     verkehr["geparkt"] = [a for a in geparkt if hartmann.farbe_an(
         np.array([a["x"], a["y"]]) / 100)[:3] != ASPHALT]
@@ -1601,7 +1644,7 @@ def main() -> int:
                     def auf_fahrbahn(x, z):
                         return strassenraster.enthaelt(x, z) or gemalte_fahrbahn(x, z)
 
-                    behalten = []
+                    behalten, zuschneiden = [], set()
                     for i, m in enumerate(mitten):
                         proben = [m] + [m + 0.8 * (pos[e] - m) for e in tri[i]]
                         ring = sum(auf_fahrbahn(m[0] + 2.5 * np.cos(w), m[2] + 2.5 * np.sin(w))
@@ -1609,9 +1652,14 @@ def main() -> int:
                         if (not auf_fahrbahn(m[0], m[2]) and ring < 6
                                 and sum(auf_fahrbahn(q[0], q[2]) for q in proben) < 3):
                             behalten.append(i)
+                        elif not any(gemalte_fahrbahn(q[0], q[2]) for q in proben):
+                            # Auf dem Fahrbahnnetz genuegt der Zuschnitt. Ganz entfernt fehlte
+                            # bei schmalen Mittelstreifen jedes zweite Dreieck (Saegezaehne).
+                            zuschneiden.add(len(behalten))
+                            behalten.append(i)
                     if not behalten:
                         continue
-                    pos, idx = gehweg_beschneiden(pos, tri[behalten].reshape(-1), strassenraster)
+                    pos, idx = gehweg_beschneiden(pos, tri[behalten].reshape(-1), strassenraster, zuschneiden)
                     if not len(idx):
                         continue
                 relief_anwenden(relief, a["name"], pos, idx)
@@ -1780,7 +1828,7 @@ def main() -> int:
                     dreiecke += len(idx) // 3
             b = eintrag["boundsCm"]
             kanten = bordsteine(strassen_netze, (b[0] / 100, b[1] / 100, b[2] / 100, b[3] / 100), altstadt,
-                                raster=strassenraster, gemalt=gemalte_fahrbahn)
+                                raster=strassenraster, gemalt=ohne_bordstein)
             if kanten is not None:
                 bpos, bidx = kanten
                 msh.write(bpos.tobytes())

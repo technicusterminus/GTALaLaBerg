@@ -592,13 +592,22 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         dach = dachfarbe.get(k, ersatz)
         zaehler["haeuser"] += 1
         art = hausart(haus)
+        if haus["id"] in (KIRCHE_FALTWERK, KIRCHTURM):
+            art = "beton"
+            dach = ZINKDACH
+        elif ist_kirche(haus):
+            art = "kirche"
         zaehler[art] = zaehler.get(art, 0) + 1
         wandart = {"wohnhaus": "Wall", "modern": "WandModern", "halle": "WandHalle",
-                   "schuppen": "WandSchuppen", "dach": "WandSchuppen", "beton": "WandBeton"}[art]
+                   "schuppen": "WandSchuppen", "dach": "WandSchuppen", "beton": "WandBeton",
+                   "kirche": "WandKirchenputz"}[art]
         if art in ("modern", "halle"):
             # Moderne Bauten und Hallen: hell, kuehl, gedeckt - kein Altstadtputz.
             hell = [0.82, 0.83, 0.82] if art == "modern" else HALLENFARBEN[int(_streuung(haus["id"] or "") * len(HALLENFARBEN)) % len(HALLENFARBEN)]
             putz = [round(0.35 * v + 0.65 * w, 4) for v, w in zip(putz, hell)] if art == "modern" else hell
+        elif art == "kirche":
+            putz = TUFFSTEIN if haus["id"] == MUTTERTURM else KIRCHENPUTZ[
+                int(_streuung(haus["id"] or "") * len(KIRCHENPUTZ)) % len(KIRCHENPUTZ)]
         elif art in ("schuppen", "dach"):
             # Garagen und Schuppen: Holz (Braun), Putz (Weiss, Grau) - nicht die Farbe des Nachbarhauses.
             putz = SCHUPPENFARBEN[int(_streuung((haus["id"] or "") + "s") * len(SCHUPPENFARBEN)) % len(SCHUPPENFARBEN)]
@@ -633,7 +642,8 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 c = pkt.mean(axis=0)
                 if np.dot(n[[0, 2]], c[[0, 2]] - mitte) < 0:
                     tris = [(a, c2, b) for a, b, c2 in tris]
-                lege(sektor, wandart, putz, pkt, tris)
+                glas = haus["id"] == KIRCHE_FALTWERK and float(pkt[:, 1].min()) > fuss + 5.5
+                lege(sektor, "WandKirchenglas" if glas else wandart, putz, pkt, tris)
                 zaehler["wand"] += 1
 
         # Sockel, Ladenzone und Gesims laufen nur an Aussenkanten: dort, wo vor
@@ -642,7 +652,19 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         sockelfarbe = [round(putz[0] * 0.45 + 0.43 * 0.55, 4), round(putz[1] * 0.45 + 0.42 * 0.55, 4),
                        round(putz[2] * 0.45 + 0.38 * 0.55, 4)]
         gesimsfarbe = [round(min(1.0, v * 0.7 + 0.3), 4) for v in putz]
-        for g in haus["grund"]:
+        portal = None
+        if haus["id"] == KIRCHE_FALTWERK:
+            # Hauptportal: die Aussenkante, die dem ueberdachten Gang zum Pfarrheim am naechsten liegt.
+            beste = 1e9
+            for gi, g in enumerate(haus["grund"]):
+                ring = g[:-1] if np.allclose(g[0], g[-1]) else g
+                for e in range(len(ring)):
+                    m = (ring[e][[0, 2]] + ring[(e + 1) % len(ring)][[0, 2]]) / 2
+                    if np.linalg.norm(ring[(e + 1) % len(ring)][[0, 2]] - ring[e][[0, 2]]) >= 5.0:
+                        dd = float(np.linalg.norm(m - np.array(KIRCHENVORPLATZ)))
+                        if dd < beste:
+                            beste, portal = dd, (gi, e)
+        for gi, g in enumerate(haus["grund"]):
             ring = g[:-1] if np.allclose(g[0], g[-1]) else g
             flaeche = _flaeche2(ring[:, [0, 2]])
             for e in range(len(ring)):
@@ -660,7 +682,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                     continue
                 y_g = gelaende.hoehe(*(m + aussen * 1.0))
                 y_g = fuss if y_g is None or abs(y_g - fuss) > 6 else y_g
-                if art in ("wohnhaus", "modern"):
+                if art in ("wohnhaus", "modern", "kirche"):
                     quader_band(sektor, "Sockel", sockelfarbe, a, b, fuss - TIEFER, y_g + 0.52, aussen, 0.10)
                     zaehler["sockel"] += 1
                 t_kante = _streuung((haus["id"] or "") + str(e))
@@ -683,12 +705,53 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 if in_altstadt and art == "wohnhaus" and hoehe >= 6.0 and laenge >= 2.5:
                     quader_band(sektor, "Laden", [0.21, 0.2, 0.18], a, b, y_g + 0.55, y_g + 2.85, aussen, 0.03)
                     zaehler["laden"] += 1
+                if haus["id"] == KIRCHE_FALTWERK:
+                    if portal == (gi, e):
+                        # Bronzeportal mit zwei Fluegeln, darueber ein auskragendes Betondach.
+                        pm = a + d * (laenge * 0.5)
+                        quader_band(sektor, "Tuer", [0.30, 0.22, 0.14], pm - d * 1.9, pm + d * 1.9,
+                                    y_g, y_g + 3.2, aussen, 0.06)
+                        quader_band(sektor, "Sockel", [0.60, 0.59, 0.56], pm - d * 3.0, pm + d * 3.0,
+                                    y_g + 3.5, y_g + 3.8, aussen, 2.2)
+                        zaehler["portal"] = zaehler.get("portal", 0) + 1
+                    elif laenge >= 3.0:
+                        # Schmale, hohe Lichtschlitze in Betonglas, einer je 3,5 m.
+                        zahl = max(1, int(laenge // 3.5))
+                        for s_i in range(zahl):
+                            sm = a + d * (laenge * (s_i + 0.5) / zahl)
+                            quader_band(sektor, "WandKirchenglas", [0.6, 0.6, 0.6], sm - d * 0.3, sm + d * 0.3,
+                                        y_g + 1.4, y_g + 5.0, aussen, 0.02)
+                if haus["id"] == KIRCHTURM and laenge >= 2.0:
+                    # Glockenstube: hohe, schmale Schallöffnungen unter dem Turmabschluss.
+                    for s_i in (0.3, 0.7):
+                        sm = a + d * (laenge * s_i)
+                        quader_band(sektor, "Sockel", [0.05, 0.05, 0.05], sm - d * 0.45, sm + d * 0.45,
+                                    oben - 6.2, oben - 1.6, aussen, 0.02)
                 # Traufgesims: Oberkante der Wand an beiden Ecken.
                 ya = _wandoben(haus, a)
                 yb = _wandoben(haus, b)
-                if art == "wohnhaus" and ya is not None and yb is not None and abs(ya - yb) < 0.05 and ya - fuss > 3.0:
+                if art in ("wohnhaus", "kirche") and ya is not None and yb is not None and abs(ya - yb) < 0.05 and ya - fuss > 3.0:
                     quader_band(sektor, "Gesims", gesimsfarbe, a, b, ya - 0.34, ya + 0.02, aussen, 0.22)
                     zaehler["gesims"] += 1
+
+        if art == "kirche":
+            _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler)
+
+        if haus["id"] == KIRCHTURM:
+            # Kreuz auf dem Turm: Stahl, vergoldet, 4 m hoch.
+            m3 = np.array([mitte[0], oben, mitte[1]])
+            for halb, auf in (((0.09, 2.0, 0.09), 2.0), ((0.75, 0.09, 0.09), 2.7)):
+                q = [m3 + np.array([sx * halb[0], auf + sy * halb[1], sz * halb[2]])
+                     for sx, sy, sz in ((-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1),
+                                        (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1))]
+                flaechen = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6), (1, 2, 6, 5), (0, 4, 7, 3)]
+                tris = []
+                for f4 in flaechen:
+                    soll = np.mean([q[x] for x in f4], axis=0) - (m3 + np.array([0.0, auf, 0.0]))
+                    for i, j, l2 in ((f4[0], f4[1], f4[2]), (f4[0], f4[2], f4[3])):
+                        nrm = np.cross(q[j] - q[i], q[l2] - q[i])
+                        tris.append((i, j, l2) if np.dot(nrm, soll) > 0 else (i, l2, j))
+                lege(sektor, "Kamin", KREUZ, q, tris)
 
         # Kamin: knapp unter dem First der groessten Dachflaeche.
         if art == "wohnhaus":
@@ -727,6 +790,126 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             lege(sektor, "Wall", putz, pkt, [(0, 1, 2) if nrm[[0, 2]] @ aussen > 0 else (0, 2, 1)])
 
     return aus
+
+
+# Die moderne Pfarrkirche im Westen (Sechzigerjahre): Zentralbau mit zwoelfstrahligem
+# Faltdach ueber einem niedrigen Umgang, daneben der freistehende Glockenturm. Sichtbeton,
+# Faltdach in Zinkblech, die Giebelfelder des Faltwerks in Betonglas (Dalle de Verre).
+KIRCHE_FALTWERK = "DEBY_LOD2_2413020"
+KIRCHTURM = "DEBY_LOD2_2413498"
+ZINKDACH = [0.47, 0.49, 0.50]
+KIRCHENVORPLATZ = (-1000.0, 12.0)   # ueberdachter Gang zwischen Kirche und Pfarrheim
+KREUZ = [0.62, 0.52, 0.30]
+
+# Historische Kirchen und Kapellen (ALKIS 3041/3043) und der Mutterturm.
+MUTTERTURM = "DEBY_LOD2_2412999"
+TUFFSTEIN = [0.60, 0.56, 0.48]
+KIRCHENPUTZ = [[0.90, 0.87, 0.79], [0.91, 0.89, 0.84], [0.88, 0.83, 0.70]]
+
+
+def ist_kirche(haus) -> bool:
+    return haus["id"] == MUTTERTURM or (haus["funktion"] or "") in ("31001_3041", "31001_3043")
+
+
+def _im_ring(ring, s, y) -> bool:
+    drin = False
+    for (s0, y0), (s1, y1) in zip(ring, np.roll(ring, -1, axis=0)):
+        if (y0 > y) != (y1 > y) and s < (s1 - s0) * (y - y0) / (y1 - y0) + s0:
+            drin = not drin
+    return drin
+
+
+def _bogen(breite, unten, oben, schritte=8) -> list:
+    """Rundbogenoeffnung als (s, y), Mitte bei s = 0, gegen den Uhrzeigersinn."""
+    r = breite / 2
+    return [(-r, unten), (r, unten)] + [(r * math.cos(w), oben - r + r * math.sin(w))
+                                        for w in np.linspace(0, math.pi, schritte + 1)]
+
+
+def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler) -> None:
+    """Hohe Rundbogenfenster im Schiff, Scharten und Schalloeffnungen an Tuermen, ein Portal."""
+    rahmen = [round(min(1.0, v * 0.6 + 0.37), 4) for v in putz]
+    portale = []
+
+    def setze(t, raus, fuss2, ring, s, form, saum, art, farbe) -> bool:
+        if not all(_im_ring(ring, s + p * 1.15, y + (0.25 if y > form[0][1] + 0.01 else 0.0)) for p, y in form):
+            return False
+        ms, my = 0.0, (form[0][1] + form[-1][1]) / 2 + 0.01
+        hoch = max(y for _, y in form) - form[0][1]
+        breit = form[1][0] * 2
+        for teilart, ton, dick, gross in (("WandKirchenputz", rahmen, 0.05, saum), (art, farbe, 0.09, 0.0)):
+            fx, fy = 1 + 2 * gross / breit, 1 + 2 * gross / hoch
+            pkt = [np.array([fuss2[0] + t[0] * (s + ms + p * fx) + raus[0] * dick, my + (y - my) * fy,
+                             fuss2[1] + t[1] * (s + ms + p * fx) + raus[1] * dick]) for p, y in form]
+            nrm = np.cross(pkt[1] - pkt[0], pkt[4] - pkt[0])
+            vorn = nrm[[0, 2]] @ raus > 0
+            lege(sektor, teilart, ton, pkt, [(0, i, i + 1) if vorn else (0, i + 1, i) for i in range(1, len(pkt) - 1)])
+        return True
+
+    for f in haus["flaechen"]:
+        if f["typ"] != "WallSurface":
+            continue
+        r = f["ringe"][0]
+        if np.allclose(r[0], r[-1]):
+            r = r[:-1]
+        xz = r[:, [0, 2]]
+        d = xz[:, None] - xz[None]
+        i, j = np.unravel_index((d ** 2).sum(-1).argmax(), d.shape[:2])
+        a, b = xz[i], xz[j]
+        laenge = float(np.linalg.norm(b - a))
+        if laenge < (0.9 if haus["id"] == MUTTERTURM else 2.2):
+            continue
+        t = (b - a) / laenge
+        n = _newell(r)
+        raus = np.array([n[0], n[2]])
+        raus /= max(np.linalg.norm(raus), 1e-9)
+        m = (a + b) / 2
+        # Aussen ist die Seite, auf der das Haus nicht weitergeht; bei Waenden ueber einem
+        # niedrigeren Anbau liegt es beiderseits, dann gilt die Flaechennormale.
+        vor, hinter = lod.haus_an(*(m + raus * 0.8)), lod.haus_an(*(m - raus * 0.8))
+        if vor == k and hinter != k:
+            raus, vor = -raus, hinter
+        if vor >= 0 and vor != k:
+            continue
+        ring = np.c_[(xz - a) @ t, r[:, 1]]
+        unten, oben = float(ring[:, 1].min()), float(ring[:, 1].max())
+        boden = gelaende.hoehe(*(m + raus)) if vor != k else None
+        if boden is not None and abs(boden - unten) < 6:
+            unten = max(unten, boden)
+        # Traufe: Wandhoehe nahe beider Enden; am Giebel liegt die Spitze hoeher.
+        enden = [ring[np.abs(ring[:, 0] - e) < 0.6, 1].max() for e in (0.0, laenge)]
+        traufe = float(min(enden))
+        h = traufe - unten
+        turm = laenge <= 11.0 and (h >= 15.0 or (vor == k and h >= 3.5))
+        if turm:
+            # Schalloeffnung in der Glockenstube, darunter kleine Scharten.
+            if h >= 3.5 and setze(t, raus, a, ring, laenge / 2,
+                                  _bogen(min(1.5, max(0.45, laenge * 0.26)), traufe - min(5.0, h * 0.8), traufe - 1.3),
+                                  0.16, "Sockel", [0.06, 0.055, 0.05]):
+                zaehler["glockenstube"] = zaehler.get("glockenstube", 0) + 1
+            y = unten + 5.0
+            while y < traufe - 8.5:
+                setze(t, raus, a, ring, laenge / 2, _bogen(min(0.55, laenge * 0.45), y, y + 1.5), 0.12, "WandKirchenfenster", [0.15, 0.16, 0.16])
+                y += 5.5
+        elif h >= 2.6 and laenge >= 3.0:
+            breite = min(1.7, max(0.75, h * 0.14))
+            zahl = max(1, int(laenge // max(3.2, breite * 2.7)))
+            for s_i in range(zahl):
+                s = laenge * (s_i + 0.5) / zahl
+                for y1 in (0.82, 0.70, 0.58):
+                    if setze(t, raus, a, ring, s, _bogen(breite, unten + max(h * 0.30, min(2.5, h * 0.45)), unten + h * y1), 0.17,
+                             "WandKirchenfenster", [0.15, 0.16, 0.16]):
+                        zaehler["kirchenfenster"] = zaehler.get("kirchenfenster", 0) + 1
+                        break
+        if vor != k and laenge >= 5.0:
+            # Portal bevorzugt in der hoechsten Giebelwand.
+            portale.append((oben - traufe, h, t, raus, a, ring, laenge, unten))
+    for _, h, t, raus, a, ring, laenge, unten in sorted(portale, key=lambda p: (-p[0], -p[1])):
+        # Im Schiff liegt die Fensterbank bei 30 % der Wandhoehe; das Portal bleibt darunter.
+        hoch = min(3.4, max(2.2, h * 0.28))
+        if setze(t, raus, a, ring, laenge / 2, _bogen(hoch * 0.6, unten + 0.06, unten + hoch), 0.20, "Tuer", [0.25, 0.16, 0.09]):
+            zaehler["portal"] = zaehler.get("portal", 0) + 1
+            break
 
 
 GARAGENTORE = [[0.80, 0.80, 0.78], [0.45, 0.30, 0.18], [0.30, 0.32, 0.34], [0.62, 0.62, 0.60]]

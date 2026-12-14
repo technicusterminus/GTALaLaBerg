@@ -364,6 +364,59 @@ void fragment() {
 			c *= mix(0.92 + 0.1 * rauschen(vec2(u, welt.y) * 2.0),
 					(0.75 + 0.25 * fuge) * (0.85 + 0.25 * wert(vec2(u * 30.0, welt.y * 1.5))), holz);
 			rau = 0.85;
+		} else if (wandart == 5) {
+			// Betonglasfenster der Nachkriegskirchen (Dalle de Verre): handgeschlagene
+			// Dickglasbrocken in Betonstegen, zwischen kraeftigen Betonpfosten alle 1,2 m.
+			// Tagsueber von aussen dunkel und satt, nachts leuchtet der Kirchenraum durch.
+			float pf = fract(u / 1.2);
+			float pfosten = 1.0 - smoothstep(0.06, 0.06 + fwidth(u / 1.2) * 1.5, min(pf, 1.0 - pf));
+			vec2 z = vec2(u, welt.y) / vec2(0.23, 0.19);
+			z.x += 0.5 * mod(floor(z.y), 2.0);
+			z += 0.35 * vec2(wert(z * 0.9), wert(z.yx * 0.9 + 4.0));
+			vec2 zf = fract(z);
+			vec2 zw = fwidth(z);
+			float steg = 1.0 - smoothstep(0.045, 0.045 + max(zw.x, zw.y) * 1.5, min(min(zf.x, 1.0 - zf.x), min(zf.y, 1.0 - zf.y)));
+			float h = hash21(floor(z));
+			// Ueberwiegend Blau, dazu Rubinrot, Bernstein, Gruen, Violett - nach Hoehe
+			// zum Licht hin heller (oben Gelb und Weiss wie in den Fenstern der Zeit).
+			float oben_licht = smoothstep(4.0, 11.0, welt.y - 26.9);
+			vec3 glas = h < 0.42 ? vec3(0.08, 0.16, 0.48) : h < 0.58 ? vec3(0.50, 0.06, 0.07)
+					: h < 0.72 ? vec3(0.62, 0.40, 0.06) : h < 0.82 ? vec3(0.10, 0.34, 0.18)
+					: h < 0.90 ? vec3(0.30, 0.12, 0.40) : vec3(0.70, 0.68, 0.58);
+			glas = mix(glas, vec3(0.78, 0.66, 0.30), oben_licht * step(0.5, hash21(floor(z) + 7.0)) * 0.6);
+			float fres = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+			vec3 beton = vec3(0.58, 0.57, 0.54) * (0.9 + 0.15 * rauschen(vec2(u, welt.y) * 1.5));
+			float zu_fein = smoothstep(0.3, 0.8, max(zw.x, zw.y));
+			vec3 scheibe = mix(glas * 0.9, vec3(0.40, 0.44, 0.50), fres * 0.2);
+			c = mix(mix(scheibe, beton * 0.85, steg), mix(beton * 0.8, glas * 0.9, 0.6), zu_fein);
+			// Unten ein Meter Betonbruestung auf dem Umgangsdach (Oberkante 26,9 m).
+			pfosten = max(pfosten, step(26.5, welt.y) * (1.0 - smoothstep(27.85, 27.95, welt.y)));
+			c = mix(c, beton, pfosten);
+			float licht = (1.0 - steg) * (1.0 - pfosten);
+			rau = mix(0.9, 0.35, licht);
+			spek = mix(0.25, 0.35, licht);
+			leuchten += glas * 1.6 * nacht * licht;
+		} else if (wandart == 6) {
+			// Glatter Kalkputz der Kirchen und Tuerme: keine Geschosse, keine Wohnfenster.
+			c *= 0.93 + 0.10 * rauschen(vec2(u, welt.y) * 0.7);
+			c *= 0.97 + 0.05 * wert(vec2(u, welt.y) * 9.0);
+			c = mix(c, c * vec3(0.84, 0.81, 0.75), 0.35 * smoothstep(0.52, 0.88, rauschen(vec2(u * 1.6, welt.y * 0.16))));
+			rau = 0.92;
+		} else if (wandart == 7) {
+			// Bleiverglasung: kleine Rauten im Bleinetz, nachts warm aus dem Kirchenraum.
+			vec2 raute = vec2(u + welt.y * 0.7, u - welt.y * 0.7) / 0.21;
+			vec2 rw = max(fwidth(raute), vec2(0.001));
+			vec2 rf = min(fract(raute), 1.0 - fract(raute));
+			float blei = 1.0 - smoothstep(0.05, 0.05 + max(rw.x, rw.y) * 1.5, min(rf.x, rf.y));
+			float ferne = smoothstep(0.25, 0.7, max(rw.x, rw.y));
+			float h = hash21(floor(raute));
+			float fres = pow(1.0 - clamp(abs(dot(n, VIEW)), 0.0, 1.0), 3.0);
+			vec3 glas = mix(vec3(0.085, 0.105, 0.115), vec3(0.17, 0.185, 0.17), h);
+			glas = mix(glas, vec3(0.42, 0.50, 0.58), 0.08 + 0.45 * fres);
+			c = mix(glas, vec3(0.05), blei * (1.0 - ferne) * 0.8);
+			rau = 0.28;
+			spek = 0.6;
+			leuchten += vec3(0.85, 0.56, 0.25) * 0.5 * nacht * (1.0 - blei * (1.0 - ferne));
 		} else {
 			// Sichtbeton: Schalungstafeln 2,5 x 1,25 m, Ankerloecher, Wasserflecken.
 			vec2 tafel = vec2(u / 2.5, welt.y / 1.25);

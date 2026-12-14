@@ -17,55 +17,22 @@ var _metall := _material("#68635b")
 func baue(sektor: Node3D) -> void:
 	var bau := Node3D.new()
 	bau.name = "Katharinenschule"
-	bau.position = FRONT
+	# Die Aufbauten sassen vor dem frueheren Exporterhaus; die LoD2-Wand liegt 1,6 m weiter hinten.
+	bau.position = FRONT + Basis(Vector3.UP, WINKEL) * Vector3(0.0, 0.0, -1.6)
 	bau.rotation.y = WINKEL
 	sektor.add_child(bau)
-	_dach(bau)
+	_gauben(bau)
 	_eingang(bau)
 	_uhr(bau)
 	_sportplatz(sektor)
 
 
-func _dach(bau: Node3D) -> void:
-	var netz := SurfaceTool.new()
-	netz.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var vorne_l := Vector3(-26.65, 7.94, 0.44)
-	var vorne_r := Vector3(26.65, 7.94, 0.44)
-	var hinten_l := Vector3(-26.65, 7.94, -17.96)
-	var hinten_r := Vector3(26.65, 7.94, -17.96)
-	var first_l := Vector3(-26.65, 15.42, -8.76)
-	var first_r := Vector3(26.65, 15.42, -8.76)
-	for punkt in [vorne_l, first_l, first_r, vorne_l, first_r, vorne_r,
-			hinten_r, first_r, first_l, hinten_r, first_l, hinten_l]:
-		netz.set_uv(Vector2(punkt.x, punkt.z + punkt.y * 0.54) * 0.37)
-		netz.set_smooth_group(-1)
-		netz.add_vertex(punkt)
-	netz.generate_normals()
-	var dach := netz.commit()
-	var pfad := "res://daten/texturen/T_Ziegel_D.png"
-	if ResourceLoader.exists(pfad, "Texture2D"):
-		_ziegel.albedo_texture = load(pfad)
-	var instanz := MeshInstance3D.new()
-	instanz.mesh = dach
-	instanz.material_override = _ziegel
-	bau.add_child(instanz)
-	var koerper := StaticBody3D.new()
-	var form := CollisionShape3D.new()
-	var schale := dach.create_trimesh_shape()
-	schale.backface_collision = true
-	form.shape = schale
-	koerper.add_child(form)
-	instanz.add_child(koerper)
-	for x in [-26.3, 26.3]:
-		var abschluss := SurfaceTool.new()
-		abschluss.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for v in [Vector3(x, 7.92, -17.55), Vector3(x, 15.14, -8.76), Vector3(x, 7.92, 0)]:
-			abschluss.add_vertex(v)
-		abschluss.generate_normals()
-		var giebel := MeshInstance3D.new()
-		giebel.mesh = abschluss.commit()
-		giebel.material_override = _putz
-		bau.add_child(giebel)
+## Das Dach selbst liefert das amtliche Gebaeudemodell (Traufe 10,9 m, First 19,6 m ueber
+## FRONT); hier stehen nur die Gauben, auf dessen Neigung gesetzt.
+func _gauben(schule: Node3D) -> void:
+	var bau := Node3D.new()
+	bau.position = Vector3(0.5, 3.45, -0.35)
+	schule.add_child(bau)
 	for x in [-18.6, -7.0, 3.65, 14.8]:
 		_quader(bau, Vector3(x, 10.30, -2.56), Vector3(3.63, 2.41, 2.56), _putz)
 		var gaubendach := _quader(bau, Vector3(x, 11.53, -2.62), Vector3(3.91, 0.18, 3.18), _ziegel)

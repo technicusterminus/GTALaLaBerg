@@ -27,7 +27,7 @@ static func verzeichnis(ordner: String, quellen: Array) -> Dictionary:
 			return {}
 		# Exportierte Scripte können als Bytecode vorliegen. Im bearbeitbaren
 		# Projekt lässt sich die tatsächliche Quelldatei vergleichen.
-		if FileAccess.file_exists(quelle) and FileAccess.get_md5(quelle) != abdruecke[quelle]:
+		if FileAccess.file_exists(quelle) and _abdruck(quelle) != abdruecke[quelle]:
 			return {}
 	return bestand.get_meta("sektoren",{})
 
@@ -35,7 +35,14 @@ static func verzeichne(ordner: String, quellen: Array, sektoren: Dictionary) -> 
 	var bestand := Resource.new()
 	var abdruecke := {}
 	for quelle: String in quellen:
-		abdruecke[quelle] = FileAccess.get_md5(quelle)
+		abdruecke[quelle] = _abdruck(quelle)
 	bestand.set_meta("quellen", abdruecke)
 	bestand.set_meta("sektoren", sektoren)
 	return ResourceSaver.save(bestand,ordner.path_join("bestand.tres"))
+
+## Git stellt Textdateien je nach Rechner mit LF oder CRLF bereit. Der Abdruck darf davon
+## nicht abhaengen, sonst gaelten die Pakete nach jedem frischen Klon als veraltet.
+static func _abdruck(quelle: String) -> String:
+	if quelle.get_extension() in ["gd", "json"]:
+		return FileAccess.get_file_as_string(quelle).replace("\r", "").md5_text()
+	return FileAccess.get_md5(quelle)

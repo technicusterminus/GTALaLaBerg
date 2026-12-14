@@ -610,6 +610,22 @@ const FOTOS := {
 	"stadt_09": [Vector2(-1467.0, -569.1), 1.8, Vector2(-1547.6, -560.0), 3.0],
 	"stadt_10": [Vector2(-746.7, 702.8), 1.8, Vector2(-770.5, 653.8), 3.0],
 	"stadt_11": [Vector2(-1334.9, -118.4), 1.8, Vector2(-1396.4, -111.5), 3.0],
+	# Wahrzeichen und Schulen
+	"mark_jva": [Vector2(-640, -330), 14.0, Vector2(-651, -454), 10.0],
+	"mark_platanen": [Vector2(-1215, -445), 12.0, Vector2(-1147, -499), 6.0],
+	"mark_kathschule": [Vector2(-690, 1120), 42.0, Vector2(-744, 1069), 4.0],
+	"mark_bayertor": [Vector2(425, 125), 2.5, Vector2(376, 111), 14.0],
+	"mark_mutterturm": [Vector2(-395, -35), 3.0, Vector2(-440, -62), 10.0],
+	"mark_pfarrkirche": [Vector2(-45, -110), 14.0, Vector2(7, -145), 16.0],
+	"mark_johannis": [Vector2(-75, -262), 22.0, Vector2(-40, -285), 6.0],
+	"mark_faerbertor": [Vector2(-200, -262), 20.0, Vector2(-171, -234), 6.0],
+	"mark_heiligkreuz": [Vector2(200, 45), 8.0, Vector2(241, 9), 14.0],
+	"mark_bahnhof": [Vector2(-430, 300), 30.0, Vector2(-376, 260), 4.0],
+	"mark_engel": [Vector2(-1045, 85), 5.0, Vector2(-1006, 47), 10.0],
+	"mark_kloster": [Vector2(630, 10), 32.0, Vector2(695, -57), 4.0],
+	"mark_christus": [Vector2(-265, -555), 16.0, Vector2(-233, -587), 8.0],
+	"mark_klosterkirche": [Vector2(-95, 150), 20.0, Vector2(-58, 123), 8.0],
+	"mark_lech": [Vector2(-260, 60), 25.0, Vector2(-100, 0), 5.0],
 	"klinikum_luft": [Vector2(-1720, 40), 60.0, Vector2(-1600, 150), 0.0],
 }
 

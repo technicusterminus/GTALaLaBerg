@@ -601,7 +601,7 @@ func _schneide_flaechen(e: Dictionary, k: Vector2i, abschnitte: Array) -> Dictio
 		a.idx = indizes
 		# Nur tatsächlich gezeichnete massive LoD2-Wände verwenden. An den
 		# Toren entstehen die Durchgänge erst im Shader.
-		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton"]:
+		if String(meta.n).begins_with("LoD2_") and meta_art in ["Wall","WandModern","WandBeton","WandKirchenglas","WandKirchenputz","WandKirchenfenster"]:
 			var positionen: PackedVector3Array = a.pos
 			var versatz := sichtwaende.size()
 			for j in range(0, indizes.size(), 3):
@@ -1059,7 +1059,7 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 	m.set_shader_parameter("farbe", Vector3(farbe[0], farbe[1], farbe[2]))
 	if art in ["Echtdach","Roof","Wall","Giebel"]:
 		m.set_shader_parameter("dachstruktur", _textur("Ziegel"))
-	if art in ["Wall","Giebel","Laden","Sockel","Gesims","WandModern","WandBeton"]:
+	if art in ["Wall","Giebel","Laden","Sockel","Gesims","WandModern","WandBeton","WandKirchenglas","WandKirchenputz","WandKirchenfenster"]:
 		m.set_shader_parameter("torbild", preload("res://texturen/bayertor_ost.jpg"))
 	if art in ["Wall","Giebel","Gesims","WandModern"]:
 		m.set_shader_parameter("detail_putz",preload("res://texturen/putz.jpg"))
@@ -1088,10 +1088,10 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 		"Echtdach":
 			m.set_shader_parameter("stil", 10)
 			m.set_shader_parameter("rauheit", 0.75)
-		"WandModern", "WandHalle", "WandSchuppen", "WandBeton":
+		"WandModern", "WandHalle", "WandSchuppen", "WandBeton", "WandKirchenglas","WandKirchenputz","WandKirchenfenster":
 			# Fassaden nach Gebaeudeart (lod2_gebaeude.hausart): Buero/Klinik, Halle, Garage, Beton.
 			m.set_shader_parameter("stil", 3)
-			m.set_shader_parameter("fassade", ["WandModern", "WandHalle", "WandSchuppen", "WandBeton"].find(art) + 1)
+			m.set_shader_parameter("fassade", ["WandModern", "WandHalle", "WandSchuppen", "WandBeton", "WandKirchenglas","WandKirchenputz","WandKirchenfenster"].find(art) + 1)
 			m.set_shader_parameter("rauheit", 0.8)
 		"Flachdach":
 			m.set_shader_parameter("stil", 11)

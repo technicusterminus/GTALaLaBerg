@@ -5,7 +5,8 @@ const GITTER := 104.0
 const ARTEN := {
 	"Wall": Vector2(3,0), "Giebel": Vector2(3,0), "Gesims": Vector2(3,0),
 	"WandModern": Vector2(3,1), "WandHalle": Vector2(3,2), "WandSchuppen": Vector2(3,3),
-	"WandBeton": Vector2(3,4), "Roof": Vector2(4,0), "Echtdach": Vector2(10,0),
+	"WandBeton": Vector2(3,4), "WandKirchenglas": Vector2(3,5),
+	"WandKirchenputz": Vector2(3,6), "WandKirchenfenster": Vector2(3,7), "Roof": Vector2(4,0), "Echtdach": Vector2(10,0),
 	"Flachdach": Vector2(11,0), "Lichtband": Vector2(12,0), "Tor": Vector2(13,0),
 	"Garagentor": Vector2(13,0), "Kamin": Vector2(7,0), "Sockel": Vector2(7,0),
 	"Laden": Vector2(8,0), "Tuer": Vector2(9,0)

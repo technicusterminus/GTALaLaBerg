@@ -76,13 +76,24 @@ def pruefe(root):
     plan = {}
     daten = json.loads((root/'sektoren.json').read_text(encoding='utf8'))
     gesamt = geaendert = gekuerzt = 0
+    # Eine Strasse endet oft genau an der Sektorgrenze und laeuft im Nachbarsektor weiter.
+    # Ohne dessen Flaechen blieb ihr Endstein quer ueber der Fahrbahn liegen.
+    alle = {tuple(e['index']): list(netze(root, e)) for e in daten['sektoren']}
     for e in daten['sektoren']:
-        netz = list(netze(root, e))
+        netz = alle[tuple(e['index'])]
         bord = [p for art, p in netz if art == 'stein']
         if not bord:
             continue
         steine, = bord
-        strassen = np.concatenate([p for art, p in netz if art == 'strasse'])
+        lo, hi = steine.min(axis=(0, 1)) - 1, steine.max(axis=(0, 1)) + 1
+        umfeld = []
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for art, p in alle.get((e['index'][0]+dx, e['index'][1]+dz), ()):
+                    if art == 'strasse':
+                        a, b = p.min(axis=1), p.max(axis=1)
+                        umfeld.append(p[((b >= lo) & (a <= hi))[:, [0, 2]].all(axis=1)])
+        strassen = np.concatenate(umfeld)
         gesamt += len(steine)
         korrektur = []
         for i, schnitt in schnitte(steine.astype(float), strassen.astype(float)).items():
