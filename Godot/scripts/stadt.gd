@@ -29,7 +29,7 @@ var baeume := 0   ## wie viele Baum-Instanzen bisher gestellt wurden
 var gauben := 0   ## ... und Dachgauben
 var giebel_zahl := 0   ## ... und Barockgiebel
 
-var _kern: Array[Vector2i] = []
+var _kern := {}
 var _eintraege := {}    # Vector2i -> Verzeichniseintrag
 var _geladen := {}      # id -> Node3D
 var _in_arbeit := {}    # id -> true
@@ -41,6 +41,7 @@ const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
 const Bordkanten := preload("res://scripts/bordkanten.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
 const FRONTORDNER := "res://strecke/strassenmodelle"
+var _wandpakete := {}
 var _bodenbestand: Dictionary
 var _frontbestand: Dictionary
 const Strassenfronten := preload("res://scripts/stadtstrecke.gd")
@@ -73,6 +74,10 @@ var _altstadt_m := Vector4.ZERO   ## x0, z0, x1, z1 der Altstadt in Metern
 
 func _ready() -> void:
 	_bodenbestand = Vorlagen.verzeichnis(BODENORDNER,Vorlagen.BODEN)
+	var wandpfad := BODENORDNER.path_join("waende.res")
+	if not _bodenbestand.is_empty() and ResourceLoader.exists(wandpfad):
+		_wandpakete = load(wandpfad).get_meta("sektoren",{})
+	print("LALABERG_PAKETE boden=",_bodenbestand.size()," waende=",_wandpakete.size())
 	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
 	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")
@@ -97,8 +102,10 @@ func _ready() -> void:
 	for e in verz["sektoren"]:
 		_eintraege[Vector2i(int(e["index"][0]), int(e["index"][1]))] = e
 	for k: Vector2i in _eintraege:
-		if STADTKERN.has_point(k):
-			_kern.append(k)
+		# Besonders grosse Kollisionsnetze kosten beim Registrieren auch
+		# ausserhalb der Altstadt einen ganzen Frame oder mehr.
+		if STADTKERN.has_point(k) or int(_eintraege[k].kollision_ecken)>=190000:
+			_kern[k] = true
 	_kopf_typ = _pruefe_schnellen_weg()
 	add_child(preload("res://scripts/regionalbahn.gd").new())
 	var orte = JSON.parse_string(FileAccess.get_file_as_string("res://daten/orte.json"))
@@ -180,7 +187,7 @@ func _aktualisiere() -> void:
 			if _eintraege.has(k):
 				gewuenscht.append(k)
 	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
-	for k in _kern:
+	for k: Vector2i in _kern:
 		if not gewuenscht.has(k):
 			gewuenscht.append(k)
 	_ausstattung_nachziehen(ort)
@@ -207,7 +214,7 @@ func _aktualisiere() -> void:
 		# Fahrbahn und Nachbarsektoren in Fahrtrichtung sofort laden. Fernere
 		# Stadtblöcke zeitversetzt einspielen, damit ihre großen Netze und
 		# Kollisionskörper nicht im selben Physikschritt registriert werden.
-		if fahrend and not STADTKERN.has_point(k) and _entfernung_zum_sektor(k,blick) > 180.0:
+		if fahrend and not _kern.has(k) and _entfernung_zum_sektor(k,blick) > 180.0:
 			# Ein vollständig hinter der Kamera liegender 500-m-Block ist
 			# weder im Bild noch unter den Rädern. Beim Umschauen, Zurückfahren
 			# und Anhalten wird die Auswahl erneut geprüft.
@@ -225,7 +232,7 @@ func _aktualisiere() -> void:
 		var k: Vector2i = knoten.get_meta("index")
 		# Vorgehaltene Sektoren ausserhalb des normalen Ladebereichs
 		# muessen nicht in die Sichtpruefung jedes einzelnen Bildes.
-		if STADTKERN.has_point(k):
+		if _kern.has(k):
 			var nah := _entfernung_zum_sektor(k,ort) < SICHTWEITE+200.0
 			if knoten.visible != nah:
 				knoten.visible = nah
@@ -235,7 +242,7 @@ func _aktualisiere() -> void:
 
 
 func _zu_weit(k: Vector2i, mitte: Vector2i) -> bool:
-	return not STADTKERN.has_point(k) and maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN
+	return not _kern.has(k) and maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN
 
 
 func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
@@ -249,7 +256,7 @@ func umgebung_geladen() -> bool:
 	if fokus == null:
 		return false
 	var mitte := sektor_an(fokus.global_position)
-	for k in _kern:
+	for k: Vector2i in _kern:
 		if not _geladen.has(_eintraege[k].id):
 			return false
 	for dx in range(-RADIUS,RADIUS+1):
@@ -365,11 +372,50 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 	var bf := FileAccess.open("res://daten/sektoren/%s.baeume" % e["id"], FileAccess.READ)
 	if bf != null and int(e.get("baumreihen", 0)) > 0:
 		baeume = bf.get_buffer(int(e["baumreihen"]) * Baeume.SPALTEN * 4).to_float32_array()
+	# Dieselben Dreiecke wie in den sichtbaren Netzen. Bei Rohdaten bereits
+	# auf dem Ladethread sammeln, bei Paketen nur passende Geometrie zulassen.
+	var waende := {}
+	if basis == null and not pruefmaterial:
+		waende = _wanddaten(e,sektorindex,abschnitte,bloecke)
+	elif bodenpaket != null and _wandpakete.has(e.id):
+		var paket: Dictionary = _wandpakete[e.id]
+		if paket.quelle == bodenpaket.get_meta("quelle"):
+			waende = paket
 	_sperre.lock()
-	_fertig.append({"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
+	_fertig.append({"waende":waende,"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
 			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
 			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
+
+
+# Die Reihenfolge entspricht _baue_stadtnetz. Der Shader unterscheidet
+# blinde Wandfelder im Block ueber UV2.y. Sie tragen nur zum Umriss bei.
+static func _wanddaten(e: Dictionary, k: Vector2i, teile: Array, bloecke: Dictionary) -> Dictionary:
+	var punkte := PackedVector3Array()
+	var blind := PackedByteArray()
+	for i in teile.size():
+		var meta: Dictionary = e.abschnitte[i]
+		if teile[i].has("im_block") or meta.a not in ["Wall","Gesims","Giebel"]:
+			continue
+		if k.x <= RAND_BIS and not String(meta.n).begins_with("LoD2_"):
+			continue
+		var pos: PackedVector3Array = teile[i].pos
+		var idx: PackedInt32Array = teile[i].idx
+		for j in idx:
+			punkte.append(pos[j])
+	blind.resize(punkte.size()/3)
+	for block: Gebaeudegruppe in bloecke.values():
+		var idx := block.indizes
+		var arten := block.arten
+		var pos := block.punkte
+		for j in range(0,idx.size()-2,3):
+			var art := arten[idx[j]]
+			if art.x==3.0 and (art.y==0.0 or art.y==0.25):
+				punkte.append(pos[idx[j]])
+				punkte.append(pos[idx[j+1]])
+				punkte.append(pos[idx[j+2]])
+				blind.append(1 if art.y>0.1 else 0)
+	return {"punkte":punkte,"blind":blind}
 
 
 # Endpunkte von Gehwegkeilen an den Einmündungen. Importkoordinaten
@@ -725,6 +771,8 @@ func _baue_sektor(d: Dictionary) -> void:
 	_aufbau[id] = wurzel
 	wurzel.name = id
 	wurzel.set_meta("index", k)
+	if not d.waende.is_empty():
+		wurzel.set_meta("wanddaten",d.waende)
 
 	var bodenabschnitte: Array = []
 	var basis: PackedScene = d.basis

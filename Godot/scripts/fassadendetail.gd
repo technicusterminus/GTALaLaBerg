@@ -49,7 +49,7 @@ func _physics_process(_delta: float) -> void:
 			continue
 		if (eintrag[1] as Rect2).grow(VORLAUF).has_point(p):
 			_wartend.erase(id)
-			_ausstatten(eintrag[0],eintrag[2])
+			_verarbeite(eintrag[0],eintrag[2],false)
 			break
 
 func _ready() -> void:
@@ -91,10 +91,22 @@ func _sektor_bereit(id: String) -> void:
 	# ArrayMesh.surface_get_arrays synchronisiert mit dem Renderer. Bei den
 	# permanenten Stadtsektoren noch beim Laden auslesen; nur die eigentliche
 	# Wandberechnung und die Strahlen bleiben fuer spaetere Physikschritte.
-	if Stadt.STADTKERN.has_point(wurzel.get_meta("index")) or bereich.get_center().distance_to(ALTSTADT_MITTE) < ALTSTADT_R+650.0:
-		_ausstatten(wurzel,netze,true)
+	if stadt._kern.has(wurzel.get_meta("index")) or bereich.get_center().distance_to(ALTSTADT_MITTE) < ALTSTADT_R+650.0:
+		_verarbeite(wurzel,netze,true)
 	else:
 		_wartend[id] = [wurzel,bereich,netze]
+
+
+# Die vorbereiteten Wanddaten sparen den synchronen Rueckweg von der GPU.
+# Der Netzpfad bleibt fuer aeltere Pakete und als Vergleich beim Test.
+func _verarbeite(wurzel: Node3D, netze: Array[MeshInstance3D], sofort: bool) -> void:
+	var daten: Dictionary = wurzel.get_meta("wanddaten",{})
+	if not daten.is_empty() and not "--wandvergleich" in OS.get_cmdline_user_args():
+		wurzel.remove_meta("wanddaten")
+		if not daten.punkte.is_empty():
+			_bestuecke(wurzel,daten.punkte,daten.blind)
+		return
+	_ausstatten(wurzel,netze,sofort)
 
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
@@ -153,6 +165,10 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := fal
 				dreiecke.append(pos[idx[i + 1]])
 				dreiecke.append(pos[idx[i + 2]])
 				blind.append(0)
+	if "--wandvergleich" in OS.get_cmdline_user_args():
+		var daten: Dictionary = wurzel.get_meta("wanddaten",{})
+		var gleich: bool = not daten.is_empty() and daten.punkte==dreiecke and daten.blind==blind
+		print("WANDTEST ",wurzel.name," gleich=",gleich," n=",blind.size()," neu=",daten.get("blind",[]).size())
 	if dreiecke.is_empty():
 		_zaehle("sektor_ohne_wand")
 		return

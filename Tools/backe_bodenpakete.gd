@@ -15,6 +15,7 @@ func _backe() -> void:
 		quit(1)
 		return
 	var bestand := {}
+	var waende := {}
 	var ordner := ZIEL
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--ziel="):
@@ -57,6 +58,9 @@ func _backe() -> void:
 			formen.append(form)
 		var paket := Resource.new()
 		paket.set_meta("quelle",stadt.bodenquelle(e))
+		var daten: Dictionary = d.waende
+		daten["quelle"] = paket.get_meta("quelle")
+		waende[e.id] = daten
 		paket.set_meta("boden",grund.boden)
 		paket.set_meta("formen",formen)
 		bestand[e.id] = true
@@ -66,5 +70,11 @@ func _backe() -> void:
 			quit(1)
 			return
 		print("BODENPAKET ",e.id," Formen=",formen.size())
+	var wandpaket := Resource.new()
+	wandpaket.set_meta("sektoren",waende)
+	if ResourceSaver.save(wandpaket,ordner.path_join("waende.res"),ResourceSaver.FLAG_COMPRESS) != OK:
+		push_error("Wandpaket konnte nicht gespeichert werden")
+		quit(1)
+		return
 	stadt.free()
 	quit(0 if Vorlagen.verzeichne(ordner,Vorlagen.BODEN,bestand) == OK else 1)
