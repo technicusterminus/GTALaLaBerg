@@ -494,7 +494,10 @@ func _aussteigen() -> void:
 
 
 func _process(delta: float) -> void:
-	_bildtempo.aktualisiere(get_viewport(), wetter, aktuelles_auto != null or aktuelles_sonder != null or not zugtuer.is_empty())
+	# In der Fahrerperspektive keine Wechsel der Renderziele und Schattenatlanten.
+	# Beim Wechsel aus der Verfolgerkamera setzt Bildtempo die volle Aufloesung zurueck.
+	var fahrt := aktuelles_auto != null or aktuelles_sonder != null or not zugtuer.is_empty()
+	_bildtempo.aktualisiere(get_viewport(), wetter, fahrt and not is_instance_valid(cockpit))
 	if not zugtuer.is_empty():
 		var vorwaerts: Vector3 = -bahn.wagen[0].global_basis.z
 		spieler.velocity = vorwaerts * bahn.richtung * bahn.tempo

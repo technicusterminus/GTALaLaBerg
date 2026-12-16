@@ -1,6 +1,9 @@
 extends Node3D
 # Ein Atlas fuer drei Instrumente, nur im gefahrenen Auto.
 var blick := Camera3D.new()
+var spiegel := SubViewport.new()
+var rueckblick := Camera3D.new()
+var spiegel_takt := 0.0
 var atlas := SubViewport.new()
 var tafel := Control.new()
 var wagen: Auto
@@ -36,6 +39,14 @@ func einbauen(a: Auto, k: Karte, n: Polizei) -> void:
 	blick.position = Vector3(x-1.134,minf(g+0.215,p.dach[i]-0.124),z+0.09)
 	blick.basis = Basis.looking_at(Vector3(1,-0.185,0.13).normalized(),Vector3.UP)
 	blick.make_current()
+	_spiegel(p.laenge)
+	var licht := OmniLight3D.new()
+	licht.position = Vector3(x-0.67,g+0.08,0)
+	licht.light_color = Color("bddcff")
+	licht.light_energy = 0.058
+	licht.omni_range = 0.94
+	licht.omni_attenuation = 0.75
+	add_child(licht)
 	atlas.size = Vector2i(1024,320)
 	atlas.disable_3d = true
 	atlas.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -46,6 +57,49 @@ func einbauen(a: Auto, k: Karte, n: Polizei) -> void:
 	_schirm(Vector3(x-0.53,g-0.056,0),Vector2(0.27,0.168),Rect2(0,0,512,320))
 	for j in 2:
 		_schirm(Vector3(x-0.529,g+0.018,z+0.077*(2*j-1)),Vector2(0.114,0.114),Rect2(512+j*256,0,256,256))
+
+# Gemeinsame Spielwelt, Blick nach hinten. Die Nahgrenze schneidet
+# die eigene Karosserie ab. Die Spiegelflaeche bleibt aus dem Bild.
+func _spiegel(laenge: float) -> void:
+	var mesh := wagen._karosserie.mesh
+	if not mesh.has_meta("spiegel"):
+		return
+	var ort: Vector3 = mesh.get_meta("spiegel")
+	spiegel.size = Vector2i(384,100)
+	spiegel.render_target_update_mode = SubViewport.UPDATE_ONCE
+	spiegel.positional_shadow_atlas_size = 0
+	add_child(spiegel)
+	spiegel.add_child(rueckblick)
+	rueckblick.keep_aspect = Camera3D.KEEP_WIDTH
+	rueckblick.fov = 69
+	rueckblick.near = laenge*0.5+0.14
+	rueckblick.far = 72
+	spiegel.mesh_lod_threshold = 4.0
+	spiegel.use_occlusion_culling = get_viewport().use_occlusion_culling
+	var umgebung := get_world_3d().environment
+	if umgebung != null:
+		rueckblick.environment = umgebung.duplicate()
+		rueckblick.environment.ssao_enabled = false
+		rueckblick.environment.glow_enabled = false
+	rueckblick.set_cull_mask_value(20,false)
+	rueckblick.make_current()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = spiegel.get_texture()
+	m.albedo_color = Color("d2dfec")
+	m.uv1_scale = Vector3(-1,1,1)
+	m.uv1_offset = Vector3(1,0,0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.236,0.061)
+	q.material = m
+	var glas := MeshInstance3D.new()
+	glas.mesh = q
+	glas.layers = 1<<19
+	glas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glas.position = ort-Vector3.RIGHT*0.022
+	glas.rotation.y = -PI/2
+	add_child(glas)
+
 
 func _schirm(ort: Vector3, masse: Vector2, feld: Rect2) -> void:
 	var m := StandardMaterial3D.new()
@@ -68,9 +122,19 @@ func _schirm(ort: Vector3, masse: Vector2, feld: Rect2) -> void:
 
 func _process(delta: float) -> void:
 	takt -= delta
+	spiegel_takt -= delta
+	if blick.current and spiegel_takt<=0 and spiegel.is_inside_tree():
+		spiegel_takt = clampf(delta*3,1.0/12,0.35)
+		rueckblick.global_transform = global_transform*Transform3D(
+				Basis.looking_at(Vector3(-1,-0.045,0).normalized(),Vector3.UP),Vector3(0,blick.position.y,0))
+		spiegel.render_target_update_mode = SubViewport.UPDATE_ONCE
+		# Atlas und Rueckblick nicht gemeinsam neu zeichnen. Die Zeit bis zum
+		# naechsten Instrumentenbild laeuft weiter, auch im Spiegel-Frame.
+		if takt > -0.025:
+			return
 	if takt>0 or not blick.current:
 		return
-	takt = 0.05
+	takt = maxf(0.01,takt+0.05)
 	kmh = roundi(wagen.tempo_ms*3.6)
 	var ort := wagen.global_position
 	var neu := karte.markierung
@@ -80,7 +144,7 @@ func _process(delta: float) -> void:
 		titel = karte.auftraege.hole_zielname()
 		if titel.is_empty():
 			titel = "Auftragsstart"
-	if not ziel.is_finite() or (ort.distance_to(start)>12 and _delta(neu,ort).length()>=12) or ziel.distance_to(neu)>5 or titel!=_letzter_titel:
+	if _delta(neu,ort).length()>=12 and (not ziel.is_finite() or ort.distance_to(start)>12 or ziel.distance_to(neu)>5 or titel!=_letzter_titel):
 		_letzter_titel = titel
 		start = ort
 		ziel = neu
@@ -92,6 +156,7 @@ func _process(delta: float) -> void:
 		rest += _delta(route[i],von).length()
 		von = route[i]
 	if direkt<12:
+		ziel = neu
 		titel = "Ziel erreicht"
 		route.clear()
 		start = Vector3.INF

@@ -33,6 +33,14 @@ void fragment() {
 			rau = 0.91;
 		}
 		else if (teil == 13) { c = vec3(0.22,0.23,0.24); met = 0.46; rau = 0.41; }
+		if (teil == 15) { c = vec3(0.024,0.022,0.021); met = 0.0; rau = 0.49; }
+		if (teil == 5 || teil == 7 || teil == 14 || teil == 15) {
+			vec2 uv = vec2(lok.x+lok.y,lok.z+lok.y*0.27);
+			float korn = sin(uv.x*1530.0)*sin(uv.y*1630.0);
+			float fein = 1.0-smoothstep(0.0007,0.0024,length(fwidth(uv)));
+			c *= 1.0+0.058*korn*fein;
+			rau += 0.018*korn*fein;
+		}
 		float f = mix(0.04 + 0.5 * pow(1.0 - nv, 5.0), 0.8, met);
 		// Die Bremsscheibe liegt tief im Felgenbett, abgeschattet von den Speichen.
 		if (teil == 2) {
@@ -43,7 +51,9 @@ void fragment() {
 		ROUGHNESS = rau;
 		SPECULAR = 0.6;
 		EMISSION = bild * f * spiegelung * mix(vec3(1.0), c, 0.5) * (1.0 - rau * 0.8);
-		if (teil == 11) {
+		if (teil == 16) {
+			EMISSION = vec3(0.045,0.35,0.57);
+		} else if (teil == 11) {
 			vec2 p = UV*2.0-1.0;
 			float r = length(p);
 			float winkel = atan(p.x,-p.y);

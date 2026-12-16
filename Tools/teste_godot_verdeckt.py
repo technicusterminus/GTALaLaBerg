@@ -55,7 +55,21 @@ def main():
         info = subprocess.STARTUPINFO()
         info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         info.wShowWindow = 4  # SW_SHOWNOACTIVATE
-        return subprocess.run([str(exe), *args], startupinfo=info).returncode
+        # Modern Standby verfälscht die Bildzeiten auch bei laufendem Renderer.
+        # Nur auf ausdrücklichen Wunsch und nur für die Dauer des sichtbaren Tests.
+        wach = "--leistungstest" in args[args.index("--") + 1:]
+        if wach:
+            zustand = api(ctypes.WinDLL("kernel32", use_last_error=True),
+                          "SetThreadExecutionState", wt.DWORD, wt.DWORD)
+            dauerhaft, system, anzeige = 0x80000000, 1, 2
+            vorher = zustand(dauerhaft | system | anzeige)
+            if not vorher:
+                raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return subprocess.run([str(exe), *args], startupinfo=info).returncode
+        finally:
+            if wach:
+                zustand(vorher)
     user = ctypes.WinDLL("user32", use_last_error=True)
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     create_desktop = api(user, "CreateDesktopW", wt.HANDLE, wt.LPCWSTR, wt.LPCWSTR, wt.LPVOID,
