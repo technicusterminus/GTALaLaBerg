@@ -676,8 +676,10 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             nrm = nrm / max(np.linalg.norm(nrm), 1e-9)
 
             def boden_vor(x, z, nrm=nrm):
-                y = gelaende.hoehe(x + nrm[0], z + nrm[1])
-                return fuss if y is None or abs(y - fuss) > 6 else y
+                # Hoechster Boden auf 2 m links und rechts: so hoch steht auch das Ladenband.
+                hs = [gelaende.hoehe(x + nrm[0] - nrm[1] * s, z + nrm[1] + nrm[0] * s) for s in (-2.0, 0.0, 2.0)]
+                hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
+                return max(hs) if hs else fuss
 
             lang = float(np.ptp(eben[:, [0, 2]] @ np.array([-nrm[1], nrm[0]])))
             mit_laden = in_altstadt and oben - fuss >= 6.0 and lang >= 2.5
@@ -727,8 +729,19 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                     continue
                 y_g = gelaende.hoehe(*(m + aussen * 1.0))
                 y_g = fuss if y_g is None or abs(y_g - fuss) > 6 else y_g
+                # Am Hang laufen Sockel und Ladenband in Stufen von hoechstens 4 m mit dem Gelaende,
+                # jede Stufe ueber dem hoechsten Boden davor: sonst steckt die Ladenzone bergseitig
+                # zur Haelfte in der Strasse.
+                stufen = []
+                zahl_st = max(1, int(math.ceil(laenge / 4.0)))
+                for s_i in range(zahl_st):
+                    sa, sb = a + d * (laenge * s_i / zahl_st), a + d * (laenge * (s_i + 1) / zahl_st)
+                    hs = [gelaende.hoehe(*(p + aussen * 1.0)) for p in (sa, (sa + sb) / 2, sb)]
+                    hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
+                    stufen.append((sa, sb, max(hs) if hs else y_g))
                 if art in ("wohnhaus", "modern", "kirche"):
-                    quader_band(sektor, "Sockel", sockelfarbe, a, b, fuss - TIEFER, y_g + 0.52, aussen, 0.10)
+                    for sa, sb, y_s in stufen:
+                        quader_band(sektor, "Sockel", sockelfarbe, sa, sb, fuss - TIEFER, y_s + 0.52, aussen, 0.10)
                     zaehler["sockel"] += 1
                 t_kante = _streuung((haus["id"] or "") + str(e))
                 if art == "halle" and hoehe > 5.5 and laenge > 6.0:
@@ -748,7 +761,8 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                                     tm - d * 1.2, tm + d * 1.2, y_g, y_g + min(2.15, hoehe - 0.3), aussen, 0.04)
                     zaehler["garagentor"] = zaehler.get("garagentor", 0) + zahl
                 if in_altstadt and art == "wohnhaus" and hoehe >= 6.0 and laenge >= 2.5:
-                    quader_band(sektor, "Laden", [0.21, 0.2, 0.18], a, b, y_g + 0.55, y_g + 2.85, aussen, 0.03)
+                    for sa, sb, y_s in stufen:
+                        quader_band(sektor, "Laden", [0.21, 0.2, 0.18], sa, sb, y_s + 0.55, y_s + 2.85, aussen, 0.03)
                     zaehler["laden"] += 1
                 if haus["id"] == KIRCHE_FALTWERK:
                     if portal == (gi, e):

@@ -38,7 +38,7 @@ from katharinenachse import (FAHRBAHN, FLICKEN, KREUZUNGEN as KATHARINEN_KREUZUN
 from lechbruecken import BRUECKEN, KLEINBRUECKEN, bahneinschnitte, kleine_bruecken, verkehr_auf_lechbruecken
 from stadtfreiflaechen import ACKER, ASPHALT, INSEL, RASEN, hartmann_karte, katharinen_karte
 from gelaendekorrektur import GEBIETE, Korrektur
-from uferlinie import WIESE, begruene, verschiebe, verschiebungen
+from uferlinie import WIESE, begruene, umfaerben, verschiebe, verschiebungen
 from lod2_gebaeude import naturputz, Gelaende, Lod2, baue as baue_lod2
 
 WURZEL = Path(__file__).resolve().parent.parent
@@ -1057,7 +1057,7 @@ def baue_korrektur(manifest, lod) -> Korrektur:
     return Korrektur(lod.haeuser, Gelaende(np.concatenate(boden)), np.concatenate(fest), np.array(enden))
 
 
-def plane_ufer(manifest, bruecken):
+def plane_ufer(manifest, bruecken, wehr=()):
     """Gemeinsame Randecken von Wasser und Land auf eine glatte Uferlinie (uferlinie.py)."""
     wasser, land = [], []
     for eintrag in manifest["sectors"]:
@@ -1065,7 +1065,7 @@ def plane_ufer(manifest, bruecken):
             if art(a["name"]) in ("Water", "Ground", "Plaza"):
                 pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
                 (wasser if art(a["name"]) == "Water" else land).append(pos[np.asarray(a["indices"]).reshape(-1, 3)])
-    fest = [b.xz[i] for b in bruecken for i in (0, -1)]
+    fest = [b.xz[i] for b in bruecken for i in (0, -1)] + [np.asarray(p, float) for p in wehr]
     return verschiebungen(np.concatenate(wasser), np.concatenate(land), fest)
 
 
@@ -1101,6 +1101,8 @@ def gruenflaechen_teilen(abschnitte, gruen, ufer):
         else:
             wahl = np.full(len(idx) // 3, sorte == "Ground" and grau)
         rest = idx.reshape(-1, 3)[~wahl].reshape(-1)
+        if sorte == "Ground":
+            a = {**a, "color": umfaerben(a["color"])}
         if len(rest):
             aus.append({**a, "godot": pos, "indices": rest})
         if wahl.any():
@@ -1758,7 +1760,7 @@ def main() -> int:
 
     verzeichnis = []
     summe_msh = summe_col = dreiecke = 0
-    ufer = plane_ufer(manifest, alle_bruecken)
+    ufer = plane_ufer(manifest, alle_bruecken, wehr)
     gruen = stadtgruen_abfrage()
     print("Uferecken geglaettet:", len(ufer))
     for eintrag in manifest["sectors"]:

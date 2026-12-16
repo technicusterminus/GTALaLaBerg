@@ -2,10 +2,10 @@
 
 [resource]
 metadata/quellen = {
-"res://daten/sektoren/S_N1_N1.col": "2544c5519f3284939e576ba1d0008529",
-"res://daten/sektoren/S_N1_P0.col": "86e0dac59af9ec1f6dd88c00b26039f8",
-"res://daten/sektoren/S_P0_N1.col": "2d6e5186653642a2efedadd6d7003413",
-"res://daten/sektoren/S_P0_P0.col": "b55c2332733f69e98e34002efa73b5f4",
+"res://daten/sektoren/S_N1_N1.col": "64e3be858f6dffd5a4d3accfaae29c47",
+"res://daten/sektoren/S_N1_P0.col": "ec51d07af261fe95226c02f2280e31b3",
+"res://daten/sektoren/S_P0_N1.col": "8eb858be1d5e8acff856f0df2e95d943",
+"res://daten/sektoren/S_P0_P0.col": "91c2af4dd4a5dfe9de3707d96c814418",
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
 "res://scripts/hauptplatz_daten.gd": "4ceebd3c16d9579a5b47247e70b394b2",
 "res://scripts/hauptplatz_fronten.gd": "5d274e3b6a047775114b7c29c265bd1a"

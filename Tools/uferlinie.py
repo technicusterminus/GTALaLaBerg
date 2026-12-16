@@ -10,9 +10,23 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-# x0, z0, x1, z1: hier sind Ufer, Wehr und Becken einzeln vermessen.
-VERMESSEN = ((-320, 185, -50, 375), (-320, -190, -170, 45))
+# x0, z0, x1, z1: hier sind Ufer, Wehr und Becken einzeln vermessen (Karolinenwehr, Inselbad).
+VERMESSEN = ((-320, 185, -50, 375), (-320, -190, -170, -30))
 WIESE = [0.5, 0.5, 0.25]
+# Die Quelldaten malen Kiesbaenke fast weiss (0,75 grau) und Rasen in sattem Gruen (0,25/0,5/0,25);
+# beides stach in der Sonne grell aus der Landschaft. Flusskies vom Lech und gedaempfter Rasen.
+KIESBANK = [0.55, 0.53, 0.48]
+RASEN = [0.37, 0.45, 0.24]
+
+
+def umfaerben(farbe: list) -> list:
+    """Neue Farbe fuer Gelaende aus den Quelldaten (nur Ground), sonst die alte."""
+    r, g, b = farbe[:3]
+    if min(r, g, b) > 0.7 and max(r, g, b) - min(r, g, b) < 0.02:
+        return KIESBANK + list(farbe[3:])
+    if abs(r - 0.25) < 0.02 and abs(g - 0.5) < 0.02 and abs(b - 0.25) < 0.02:
+        return RASEN + list(farbe[3:])
+    return farbe
 MAX_SCHRITT = 4.2
 
 
