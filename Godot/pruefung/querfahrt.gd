@@ -1,6 +1,8 @@
 extends SceneTree
 ## Fester Kamerapfad im echten Fahrmodus. Verkehr, Passanten und Streaming
 ## bleiben aktiv. Misst die Darstellung, nicht die Fahrphysik oder Kollisionen.
+## --cockpit mit Live-Spiegel, --bild=...png fuer acht Aufnahmen entlang der Strecke.
+## Fuer reine Zeitmessungen --bild weglassen (auch das Auslesen kostet Zeit).
 ## Letzter westlicher Netzknoten mit durchgehendem Kollisionsboden.
 const WEST := [[-2154.4,43.2],[-1936.1,-9],[-1748.8,-54.5]]
 const KLINIK := [[-1748.8,-54.5],[-1738.9,-8.9],[-1731.9,16.2],[-1727.8,28.5],[-1716.5,62.3],[-1711.1,77.1],[-1700.1,106.8],[-1697.4,113.7],[-1694.8,120.5],[-1697.4,113.7],[-1700.1,106.8],[-1711.1,77.1],[-1716.5,62.3],[-1727.8,28.5],[-1731.9,16.2],[-1738.9,-8.9],[-1748.8,-54.5]]
@@ -42,6 +44,11 @@ func _stelle(m: float) -> void:
 	welt.kamera.yaw = winkel
 
 
+func _tempo() -> void:
+	if is_instance_valid(wagen):
+		wagen.tempo_ms = TEMPO
+
+
 func _bericht(titel: String, werte: Array[float]) -> void:
 	werte.sort()
 	var p95 := werte[ceili(werte.size()*0.95)-1]
@@ -58,6 +65,12 @@ func _test() -> void:
 	if "--testkonto" not in args or "--kein-mausfang" not in args or DisplayServer.get_name()=="headless":
 		quit(2)
 		return
+	var innen := "--cockpit" in args
+	var bilder := {}
+	var pfad := ""
+	for arg in args:
+		if arg.begins_with("--bild="):
+			pfad = arg.trim_prefix("--bild=").get_basename()
 	var etappen := [{"name":"Westrand","linie":WEST},{"name":"Klinik","linie":KLINIK},{"name":"REWE","linie":REWE}]
 	var daten: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://strecke/stadtstrecke.json"))
 	etappen.append_array(daten.etappen)
@@ -75,7 +88,7 @@ func _test() -> void:
 	welt.wetter.stunde = 13.5
 	welt.wetter.minuten_je_sekunde = 0.0
 	welt.wetter._regen_uhr = INF
-	var frist := Time.get_ticks_msec()+90000
+	var frist := Time.get_ticks_msec()+150000
 	while welt.auto==null and Time.get_ticks_msec()<frist:
 		await process_frame
 	if welt.auto==null:
@@ -85,6 +98,18 @@ func _test() -> void:
 	wagen.freeze = true
 	wagen.position = Vector3(WEST[0][0],hoehe+0.74,WEST[0][1])
 	welt._steige_ein(wagen)
+	if innen:
+		var taste := InputEventAction.new()
+		taste.action = "cockpit"
+		taste.pressed = true
+		welt._unhandled_input(taste)
+		if not is_instance_valid(welt.cockpit) or not welt.cockpit.spiegel.is_inside_tree():
+			printerr("Kein Cockpit mit Spiegel")
+			quit(2)
+			return
+		# Der Pfad bewegt den eingefrorenen Wagen. Die Physik liefert daher
+		# keine Geschwindigkeit fuer die Instrumente.
+		process_frame.connect(_tempo)
 	welt.stadt._aktualisiere()
 	while not welt.stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
 		await process_frame
@@ -99,6 +124,7 @@ func _test() -> void:
 	var vorher := Time.get_ticks_usec()
 	var meter := 0.0
 	var index := 0
+	var fotos := {0: "west",2: "rewe",3: "breslau",4: "kath",5: "bruecke",6: "ost",7: "platz",8: "tor"}
 	var pipelines := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
 	while index<grenzen.size():
 		await RenderingServer.frame_post_draw
@@ -116,6 +142,14 @@ func _test() -> void:
 			spitze = ms
 			spitzenort = wagen.position
 			spitzenlast = str(welt.stadt._in_arbeit.keys())
+		if not pfad.is_empty() and fotos.has(index):
+			var von := float(grenzen[index-1]) if index>0 else 0.0
+			var motiv := lerpf(von,grenzen[index],0.45)
+			if index==8:
+				motiv = grenzen[index]-56.0
+			if meter>=motiv:
+				bilder[fotos[index]] = root.get_texture().get_image()
+				fotos.erase(index)
 		if meter>=grenzen[index]:
 			_bericht(etappen[index].name,bildzeiten)
 			bildzeiten.clear()
@@ -123,8 +157,15 @@ func _test() -> void:
 			spitze = 0
 		meter = minf(kurs.get_baked_length(),meter+TEMPO*minf(ms,100)*0.001)
 		_stelle(meter)
+	if innen:
+		process_frame.disconnect(_tempo)
+		stabil = stabil and is_equal_approx(skala,1.0) and is_instance_valid(welt.cockpit) and welt.cockpit.blick.current
 	_bericht("Gesamt",gesamt)
 	print("QUER Ziel ",wagen.position," Bodenfehler=",fehler," stabil=",stabil)
 	await preload("res://pruefung/stadtfahrt.gd").ladeende(welt)
 	await process_frame
+	for motiv in bilder:
+		if bilder[motiv].save_png(pfad+"_"+motiv+".png") != OK:
+			quit(2)
+			return
 	quit(0 if stabil and fehler==0 else 1)

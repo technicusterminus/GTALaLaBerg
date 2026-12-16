@@ -7,6 +7,10 @@ extends Node3D
 signal sektor_bereit(id: String)
 
 const RADIUS := 2       ## Sektoren (Chebyshev) um den Fokus, die geladen werden
+# Die dicht bebauten Sektoren der West-Ost-Achse enthalten die teuersten
+# Kollisionsnetze und Fassaden. Beim ersten Stadtaufbau mit vorbereiten.
+# Nur diesen kompakten Block halten, das Umland streamt wie bisher.
+const STADTKERN := Rect2i(-3,-2,4,4)
 const ENTLADEN := 3     ## Weiter entfernte Sektoren werden freigegeben
 const SICHTWEITE := 1100.0   ## dahinter Dunst (welt.gd); wie GTA nur zeichnen, was man sieht
 const Gebaeudegruppe := preload("res://scripts/haeuserblock.gd")
@@ -25,6 +29,7 @@ var baeume := 0   ## wie viele Baum-Instanzen bisher gestellt wurden
 var gauben := 0   ## ... und Dachgauben
 var giebel_zahl := 0   ## ... und Barockgiebel
 
+var _kern: Array[Vector2i] = []
 var _eintraege := {}    # Vector2i -> Verzeichniseintrag
 var _geladen := {}      # id -> Node3D
 var _in_arbeit := {}    # id -> true
@@ -91,6 +96,9 @@ func _ready() -> void:
 	spawn = verz["spawn"]
 	for e in verz["sektoren"]:
 		_eintraege[Vector2i(int(e["index"][0]), int(e["index"][1]))] = e
+	for k: Vector2i in _eintraege:
+		if STADTKERN.has_point(k):
+			_kern.append(k)
 	_kopf_typ = _pruefe_schnellen_weg()
 	add_child(preload("res://scripts/regionalbahn.gd").new())
 	var orte = JSON.parse_string(FileAccess.get_file_as_string("res://daten/orte.json"))
@@ -172,6 +180,9 @@ func _aktualisiere() -> void:
 			if _eintraege.has(k):
 				gewuenscht.append(k)
 	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
+	for k in _kern:
+		if not gewuenscht.has(k):
+			gewuenscht.append(k)
 	_ausstattung_nachziehen(ort)
 	var blick := ort
 	var fahrend := fokus is VehicleBody3D
@@ -196,7 +207,7 @@ func _aktualisiere() -> void:
 		# Fahrbahn und Nachbarsektoren in Fahrtrichtung sofort laden. Fernere
 		# Stadtblöcke zeitversetzt einspielen, damit ihre großen Netze und
 		# Kollisionskörper nicht im selben Physikschritt registriert werden.
-		if fahrend and _entfernung_zum_sektor(k,blick) > 180.0:
+		if fahrend and not STADTKERN.has_point(k) and _entfernung_zum_sektor(k,blick) > 180.0:
 			# Ein vollständig hinter der Kamera liegender 500-m-Block ist
 			# weder im Bild noch unter den Rädern. Beim Umschauen, Zurückfahren
 			# und Anhalten wird die Auswahl erneut geprüft.
@@ -212,9 +223,19 @@ func _aktualisiere() -> void:
 	for id: String in _geladen.keys():
 		var knoten: Node3D = _geladen[id]
 		var k: Vector2i = knoten.get_meta("index")
-		if maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
+		# Vorgehaltene Sektoren ausserhalb des normalen Ladebereichs
+		# muessen nicht in die Sichtpruefung jedes einzelnen Bildes.
+		if STADTKERN.has_point(k):
+			var nah := _entfernung_zum_sektor(k,ort) < SICHTWEITE+200.0
+			if knoten.visible != nah:
+				knoten.visible = nah
+		if _zu_weit(k,mitte):
 			knoten.queue_free()
 			_geladen.erase(id)
+
+
+func _zu_weit(k: Vector2i, mitte: Vector2i) -> bool:
+	return not STADTKERN.has_point(k) and maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN
 
 
 func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
@@ -228,6 +249,9 @@ func umgebung_geladen() -> bool:
 	if fokus == null:
 		return false
 	var mitte := sektor_an(fokus.global_position)
+	for k in _kern:
+		if not _geladen.has(_eintraege[k].id):
+			return false
 	for dx in range(-RADIUS,RADIUS+1):
 		for dz in range(-RADIUS,RADIUS+1):
 			var eintrag: Dictionary = _eintraege.get(mitte+Vector2i(dx,dz), {})
@@ -693,7 +717,7 @@ func _baue_sektor(d: Dictionary) -> void:
 	var id: String = e["id"]
 	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
 	var k := Vector2i(int(e["index"][0]), int(e["index"][1]))
-	if fokus == null or maxi(absi(k.x - mitte.x), absi(k.y - mitte.y)) > ENTLADEN:
+	if fokus == null or _zu_weit(k,mitte):
 		_in_arbeit.erase(id)
 		return  # Fokus ist inzwischen weitergezogen
 	var modell: PackedScene = d.strassenmodell
@@ -930,7 +954,7 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 	_in_arbeit.erase(id)
 	var k: Vector2i = wurzel.get_meta("index")
 	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
-	if fokus == null or maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN:
+	if fokus == null or _zu_weit(k,mitte):
 		wurzel.free()
 		return
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)

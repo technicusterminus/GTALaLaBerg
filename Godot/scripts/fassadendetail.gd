@@ -31,6 +31,10 @@ var gesetzt := 0                    ## Fensterbaenke, fuer den Rauchtest
 var _teile := {}                    ## Name -> Mesh
 var _zaehler := {}                  ## Ausschlussgruende, fuer die Fehlersuche
 var eingaenge := 0                  ## Hauseingaenge der Siedlung, fuer den Rauchtest
+# Kein Sektor darf die gesamte Physikzeit fuer sich beanspruchen.
+# Dekorationen erscheinen bis 416 m, daher vor der Sichtgrenze beginnen.
+const VORLAUF := 560.0
+const SCHEIBE_US := 1100
 var _wurzel: Node3D                 ## Sektor, der gerade bestueckt wird
 
 
@@ -43,7 +47,7 @@ func _physics_process(_delta: float) -> void:
 		if not is_instance_valid(eintrag[0]) or eintrag[0] != stadt.wurzel_von(id):
 			_wartend.erase(id)
 			continue
-		if (eintrag[1] as Rect2).grow(215.0).has_point(p):
+		if (eintrag[1] as Rect2).grow(VORLAUF).has_point(p):
 			_wartend.erase(id)
 			_ausstatten(eintrag[0],eintrag[2])
 			break
@@ -84,13 +88,17 @@ func _sektor_bereit(id: String) -> void:
 	if netze.is_empty():
 		return
 	var bereich := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
-	if bereich.get_center().distance_to(ALTSTADT_MITTE) > ALTSTADT_R+650.0 and not Rect2(Siedlungshof.GEBIET).grow(60).intersects(bereich):
+	# ArrayMesh.surface_get_arrays synchronisiert mit dem Renderer. Bei den
+	# permanenten Stadtsektoren noch beim Laden auslesen; nur die eigentliche
+	# Wandberechnung und die Strahlen bleiben fuer spaetere Physikschritte.
+	if Stadt.STADTKERN.has_point(wurzel.get_meta("index")) or bereich.get_center().distance_to(ALTSTADT_MITTE) < ALTSTADT_R+650.0:
+		_ausstatten(wurzel,netze,true)
+	else:
 		_wartend[id] = [wurzel,bereich,netze]
-		return
-	_ausstatten(wurzel,netze)
 
 
-func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
+func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
+	var beginn := Time.get_ticks_usec()
 	var dreiecke := PackedVector3Array()
 	var blind := PackedByteArray()   # je Dreieck: 1 = ohne Fenster
 	for inst in netze:
@@ -99,6 +107,13 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 			var m := inst.get_active_material(s) as ShaderMaterial
 			if m == null or m.shader == null or m.shader.resource_path.get_file() not in ["stadt.gdshader", "hausblock.gdshader"]:
 				continue
+			# UV2 kodiert bei Gebaeudebloecken die Art pro Dreieck.
+			# Bei einfachen Netzen reichen die Materialparameter zur Vorauswahl.
+			if not (netz.surface_get_format(s) & Mesh.ARRAY_FORMAT_TEX_UV2):
+				var typ = m.get_shader_parameter("stil")
+				var front = m.get_shader_parameter("fassade")
+				if typ == null or int(typ)!=3 or (front!=null and int(front)!=0):
+					continue
 			var a := netz.surface_get_arrays(s)
 			var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			# Ohne Indexliste stehen die Dreiecksecken direkt hintereinander.
@@ -112,6 +127,11 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0; 0,25 = blinde Felder
 				# ohne Fenster, sie zählen nur für den Wandumriss).
 				for i in range(0, idx.size() - 2, 3):
+					if not beim_laden and i%768==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+						await get_tree().physics_frame
+						if not is_instance_valid(wurzel):
+							return
+						beginn = Time.get_ticks_usec()
 					if arten[idx[i]].is_equal_approx(Vector2(3, 0)) or arten[idx[i]].is_equal_approx(Vector2(3, 0.25)):
 						dreiecke.append(pos[idx[i]])
 						dreiecke.append(pos[idx[i + 1]])
@@ -124,6 +144,11 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 			if stil == null or int(stil) != 3 or (fassade != null and int(fassade) != 0):
 				continue
 			for i in range(0, idx.size() - 2, 3):
+				if not beim_laden and i%768==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+					await get_tree().physics_frame
+					if not is_instance_valid(wurzel):
+						return
+					beginn = Time.get_ticks_usec()
 				dreiecke.append(pos[idx[i]])
 				dreiecke.append(pos[idx[i + 1]])
 				dreiecke.append(pos[idx[i + 2]])
@@ -136,8 +161,14 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D]) -> void:
 
 ## Fasst die Dreiecke zu Wandflaechen zusammen und setzt deren Teile.
 func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -> void:
+	var beginn := Time.get_ticks_usec()
 	var flaechen := {}
 	for i in range(0, d.size(), 3):
+		if i%192==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel):
+				return
+			beginn = Time.get_ticks_usec()
 		var a := d[i]
 		var b := d[i + 1]
 		var c := d[i + 2]
@@ -169,10 +200,22 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -
 	_wurzel = wurzel
 	var lagen := {}   # Teilname -> Array[Transform3D]
 	for f: Dictionary in flaechen.values():
+		if Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel):
+				return
+			_wurzel = wurzel
+			raum = wurzel.get_world_3d().direct_space_state
+			beginn = Time.get_ticks_usec()
 		_flaeche(f, raum, lagen)
 	if "--fassadenzahl" in OS.get_cmdline_user_args():
 		print("LALABERG_FASSADE ", wurzel.name, " flaechen=", flaechen.size(), " baenke=", gesetzt, " ", _zaehler)
 	for name: String in lagen:
+		if Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel):
+				return
+			beginn = Time.get_ticks_usec()
 		_mehrfach(wurzel, name, lagen[name])
 
 
