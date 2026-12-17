@@ -590,6 +590,14 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             haus["grund"] = [g + np.array([0.0, schub, 0.0]) for g in haus["grund"]]
             fuss += schub
             alle = alle + np.array([0.0, schub, 0.0])
+        # Sockelbau des Mutterturms: im LoD2 ein Flachdachklotz bis unter die Galerie, der den
+        # Rundturm verschluckt. Am echten Turm reicht er nur bis gut zur halben Hoehe.
+        sockelbau = haus["id"] != MUTTERTURM and math.dist(mitte, MUTTERTURM_MITTE) < 8.0
+        if sockelbau and float(alle[:, 1].max()) - fuss > 20.0:
+            f_y = 12.5 / (float(alle[:, 1].max()) - fuss)
+            for f in haus["flaechen"]:
+                f["ringe"] = [np.column_stack([r[:, 0], fuss + (r[:, 1] - fuss) * f_y, r[:, 2]]) for r in f["ringe"]]
+            alle = np.column_stack([alle[:, 0], fuss + (alle[:, 1] - fuss) * f_y, alle[:, 2]])
         oben = float(alle[:, 1].max())
         in_altstadt = math.dist(mitte, ALTSTADT_MITTE) < ALTSTADT_R
         wf = lod.wandfarben[k]
@@ -598,6 +606,8 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         else:
             putz = list(PUTZ[int(_streuung(haus["id"]) * len(PUTZ)) % len(PUTZ)])
         putz = naturputz(putz, haus["id"] or str(k), in_altstadt)
+        if sockelbau:
+            putz = list(TUFFSTEIN)
         if SIEDLUNG[0] < mitte[0] < SIEDLUNG[2] and SIEDLUNG[1] < mitte[1] < SIEDLUNG[3]:
             # Jedes Haus seinen Anstrich, leicht verwittert und je Haus um ein paar Prozent
             # verschoben, damit Nachbarn derselben Farbe nicht wie aus einem Eimer wirken.
@@ -874,7 +884,8 @@ KREUZ = [0.62, 0.52, 0.30]
 
 # Historische Kirchen und Kapellen (ALKIS 3041/3043) und der Mutterturm.
 MUTTERTURM = "DEBY_LOD2_2412999"
-TUFFSTEIN = [0.60, 0.56, 0.48]
+MUTTERTURM_MITTE = (-439.6, -62.5)
+TUFFSTEIN = [0.58, 0.57, 0.53]   # grauer Tuffquader (Mutterturm)
 KIRCHENPUTZ = [[0.90, 0.87, 0.79], [0.91, 0.89, 0.84], [0.88, 0.83, 0.70]]
 
 
