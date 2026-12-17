@@ -33,11 +33,14 @@ static func baue(sektor: Node3D) -> void:
 		f.rotation.y = a
 		var bogen := _teil(t, _zylinder(0.425, 0.425, 0.06, 12), aussen + Vector3(0, -1.38, 0), dunkel)
 		bogen.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, PI / 2.0)
+	# Quadermantel um den glatten LoD2-Schaft, vom Boden bis unter den Bogenfries.
+	_teil(t, _zylinder(r + 0.2, r + 0.2, 20.6, 32), Vector3(0, -14.0, 0), tuff)
+	_teil(t, _zylinder(r + 0.3, r + 0.3, 0.3, 32), Vector3(0, -10.0, 0), tuff)
 	# Schlitzfenster im Schaft.
 	for y in [-7.5, -11.5, -15.5]:
 		for i in 3:
 			var a: float = i * TAU / 3.0 + y * 0.4
-			var f := _teil(t, _kasten(Vector3(0.28, 1.1, 0.05)), Vector3(sin(a), 0, cos(a)) * (r + 0.02) + Vector3(0, y, 0), dunkel)
+			var f := _teil(t, _kasten(Vector3(0.28, 1.1, 0.05)), Vector3(sin(a), 0, cos(a)) * (r + 0.23) + Vector3(0, y, 0), dunkel)
 			f.rotation.y = a
 	# Kegeldach, gelb glasiert mit gruenen Baendern, und goldene Spitze.
 	var dach := CylinderMesh.new()
