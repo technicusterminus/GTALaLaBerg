@@ -39,7 +39,7 @@ from lechbruecken import BRUECKEN, KLEINBRUECKEN, bahneinschnitte, kleine_brueck
 from stadtfreiflaechen import ACKER, ASPHALT, INSEL, RASEN, hartmann_karte, katharinen_karte
 from gelaendekorrektur import GEBIETE, Korrektur
 from uferlinie import WIESE, begruene, umfaerben, verschiebe, verschiebungen
-from lod2_gebaeude import naturputz, Gelaende, Lod2, baue as baue_lod2
+from lod2_gebaeude import naturputz, Gelaende, Lod2, RASTER as LOD2_RASTER, baue as baue_lod2
 
 WURZEL = Path(__file__).resolve().parent.parent
 QUELLE = WURZEL / "Content" / "SourceData"
@@ -1738,7 +1738,10 @@ def main() -> int:
     boden = []
     for eintrag in manifest["sectors"]:
         b = [v / 100 for v in eintrag["boundsCm"]]
-        if b[2] < lod.x0 or b[0] > lod.x0 + lod.b * 0.25 or b[3] < lod.z0 or b[1] > lod.z0 + lod.h * 0.25:
+        # Ausdehnung der Grundrissmaske in Metern (RASTER je Pixel). Mit dem alten Faktor 0,25 fehlte
+        # den Haeusern oestlich von x = -766 das Gelaende: kein Anheben, Laeden und Fenster ohne Boden.
+        if (b[2] < lod.x0 or b[0] > lod.x0 + lod.b * LOD2_RASTER or b[3] < lod.z0
+                or b[1] > lod.z0 + lod.h * LOD2_RASTER):
             continue
         daten = json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())
         for a in daten["sections"]:

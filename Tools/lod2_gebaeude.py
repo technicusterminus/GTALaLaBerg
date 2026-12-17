@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fensterfelder import raste_wand, teile_wand
+from fensterfelder import EIGEN, raste_wand, teile_wand
 from gelaendekorrektur import GEBIETE
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -580,6 +580,10 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
         freigelegt = any(x0 < mitte[0] < x1 and z0 < mitte[1] < z1 for x0, z0, x1, z1 in GEBIETE)
         if schub > (7.0 if freigelegt else 4.0) or schub < -4.0:
             schub = 0.0
+        # Rathaus, Schmalzturm und Bayertor: Fassade und Torbogen stehen im Shader und in den
+        # Modellen auf festen Hoehen, das Haus darunter bleibt, wo es ist.
+        if any(math.hypot(mitte[0] - ex, mitte[1] - ez) < 11.0 for ex, ez, _ in EIGEN):
+            schub = 0.0
         if schub != 0.0:
             for f in haus["flaechen"]:
                 f["ringe"] = [r + np.array([0.0, schub, 0.0]) for r in f["ringe"]]
@@ -676,8 +680,9 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             nrm = nrm / max(np.linalg.norm(nrm), 1e-9)
 
             def boden_vor(x, z, nrm=nrm):
-                # Hoechster Boden auf 2 m links und rechts: so hoch steht auch das Ladenband.
-                hs = [gelaende.hoehe(x + nrm[0] - nrm[1] * s, z + nrm[1] + nrm[0] * s) for s in (-2.0, 0.0, 2.0)]
+                # Hoechster Boden auf 4 m links und rechts: so weit reicht eine Stufe des Ladenbands,
+                # das Fenster liegt also nie tiefer als das Band, das es verdecken koennte.
+                hs = [gelaende.hoehe(x + nrm[0] - nrm[1] * s, z + nrm[1] + nrm[0] * s) for s in (-4.0, -2.0, 0.0, 2.0, 4.0)]
                 hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
                 return max(hs) if hs else fuss
 
@@ -738,7 +743,11 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                     sa, sb = a + d * (laenge * s_i / zahl_st), a + d * (laenge * (s_i + 1) / zahl_st)
                     hs = [gelaende.hoehe(*(p + aussen * 1.0)) for p in (sa, (sa + sb) / 2, sb)]
                     hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
-                    stufen.append((sa, sb, max(hs) if hs else y_g))
+                    y_s = max(hs) if hs else y_g
+                    if stufen and abs(stufen[-1][2] - y_s) < 0.12:
+                        stufen[-1] = (stufen[-1][0], sb, max(stufen[-1][2], y_s))   # gleich hoch: ein Band
+                    else:
+                        stufen.append((sa, sb, y_s))
                 if art in ("wohnhaus", "modern", "kirche"):
                     for sa, sb, y_s in stufen:
                         quader_band(sektor, "Sockel", sockelfarbe, sa, sb, fuss - TIEFER, y_s + 0.52, aussen, 0.10)
