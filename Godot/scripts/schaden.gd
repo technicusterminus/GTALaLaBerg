@@ -22,6 +22,7 @@ enum Tat { PASSANT_BESCHOSSEN, PASSANT_ANGEFAHREN, AUTO_GESTOHLEN, POLIZEI_BESCH
 ## Meldet eine Tat; ohne Polizei im Spiel passiert nichts.
 static func melde(baum: SceneTree, tat: Tat) -> void:
 	baum.call_group("polizei", "melde", tat)
+	baum.call_group("radio", "tat", tat)   # Eilmeldung im Autoradio
 
 
 ## Kurze Meldung unten im Bild; ohne HUD passiert nichts.

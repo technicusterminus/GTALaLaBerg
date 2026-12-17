@@ -56,7 +56,13 @@ void sky() {
 		COLOR = wolkenhimmel(EYEDIR);
 	} else {
 		vec3 d = EYEDIR;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		// Der Compatibility-Renderer kennt keinen Halbaufloesungs-Durchgang: HALF_RES_COLOR
+		// bliebe weiss. Dort die Wolken direkt in voller Aufloesung rechnen.
+		vec3 c = wolkenhimmel(d);
+#else
 		vec3 c = HALF_RES_COLOR.rgb;
+#endif
 		// Sonne: scharfe Scheibe und ein weicher Hof.
 		float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
 		vec3 sonne = LIGHT0_COLOR * LIGHT0_ENERGY;

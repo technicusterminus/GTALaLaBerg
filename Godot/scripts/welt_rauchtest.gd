@@ -113,6 +113,23 @@ func _rauchtest_ablauf() -> void:
 	get_tree().quit(0 if ok else 1)
 
 
+## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
+## Nachrichten des Senders (wenn die Sprachdateien da sind).
+func _pruefe_radiosprache() -> bool:
+	var vorher := radio.nummer
+	radio.nummer = 3   # Lech
+	radio.tat(Schaden.Tat.AUTO_GESTOHLEN)
+	var eins := radio.waehle_zwischen()
+	var zwei := radio.waehle_zwischen()
+	radio.nummer = vorher
+	print("LALABERG_RADIOSPRACHE gruppen=%d eins=%s zwei=%s" % [radio._sprache.size(),
+			eins[0] if eins.size() == 2 else "-", zwei[0] if zwei.size() == 2 else "-"])
+	if radio._sprache.is_empty():
+		return _pruefe("radiosprache_ohne_dateien", true)
+	return _pruefe("radiosprache", eins.size() == 2 and eins[0] == "ereignis_autodiebstahl"
+			and zwei.size() == 2 and zwei[0] in ["Lech_an", "alle_werbung", "alle_nachrichten"])
+
+
 func _pruefe_dosen() -> bool:
 	var vor_dosen := Konto.dosen()
 	var vor_geld := Konto.geld()
@@ -617,6 +634,7 @@ func _pruefe_steuerung() -> bool:
 			vorn0.dot(auto.linear_velocity)])
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
+	ok = _pruefe_radiosprache() and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
 	return ok
