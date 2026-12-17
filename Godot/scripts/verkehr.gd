@@ -143,10 +143,11 @@ func _ready() -> void:
 	const Tour = preload("res://scripts/besorgungen.gd")
 	for nr in Tour.HALTE.size():
 		var plan: Array = Tour.HALTE[nr]
-		if plan[0]>=d["autos"].size() or plan[0]>=autos.size():
+		var randtour := plan[0] is String
+		if not randtour and (plan[0]>=d["autos"].size() or plan[0]>=autos.size()):
 			continue
 		var wagen := Tour.new()
-		if not wagen.einrichten(autos[plan[0]],nr):
+		if not wagen.einrichten(null if randtour else autos[plan[0]],nr):
 			wagen.free()
 			continue
 		if plan[4]!=Vector2i.ZERO:

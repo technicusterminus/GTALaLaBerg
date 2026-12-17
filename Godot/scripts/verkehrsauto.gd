@@ -100,6 +100,8 @@ var _stoerung_bis := 0.0
 var _faktor := 1.0
 var _bremse := 1.0
 var _bremse_objekt := 1.0
+var am_strassenrand := false
+var freier_rand := INF
 var _flucht_bis := 0.0      ## nach Schuessen in der Naehe: Gas geben
 var _gasse := 0.0           ## > 0: Streife mit Blaulicht naht von hinten -> rechts ran, langsam
 var _blockiert_spieler := 0.0
@@ -823,7 +825,10 @@ func _physics_process(delta_ein: float) -> void:
 		ziel = -minf(spur, rand)   # auf die Gegenspur
 	elif _gasse > 0.0:
 		ziel = rand   # ganz nach rechts, Platz fuer die Streife
-	_seitversatz = lerpf(_seitversatz, ziel, minf((1.6 if _ueberholt != null else 0.7) * delta, 1.0))
+	# Neben einem stehenden Lieferwagen nicht zusätzlich nach rechts ausweichen.
+	ziel = minf(ziel,freier_rand)
+	var reaktion := 3.2 if freier_rand<INF else (1.6 if _ueberholt!=null else 0.7)
+	_seitversatz = lerpf(_seitversatz,ziel,minf(reaktion*delta,1.0))
 	# Das Netz schaut nach +X; Drehung um Y bringt +X auf die Blickrichtung.
 	var gier_vorher := _gier
 	_setze_transform(weg.ort + _rechts * _seitversatz, -atan2(_blick.z, _blick.x))

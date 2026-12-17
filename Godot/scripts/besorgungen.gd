@@ -13,6 +13,34 @@ const HALTE := [
 	[1,221,Vector2(-33,15),4.65,Vector2i.ZERO,"Kaffeerösterei",Vector2(-40.98,8.3)],
 	[6,227,Vector2(-31,-31),4.55,Vector2i.ZERO,"Eismanufaktur",Vector2(-39.4,-36.6)],
 	[39,30,Vector2(-420,409),5.55,Vector2i.ZERO,"Paketdienst",Vector2(-411.84,410.38)],
+	["Berg",34,Vector2(122.17,33.03),2.43,Vector2i.ZERO,"Lechbrot",Vector2(125.17,38.78)],
+	["Berg",98,Vector2(317.3,118.88),2.36,Vector2i.ZERO,"",Vector2(0,0)],
+	["West",40,Vector2(-2001.21,6.57),3.16,Vector2i.ZERO,"",Vector2(0,0)],
+	[9,256,Vector2(-1716.72,61.63),3.65,Vector2i.ZERO,"",Vector2(0,0)],
+	[31,234,Vector2(-1353.66,187.32),3.65,Vector2i.ZERO,"Stadtpost",Vector2(-1345.9,182.7)],
+	[25,367,Vector2(-794.02,777.11),3.65,Vector2i.ZERO,"Lechbrot",Vector2(-791.25,783.4)],
+	[66,500,Vector2(-315.95,540.47),2.58,Vector2i.ZERO,"Landkurier",Vector2(-325.3,542.06)],
+	[32,35,Vector2(-1362.79,-407.71),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[28,19,Vector2(-1454.1,-857.05),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[59,54,Vector2(-872.3,-932.89),2.62,Vector2i.ZERO,"Lechbrot",Vector2(-863.34,-931.25)],
+	[13,49,Vector2(-742.65,-319.33),2.62,Vector2i.ZERO,"Blütenpost",Vector2(-745.53,-324.54)],
+	[49,299,Vector2(-849.61,-177.71),2.58,Vector2i.ZERO,"",Vector2.ZERO],
+	[26,100,Vector2(-610.2,-688.14),3.95,Vector2i.ZERO,"",Vector2.ZERO],
+	[36,88,Vector2(-127.37,-666.04),2.62,Vector2i.ZERO,"Buchversand",Vector2(-119.42,-668.42)],
+	[1,114,Vector2(-176.29,-388.49),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[31,40,Vector2(-1460.11,799.53),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[16,152,Vector2(-1476.62,1195.76),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[23,22,Vector2(-1070.15,1667.96),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[23,163,Vector2(-1079.28,2044.03),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[66,557,Vector2(-317.77,822.63),2.58,Vector2i.ZERO,"Lechbrot",Vector2(-319.43,828.35)],
+	[4,105,Vector2(-1068.26,276.91),2.58,Vector2i.ZERO,"Landkurier",Vector2(-1077.21,279.73)],
+	[68,67,Vector2(-1305.66,1115.94),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[6,321,Vector2(-406.72,68.05),2.62,Vector2i.ZERO,"",Vector2.ZERO],
+	[67,136,Vector2(-1533.34,-312.31),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[13,250,Vector2(-631.92,-220.76),2.58,Vector2i.ZERO,"Lechbrot",Vector2(-629.02,-213.99)],
+	[60,21,Vector2(-1128.57,-792.14),2.58,Vector2i.ZERO,"",Vector2(0,0)],
+	[37,49,Vector2(-1028.04,-52.4),3.95,Vector2i.ZERO,"",Vector2.ZERO],
+	[60,99,Vector2(-1372.24,-1073.68),2.58,Vector2i.ZERO,"",Vector2(0,0)],
 ]
 
 enum Phase { RUNDE, ANFAHRT, HALT, AUSFAHRT }
@@ -34,6 +62,8 @@ var warten := 0.0
 func einrichten(vorlage: Verkehrsauto, nr: int) -> bool:
 	station = HALTE[nr]
 	punkt = station[1]
+	if vorlage==null:
+		return _randtour(nr)
 	var r := vorlage.weg.route
 	if not vorlage.weg.rund or punkt+2>=r.size() or Vector2(r[punkt].x,r[punkt].z).distance_to(station[2])>1.0:
 		return false
@@ -46,9 +76,28 @@ func einrichten(vorlage: Verkehrsauto, nr: int) -> bool:
 	spurrand = vorlage.spurrand
 	spurversatz_gegen = vorlage.spurversatz_gegen
 	spurrand_gegen = vorlage.spurrand_gegen
-	tempo_ms = 8.0+nr%4
+	return _start(nr)
+
+
+func _randtour(nr: int) -> bool:
+	# Die normalen Rundkurse enden vor der Bergstraße bzw. am Stadteingang.
+	# Auf den ergänzten Strecken liegen die beiden Fahrspuren schon im Pfad.
+	var pfad := preload("res://scripts/randfahrten.gd").runde(station[0])
+	if punkt+2>=pfad.size() or Vector2(pfad[punkt].x,pfad[punkt].z).distance_to(station[2])>1.6:
+		return false
+	weg.setze(pfad,true)
+	station = station.duplicate()
+	station[3] -= 1.34
+	for feld in [spurversatz,spurrand,spurversatz_gegen,spurrand_gegen]:
+		feld.resize(pfad.size())
+	return _start(nr)
+
+
+func _start(nr: int) -> bool:
+	var r := weg.route
+	tempo_ms = 5.3 if str(station[0])=="Berg" else 8.0+nr%4
 	modell = "kombi" if station[5]!="" else ["klein","limousine","kombi"][nr%3]
-	lack = Color("f5f1dd") if station[5]!="" else Color(["91362c","376280","e6d3aa","49544a","b3bbc1","1e374f","ab652f"][nr])
+	lack = Color(["e5e6dc","f6f1de","cee0df","ede3cd"][nr%4]) if station[5]!="" else Color(["91362c","376280","e6d3aa","49544a","b3bbc1","1e374f","ab652f"][nr%7])
 	weg.index = punkt+1
 	weg.ort = r[punkt]
 	_blick = weg.ort.direction_to(r[weg.index])
@@ -57,6 +106,7 @@ func einrichten(vorlage: Verkehrsauto, nr: int) -> bool:
 	_rechts = Vector3(-_blick.z,0,_blick.x)
 	_seitversatz = station[3]
 	phase = Phase.HALT
+	am_strassenrand = true
 	_start_halt(weg.ort+_rechts*_seitversatz, _blick)
 	_gier = -atan2(_blick.z,_blick.x)
 	add_to_group("besorgungen")
@@ -67,36 +117,7 @@ func _ready() -> void:
 	super()
 	_setze_transform(weg.ort+_rechts*_seitversatz,_gier)
 	if station[5]!="":
-		# Geschlossener Hochdachaufbau auf dem Kombi-Fahrgestell.
-		var farbton := Color("197576") if station[5]=="Kaffeerösterei" else Color("b84829")
-		_box(_aufbau,Vector3(-0.95,1.36,0),Vector3(2.15,1.04,1.82),lack)
-		_box(_aufbau,Vector3(-0.95,1.91,0),Vector3(2.08,0.065,1.74),lack)
-		var kante := Color("525658")
-		# Dachspoiler zwischen Kabine und Laderaum.
-		for i in 9:
-			var a := (float(i)+0.5)/9.0
-			var h := 0.46*(1.0-a*a)
-			_box(_aufbau,Vector3(0.12+0.51*a,1.41+h*0.5,0),Vector3(0.061,h,1.69-a*0.19),lack)
-		for seite in [-1,1]:
-			_box(_aufbau,Vector3(-0.93,0.96,seite*0.918),Vector3(2.19,0.054,0.026),kante)
-			_box(_aufbau,Vector3(0.073,1.49,seite*0.916),Vector3(0.014,0.72,0.012),kante)
-			_box(_aufbau,Vector3(-2.04,1.55,seite*0.44),Vector3(0.028,0.42,0.69),Color("25333d"))
-			_box(_aufbau,Vector3(-2.05,1.02,seite*0.83),Vector3(0.045,0.37,0.10),Color("ad2417"))
-			_box(_aufbau,Vector3(-2.07,1.08,seite*0.83),Vector3(0.04,0.075,0.102),Color("f79f35"))
-			_box(_aufbau,Vector3(-0.95,1.15,0.914*seite),Vector3(2.15,0.12,0.012),farbton)
-			_box(_aufbau,Vector3(-1.82,1.32,seite*0.92),Vector3(0.17,0.035,0.025),kante)
-			var text := Label3D.new()
-			text.text = station[5]
-			text.font_size = 56
-			text.pixel_size = 0.004
-			text.outline_size = 0
-			text.modulate = farbton
-			text.position = Vector3(-0.88,1.56,0.925*seite)
-			text.rotation.y = PI if seite<0 else 0.0
-			text.visibility_range_end = 55
-			_aufbau.add_child(text)
-		_box(_aufbau,Vector3(-2.032,1.39,0),Vector3(0.02,1.06,0.023),Color("536063"))
-		_box(_aufbau,Vector3(-2.045,1.17,0.15),Vector3(0.035,0.045,0.18),Color("20242a"))
+		preload("res://scripts/lieferaufbau.gd").montiere(_aufbau,station[5],lack)
 
 
 static func _box(eltern: Node3D, ort: Vector3, groesse: Vector3, farbe: Color) -> void:
@@ -162,6 +183,7 @@ func _physics_process(delta: float) -> void:
 		warten = uhr+0.25
 		if not _luecke():
 			return
+		am_strassenrand = false
 		phase = Phase.AUSFAHRT
 		wegstrecke = 0.0
 		_bremse_in = 0
@@ -199,6 +221,7 @@ func _physics_process(delta: float) -> void:
 		_blick = _blick.lerp(v.normalized(),minf(1,delta*10)).normalized()
 	if an and rest-schritt<0.01:
 		phase = Phase.HALT
+		am_strassenrand = true
 		_blick = achse
 		_start_halt(ort,achse)
 	elif not an and wegstrecke>=10:
@@ -260,3 +283,32 @@ func _start_halt(ort: Vector3, achse: Vector3) -> void:
 	var tuer: Vector2 = station[6]
 	ziel = Vector3(tuer.x,ort.y,tuer.y)
 	dauer = 7.0+start.distance_to(ziel)*1.6 if station[5]!="" else randf_range(9,24)
+
+
+# Haltebuchten und die Bergstraße liegen teils deutlich über oder unter
+# der Mittellinie. Den Höhenversatz je Reifen messen, ohne andere Autos
+# oder Passanten als Untergrund zu verwenden.
+func _taste_boden() -> void:
+	if _kameraabstand_quadrat()>72.0*72.0:
+		super()
+		return
+	var raum := get_world_3d().direct_space_state
+	var frage := PhysicsRayQueryParameters3D.new()
+	frage.collision_mask = 1
+	frage.exclude = [get_rid()]
+	for k in mini(4,_lagen.size()):
+		var rad: Vector4 = _lagen[k]
+		var ort := global_transform*Vector3(rad.x,0,rad.z)
+		frage.from = ort+Vector3.UP*0.73
+		frage.to = ort-Vector3.UP*0.73
+		var hit := raum.intersect_ray(frage)
+		var hub := 0.0
+		if not hit.is_empty() and hit.collider is StaticBody3D and hit.normal.y>0.75:
+			hub = hit.position.y-ort.y
+		_rad_hub[k] = lerpf(_rad_hub[k],hub,0.68)
+
+
+func _federung(delta: float,a: float,tempo: float) -> void:
+	super(delta,a,tempo)
+	# Die gemeinsame Höhe ist Geländeversatz, kein zusätzlicher Federweg.
+	_aufbau.position.y = (_rad_hub[0]+_rad_hub[1]+_rad_hub[2]+_rad_hub[3])*0.25
