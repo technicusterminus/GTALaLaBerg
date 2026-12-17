@@ -1016,7 +1016,11 @@ def _uhr(setze_flaeche, mitte_s, mitte_y, r) -> None:
 def _rundfenster(lod, k, haus, kurz, setze, gotisch, zaehler) -> None:
     """Fenster in runden Bauteilen (Westrund, Apsis): deren Facetten sind einzeln zu schmal.
     Kreis durch die Facettenmitten legen und die Fenster tangential auf den Bogen setzen."""
-    teile = [(m, u, o) for m, u, o in kurz if u < haus["fuss"] + 1.5 and o - u >= 6.0]
+    if len(kurz) < 8:
+        return
+    # Bezug ist die tiefste Facette: haus["fuss"] kennt den Hoehenschub am Hang nicht.
+    sohle = min(u for _, u, _ in kurz)
+    teile = [(m, u, o) for m, u, o in kurz if u < sohle + 1.5 and o - u >= 6.0]
     if len(teile) < 8:
         return
     p = np.array([m for m, _, _ in teile])

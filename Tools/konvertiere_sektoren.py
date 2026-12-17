@@ -38,7 +38,7 @@ from katharinenachse import (FAHRBAHN, FLICKEN, KREUZUNGEN as KATHARINEN_KREUZUN
 from lechbruecken import BRUECKEN, KLEINBRUECKEN, bahneinschnitte, kleine_bruecken, verkehr_auf_lechbruecken
 from stadtfreiflaechen import ACKER, ASPHALT, INSEL, RASEN, hartmann_karte, katharinen_karte
 from gelaendekorrektur import GEBIETE, Korrektur
-from uferlinie import WIESE, begruene, umfaerben, verschiebe, verschiebungen
+from uferlinie import KIESBANK, WIESE, _key, begruene, umfaerben, verschiebe, verschiebungen
 from lod2_gebaeude import naturputz, Gelaende, Lod2, RASTER as LOD2_RASTER, baue as baue_lod2
 
 WURZEL = Path(__file__).resolve().parent.parent
@@ -1059,14 +1059,29 @@ def baue_korrektur(manifest, lod) -> Korrektur:
 
 def plane_ufer(manifest, bruecken, wehr=()):
     """Gemeinsame Randecken von Wasser und Land auf eine glatte Uferlinie (uferlinie.py)."""
-    wasser, land = [], []
+    wasser, land, kies, wiese = [], [], [], []
+    gesperrt = set()     # Ecken, die ausser Gelaende noch andere Netze tragen
     for eintrag in manifest["sectors"]:
         for a in json.loads((QUELLE / "Sectors" / eintrag["file"]).read_text())["sections"]:
+            if "positions" not in a or "indices" not in a:
+                continue
+            pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
             if art(a["name"]) in ("Water", "Ground", "Plaza"):
-                pos = nach_godot(np.asarray(a["positions"], dtype=np.float64))
-                (wasser if art(a["name"]) == "Water" else land).append(pos[np.asarray(a["indices"]).reshape(-1, 3)])
+                t = pos[np.asarray(a["indices"]).reshape(-1, 3)]
+                (wasser if art(a["name"]) == "Water" else land).append(t)
+                if art(a["name"]) == "Ground":
+                    (kies if umfaerben(a["color"])[:3] == KIESBANK else wiese).append(t)
+                    continue
+            gesperrt.update(_key(p[0], p[2]) for p in pos)
     fest = [b.xz[i] for b in bruecken for i in (0, -1)] + [np.asarray(p, float) for p in wehr]
-    return verschiebungen(np.concatenate(wasser), np.concatenate(land), fest)
+    plan = verschiebungen(np.concatenate(wasser), np.concatenate(land), fest)
+    # Kiesbaenke liegen in den Quelldaten auf demselben 10-m-Raster: ihre Grenze zur Wiese
+    # ebenso glaetten. Ecken am Wasser, an Plaetzen und Strassen bleiben stehen.
+    if kies and wiese:
+        for k, d in verschiebungen(np.concatenate(kies), np.concatenate(wiese)).items():
+            if k not in plan and k not in gesperrt:
+                plan[k] = d
+    return plan
 
 
 def stadtgruen_abfrage():

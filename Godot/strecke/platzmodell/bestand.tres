@@ -2,8 +2,8 @@
 
 [resource]
 metadata/quellen = {
-"res://daten/sektoren/S_N1_N1.col": "c8faf4a0840e1d45c1e97bb574e90b59",
-"res://daten/sektoren/S_N1_P0.col": "2c403214c2f3c58c09f08d586634da7e",
+"res://daten/sektoren/S_N1_N1.col": "42c886afb498cd2caf422451d2d63bff",
+"res://daten/sektoren/S_N1_P0.col": "924d093493e04983ed740438941311bb",
 "res://daten/sektoren/S_P0_N1.col": "cc6f82f681caf06ad1c8c76d1bf414c0",
 "res://daten/sektoren/S_P0_P0.col": "bf4981359fe682b2b3830060d0574381",
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
