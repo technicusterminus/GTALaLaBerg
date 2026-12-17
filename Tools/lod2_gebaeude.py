@@ -1013,6 +1013,79 @@ def _uhr(setze_flaeche, mitte_s, mitte_y, r) -> None:
                        for a, b in ((0, -0.05), (r * l, -0.03), (r * l, 0.03), (0, 0.05))], GOLD, 0.17)
 
 
+def _rundfenster(lod, k, haus, kurz, setze, gotisch, zaehler) -> None:
+    """Fenster in runden Bauteilen (Westrund, Apsis): deren Facetten sind einzeln zu schmal.
+    Kreis durch die Facettenmitten legen und die Fenster tangential auf den Bogen setzen."""
+    teile = [(m, u, o) for m, u, o in kurz if u < haus["fuss"] + 1.5 and o - u >= 6.0]
+    if len(teile) < 8:
+        return
+    p = np.array([m for m, _, _ in teile])
+
+    def kreis(q):
+        # Kreis nach Kasa: x^2 + z^2 + D x + E z + F = 0
+        dd, ee, ff = np.linalg.lstsq(np.c_[q, np.ones(len(q))], -(q ** 2).sum(1), rcond=None)[0]
+        cc = np.array([-dd / 2, -ee / 2])
+        r2 = float(cc @ cc - ff)
+        return (cc, math.sqrt(r2)) if r2 > 0 else (cc, 0.0)
+
+    # Robust: aus Punkttripeln den Kreis mit den meisten Facetten waehlen (Treppentuerme,
+    # Schiffsecken und Anbauten liegen daneben), dann mit allen Treffern nachrechnen.
+    beste = None
+    n = min(len(p), 40)
+    for i in range(n):
+        for j in range(i + 1, n):
+            for l in range(j + 1, n):
+                cc, rr = kreis(p[[i, j, l]])
+                if not 2.0 < rr < 12.0:
+                    continue
+                treffer = int((np.abs(np.linalg.norm(p - cc, axis=1) - rr) < 0.25).sum())
+                if beste is None or treffer > beste[0]:
+                    beste = (treffer, cc, rr)
+    if beste is None or beste[0] < 8:
+        return
+    nah = np.abs(np.linalg.norm(p - beste[1], axis=1) - beste[2]) < 0.25
+    c, rad = kreis(p[nah])
+    if not 2.0 < rad < 12.0:
+        return
+    nah = np.abs(np.linalg.norm(p - c, axis=1) - rad) < 0.3
+    if nah.sum() < 8:
+        return
+    p = p[nah]
+    unten = np.array([u for _, u, _ in teile])[nah]
+    oben = np.array([o for _, _, o in teile])[nah]
+    w = np.sort(np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0]))
+    # Der Bogen beginnt hinter der groessten Luecke (dort schliesst das Schiff an).
+    luecken = np.diff(np.r_[w, w[0] + 2 * math.pi])
+    i0 = (int(luecken.argmax()) + 1) % len(w)
+    w = np.unwrap(np.r_[w[i0:], w[:i0]])
+    winkel_p = np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0])
+    bogen = (w[-1] - w[0]) * rad
+    if bogen < 3.0:
+        return
+    zahl = int((bogen - 2.4) // 3.4) + 1
+    for s_i in range(zahl):
+        th = w[0] + (1.2 + (bogen - 2.4) * ((s_i + 0.5) / zahl if zahl > 1 else 0.5)) / rad
+        raus = np.array([math.cos(th), math.sin(th)])
+        t = np.array([-raus[1], raus[0]])
+        if lod.haus_an(*(c + raus * (rad + 0.8))) >= 0:
+            continue    # dort steht das Schiff oder ein Nachbarhaus
+        dort = np.abs(np.angle(np.exp(1j * (winkel_p - th)))) * rad < 1.0
+        if not dort.any():
+            continue
+        u, o = float(unten[dort].max()), float(oben[dort].min())
+        h = o - u
+        if h < 6.0:
+            continue
+        breite = min(1.3, max(0.75, h * 0.11), rad * 0.45)
+        ring = np.array([[-5.0, u], [5.0, u], [5.0, o], [-5.0, o]])
+        for y1 in (0.80, 0.70, 0.60):
+            if setze(t, raus, c + raus * rad, ring, 0.0,
+                     _bogen(breite, u + max(h * 0.30, min(2.5, h * 0.45)), u + h * y1, spitz=gotisch), 0.17,
+                     "WandKirchenfenster", [0.15, 0.16, 0.16]):
+                zaehler["rundfenster"] = zaehler.get("rundfenster", 0) + 1
+                break
+
+
 def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, schub=0.0) -> None:
     """Hohe Rundbogenfenster im Schiff, Scharten und Schalloeffnungen an Tuermen, ein Portal."""
     rahmen = [round(min(1.0, v * 0.6 + 0.37), 4) for v in putz]
@@ -1034,6 +1107,7 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
             lege(sektor, teilart, ton, pkt, [(0, i, i + 1) if vorn else (0, i + 1, i) for i in range(1, len(pkt) - 1)])
         return True
 
+    kurz = []   # schmale Facetten runder Bauteile: Mitte, Unterkante, Oberkante
     for f in haus["flaechen"]:
         if f["typ"] != "WallSurface":
             continue
@@ -1048,6 +1122,8 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
         a, b = xz[i], xz[j]
         laenge = float(np.linalg.norm(b - a))
         if laenge < (0.9 if haus["id"] == MUTTERTURM else 2.2):
+            if haus["id"] not in (MUTTERTURM, KIRCHE_FALTWERK) and laenge > 0.2:
+                kurz.append(((a + b) / 2, float(r[:, 1].min()), float(r[:, 1].max())))
             continue
         t = (b - a) / laenge
         n = _newell(r)
@@ -1123,6 +1199,7 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
         if vor != k and laenge >= 5.0:
             # Portal bevorzugt in der hoechsten Giebelwand.
             portale.append((oben - traufe, h, t, raus, a, ring, laenge, unten))
+    _rundfenster(lod, k, haus, kurz, setze, gotisch, zaehler)
     for _, h, t, raus, a, ring, laenge, unten in sorted(portale, key=lambda p: (-p[0], -p[1])):
         # Im Schiff liegt die Fensterbank bei 30 % der Wandhoehe; das Portal bleibt darunter.
         hoch = min(3.4, max(2.2, h * 0.28))
