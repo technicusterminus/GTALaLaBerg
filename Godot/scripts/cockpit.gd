@@ -62,6 +62,11 @@ func einbauen(a: Auto, k: Karte, n: Polizei) -> void:
 # die eigene Karosserie ab. Die Spiegelflaeche bleibt aus dem Bild.
 func _spiegel(laenge: float) -> void:
 	var mesh := wagen._karosserie.mesh
+	if Wagenmesh.Flotte.TYPEN.has(wagen.modell):
+		var platz := MeshInstance3D.new()
+		mesh = Wagenmesh.fahrerplatz(wagen.modell)
+		platz.mesh = mesh
+		add_child(platz)
 	if not mesh.has_meta("spiegel"):
 		return
 	var ort: Vector3 = mesh.get_meta("spiegel")

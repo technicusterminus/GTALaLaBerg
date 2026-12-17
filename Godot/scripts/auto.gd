@@ -73,8 +73,10 @@ func _ready() -> void:
 	var masse := Wagenmesh.masse(modell)
 	var einspurig := Wagenmesh.ist_einspurig(modell)
 	box.size = Vector3(maxf(masse.y, 0.5), 0.9, masse.x) if modell != "klein" else Vector3(1.8, 0.9, 4.3)
+	if Wagenmesh.Flotte.TYPEN.has(modell):
+		box.size.y = Wagenmesh.Flotte.TYPEN[modell][2]-0.18
 	form.shape = box
-	form.position = Vector3(0, 0.45, 0)
+	form.position = Vector3(0, box.size.y*0.5, 0)
 	add_child(form)
 
 	# Das Netz schaut nach +X, rechts ist +Z; um 90 Grad gedreht schaut es nach -Z (vorn)
@@ -327,6 +329,8 @@ func setze_lack(farbe: Color) -> void:
 
 func _baue_karosserie() -> MeshInstance3D:
 	_karosserie = MeshInstance3D.new()
+	if Wagenmesh.Flotte.TYPEN.has(modell):
+		Wagenmesh.Flotte.kennzeichen(_karosserie,modell,get_instance_id())
 	_karosserie.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_karosserie.mesh = Wagenmesh.netz(lack, false, modell, false)
 	return _karosserie

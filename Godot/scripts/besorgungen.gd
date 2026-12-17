@@ -96,7 +96,7 @@ func _randtour(nr: int) -> bool:
 func _start(nr: int) -> bool:
 	var r := weg.route
 	tempo_ms = 5.3 if str(station[0])=="Berg" else 8.0+nr%4
-	modell = "kombi" if station[5]!="" else ["klein","limousine","kombi"][nr%3]
+	modell = "transporter" if station[5]!="" else ["city","limousine","kombi","klein"][nr%4]
 	lack = Color(["e5e6dc","f6f1de","cee0df","ede3cd"][nr%4]) if station[5]!="" else Color(["91362c","376280","e6d3aa","49544a","b3bbc1","1e374f","ab652f"][nr%7])
 	weg.index = punkt+1
 	weg.ort = r[punkt]
@@ -117,7 +117,7 @@ func _ready() -> void:
 	super()
 	_setze_transform(weg.ort+_rechts*_seitversatz,_gier)
 	if station[5]!="":
-		preload("res://scripts/lieferaufbau.gd").montiere(_aufbau,station[5],lack)
+		Wagenmesh.Flotte.beschrifte(_aufbau,station[5])
 
 
 static func _box(eltern: Node3D, ort: Vector3, groesse: Vector3, farbe: Color) -> void:

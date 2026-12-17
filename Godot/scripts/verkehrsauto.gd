@@ -54,6 +54,8 @@ var kreuzungen := PackedInt32Array():
 var _kreuzungsfelder := {}
 
 var lack := Color(0.5, 0.5, 0.5)
+var mehrlaenge := 0.0
+var mehrbreite := 0.0
 var karosserie := Vector3.ONE   ## Laenge, Breite, Hoehe gegenueber dem Grundmodell
 var modell := "klein"          ## Fahrzeugmodell (Wagenmesh.MODELLE)
 var ueberholungen := 0   ## wie oft dieser Wagen schon ein Hindernis ueberholt hat
@@ -121,6 +123,7 @@ var _traeger: Node3D = self
 var _vorne: Array[bool] = []
 var _schraeglage := 0.0
 var _fahrer: Figur
+var _am_lenkrad: MeshInstance3D
 var _kurbel: MeshInstance3D       ## Fahrrad: Tretkurbel mit Pedalen, dreht mit dem Tempo
 var _kurbel_winkel := randf() * TAU
 var _tretlager := Vector3.ZERO
@@ -139,9 +142,14 @@ func _ready() -> void:
 	var form := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	var masse := Wagenmesh.masse(modell)
-	box.size = Vector3(masse.x, 1.0, masse.y)
+	var hoehe := 1.0
+	if Wagenmesh.Flotte.TYPEN.has(modell):
+		hoehe = Wagenmesh.Flotte.TYPEN[modell][2]-0.18
+		mehrbreite = maxf(0.0,masse.y*0.5-HALBE_WAGENBREITE)
+		mehrlaenge = maxf(0.0,(masse.x-4.3)*0.5)
+	box.size = Vector3(masse.x, hoehe, masse.y)
 	form.shape = box
-	form.position = Vector3(0, 0.55, 0)
+	form.position = Vector3(0, hoehe*0.5+0.05, 0)
 	add_child(form)
 	_netz.mesh = Wagenmesh.netz(lack, false, modell, false)
 	_aufbau.scale = karosserie
@@ -149,6 +157,25 @@ func _ready() -> void:
 	# Beidseitig: der Innenraum zeigt nach innen und soll trotzdem Schatten werfen.
 	_netz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_aufbau.add_child(_netz)
+	if Wagenmesh.Flotte.TYPEN.has(modell):
+		Wagenmesh.Flotte.kennzeichen(_aufbau,modell,get_instance_id())
+		_am_lenkrad = MeshInstance3D.new()
+		_am_lenkrad.mesh = preload("res://scripts/kabinenfahrer.gd").netz(modell,absi(hash(lack))%4)
+		_am_lenkrad.visibility_range_end = 54
+		_am_lenkrad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_am_lenkrad.visible = not am_strassenrand
+		_aufbau.add_child(_am_lenkrad)
+	if modell=="stadtbus":
+		var ziel := Label3D.new()
+		ziel.text = "1   Hauptplatz"
+		ziel.font_size = 62
+		ziel.pixel_size = 0.004
+		ziel.outline_size = 0
+		ziel.modulate = Color("ffb746")
+		ziel.position = Vector3(4.55,2.624,0)
+		ziel.rotation.y = PI*0.5
+		ziel.visibility_range_end = 85
+		_aufbau.add_child(ziel)
 	_einspurig = Wagenmesh.ist_einspurig(modell)
 	if _einspurig:
 		_schraeg = Node3D.new()
@@ -266,6 +293,8 @@ func _baue_raeder() -> void:
 
 ## Raeder drehen und lenken, Aufbau nicken und neigen, Lampen schalten.
 func _bewege_teile(delta: float, raeder_sichtbar := true) -> void:
+	if _am_lenkrad!=null:
+		_am_lenkrad.visible = not am_strassenrand and not ist_ausgeschaltet()
 	var tempo := _geschwindigkeit.dot(_blick)
 	_drehung = fmod(_drehung + tempo / maxf(_rad_radius, 0.2) * delta, TAU)
 	if raeder_sichtbar:
@@ -785,7 +814,7 @@ func _physics_process(delta_ein: float) -> void:
 	# waere ein Treffer nur eine Farbe, kein Ereignis.
 	var soll := 0.1 if Time.get_ticks_msec() / 1000.0 < _stoerung_bis else 1.0
 	# Busse nehmen vor engen Kurven Tempo heraus, Räder verlieren bergauf Fahrt.
-	if modell in ["bus","fahrrad"] and weg.index>=0 and weg.index<weg.route.size():
+	if modell in ["bus","stadtbus","lkw","fahrrad"] and weg.index>=0 and weg.index<weg.route.size():
 		var voraus := weg.route[weg.index]-weg.ort
 		if modell=="fahrrad":
 			soll *= clampf(1.0-3.8*voraus.normalized().y,0.56,1.16)
@@ -818,6 +847,7 @@ func _physics_process(delta_ein: float) -> void:
 		var vor := weg.richtung > 0
 		spur = (spurversatz if vor else spurversatz_gegen)[weg.index]
 		rand = maxf(spur, (spurrand if vor else spurrand_gegen)[weg.index])
+	rand = maxf(0.0,rand-mehrbreite)
 	var ziel := minf(spur + (MAX_SEITVERSATZ if _bremse_objekt < 0.9 else 0.0), rand)
 	if modell == "fahrrad":
 		ziel = maxf(rand - 0.4, spur)   # Radfahrer am rechten Rand

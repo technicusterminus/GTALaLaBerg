@@ -20,6 +20,7 @@ static var _profil_daten = null
 ## die anderen kommen aus Tools/baue_auto_modelle.py (daten/auto_profil_<modell>.json,
 ## texturen/auto_<modell>_*).
 const MODELLE := ["klein", "limousine", "kombi", "bus", "sport", "renn", "super"]
+const Flotte := preload("res://scripts/lieferaufbau.gd")
 const RAD_BREITE := 0.24
 
 static var _rad_cache := {}
@@ -35,6 +36,12 @@ static func netz(lack: Color, instanziert := false, modell := "klein",
 	if _cache.has(schluessel):
 		return _cache[schluessel]
 	var profil := _profil(modell)
+	if Flotte.TYPEN.has(modell):
+		var karosse := Flotte.new().baue(modell,lack)
+		if mit_raedern:
+			_fernraeder(karosse,modell)
+		_cache[schluessel] = karosse
+		return karosse
 	if profil.get("einspurig", false):
 		var zwei := _zweirad(lack, instanziert, profil, modell, mit_raedern)
 		_cache[schluessel] = zwei
@@ -89,6 +96,8 @@ static func netz(lack: Color, instanziert := false, modell := "klein",
 static func _profil(modell := "klein") -> Dictionary:
 	if _profil_daten == null:
 		_profil_daten = {}
+	if Flotte.TYPEN.has(modell) and not _profil_daten.has(modell):
+		_profil_daten[modell] = Flotte.profil(modell)
 	if not _profil_daten.has(modell):
 		var pfad := "res://daten/auto_profil.json" if modell == "klein" \
 				else "res://daten/auto_profil_%s.json" % modell
@@ -102,7 +111,7 @@ static func _profil(modell := "klein") -> Dictionary:
 
 ## Gibt es dieses Modell (Profil vorhanden)?
 static func hat_modell(modell: String) -> bool:
-	return modell == "klein" or FileAccess.file_exists("res://daten/auto_profil_%s.json" % modell)
+	return Flotte.TYPEN.has(modell) or modell == "klein" or FileAccess.file_exists("res://daten/auto_profil_%s.json" % modell)
 
 
 ## Laenge und Breite des Modells in Metern (fuer Kollision und Abstaende).
@@ -113,7 +122,7 @@ static func masse(modell := "klein") -> Vector2:
 	var b := 0.0
 	for w in p["halbe_breite"]:
 		b = maxf(b, float(w))
-	return Vector2(float(p["laenge"]), minf(b * 2.0, 2.1))
+	return Vector2(float(p["laenge"]), b*2.0 if Flotte.TYPEN.has(modell) else minf(b * 2.0, 2.1))
 
 
 ## Radmitten im Netz (x vorwaerts, y oben, z rechts): vorn links, vorn rechts, hinten links,
@@ -187,11 +196,11 @@ static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	# Speichen: Sportler zehn schmale, sonst fuenf breite; vorn gewoelbt (Nabe steht vor).
 	var anzahl := 5
 	match modell:
-		"bus": anzahl = 8
-		"kombi": anzahl = 6
+		"bus", "stadtbus", "lkw": anzahl = 8
+		"kombi", "transporter": anzahl = 6
 		"limousine", "sport", "super", "renn": anzahl = 10
 	var breit_innen := 0.96 / float(anzahl)
-	var breit_aussen := (0.52 if modell != "bus" else 1.02) / float(anzahl)
+	var breit_aussen := (1.12 if modell in ["bus","lkw","stadtbus","transporter"] else 0.52) / float(anzahl)
 	for k in anzahl:
 		var w := TAU * float(k) / anzahl
 		if modell in ["limousine","super"]:
@@ -430,6 +439,8 @@ static func _radmaterial(modell: String) -> ShaderMaterial:
 
 
 static func _felgenfarbe(modell: String) -> Vector3:
+	if Flotte.TYPEN.has(modell):
+		return Vector3(0.47,0.49,0.51)
 	var tex := _textur(modell, "seite")
 	var p := _profil(modell)
 	if tex == null or p.is_empty():
@@ -519,7 +530,7 @@ static func parkferne(modell: String) -> ArrayMesh:
 	var key := "parkferne/" + modell
 	if not _cache.has(key):
 		var profil := _profil(modell)
-		if profil.is_empty() or ist_einspurig(modell):
+		if Flotte.TYPEN.has(modell) or profil.is_empty() or ist_einspurig(modell):
 			return netz(Color.WHITE, true, modell)
 		_cache[key] = _karosserie(Color.WHITE, true, profil, modell, true, true)
 	return _cache[key]
@@ -867,6 +878,83 @@ static func _kranz(st: SurfaceTool, lage: Transform3D) -> void:
 	st.set_smooth_group(-1)
 
 
+## Zusätzliche Geometrie nur bei aktiver Innenansicht aufbauen.
+static func fahrerplatz(modell: String) -> ArrayMesh:
+	var key := "fahrerplatz/"+modell
+	if _cache.has(key):
+		return _cache[key]
+	var d: Array = Flotte.TYPEN[modell]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	st.set_uv(Vector2.ZERO)
+	var halter := Vector3(d[7]-0.74,d[2]-0.145,0)
+	var ort := _armaturen(st,d[7],d[7]-1.64,d[6],d[6]-0.55,(d[1]+0.013)*0.9,halter)
+	var platz := ArrayMesh.new()
+	_anfuegen(platz,st,_radmaterial(modell))
+	platz.set_meta("spiegel",ort)
+	_cache[key]=platz
+	return platz
+
+
+static func _armaturen(st: SurfaceTool, x_vorn: float, x_hinten: float, gurt: float,
+		boden: float, b: float, halter: Vector3) -> Vector3:
+	var spiegel := Vector3(x_vorn-0.67,minf(halter.y-0.044,gurt+0.395),-0.027)
+	var spiegelfuss := spiegel+Vector3(0.014,0.028,0)
+	var arm := halter-spiegelfuss
+	_quader(st,Transform3D(Basis.looking_at(arm.normalized(),Vector3.UP),(halter+spiegelfuss)*0.5),Vector3(0.016,0.016,arm.length()),7)
+	_weich(st,Transform3D(Basis(),spiegel),Vector3(0.035,0.079,0.258),7,0.016)
+	_quader(st,Transform3D(Basis(),spiegel-Vector3.RIGHT*0.018),Vector3(0.006,0.061,0.236),9)
+	# Durchgehende Fussraumverkleidung bis zur Unterkante der Tueren.
+	for seite in [-1.0,1.0]:
+		var kante := Vector3((x_vorn+x_hinten)/2,boden+(gurt-boden)*0.25,seite*(b-0.024))
+		_quader(st,Transform3D(Basis(),kante),Vector3(x_vorn-x_hinten,(gurt-boden)*0.58,0.058),7)
+	var x_brett := x_vorn - 0.28
+	_weich(st, Transform3D(Basis(), Vector3(x_brett, gurt - 0.08, 0.0)),
+			Vector3(0.42, 0.20, b * 1.9), 7,0.075)
+	_quader(st, Transform3D(Basis(), Vector3(x_brett - 0.45, boden + 0.15, 0.0)),
+			Vector3(0.6, 0.22, 0.2), 7)
+	# Instrumentenhaube, eingefasstes Display, Duesen, Schaltknauf.
+	var front := x_brett-0.213
+	# Bodenanschluss der Mittelkonsole und durchgehende Tuerauflagen.
+	var sockel := maxf(0.12,gurt-boden-0.28)
+	_quader(st,Transform3D(Basis(),Vector3(front+0.016,boden+sockel*0.5,0.026)),Vector3(0.185,sockel,0.279),7)
+	for s in [-1.0,1.0]:
+		var auflage := Vector3(x_vorn-0.85,gurt-0.225,b*s*0.91)
+		_weich(st,Transform3D(Basis(),auflage),Vector3(0.615,0.075,0.124),7,0.035)
+		_quader(st,Transform3D(Basis(),auflage+Vector3(0.095,0.098,0.0)),Vector3(0.128,0.022,0.052),13)
+	var fahrer := -b*0.45
+	_weich(st,Transform3D(Basis(),Vector3(front+0.053,gurt+0.041,fahrer)),Vector3(0.15,0.104,0.39),7,0.045)
+	_weich(st,Transform3D(Basis(),Vector3(front+0.09,gurt-0.202,0)),Vector3(0.21,0.18,b*1.82),7,0.033)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.012,gurt-0.143,0)),Vector3(0.018,0.007,b*1.82),13)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.151,0)),Vector3(0.011,0.004,b*1.79),16)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.26,0.026)),Vector3(0.064,0.207,0.30),7)
+	for z: float in [fahrer-0.077,fahrer+0.077]:
+		_quader(st,Transform3D(Basis(),Vector3(front-0.023,gurt+0.018,z)),Vector3(0.012,0.108,0.119),10)
+		_anzeige(st,Vector3(front-0.031,gurt+0.018,z),Vector2(0.108,0.108),11)
+	_weich(st,Transform3D(Basis(),Vector3(front,gurt-0.056,0)),Vector3(0.05,0.205,0.304),7,0.018)
+	_anzeige(st,Vector3(front-0.029,gurt-0.056,0),Vector2(0.267,0.165),12)
+	for i in 5:
+		_quader(st,Transform3D(Basis(),Vector3(front-0.053,gurt-0.19,0.026+(i-2)*0.048)),Vector3(0.017,0.021,0.038),13)
+	for z: float in [-b*0.78,b*0.78,0.27]:
+		for k in 3:
+			_quader(st,Transform3D(Basis(),Vector3(front-0.004,gurt-0.046-k*0.021,z)),Vector3(0.016,0.008,0.119),13)
+	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.295,0)),Vector3(0.043,0.13,0.039),13)
+	_weich(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.37,0)),Vector3(0.076,0.057,0.068),7,0.026)
+	# Geschlossener Lenkradkranz mit drei Speichen und Lenksaeule.
+	var zentrum := Vector3(front-0.195,gurt-0.164,fahrer)
+	var schraeg := Basis(Vector3.BACK,0.29)
+	var lenker := Transform3D(schraeg,zentrum)
+	_kranz(st,lenker)
+	for w: float in [-0.17,PI+0.17,-PI/2]:
+		var speiche := lenker*Transform3D(Basis(Vector3.RIGHT,-w),Vector3(0,sin(w)*0.105,cos(w)*0.105))
+		_weich(st,speiche,Vector3(0.023,0.035,0.115),13,0.01)
+	_weich(st,lenker,Vector3(0.076,0.106,0.146),15,0.036)
+	_weich(st,lenker*Transform3D(Basis(),Vector3(-0.039,0,0)),Vector3(0.005,0.018,0.038),13,0.002)
+	_quader(st,Transform3D(Basis(),zentrum+Vector3(0.117,-0.051,0)),Vector3(0.234,0.058,0.056),7)
+	return spiegel
+
+
 static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe: Array,
 		dach: Array, gitter: Array) -> void:
 	# Polster, Instrumente und Spiegel sind unabhaengig von der Lackfarbe.
@@ -951,60 +1039,8 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			_quader(st,Transform3D(basis,(a+bogen)*0.5),Vector3(0.066,0.061,richtung.length()+0.028),8)
 	var dachrand: PackedVector3Array = innen_ring.call(dachstart)
 	var halter := dachrand[9]
-	var spiegel := Vector3(x_vorn-0.67,minf(halter.y-0.044,gurt+0.395),-0.027)
+	var spiegel := _armaturen(st,x_vorn,x_hinten,gurt,boden,b,halter)
 	netz.set_meta("spiegel",spiegel)
-	var spiegelfuss := spiegel+Vector3(0.014,0.028,0)
-	var arm := halter-spiegelfuss
-	_quader(st,Transform3D(Basis.looking_at(arm.normalized(),Vector3.UP),(halter+spiegelfuss)*0.5),Vector3(0.016,0.016,arm.length()),7)
-	_weich(st,Transform3D(Basis(),spiegel),Vector3(0.035,0.079,0.258),7,0.016)
-	_quader(st,Transform3D(Basis(),spiegel-Vector3.RIGHT*0.018),Vector3(0.006,0.061,0.236),9)
-	# Durchgehende Fussraumverkleidung bis zur Unterkante der Tueren.
-	for seite in [-1.0,1.0]:
-		var kante := Vector3((x_vorn+x_hinten)/2,boden+(gurt-boden)*0.25,seite*(b-0.024))
-		_quader(st,Transform3D(Basis(),kante),Vector3(x_vorn-x_hinten,(gurt-boden)*0.58,0.058),7)
-	var x_brett := x_vorn - 0.28
-	_weich(st, Transform3D(Basis(), Vector3(x_brett, gurt - 0.08, 0.0)),
-			Vector3(0.42, 0.20, b * 1.9), 7,0.075)
-	_quader(st, Transform3D(Basis(), Vector3(x_brett - 0.45, boden + 0.15, 0.0)),
-			Vector3(0.6, 0.22, 0.2), 7)
-	# Instrumentenhaube, eingefasstes Display, Duesen, Schaltknauf.
-	var front := x_brett-0.213
-	# Bodenanschluss der Mittelkonsole und durchgehende Tuerauflagen.
-	var sockel := maxf(0.12,gurt-boden-0.28)
-	_quader(st,Transform3D(Basis(),Vector3(front+0.016,boden+sockel*0.5,0.026)),Vector3(0.185,sockel,0.279),7)
-	for s in [-1.0,1.0]:
-		var auflage := Vector3(x_vorn-0.85,gurt-0.225,b*s*0.91)
-		_weich(st,Transform3D(Basis(),auflage),Vector3(0.615,0.075,0.124),7,0.035)
-		_quader(st,Transform3D(Basis(),auflage+Vector3(0.095,0.098,0.0)),Vector3(0.128,0.022,0.052),13)
-	var fahrer := -b*0.45
-	_weich(st,Transform3D(Basis(),Vector3(front+0.053,gurt+0.041,fahrer)),Vector3(0.15,0.104,0.39),7,0.045)
-	_weich(st,Transform3D(Basis(),Vector3(front+0.09,gurt-0.202,0)),Vector3(0.21,0.18,b*1.82),7,0.033)
-	_quader(st,Transform3D(Basis(),Vector3(front-0.012,gurt-0.143,0)),Vector3(0.018,0.007,b*1.82),13)
-	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.151,0)),Vector3(0.011,0.004,b*1.79),16)
-	_quader(st,Transform3D(Basis(),Vector3(front-0.017,gurt-0.26,0.026)),Vector3(0.064,0.207,0.30),7)
-	for z: float in [fahrer-0.077,fahrer+0.077]:
-		_quader(st,Transform3D(Basis(),Vector3(front-0.023,gurt+0.018,z)),Vector3(0.012,0.108,0.119),10)
-		_anzeige(st,Vector3(front-0.031,gurt+0.018,z),Vector2(0.108,0.108),11)
-	_weich(st,Transform3D(Basis(),Vector3(front,gurt-0.056,0)),Vector3(0.05,0.205,0.304),7,0.018)
-	_anzeige(st,Vector3(front-0.029,gurt-0.056,0),Vector2(0.267,0.165),12)
-	for i in 5:
-		_quader(st,Transform3D(Basis(),Vector3(front-0.053,gurt-0.19,0.026+(i-2)*0.048)),Vector3(0.017,0.021,0.038),13)
-	for z: float in [-b*0.78,b*0.78,0.27]:
-		for k in 3:
-			_quader(st,Transform3D(Basis(),Vector3(front-0.004,gurt-0.046-k*0.021,z)),Vector3(0.016,0.008,0.119),13)
-	_quader(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.295,0)),Vector3(0.043,0.13,0.039),13)
-	_weich(st,Transform3D(Basis(),Vector3(front-0.25,boden+0.37,0)),Vector3(0.076,0.057,0.068),7,0.026)
-	# Geschlossener Lenkradkranz mit drei Speichen und Lenksaeule.
-	var zentrum := Vector3(front-0.195,gurt-0.164,fahrer)
-	var schraeg := Basis(Vector3.BACK,0.29)
-	var lenker := Transform3D(schraeg,zentrum)
-	_kranz(st,lenker)
-	for w: float in [-0.17,PI+0.17,-PI/2]:
-		var speiche := lenker*Transform3D(Basis(Vector3.RIGHT,-w),Vector3(0,sin(w)*0.105,cos(w)*0.105))
-		_weich(st,speiche,Vector3(0.023,0.035,0.115),13,0.01)
-	_weich(st,lenker,Vector3(0.076,0.106,0.146),15,0.036)
-	_weich(st,lenker*Transform3D(Basis(),Vector3(-0.039,0,0)),Vector3(0.005,0.018,0.038),13,0.002)
-	_quader(st,Transform3D(Basis(),zentrum+Vector3(0.117,-0.051,0)),Vector3(0.234,0.058,0.056),7)
 	# Sitze: Hoehe nach dem Platz unter dem Dach ueber der Reihe (Kopfstuetzen sollen nicht
 	# durch eine schraege Heckscheibe stossen).
 	var dach_bei := func(x: float) -> float:
@@ -1054,6 +1090,9 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 ## Hat die Linienzeichnung (Texturen aus Tools/baue_auto_profil.py), liegt sie auf dem Lack.
 # Abstand zur Laengsachse und Hoehe der Projektoren in der Frontaufnahme.
 static func linsenort(modell: String) -> Vector2:
+	if Flotte.TYPEN.has(modell):
+		var d: Array = Flotte.TYPEN[modell]
+		return Vector2(d[1]-0.299,d[8])
 	match modell:
 		"klein": return Vector2(0.64,0.73)
 		"limousine": return Vector2(0.66,0.68)

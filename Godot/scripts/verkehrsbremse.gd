@@ -16,12 +16,13 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 	var ort := auto.position_jetzt()
 	var beste := ABSTAND_AUTO
 	auto.freier_rand = INF
-	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, ABSTAND_AUTO):
+	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, ABSTAND_AUTO+auto.mehrlaenge+2.5):
 		if a == auto or a.geparkt or a == ausser:
 			continue
 		var diff := a.position_jetzt() - ort
 		var dist := diff.length()
-		if dist > ABSTAND_AUTO or dist < 0.01:
+		var zusatz := auto.mehrlaenge+a.mehrlaenge
+		if dist > ABSTAND_AUTO+zusatz or dist < 0.01:
 			continue
 		if a.am_strassenrand and absf(diff.y)<1.8 and diff.dot(vor)>-4.8 and vor.dot(a.vorwaerts())>0.83:
 			var rechts := Vector3(-vor.z,0,vor.x)
@@ -29,11 +30,11 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 			if rand>1.5:
 				auto.freier_rand = minf(auto.freier_rand,maxf(0.0,rand-2.24))
 				if diff.dot(vor)>0 and absf(diff.dot(rechts))<2.08:
-					beste = minf(beste,dist-1.8)
+					beste = minf(beste,dist-zusatz-1.8)
 				continue
 		if diff.dot(vor) / dist < 0.5:
 			continue  # nicht voraus
-		beste = minf(beste, dist)
+		beste = minf(beste, dist-zusatz)
 	if beste >= ABSTAND_AUTO:
 		return 1.0
 	return clampf((beste - 2.6) / 6.4, 0.05, 1.0)

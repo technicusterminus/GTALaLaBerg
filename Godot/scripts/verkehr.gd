@@ -47,6 +47,7 @@ func _ready() -> void:
 		push_warning("daten/verkehr.json fehlt: python3 Tools/konvertiere_sektoren.py ausfuehren")
 		return
 	_lade_kreuzungen(d["kreuzungen"])
+	var breite_route := 0
 	for a: Dictionary in d["autos"]:
 		var route := _route(a["p"])
 		if route.size() < 2:
@@ -58,11 +59,14 @@ func _ready() -> void:
 		# Nebenstraßen übernehmen Radfahrer einen Teil der bisherigen Fahrten.
 		var breiten: Array = a.get("bp", [])
 		if not breiten.is_empty() and breiten.size()==route.size():
-			if float(breiten.min())>=5.6 and Wagenmesh.hat_modell("bus"):
-				auto.modell = "bus"
+			if float(breiten.min())>=5.6:
+				auto.modell = "lkw" if breite_route%3==1 else "stadtbus"
+				breite_route += 1
 				auto.tempo_ms = randf_range(26.0,33.0)/3.6
 			elif auto.modell=="bus" or (int(a.get("klasse",0))==2 and autos.size()%5==1):
 				auto.modell = "fahrrad" if Wagenmesh.hat_modell("fahrrad") else "klein"
+		if auto.modell=="klein" and autos.size()%2==0:
+			auto.modell="city"
 		auto.lack = LACKE[autos.size() % LACKE.size()]
 		if auto.modell in ["sport", "super", "renn", "motorrad"]:
 			auto.lack = SPORTLACKE[autos.size() % SPORTLACKE.size()]
