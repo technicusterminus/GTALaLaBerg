@@ -18,12 +18,18 @@ HALB, RAND = 0.475, 0.12        # halbe Fensterbreite, Mindestabstand der Fasche
 _PROBE = np.array([[a, b] for a in np.linspace(-1, 1, 5) for b in np.linspace(0, 1, 5)])
 
 
-def achse_an(x: float, z: float):
-    """Achsmass wie im Shader; None im Uebergang zwischen den beiden Rastern."""
+ALTSTADT_R = 330.0              # harte Rastergrenze im Shader
+
+
+def achse_an(x: float, z: float, x1=None, z1=None):
+    """Achsmass wie im Shader; None, wenn die Wand (x,z)-(x1,z1) ueber die Rastergrenze reicht."""
     if any(math.hypot(x - ex, z - ez) < r for ex, ez, r in EIGEN):
         return None
-    d = math.hypot(x - ALTSTADT[0], z - ALTSTADT[1])
-    return 2.4 if d < 285 else 2.7 if d > 375 else None
+    enden = [(x, z)] + ([(x1, z1)] if x1 is not None else [])
+    innen = {math.hypot(a - ALTSTADT[0], b - ALTSTADT[1]) < ALTSTADT_R for a, b in enden}
+    if len(innen) > 1:
+        return None
+    return 2.4 if innen.pop() else 2.7
 
 
 def raste_wand(pkt: np.ndarray, n: np.ndarray) -> tuple:
@@ -71,11 +77,15 @@ def teile_wand(pkt: np.ndarray, tris: list, boden_an, laden_bis=None):
     w = round(math.atan2(n[0], -n[2]) / SCHRITT) * SCHRITT
     t = np.array([math.cos(w), math.sin(w)])
     m = d.reshape(-1, 3).mean(axis=0)
-    achse = achse_an(m[0], m[2])
-    if achse is None or abs(n[1]) > 0.1 * np.linalg.norm(n):
+    if abs(n[1]) > 0.1 * np.linalg.norm(n):
         return None
     uy = np.stack([d[:, :, [0, 2]] @ t, d[:, :, 1]], axis=2)      # (k, 3, 2)
     lo, hi = uy.reshape(-1, 2).min(axis=0), uy.reshape(-1, 2).max(axis=0)
+    quer = m[[0, 2]] - t * (m[[0, 2]] @ t)
+    e0, e1 = quer + t * lo[0], quer + t * hi[0]
+    achse = achse_an(e0[0], e0[1], e1[0], e1[1])
+    if achse is None or achse_an(m[0], m[2]) is None:
+        return None
     i0, i1 = math.floor(lo[0] / achse), math.floor(hi[0] / achse)
     r0, r1 = math.floor((lo[1] - SOCKEL) / GESCHOSS), math.floor((hi[1] - SOCKEL) / GESCHOSS)
     blind = set()

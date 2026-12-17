@@ -275,8 +275,10 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			or mitte_xz.distance_to(Vector2(376.35,111.04)) < 7.0 \
 			or mitte_xz.distance_to(Vector2(398.7,108.2)) < 6.0:
 		return
-	# Im Uebergang zwischen Altstadt- und Vorstadtraster stimmt das Raster nicht sicher.
-	if absf(altstadt_d - ALTSTADT_R) < 45.0:
+	# Der Shader wechselt das Raster hart bei ALTSTADT_R: nur Waende, die darueber reichen, fallen aus.
+	var ende0: Vector2 = t * u0 + nn * ebene
+	var ende1: Vector2 = t * u1 + nn * ebene
+	if (ende0.distance_to(ALTSTADT_MITTE) < ALTSTADT_R) != (ende1.distance_to(ALTSTADT_MITTE) < ALTSTADT_R):
 		return
 	var altstadt := altstadt_d < ALTSTADT_R
 	var achse := 2.4 if altstadt else 2.7

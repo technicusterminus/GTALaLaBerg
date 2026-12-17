@@ -20,7 +20,7 @@ void fragment() {
 	if (art == 3 && abs(n.y) < 0.12) {
 		float winkel = round(atan(n.x, -n.z) / 0.0087266) * 0.0087266;
 		float u = dot(welt.xz, vec2(cos(winkel), sin(winkel)));
-		float achse = mix(2.4, 2.7, smoothstep(290.0,370.0,distance(welt.xz,vec2(110.0,-40.0))));
+		float achse = distance(welt.xz,vec2(110.0,-40.0)) < 330.0 ? 2.4 : 2.7;
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 fw = clamp(fwidth(zelle), vec2(0.002),vec2(0.45));
 		vec2 halb = wandart == 1 ? vec2(0.36,0.27) : vec2(0.475 / achse,0.24);

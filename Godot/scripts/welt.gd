@@ -642,6 +642,7 @@ const FOTOS := {
 	"mark_kathschule": [Vector2(-690, 1120), 42.0, Vector2(-744, 1069), 4.0],
 	"mark_bayertor": [Vector2(425, 125), 2.5, Vector2(376, 111), 14.0],
 	"mark_mutterturm": [Vector2(-395, -35), 3.0, Vector2(-440, -62), 10.0],
+	"mark_mutterturm_nah": [Vector2(-417, -72), 1.8, Vector2(-439.6, -62.5), 21.0],
 	"mark_pfarrkirche": [Vector2(-45, -110), 14.0, Vector2(7, -145), 16.0],
 	"mark_johannis": [Vector2(-75, -262), 22.0, Vector2(-40, -285), 6.0],
 	"mark_faerbertor": [Vector2(-200, -262), 20.0, Vector2(-171, -234), 6.0],

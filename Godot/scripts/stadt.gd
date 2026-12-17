@@ -808,6 +808,8 @@ func _baue_sektor(d: Dictionary) -> void:
 
 	if k in [Vector2i.ZERO, Vector2i(0,-1)]:
 		preload("res://scripts/bayertor.gd").new().baue(wurzel,k != Vector2i.ZERO)
+	elif k == Vector2i(-1,-1):
+		Mutterturm.baue(wurzel)
 
 	await _ladepause()
 	if not _aufbau.has(id):

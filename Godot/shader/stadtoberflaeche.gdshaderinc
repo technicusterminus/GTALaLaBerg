@@ -538,7 +538,9 @@ void fragment() {
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
 		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
-		float achse = mix(2.7, 2.4, altstadt);
+		// Harte Grenze bei ALTSTADT_R statt Mischzone: ein gemischtes Achsmass zerrt die
+		// Fenster und laesst sich in Tools/fensterfelder.py nicht nachrechnen.
+		float achse = distance(welt.xz, ALTSTADT_MITTE) < ALTSTADT_R ? 2.4 : 2.7;
 		vec2 zelle = vec2(u / achse, (welt.y - 0.4) / 3.25);
 		vec2 nr = floor(zelle);
 		vec2 f = fract(zelle);
