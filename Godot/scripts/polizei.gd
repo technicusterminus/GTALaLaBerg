@@ -34,6 +34,8 @@ var sperr_ort := Vector3.ZERO
 var einsatz_min_m := 250.0
 var einsatz_max_m := 450.0
 
+const KNOTENRASTER := 64.0
+var _knotenfelder := {}
 var _knoten := PackedVector3Array()
 var _kanten := PackedInt32Array()   ## Knotenpaare (a < b), ungerichtet und ohne Doppelte
 var _astar := AStar3D.new()
@@ -66,6 +68,10 @@ func _lade_netz() -> void:
 	var e: Array = d["e"]
 	for i in range(0, p.size() - 2, 3):
 		var pos := Vector3(p[i], p[i + 2], p[i + 1]) / 100.0
+		var feld := _knotenfeld(pos)
+		if not _knotenfelder.has(feld):
+			_knotenfelder[feld] = []
+		_knotenfelder[feld].append(_knoten.size())
 		_knoten.append(pos)
 		_astar.add_point(_knoten.size() - 1, pos)
 	var kanten := 0
@@ -228,7 +234,37 @@ func _jetzt() -> float:
 
 ## Naechster Knoten in der Ebene. Mit "vorwaerts" nur Knoten voraus: sonst dreht
 ## der Wagen bei jeder Neuplanung zu dem Knoten um, an dem er gerade vorbei ist.
+static func _knotenfeld(ort: Vector3) -> Vector2i:
+	return Vector2i(floori(ort.x/KNOTENRASTER),floori(ort.z/KNOTENRASTER))
+
+
 func _naechster_knoten(ort: Vector3, vorwaerts := Vector3.ZERO) -> int:
+	# Das Navi fragt beide Enden bei jeder Neuberechnung ab. Außerhalb
+	# der neun Felder kann kein Punkt näher als eine Feldbreite sein.
+	var mitte := _knotenfeld(ort)
+	var treffer := -1
+	var grenze := KNOTENRASTER*KNOTENRASTER
+	for x in range(-1,2):
+		for z in range(-1,2):
+			var feld := mitte+Vector2i(x,z)
+			if not _knotenfelder.has(feld):
+				continue
+			for i: int in _knotenfelder[feld]:
+				var d := _knoten[i]-ort
+				var d2 := d.x*d.x+d.z*d.z
+				if d2 > grenze or (d2 == grenze and i >= treffer):
+					continue
+				if vorwaerts != Vector3.ZERO and d2 > 25.0 and d.dot(vorwaerts)<0.0:
+					continue
+				grenze = d2
+				treffer = i
+	if treffer>=0:
+		return treffer
+	# Freies Gelände oder kein Kandidat in Fahrtrichtung.
+	return _knoten_gesamt(ort,vorwaerts)
+
+
+func _knoten_gesamt(ort: Vector3, vorwaerts: Vector3) -> int:
 	var beste := -1
 	var beste_d := INF
 	var filter := vorwaerts != Vector3.ZERO

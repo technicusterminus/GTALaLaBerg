@@ -9,9 +9,9 @@ signal sektor_bereit(id: String)
 const RADIUS := 2       ## Sektoren (Chebyshev) um den Fokus, die geladen werden
 # Die dicht bebauten Sektoren der West-Ost-Achse enthalten die teuersten
 # Kollisionsnetze und Fassaden. Beim ersten Stadtaufbau mit vorbereiten.
-# Nur diesen kompakten Block halten, das Umland streamt wie bisher.
+# Auch vorbereitete Bodenpakete und große Kollisionsnetze bleiben geladen.
 const STADTKERN := Rect2i(-3,-2,4,4)
-const ENTLADEN := 3     ## Weiter entfernte Sektoren werden freigegeben
+const ENTLADEN := 3.5   ## Abstand zur nächsten Blockkante in Sektorbreiten
 const SICHTWEITE := 1100.0   ## dahinter Dunst (welt.gd); wie GTA nur zeichnen, was man sieht
 const Gebaeudegruppe := preload("res://scripts/haeuserblock.gd")
 const SHADER := preload("res://shader/stadt.gdshader")
@@ -30,6 +30,8 @@ var gauben := 0   ## ... und Dachgauben
 var giebel_zahl := 0   ## ... und Barockgiebel
 
 var _kern := {}
+var _abbau: Array[String] = []
+var _abbau_ab := 0
 var _eintraege := {}    # Vector2i -> Verzeichniseintrag
 var _geladen := {}      # id -> Node3D
 var _in_arbeit := {}    # id -> true
@@ -104,7 +106,9 @@ func _ready() -> void:
 	for k: Vector2i in _eintraege:
 		# Besonders grosse Kollisionsnetze kosten beim Registrieren auch
 		# ausserhalb der Altstadt einen ganzen Frame oder mehr.
-		if STADTKERN.has_point(k) or int(_eintraege[k].kollision_ecken)>=190000:
+		# Vorbereitete Randblöcke wie den Stadtkern beim Start einsetzen.
+		# So registrieren sich ihre Kollisionsformen nicht während der Fahrt.
+		if STADTKERN.has_point(k) or _bodenbestand.has(_eintraege[k].id) or int(_eintraege[k].kollision_ecken)>=190000:
 			_kern[k] = true
 	_kopf_typ = _pruefe_schnellen_weg()
 	add_child(preload("res://scripts/regionalbahn.gd").new())
@@ -132,6 +136,18 @@ func _process(delta: float) -> void:
 			_veroeffentliche_sektor(daten)
 		else:
 			_baue_sektor(daten)
+	elif not _abbau.is_empty() and fokus != null and Time.get_ticks_msec() >= _abbau_ab:
+		# Ein Grenzübertritt kann eine ganze Reihe Sektoren ausmustern.
+		# Den Szenenbaum höchstens eines Sektors pro freiem Bild abbauen.
+		var id: String = _abbau.pop_back()
+		if _geladen.has(id):
+			var alt: Node3D = _geladen[id]
+			var position_jetzt := fokus.global_position
+			if _zu_weit(alt.get_meta("index"),Vector2(position_jetzt.x,position_jetzt.z)):
+				_geladen.erase(id)
+				alt.queue_free()
+				# Auch die verzögerte Freigabe im Renderer auslaufen lassen.
+				_abbau_ab = Time.get_ticks_msec() + 500
 
 
 func sektor_an(pos: Vector3) -> Vector2i:
@@ -162,7 +178,8 @@ func eintrag_fuer(pos: Vector3) -> Dictionary:
 func vormerken(wurzel: Node3D, sicht: float, auftrag: Callable) -> void:
 	var k: Vector2i = wurzel.get_meta(&"index")
 	var radius := sicht+130.0
-	if fokus==null or _entfernung_zum_sektor(k,Vector2(fokus.global_position.x,fokus.global_position.z))<=radius:
+	# Dauerhaft geladene Sektoren schon beim Aufbau ausstatten.
+	if _kern.has(k) or fokus==null or _entfernung_zum_sektor(k,Vector2(fokus.global_position.x,fokus.global_position.z))<=radius:
 		auftrag.call()
 		return
 	_ausstattung.append({"sektor":wurzel,"index":k,"radius":radius,"auftrag":auftrag})
@@ -236,13 +253,13 @@ func _aktualisiere() -> void:
 			var nah := _entfernung_zum_sektor(k,ort) < SICHTWEITE+200.0
 			if knoten.visible != nah:
 				knoten.visible = nah
-		if _zu_weit(k,mitte):
-			knoten.queue_free()
-			_geladen.erase(id)
+		if _zu_weit(k,ort) and not _abbau.has(id):
+			_abbau.append(id)
 
 
-func _zu_weit(k: Vector2i, mitte: Vector2i) -> bool:
-	return not _kern.has(k) and maxi(absi(k.x-mitte.x),absi(k.y-mitte.y)) > ENTLADEN
+func _zu_weit(k: Vector2i, ort: Vector2) -> bool:
+	# An Gitterecken sonst gleich zwei ganze Reihen auf einmal abbauen.
+	return not _kern.has(k) and _entfernung_zum_sektor(k,ort) > ENTLADEN*sektorgroesse
 
 
 func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
@@ -761,9 +778,9 @@ func _ladepause() -> void:
 func _baue_sektor(d: Dictionary) -> void:
 	var e: Dictionary = d["eintrag"]
 	var id: String = e["id"]
-	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
+	var standort := fokus.global_position if fokus != null else Vector3.ZERO
 	var k := Vector2i(int(e["index"][0]), int(e["index"][1]))
-	if fokus == null or _zu_weit(k,mitte):
+	if fokus == null or _zu_weit(k,Vector2(standort.x,standort.z)):
 		_in_arbeit.erase(id)
 		return  # Fokus ist inzwischen weitergezogen
 	var modell: PackedScene = d.strassenmodell
@@ -809,7 +826,7 @@ func _baue_sektor(d: Dictionary) -> void:
 	if k in [Vector2i.ZERO, Vector2i(0,-1)]:
 		preload("res://scripts/bayertor.gd").new().baue(wurzel,k != Vector2i.ZERO)
 	elif k == Vector2i(-1,-1):
-		Mutterturm.baue(wurzel)
+		preload("res://scripts/mutterturm.gd").baue(wurzel)
 
 	await _ladepause()
 	if not _aufbau.has(id):
@@ -1003,8 +1020,8 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 	_aufbau.erase(id)
 	_in_arbeit.erase(id)
 	var k: Vector2i = wurzel.get_meta("index")
-	var mitte := sektor_an(fokus.global_position) if fokus != null else Vector2i.ZERO
-	if fokus == null or _zu_weit(k,mitte):
+	var standort := fokus.global_position if fokus != null else Vector3.ZERO
+	if fokus == null or _zu_weit(k,Vector2(standort.x,standort.z)):
 		wurzel.free()
 		return
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
