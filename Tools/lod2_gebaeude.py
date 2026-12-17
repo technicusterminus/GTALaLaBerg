@@ -901,6 +901,13 @@ def _im_ring(ring, s, y) -> bool:
     return drin
 
 
+def _senkrecht_im_ring(ring, s):
+    """Unterste und oberste Wandkante bei s (Schnitt der Senkrechten mit dem Ring), sonst None."""
+    ys = [y0 + (y1 - y0) * (s - s0) / (s1 - s0)
+          for (s0, y0), (s1, y1) in zip(ring, np.roll(ring, -1, axis=0)) if (s0 > s) != (s1 > s)]
+    return (min(ys), max(ys)) if len(ys) >= 2 else None
+
+
 def _bogen(breite, unten, oben, schritte=8, spitz=False) -> list:
     """Rund- oder Spitzbogenoeffnung als (s, y), Mitte bei s = 0, gegen den Uhrzeigersinn."""
     r = breite / 2
@@ -1099,10 +1106,17 @@ def _kirchenfenster(lod, k, haus, gelaende, sektor, mitte, putz, lege, zaehler, 
         elif h >= 2.6 and laenge >= 3.0:
             breite = min(1.7, max(0.75, h * 0.14))
             zahl = max(1, int(laenge // max(3.2, breite * 2.7)))
+            # Obergaden ueber dem Seitenschiffdach: die Wand beginnt dort hoeher als an den Enden.
+            # Eine gemeinsame Fensterreihe je Wand, bezogen auf die meistvorkommende Unterkante.
+            kanten = [_senkrecht_im_ring(ring, laenge * (s_i + 0.5) / zahl) for s_i in range(zahl)]
+            u_s = max(unten, float(np.median([kk[0] for kk in kanten if kk] or [unten])))
+            h_s = traufe - u_s
             for s_i in range(zahl):
                 s = laenge * (s_i + 0.5) / zahl
+                if h_s < 2.6:
+                    continue
                 for y1 in (0.82, 0.70, 0.58):
-                    if setze(t, raus, a, ring, s, _bogen(breite, unten + max(h * 0.30, min(2.5, h * 0.45)), unten + h * y1, spitz=gotisch), 0.17,
+                    if setze(t, raus, a, ring, s, _bogen(breite, u_s + max(h_s * 0.30, min(2.5, h_s * 0.45)), u_s + h_s * y1, spitz=gotisch), 0.17,
                              "WandKirchenfenster", [0.15, 0.16, 0.16]):
                         zaehler["kirchenfenster"] = zaehler.get("kirchenfenster", 0) + 1
                         break
