@@ -275,6 +275,8 @@ func _am_platz(p: Vector3, saum := 0.0) -> bool:
 
 
 func _lokale_antwort(p: Passant) -> String:
+	if p.is_in_group("tagesweg"):
+		return p.call("antwort")
 	if p.is_in_group("wohnhof_nachbarn"):
 		var tipps := ["Zum REWE? Ich geh auch gleich noch einkaufen.", "Die Stockrosen am Gitter blühen heuer besonders schön.", "Grüß dich! Schön ruhig hier im Hof, gell?"]
 		if Wetter.nachtwert > 0.6:

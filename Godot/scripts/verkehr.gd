@@ -95,7 +95,7 @@ func _ready() -> void:
 		autos.append(auto)
 		add_child(auto)
 	for p: Dictionary in d["passanten"]:
-		_stelle_passant(_route(p["p"]))
+		_stelle_passant(_gehweg(p["p"]))
 	for weg: Array in PLATZWEGE:
 		var route := PackedVector3Array(weg)
 		for i in 3:
@@ -105,6 +105,17 @@ func _ready() -> void:
 		for i in 2:
 			_stelle_passant(gegenrichtung, i * 9.0 + 4.5)
 	_belebe_gehwege(d["passanten"])
+	const Alltag = preload("res://scripts/tagesweg.gd")
+	for nr in Alltag.ZIELE.size():
+		var index: int = Alltag.ZIELE[nr][1]
+		if index>=d["passanten"].size():
+			continue
+		var gast := Alltag.new()
+		if not gast.einrichten(nr,_gehweg(d["passanten"][index].p)):
+			gast.free()
+			continue
+		passanten.append(gast)
+		add_child(gast)
 	for a: Dictionary in d["ampeln"]:
 		var ampel := Ampel.new()
 		ampel.gruppe = int(a["gruppe"])
@@ -127,7 +138,24 @@ func _ready() -> void:
 		# Das Modell schaut nach +X; die Gier (Grad) dreht in Unreal +X Richtung +Y.
 		ampel.rotation.y = -deg_to_rad(float(a["gier"]))
 		ampeln.append(ampel)
-	_stelle_geparkte(d["geparkt"])
+	# Nur belegte Buchten aus beiden statischen Sichtstufen nehmen.
+	var besetzt := {}
+	const Tour = preload("res://scripts/besorgungen.gd")
+	for nr in Tour.HALTE.size():
+		var plan: Array = Tour.HALTE[nr]
+		if plan[0]>=d["autos"].size() or plan[0]>=autos.size():
+			continue
+		var wagen := Tour.new()
+		if not wagen.einrichten(autos[plan[0]],nr):
+			wagen.free()
+			continue
+		if plan[4]!=Vector2i.ZERO:
+			besetzt[plan[4]] = true
+		for k in wagen.kreuzungen:
+			Verkehrsauto.kreuzung_autos[k].append(wagen)
+		autos.append(wagen)
+		add_child(wagen)
+	_stelle_geparkte(d["geparkt"].filter(func(g): return not besetzt.has(Vector2i(g.x,g.y))))
 	if not autos.is_empty():
 		_start_auto = autos[0].weg.ort
 	print("LALABERG_VERKEHR autos=%d passanten=%d geparkt=%d ampeln=%d kreuzungen=%d"
@@ -142,7 +170,7 @@ func _belebe_gehwege(wege: Array) -> void:
 	for person in passanten:
 		belegt[Vector2i(floori(person.weg.ort.x/30.0),floori(person.weg.ort.z/30.0))] = true
 	for eintrag: Dictionary in wege:
-		var route := _route(eintrag.p)
+		var route := _gehweg(eintrag.p)
 		if route.size()<2:
 			continue
 		var meter := 0.0
@@ -242,6 +270,24 @@ func bewegung_knoten() -> float:
 
 
 ## Quelle: Zentimeter (x, y, z oben) in dreier-Gruppen -> Meter (x, z, y).
+# Katharinenstraße 25: Die erfasste Fußlinie liegt in der Lieferbucht.
+# Die beiden Nachbarpunkte auf den Gehsteig führen. Der mittlere Punkt
+# bleibt längs um gut einen Meter vom Weg des Paketboten getrennt.
+func _gehweg(zahlen: Array) -> PackedVector3Array:
+	var r := _route(zahlen)
+	for i in r.size():
+		var p := r[i]
+		if absf(p.x+415.56)>3.0 or absf(p.z-410.43)>6.0:
+			continue
+		var abstand := p.z-410.43
+		if absf(p.x+415.56+abstand*0.425)>0.18:
+			continue
+		r[i] += Vector3(2.26,0.06,0.96)
+		if absf(abstand)<0.1:
+			r[i] += Vector3(0.58,-0.019,-1.36)
+	return r
+
+
 func _route(zahlen: Array) -> PackedVector3Array:
 	var r := PackedVector3Array()
 	for i in range(0, zahlen.size() - 2, 3):
