@@ -345,6 +345,13 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			if not (_innen(fenster, Vector2(um, unten + 0.5)) and _innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
 				continue
+			# LoD2-Ladenfronten folgen dem Gelaende bis 2,85 m ueber dem
+			# Gehweg. Die Wand dahinter reicht bis unter die Strasse. Keine
+			# Wohnungsrahmen auf dem Glas oder mitten im Schaufenstersockel.
+			if altstadt and unten < y0 + 7.0:
+				var vorplatz := _boden(raum, welt.call(um, unten + 1.75, aussen * 0.65), unten - 1.0)
+				if not is_nan(vorplatz) and unten - 0.1 < vorplatz + 2.85:
+					continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
 			gesetzt += 1
 			if not breit:

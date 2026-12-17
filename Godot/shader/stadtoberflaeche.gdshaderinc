@@ -142,6 +142,9 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	}
 	float falzziegel = step(0.46+0.42*altstadt,deckung);
 	vec2 mass = mix(vec2(0.18,0.145),vec2(0.265,0.205),falzziegel);
+	// Schmale Doppelmulde, flacher Reformziegel oder kleine Biberschwanzdeckung.
+	float flachziegel = falzziegel*step(0.78,deckung);
+	mass *= mix(0.94,1.08,fract(deckung*4.7));
 	vec2 raster_dach = vec2(u,wp.y)/mass;
 	float reihe = raster_dach.y;
 	float rn = floor(reihe);
@@ -157,7 +160,10 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	float rippe = 1.0-smoothstep(0.025,0.15,abs(fs-0.22));
 	float mulde = 1.0-smoothstep(0.02,0.19,abs(fs-0.39));
 	schatten = mix(schatten,(0.83+0.14*smoothstep(0.0,0.20,fr))*(1.0+0.16*rippe-0.15*mulde),falzziegel);
-	vec3 z = ziegel * (0.78 + 0.34 * stein) * schatten * (0.68 + 0.32 * fuge);
+	schatten = mix(schatten,0.78+0.22*smoothstep(0.0,0.13,fr)+0.08*rippe,flachziegel);
+	// Unterschiedliche Brennfarben innerhalb einer Charge, kein Wechsel des Grundtons.
+	vec3 brandton = mix(vec3(0.92,0.83,0.76),vec3(1.06,1.12,1.14),stein);
+	vec3 z = ziegel * brandton * (0.88 + 0.14 * stein) * schatten * (0.68 + 0.32 * fuge);
 	float alt = rauschen(vec2(u, wp.y) * 0.3);
 	z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
 	z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
@@ -322,9 +328,25 @@ void fragment() {
 			// Verkleidung, Glaston und Profile je Gebaeude einheitlich. Alle vier Meter neu
 			// gewuerfelt ergab ein Schachbrett aus hellen und dunklen Platten.
 			float modul = hash21(floor(grundton.rg*255.0+0.5)+floor(grundton.b*255.0+0.5));
-			vec3 holzton = mix(vec3(0.31,0.21,0.13),vec3(0.11,0.16,0.17),step(0.5,modul));
-			float rippen = 0.89+0.11*cos(u*48.0)*(1.0-smoothstep(0.012,0.06,fwz.x));
+			vec3 holzton = mix(vec3(0.34,0.205,0.105),vec3(0.11,0.16,0.17),step(0.91,modul));
+			// Laerche mit wechselnden Brettern und feiner Maserung oder gefalztes Metall.
+			float brett = u / 0.145;
+			float nahprofil = 1.0-smoothstep(0.13,0.55,fwidth(brett));
+			float rippen = 0.93 + nahprofil*(0.095*cos(u*48.0)
+				+ 0.18*(streckenkorn(vec2(floor(brett),modul))-0.5)
+				+ 0.12*(wert(vec2(u*47.0,welt.y*1.6))-0.5));
 			paneel = mix(paneel,holzton*rippen,0.80*step(0.80,modul));
+			// Feine Schalungsabdruecke auf Sichtbeton, gebuerstete Faserzementplatten.
+			float struktur = wert(vec2(u,welt.y)* (modul<0.38 ? vec2(0.9,9.0) : vec2(7.0,1.5)));
+			paneel *= 1.0+(struktur-0.5)*0.15*(1.0-smoothstep(0.015,0.06,aa));
+			// Durchgehende Bruestungen und vertikale Lisenen gliedern lange Fensterbaender.
+			vec3 akzent = modul<0.25 ? vec3(0.21,0.31,0.29) :
+				(modul<0.52 ? vec3(0.44,0.20,0.104) : vec3(0.16,0.226,0.29));
+			float steg = abs(fract(zg.x*0.25+0.5)-0.5);
+			float lisene = 1.0-smoothstep(0.029,0.033+fwz.x*0.25,steg);
+			float schurz = smoothstep(0.048-fwz.y,0.056+fwz.y,fy)*(1.0-smoothstep(0.252-fwz.y,0.26+fwz.y,fy));
+			float gliederung = modul<0.52 ? schurz : max(lisene,schurz*0.45);
+			paneel = mix(paneel,akzent*(0.91+0.16*struktur),gliederung*0.75);
 			paneel *= 0.74+0.26*smoothstep(0.0,0.09,fract(fy-0.21));
 			// Mehrteilige Bürofenster mit verschieden tiefen Raffstores.
 			// Die Laibung schattet den oberen Glasrand und die Pfosten ab.
@@ -344,6 +366,9 @@ void fragment() {
 			vec3 wand = mix(paneel, scheibe, band);
 			vec3 alu = mix(vec3(0.14,0.16,0.17),vec3(0.55,0.54,0.49),smoothstep(0.35,0.61,modul));
 			wand = mix(wand, alu, clamp(pfosten * band + riegel, 0.0, 1.0));
+			float pfad = lisene*step(0.52,modul);
+			wand = mix(wand,akzent*(0.76+0.3*smoothstep(0.0,0.027,steg)),pfad);
+			band *= 1.0-pfad;
 			float zu_fein = smoothstep(0.18, 0.5, aa);
 			c = mix(wand, mix(paneel, vec3(0.16, 0.2, 0.24), 0.48), zu_fein);
 			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
@@ -481,7 +506,7 @@ void fragment() {
 			(ton < 0.42 ? vec3(0.39,0.52,0.47) :
 			(ton < 0.60 ? vec3(0.82,0.59,0.31) :
 			(ton < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
-		float individuell = (1.0-max(rathaus,turm))*mix(0.15,0.42,altstadt);
+		float individuell = (1.0-max(rathaus,turm))*mix(0.27,0.53,altstadt);
 		c = mix(c,kalk,individuell);
 		// Kalklasur, Scheibenputz und feiner Reibeputz. Die Aufnahme ist
 		// sehr hell (Mittelwert 236/255, Streuung nur 2.6/255).
@@ -489,14 +514,27 @@ void fragment() {
 		vec2 meter = vec2(u,welt.y);
 		float putz = rauschen(meter * 0.9);
 		float kalkwolke = rauschen(meter*0.235 + ton*17.0);
-		float korn = texture(detail_putz, meter * mix(0.85,0.38,grob)).r;
+		// Kellenstrich, senkrechter Kratzputz und ungerichtetes Kalkkorn.
+		// Ausrichtung und Massstab sind je Haus fest, auch an langen Waenden.
+		vec2 strich = grob<0.30 ? vec2(0.31,1.35) : (grob<0.57 ? vec2(1.15,0.36) : vec2(0.54));
+		float korn = texture(detail_putz, meter*strich + vec2(ton,1.0-ton)).r;
 		float relief = clamp((korn-0.925)*38.0,-2.5,2.5);
 		float nahe_wand = 1.0-smoothstep(14.0,58.0,abstand);
 		float tiefe = mix(0.024,0.064,grob)*nahe_wand;
 		vec2 gefaelle = vec2(dFdx(relief),dFdy(relief));
 		c *= 0.92 + 0.19*(putz-0.5) + 0.14*(kalkwolke-0.5) + relief*tiefe;
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
-		c *= 1.0 - 0.10 * smoothstep(0.55, 0.85, laeufe);
+		float handwerk = (1.0-max(turm,rathaus))*(1.0-smoothstep(54.0,135.0,abstand));
+		float alter = smoothstep(0.28,0.83,fract(ton*5.27));
+		float lasur = (kalkwolke-0.5)*0.28 + (putz-0.5)*0.16;
+		c *= 1.0 + handwerk*lasur*alter - mix(0.045,0.17,alter)*smoothstep(0.55,0.85,laeufe);
+		// Gezogener Fugenschnitt im Kalkputz vor den Fensterlaibungen.
+		float lage = welt.y / 0.405;
+		float breite = max(0.001,fwidth(lage));
+		float schnitt = abs(fract(lage+0.5)-0.5);
+		float kerbe = 1.0-smoothstep(0.009,0.025+breite*0.5,schnitt);
+		float stuckputz = handwerk*step(0.72,grob)*mix(0.42,1.0,altstadt);
+		c *= 1.0-0.29*kerbe*stuckputz*min(1.0,0.045/breite)*(1.0-smoothstep(0.25,0.65,breite));
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
 		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
@@ -774,8 +812,16 @@ void fragment() {
 #ifndef STADTBODEN
 	} else if (art == 7) {
 		// === Sockel: Naturstein in Quadern =======================================
-		float quader = step(0.04, fract(welt.y / 0.45)) * step(0.03, fract(u / 0.9 + 0.5 * floor(welt.y / 0.45)));
-		c = vec3(0.34, 0.32, 0.29) * (0.80 + 0.25 * rauschen(vec2(u, welt.y) * 2.0)) * (0.72 + 0.28 * quader);
+		vec2 block = vec2(u/0.9,welt.y/0.45);
+		vec2 pixel = max(fwidth(block),vec2(0.001));
+		block.x += 0.5*mod(floor(block.y),2.0);
+		vec2 kante = min(fract(block),1.0-fract(block));
+		vec2 stein = smoothstep(vec2(0.008,0.016)-pixel*0.5,vec2(0.008,0.016)+pixel*0.5,kante);
+		float nah = 1.0-smoothstep(0.2,0.68,max(pixel.x,pixel.y));
+		float sorte = streckenkorn(floor(block));
+		vec3 fels = mix(vec3(0.255,0.265,0.27),vec3(0.39,0.345,0.275),sorte);
+		float ader = rauschen(vec2(u*1.6,welt.y*7.0+u*0.83)+sorte);
+		c = mix(vec3(0.30,0.292,0.26),fels*(0.76+0.36*ader)*(0.65+0.35*stein.x*stein.y),nah);
 		rau = 0.9;
 	} else if (art == 8) {
 		// === Ladenzone: Schaufenster ============================================
@@ -788,13 +834,18 @@ void fragment() {
 		// Straßenseiten bekommen anhand der Wandebene eigene Varianten.
 		float ebene = round(dot(welt.xz,vec2(-t.y,t.x))*0.5);
 		vec2 adresse = vec2(floor(jn*0.5),ebene);
-		float hj = 0.86*hash21(adresse+7.0)+0.14*hash21(vec2(jn,ebene));
-		float lackwahl = hash21(adresse+47.0);
-		float bauart = hash21(adresse+23.0);
+		// Ein Sortiment pro Ladenpaar, leicht versetzte Ware je Auslage.
+		float handel = ladenzufall(adresse+7.0);
+		float hj = 0.90*handel+0.10*ladenzufall(vec2(jn,ebene));
+		float lackwahl = ladenzufall(adresse+47.0);
+		float bauart = ladenzufall(adresse+23.0);
 		float detailgrad = 1.0-smoothstep(34.0,76.0,abstand);
 		float feld_x = (fj-0.12)/0.88;
-		vec3 lack = lackwahl < 0.33 ? vec3(0.035,0.105,0.087) :
-			(lackwahl < 0.66 ? vec3(0.21,0.069,0.042) : vec3(0.047,0.091,0.151));
+		vec3 lack = handel<0.22 ? vec3(0.028,0.155,0.112) :
+			(handel<0.40 ? vec3(0.39,0.098,0.044) :
+			(handel<0.61 ? vec3(0.64,0.51,0.33) :
+			(handel<0.80 ? vec3(0.075,0.163,0.24) : vec3(0.226,0.045,0.072))));
+		lack *= 0.85+0.32*lackwahl;
 		float pfeiler = step(fj, 0.12);
 		float rahmen = step(0.12, fj) * (step(fj, 0.145) + step(0.975, fj));
 		float sprosse = step(abs(fj - 0.56), 0.007) * step(bauart, 0.32);
@@ -821,23 +872,44 @@ void fragment() {
 		float querholz = bauart<0.32 ? 0.69+0.16*bogen : (bauart<0.76 ? 0.84 : 0.70);
 		float licht = step(querholz,hoch)*step(hoch,0.94);
 		float stege = step(abs(fract(feld_x*(bauart<0.32 ? 8.0 : 4.0))-0.5),0.035)*licht*detailgrad;
-		float sockel = mix(0.12,0.29,lackwahl);
-		float holz = max(step(hoch,sockel),step(0.935,hoch));
+		float sockel = mix(0.075,0.21,lackwahl);
+		float kopf = bauart<0.32 ? 0.91 : 0.86;
+		float holz = max(step(hoch,sockel),step(kopf,hoch));
 		float stab = max(step(abs(hoch-querholz),0.017),stege);
 		// Stoffrollo hinter dem Glas, mit Bogenkante und Schatten auf der Auslage.
 		float stoff = 0.0;
 		if (bauart>=0.32 && bauart<0.68) {
-			float rand = 0.71+0.026*cos(feld_x*37.6991)-0.11*hj;
+			// Webkante und Rapport je Laden, nicht je Fensterscheibe.
+			float rapport = feld_x*6.283185*floor(4.0+4.0*lackwahl);
+			float rand = 0.71+0.026*cos(rapport)*step(0.43,bauart)-0.11*hj;
 			stoff = smoothstep(rand-0.005,rand+0.005,hoch)*step(hoch,querholz);
-			float streifen = mix(0.5,smoothstep(-0.08,0.08,cos(feld_x*37.6991)),detailgrad);
+			float streifen = mix(0.5,smoothstep(-0.08,0.08,cos(rapport)),detailgrad);
+			if (bauart<0.43) {
+				streifen = 0.13+0.78*(1.0-smoothstep(0.012,0.021,hoch-rand));
+			}
 			innen *= 0.71+0.29*smoothstep(0.0,0.09,rand-hoch);
 			innen = mix(innen,mix(lack*1.32,vec3(0.66,0.56,0.39),streifen),stoff);
 		}
+		// Emailliertes Kopfbrett mit goldener Zierlinie und Rautenmedaillon.
 		float gold = step(abs(hoch-sockel),0.007);
+		vec2 mitte = vec2((feld_x-0.5)*1.15,hoch-(kopf+1.0)*0.5);
+		float raute = abs(mitte.x)+abs(mitte.y);
+		float linie = max(abs(mitte.y)-0.004,0.071-abs(mitte.x));
+		float ornament = min(abs(raute-0.033)-0.004,max(linie,abs(mitte.x)-0.44));
+		float email = 1.0-smoothstep(-0.003,0.003+fwidth(hoch),ornament);
+		stab *= 1.0-holz;
 		rahmenfarbe = mix(lack,rahmenfarbe,0.21);
 		c = innen * (1.05 + 0.43*hj) + licht*vec3(0.067,0.086,0.102);
-		c = mix(c,lack*(0.84+0.16*cos(fj*25.1327)),holz);
-		c = mix(c,vec3(0.64,0.43,0.17),gold);
+		// Lackierte Bretter mit eingesetzten Kassetten und heller Innenfase.
+		float teilung = feld_x*(bauart<0.5 ? 3.0 : 5.0);
+		vec2 feld = abs(vec2(fract(teilung),hoch/sockel)-0.5);
+		float randfeld = max(feld.x-0.405,feld.y-0.345);
+		float aa_feld = max(0.01,max(fwidth(teilung),fwidth(hoch)/sockel)*0.6);
+		float falz = 1.0-smoothstep(0.015,0.035+aa_feld,abs(randfeld));
+		float fase = falz*min(1.0,0.042/aa_feld)*detailgrad;
+		float maserung = wert(vec2(u*36.0,welt.y*2.7))-0.5;
+		c = mix(c,lack*(0.91+0.21*maserung*detailgrad+fase*mix(-0.51,0.47,step(0.0,randfeld))),holz);
+		c = mix(c,vec3(0.77,0.54,0.235),max(gold,email*holz*detailgrad));
 		c = mix(c, rahmenfarbe, clamp(rahmen + sprosse + stab, 0.0, 1.0));
 		c = mix(c, pfeilerfarbe, pfeiler);
 		float glas = (1.0-pfeiler)*(1.0-holz)*(1.0-gold)*(1.0-clamp(rahmen+sprosse+stab,0.0,1.0));
@@ -898,8 +970,10 @@ void fragment() {
 		} else {
 			float ton = smoothstep(0.035, 0.09, satt);
 			vec3 ziegel = dachziegel(c * 0.95, u, welt, abstand, altstadt);
-			float falz = fract(u / 0.55);
-			float kante = smoothstep(0.0, 0.04, falz) * smoothstep(1.0, 0.93, falz);
+			float bahn = u / mix(0.43,0.68,hash21(floor(grundton.rg*255.0+0.5)));
+			float falz = fract(bahn);
+			float kante = smoothstep(0.0, 0.04, falz) * (1.0-smoothstep(0.93, 1.0, falz));
+			kante = mix(kante,0.945,smoothstep(0.08,0.42,fwidth(bahn)));
 			float nah = 1.0 - smoothstep(120.0, 360.0, abstand);
 			vec3 blech = c * mix(1.0, (0.80 + 0.20 * kante) * (0.94 + 0.10 * wert(vec2(u * 1.8, welt.y * 0.25))), nah);
 			c = mix(blech, ziegel, ton);

@@ -64,11 +64,38 @@ void ladenraum(vec2 fenster_uv, vec2 blickversatz, float sorte, float nachtantei
 		float griff = pfosten*smoothstep(0.30,0.33,regal.y)*(1.0-smoothstep(0.50,0.53,regal.y));
 		c=mix(c,vec3(0.50,0.51,0.48),griff);
 	}
+	// Die Galerie hat keine Warenregale. Zwei gerahmte Landschaftsdrucke
+	// haengen an der Rueckwand, davor steht eine niedrige Eichenkonsole.
+	if (sorte>=0.4 && sorte<0.62) {
+		vec2 kunst = vec2(fract(rueckwand.x*2.0),rueckwand.y);
+		vec2 delta = abs(kunst-vec2(0.5,0.54));
+		float distanz = max(delta.x*0.62,delta.y);
+		float weich = clamp(fwidth(distanz),0.004,0.045);
+		vec3 druck = mix(vec3(0.26,0.48,0.53),vec3(0.95,0.65,0.31),step(0.5,rueckwand.x));
+		float berg = abs(kunst.x-0.47)*0.34 + kunst.y;
+		druck = mix(druck,vec3(0.09,0.19,0.21),1.0-smoothstep(0.59,0.59+weich,berg));
+		druck = mix(druck,vec3(0.55,0.20,0.10),1.0-smoothstep(0.47,0.47+weich,kunst.y+kunst.x*0.06));
+		c = mix(vec3(0.065,0.043,0.027),vec3(0.65,0.56,0.43),smoothstep(0.21,0.21+weich,distanz));
+		c = mix(c,vec3(0.85,0.77,0.57),1.0-smoothstep(0.182,0.182+weich,distanz));
+		c = mix(c,druck,1.0-smoothstep(0.139,0.139+weich,distanz));
+		c = mix(c,vec3(0.26,0.13,0.061),tisch);
+	}
+	// Pendelleuchten ueber dem Verkaufstisch, mit sichtbarer Unterkante.
+	vec2 lampe = vec2(fract(regal.x*3.0)-0.5,regal.y-0.72);
+	float schirm = max(abs(lampe.x)*0.37+lampe.y*0.5-0.063,abs(lampe.y)-0.039);
+	float kabel = max(abs(lampe.x)-0.007,0.036-lampe.y);
+	float deckung = 1.0-smoothstep(0.0,0.009+aa*0.08,min(schirm,kabel));
+	float birne = (1.0-smoothstep(0.016,0.029,length(vec2(lampe.x*0.38,lampe.y+0.04))))*innen;
+	if (sorte<0.65) {
+		c = mix(c,vec3(0.20,0.105,0.046),deckung*innen);
+		c += vec3(1.0,0.74,0.36)*birne;
+		leiste += birne;
+	}
 	float frontal=inversesqrt(1.0+dot(blickversatz,blickversatz));
 	float reflex=0.18+0.42*pow(1.0-frontal,2.0);
 	vec3 spiegel=mix(vec3(0.092,0.14,0.126),vec3(0.34,0.43,0.48),smoothstep(-0.12,0.54,-blickversatz.y));
 	float sturz = smoothstep(0.69,1.0,fenster_uv.y);
-	ladenfarbe=mix(c*0.53,spiegel*0.68,reflex)*(1.0-0.20*sturz);
+	ladenfarbe=mix(c*0.82,spiegel*0.68,reflex)*(1.0-0.20*sturz);
 	ladenlicht=(c*vec3(0.94,0.78,0.56)*(0.055+0.43*nachtanteil)+leiste*vec3(0.72,0.67,0.49))
 		*(1.0-reflex);
 }

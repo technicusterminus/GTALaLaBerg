@@ -177,10 +177,16 @@ vec3 raumscheibe(vec2 feld, float variante, out vec3 licht) {
 
 // Massstab in Metern, unabhaengig von Geschosshoehe und Fensterteilung.
 float reibeputz(float sorte) {
-	vec2 p = vec2(welt.x+welt.z*0.83,welt.y+0.37*(welt.z-welt.x));
-	float koernung = wert(p*mix(16.0,37.0,sorte));
-	float sichtbar = 1.0-smoothstep(0.014,0.062,max(fwidth(p.x),fwidth(p.y)));
-	return 0.93 + 0.17*(wert(p*0.61)-0.5) + sichtbar*(koernung-0.5)*mix(0.14,0.32,sorte);
+	// Aufrechte Kratzspuren, waagerechter Kellenzug oder runder Scheibenputz.
+	vec2 p = vec2(welt.x+welt.z*0.83,welt.y);
+	vec2 mass = sorte<0.32 ? vec2(29.0,6.0) : (sorte<0.63 ? vec2(5.0,25.0) : vec2(18.0));
+	vec2 raster = p*mass;
+	float koernung = wert(raster);
+	vec2 pixel = fwidth(raster);
+	float sichtbar = 1.0-smoothstep(0.35,1.25,max(pixel.x,pixel.y));
+	float feld = wert(vec2(p.x+welt.z*0.45,p.y)*vec2(0.76,0.39)+sorte*13.0);
+	float lasur = mix(0.12,0.33,fract(sorte*4.3));
+	return 0.93 + lasur*(feld-0.5) + sichtbar*(koernung-0.5)*mix(0.14,0.32,sorte);
 }
 
 vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout float glanz, inout vec3 licht) {
@@ -199,7 +205,16 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	putz = mix(putz, vec3(0.56, 0.56, 0.51), moden * 0.75);
 	vec3 kalk = mix(vec3(0.65,0.455,0.296),vec3(0.68,0.64,0.54),smoothstep(0.0,0.52,haus));
 	kalk = mix(kalk,vec3(0.34,0.455,0.42),smoothstep(0.62,1.0,haus));
-	putz = mix(putz,kalk,0.74);
+	putz = mix(putz,kalk,0.86);
+	// Gerahmte Fensterachsen, farbige Bruestungen oder zurueckgesetzte Holzfelder.
+	float paar = abs(fract(uv.x*0.5)-0.5);
+	float zweier = 1.0-smoothstep(0.421-aa*0.5,0.421+aa*0.5,paar);
+	float achse = 1.0-smoothstep(bruestung+0.077-aa,bruestung+0.077+aa,abs(p.x));
+	float band = 1.0-smoothstep(0.39-aa,0.39+aa,abs(p.y));
+	vec3 deckton = haus<0.36 ? vec3(0.35,0.156,0.084) :
+		(haus<0.69 ? vec3(0.18,0.29,0.30) : vec3(0.77,0.70,0.53));
+	float feld = haus<0.36 ? achse : (haus<0.69 ? zweier*band : band);
+	putz=mix(putz,deckton,feld*(0.38+0.4*moden));
 	putz *= reibeputz(haus) * mix(0.93, 1.03, wert(welt.xz * 1.6 + welt.y * 1.7));
 	if (uv.y < 0.28) {
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
@@ -384,8 +399,9 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 lic
 vec3 ladenzone(vec2 uv, inout float rau, inout float glanz, inout vec3 raumlicht) {
 	float aa = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 0.6, 0.001, 0.105);
 	vec2 p = vec2(fract(uv.x) - 0.5, uv.y);
-	float ton = wert(welt.xz / 12.0);
-	vec3 holz = mix(vec3(0.12, 0.057, 0.036), vec3(0.066, 0.12, 0.093), ton);
+	float ton = ladenzufall(vec2(floor(uv.x*0.5),floor(welt.y-uv.y*2.30+0.5)));
+	vec3 holz = ton<0.34 ? vec3(0.24,0.071,0.045) :
+		(ton<0.64 ? vec3(0.48,0.32,0.16) : vec3(0.039,0.143,0.138));
 	vec3 leiste = mix(holz * 1.65, vec3(0.28, 0.21, 0.13), ton * 0.52);
 	float tuer = step(0.66, hash21(vec2(floor(uv.x), floor(welt.y - uv.y * 2.30 + 0.5))));
 	float basis = mix(0.42, 0.36, tuer);

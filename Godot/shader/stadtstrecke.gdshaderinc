@@ -30,14 +30,27 @@ vec3 deckschicht(vec3 grund,vec2 p) {
 	vec2 id = floor(m/raster);
 	vec2 zufall = vec2(streckenkorn(id),streckenkorn(id+19.17));
 	vec2 ort = mod(m,raster)-raster*0.5+(zufall-0.5)*vec2(2.5,1.1);
-	vec2 kante = abs(ort)-vec2(0.65,0.28)-zufall.yx*vec2(1.82,0.72);
-	float rand = max(kante.x,kante.y)+0.34*fein+0.26*alt;
+	// Schmale Leitungsnaht, ausgeschnittenes Feld oder rund ausgefahrene Stelle.
+	// Mit Abstand zum Zellenrand, damit die Reparatur nicht abgeschnitten wird.
+	float form = fract(zufall.x*5.37);
+	vec2 halb = mix(vec2(0.58,0.34),vec2(2.38,0.97),zufall.yx);
+	if (form<0.29) { halb = vec2(2.56,0.15+0.14*zufall.y); }
+	float radius = form>0.72 ? 0.78*halb.y : 0.04;
+	vec2 kante = abs(ort)-halb+radius;
+	float rand = length(max(kante,vec2(0.0)))+min(max(kante.x,kante.y),0.0)-radius;
+	rand += clamp(0.34*fein+0.26*alt,-0.16,0.16);
 	float aa = max(0.012,length(fwidth(p))*0.48);
 	float flicken = 1.0-smoothstep(-aa,aa,rand);
 	float naht = 1.0-smoothstep(0.0,0.04+aa,abs(rand));
 	float anteil = step(0.61,streckenkorn(id+3.7))*(1.0-smoothstep(0.14,0.55,aa));
 	float reparatur = anteil*((0.09+0.17*zufall.x)*flicken+0.31*naht*min(1.0,0.04/aa));
-	return grund * clamp(1.0+fein*1.57+alt*1.28,0.67,1.29)*(1.0-reparatur);
+	// Heller, sandiger Altbelag und kuehler, dichter Splitt. Der grosse
+	// Massstab laesst die Mischung ohne harte Sektorgrenzen wechseln.
+	float kies = smoothstep(0.32,0.54,texture(asphaltkorn,gedreht.yx/83.0).r);
+	vec3 bindung = mix(vec3(0.92,0.95,0.98),vec3(1.09,1.065,1.025),kies);
+	float splitt = fein*mix(1.14,2.05,kies)+alt*1.28;
+	return grund * mix(bindung,vec3(0.95,0.97,1.0),anteil*flicken)
+			* clamp(1.0+splitt,0.67,1.29)*(1.0-reparatur);
 }
 
 // Ablagerungen in der Rinne und einzelne trockene Blätter in Weltmetern.
