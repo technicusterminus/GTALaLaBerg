@@ -49,19 +49,44 @@ func stelle(sektor: Node3D) -> void:
 		if name.is_empty():
 			continue
 		var bogen := minf(4.4,breite-0.52)
-		_brett(Vector3(0,2.075,0.109),Vector3(bogen,0.40,0.17),ton)
+		var hell := name in ["Blumen","Teestube","Buchbinderei","Optik"]
+		var grund := "#f4e2bd" if hell else ton
+		if name in ["Galerie","Atelier","Lechgold"]:
+			bogen = minf(bogen,2.55)
+		_brett(Vector3(0,2.075,0.109),Vector3(bogen,0.40,0.17),grund)
+		for ende: float in [-1.0,1.0]:
+			_brett(Vector3(ende*(bogen*0.5-0.072),2.075,0.208),Vector3(0.044,0.35,0.031),ton if hell else "#cc9c55")
 		for y: float in [1.903,2.246]:
 			_brett(Vector3(0,y,0.204),Vector3(bogen-0.08,0.017,0.023),"#d4b780")
 		var titel := Label3D.new()
-		titel.text = name.to_upper()
+		titel.text = name if hell or name=="Kaffee & Kuchen" else name.to_upper()
 		titel.font_size = 72
 		titel.outline_size = 0
 		titel.pixel_size = minf(0.0034,(bogen-0.3)/(name.length()*57.0))
-		titel.modulate = Color("#fff2ce")
+		titel.modulate = Color(ton if hell else "#fff2ce")
 		titel.transform = front.translated_local(Vector3(0,2.078,0.217))
 		titel.visibility_range_end = 58
 		titel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gasse.add_child(titel)
+		# Doppelseitige Ausleger rechts neben der Markise. Unterkante über Kopfhöhe.
+		if name in ["Blumen","Buchbinderei","Optik","Teestube","Lechgold","Galerie"]:
+			var arm := breite*0.5-0.38
+			_brett(Vector3(arm,2.86,0.57),Vector3(0.044,0.051,1.14),"#383933")
+			for z: float in [0.46,0.98]:
+				_brett(Vector3(arm,2.77,z),Vector3(0.021,0.182,0.021),"#383933")
+			_brett(Vector3(arm,2.5,0.72),Vector3(0.073,0.388,0.79),"#c49b59")
+			_brett(Vector3(arm,2.5,0.72),Vector3(0.081,0.34,0.74),grund)
+			for seite: float in [-1.0,1.0]:
+				var zeichen := Label3D.new()
+				zeichen.text = "BUCH" if name=="Buchbinderei" else name.to_upper()
+				zeichen.font_size = 54
+				zeichen.pixel_size = minf(0.0031,0.65/(zeichen.text.length()*42.0))
+				zeichen.modulate = titel.modulate
+				zeichen.outline_size = 0
+				zeichen.double_sided = false
+				zeichen.transform = front*Transform3D(Basis(Vector3.UP,seite*PI*0.5),Vector3(arm+seite*0.046,2.5,0.72))
+				zeichen.visibility_range_end = 46
+				gasse.add_child(zeichen)
 		if i % 3 == 0 or name in ["Blumen","Teestube"]:
 			# Seitliche Stoffmarkise neben dem Schild, nur über dem Schaufenster.
 			var breite_stoff := minf(breite*0.36,2.65)

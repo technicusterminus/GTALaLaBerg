@@ -8,7 +8,7 @@ metadata/quellen = {
 "res://daten/sektoren/S_P0_P0.col": "d63e570232f8d343607980a6c7e2d1a2",
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
 "res://scripts/hauptplatz_daten.gd": "4ceebd3c16d9579a5b47247e70b394b2",
-"res://scripts/hauptplatz_fronten.gd": "5d274e3b6a047775114b7c29c265bd1a"
+"res://scripts/hauptplatz_fronten.gd": "9749fd19c52fa35ffd95f2a5cd807d85"
 }
 metadata/sektoren = {
 "platz": true

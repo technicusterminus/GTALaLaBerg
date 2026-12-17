@@ -11,6 +11,7 @@ var _modell_angefragt := false
 var stadt: Stadt
 var gesetzt := {}
 var schaufenster: Array[Dictionary] = []
+var bistrositze: Array[Dictionary] = []
 var sitzbaenke: Array[Transform3D] = []
 var _netze := {}
 var _fertig := false
@@ -154,7 +155,16 @@ func _ausstatten() -> void:
 				var s: Vector2 = e + richtung.rotated(winkel + i * 0.10) * 0.58
 				var sy := boden(s)
 				if not is_nan(sy):
-					_lage(lagen, "Stuhl", s, sy, t[1] + winkel)
+					var hinten := (s-e).normalized()
+					_lage(lagen, "Stuhl", s, sy, atan2(hinten.x,hinten.y))
+					# Nur die äußeren Tische haben einen freien Zugang vom Reihenende.
+					if _netze.has("Stuhl") and (i==0 or i==int(t[3])-1):
+						var zugang := s+richtung*(-0.62 if i==0 else 0.62)
+						var boden_y := boden(zugang)
+						if not is_nan(boden_y) and absf(boden_y-sy)<0.12:
+							bistrositze.append({"art":"Bistro","blick":Vector3(s.x,sy+0.035,s.y),
+								"zugang":Vector3(zugang.x,boden_y+0.035,zugang.y),
+								"richtung":Vector3(-hinten.x,0,-hinten.y)})
 			var tp := Vector3(e.x, y + 0.79, e.y)
 			tassen.append(Transform3D(Basis.IDENTITY,tp + Vector3(0.21,0.04,0.11)))
 			var dreh := Basis(Vector3.UP,i+0.17)*Basis.from_scale(Vector3(0.16,0.019,0.22))

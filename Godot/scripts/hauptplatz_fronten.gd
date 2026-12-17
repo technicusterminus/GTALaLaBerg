@@ -7,6 +7,7 @@ const RATHAUS_A := Vector2(-40.383, -21.144)
 const RATHAUS_B := Vector2(-40.586, -33.355)
 const HAUS151_A := Vector2(-40.614, -15.216)
 const HAUS151_B := Vector2(-40.380, -21.150)
+const TUER_Z := 0.39
 const STEIN := "#c6baa4"
 const ECRU := "#eee4cc"
 const GOLD := "#c29354"
@@ -153,6 +154,20 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 	var h := hoehe - 0.73
 	var bogen: bool = art in ["Eis", "Hotel", "Baeckerei", "Bank", "Konditorei"]
 	var tueren := felder - 1 if art in ["Buch", "Apotheke"] else floori(felder * 0.5)
+	# Die beiden Vitrinenflanken reichen bis zum Gehweg, nur die Tuer liegt hinten.
+	var mitte := (tueren - (felder - 1)*0.5)*feld
+	var halbe := (feld - 0.42)*0.5
+	var rand := b*0.5 - 0.08
+	var koerper := StaticBody3D.new()
+	koerper.name = "Ladenfront"
+	_haus.add_child(koerper)
+	for teil: Vector3 in [Vector3(-rand,mitte-halbe,0.85),Vector3(mitte-halbe,mitte+halbe,TUER_Z+0.04),Vector3(mitte+halbe,rand,0.85)]:
+		var form := BoxShape3D.new()
+		form.size = Vector3(teil.y-teil.x,hoehe-0.20,0.10)
+		var kollision := CollisionShape3D.new()
+		kollision.shape = form
+		kollision.position = Vector3((teil.x+teil.y)*0.5,form.size.y*0.5-0.02,teil.z-0.05)
+		koerper.add_child(kollision)
 	for i in felder:
 		var x := (float(i) - (felder - 1) * 0.5) * feld
 		var w := feld - 0.19
@@ -165,8 +180,19 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 	var schriftfarbe := ECRU if art != "Bank" else "#e8c187"
 	if art=="Buch":
 		_postkarten(-b*0.32)
-	_leiste(0, schild_y, text_b, 0.41, 0.49, holz)
-	_schrift(titel, Vector3(0, schild_y, 0.57), minf(0.0069, (text_b - 0.20) / maxf(1, titel.length()) / 40.0), schriftfarbe)
+	# Emaille mit Rand, vergoldete Holztafel oder erhabene Lettern auf Putz.
+	var email := art in ["Eis","Apotheke","Baeckerei","Metzgerei"]
+	var einzeln := art in ["Optik","Textil","Bank"]
+	var grund := ECRU if email else holz
+	if not einzeln:
+		_leiste(0,schild_y,text_b,0.40,0.505,grund)
+		for seite: float in [-1.0,1.0]:
+			_kasten(Vector3(0,schild_y+seite*0.177,0.575),Vector3(text_b-0.045,0.017,0.022),holz if email else GOLD)
+			_kasten(Vector3(seite*(text_b*0.5-0.047),schild_y,0.575),Vector3(0.018,0.36,0.024),holz if email else GOLD)
+	var groesse := minf(0.0068,(text_b-0.19)/maxf(1,titel.length())/43.0)
+	if einzeln:
+		_schrift(titel,Vector3(0.012,schild_y-0.015,0.39),groesse,SCHATTEN)
+	_schrift(titel,Vector3(0,schild_y,0.42 if einzeln else 0.595),groesse,holz if email else schriftfarbe)
 	if art in ["Cafe", "Eis", "Baeckerei", "Optik", "Metzgerei", "Textil"]:
 		var stoff: String = {"Cafe":"#51735c", "Eis":"#ba6950", "Baeckerei":"#b19060",
 				"Optik":"#5e7081", "Metzgerei":"#a88371", "Textil":"#776b74"}.get(art, holz)
@@ -321,15 +347,6 @@ func _wand(b: float, h: float, putz: String, unterkante := -0.61) -> void:
 
 
 func _ladenputz(b: float, erd: float, farbe: String) -> void:
-	var koerper := StaticBody3D.new()
-	koerper.name = "Ladenfront"
-	var form := BoxShape3D.new()
-	form.size = Vector3(b - 0.16, erd - 0.20, 0.10)
-	var kollision := CollisionShape3D.new()
-	kollision.shape = form
-	kollision.position = Vector3(0.0, form.size.y * 0.5 - 0.02, 0.80)
-	koerper.add_child(kollision)
-	_haus.add_child(koerper)
 	var putz := _putz(farbe)
 	_modell._quader(_haus, Vector3(0, erd * 0.5 - 0.28, 0.021),
 			Vector3(b - 0.015, erd + 0.56, 0.085), putz)
@@ -384,16 +401,16 @@ func _bogenform(x: float, w: float, h: float, bogen: float, unten: float) -> Pac
 
 func _vitrine(x: float, w: float, h: float, bogen: float, holz: String, rand: String,
 		art: String, i: int, tuer: bool) -> void:
-	const GLAS := 0.85
+	var glas_z := TUER_Z if tuer else 0.85
 	const RUECKWAND := 0.10
-	var mitte := (GLAS + RUECKWAND) * 0.5
+	var mitte := (glas_z + RUECKWAND) * 0.5
 	var licht := h - 0.24
 	var sokkel := 0.12 if tuer else 0.39
 	var oe := w - 0.23
 	var shop := Node3D.new()
 	shop.name = "Schaufenster_%d" % i if not tuer else "Ladeneingang_%d" % i
-	shop.position = Vector3(x, 0.0, GLAS)
-	shop.set_meta("tiefe", GLAS - RUECKWAND)
+	shop.position = Vector3(x, 0.0, glas_z)
+	shop.set_meta("tiefe", glas_z - RUECKWAND)
 	_haus.add_child(shop)
 	if not tuer:
 		schaufenster.append({"ort": shop.global_position, "vorne": _haus.global_basis.z, "art": art})
@@ -401,34 +418,56 @@ func _vitrine(x: float, w: float, h: float, bogen: float, holz: String, rand: St
 	var innen: String = {"Apotheke": "#b6b7a3", "Optik": "#a4aa9e", "Eis": "#e4c5a6",
 		"Buch": "#a39075", "Baeckerei": "#b29477", "Textil": "#ae9c94", "Cafe": "#ab936f",
 		"Metzgerei": "#b49a8c", "Konditorei": "#bb977b"}.get(art, "#b3a799")
-	_kasten(Vector3(x, licht * 0.5, RUECKWAND), Vector3(oe, licht, 0.05), innen)
-	_kasten(Vector3(x, sokkel - 0.04, mitte), Vector3(w, 0.09, GLAS - RUECKWAND), "#827261")
-	_kasten(Vector3(x, licht + 0.01, mitte), Vector3(w, 0.105, GLAS - RUECKWAND), innen)
+	_kasten(Vector3(x, licht * 0.5, RUECKWAND), Vector3(oe, licht, 0.05), "#3d4140" if tuer else innen)
+	_kasten(Vector3(x, sokkel - 0.04, mitte), Vector3(w, 0.09, glas_z - RUECKWAND), "#827261")
+	_kasten(Vector3(x, licht + 0.01, mitte), Vector3(w, 0.105, glas_z - RUECKWAND), innen)
 	for s: float in [-1.0, 1.0]:
 		_kasten(Vector3(x + s * (w * 0.5 - 0.052), licht * 0.5, mitte),
-				Vector3(0.105, licht, GLAS - RUECKWAND), rand)
-		_kasten(Vector3(x + s * (oe * 0.5 + 0.013), licht * 0.5, GLAS),
+				Vector3(0.105, licht, glas_z - RUECKWAND), rand)
+		_kasten(Vector3(x + s * (oe * 0.5 + 0.013), licht * 0.5, glas_z),
 				Vector3(0.066, licht, 0.095), holz)
-	_kasten(Vector3(x, sokkel, GLAS), Vector3(w, 0.085, 0.10), holz)
+	_kasten(Vector3(x, sokkel, glas_z), Vector3(w, 0.085, 0.10), holz)
 	if bogen > 0.0:
 		var aussen := _bogenform(x, w, h, bogen, sokkel)
 		var innenform := _bogenform(x, oe, licht, maxf(bogen - 0.04, 0.06), sokkel)
 		for j in range(2, aussen.size() - 1):
-			_viereck(Vector3(aussen[j].x, aussen[j].y, GLAS),
-					Vector3(aussen[j + 1].x, aussen[j + 1].y, GLAS),
-					Vector3(innenform[j + 1].x, innenform[j + 1].y, GLAS),
-					Vector3(innenform[j].x, innenform[j].y, GLAS), rand)
-		_polygon(innenform, GLAS - 0.012, _glas())
+			_viereck(Vector3(aussen[j].x, aussen[j].y, glas_z),
+					Vector3(aussen[j + 1].x, aussen[j + 1].y, glas_z),
+					Vector3(innenform[j + 1].x, innenform[j + 1].y, glas_z),
+					Vector3(innenform[j].x, innenform[j].y, glas_z), rand)
+		_polygon(innenform, glas_z - 0.012, _glas())
 	else:
-		_kasten(Vector3(x, licht + 0.075, GLAS), Vector3(w, 0.16, 0.10), holz)
+		_kasten(Vector3(x, licht + 0.075, glas_z), Vector3(w, 0.16, 0.10), holz)
 		_polygon(PackedVector2Array([Vector2(x - oe * 0.5, sokkel), Vector2(x + oe * 0.5, sokkel),
-				Vector2(x + oe * 0.5, licht), Vector2(x - oe * 0.5, licht)]), GLAS - 0.012, _glas())
+				Vector2(x + oe * 0.5, licht), Vector2(x - oe * 0.5, licht)]), glas_z - 0.012, _glas())
 	if oe > 1.25 or tuer:
-		_kasten(Vector3(x, (sokkel + licht) * 0.5, GLAS),
+		_kasten(Vector3(x, (sokkel + licht) * 0.5, glas_z),
 				Vector3(0.052, licht - sokkel, 0.065), holz)
 	if tuer:
-		_kasten(Vector3(x - 0.11, 1.00, GLAS + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
-		_kasten(Vector3(x + 0.11, 1.00, GLAS + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
+		# Steinlaibung und Eingangsnische mit Messingschwelle und Kokosmatte.
+		var tiefe := 0.85 - glas_z
+		var z := glas_z + tiefe*0.5
+		_kasten(Vector3(x,0.049,z),Vector3(w,0.116,tiefe),STEIN)
+		_kasten(Vector3(x,0.115,z),Vector3(oe*0.78,0.015,0.31),"#594535")
+		_kasten(Vector3(x,0.132,glas_z+0.065),Vector3(oe,0.018,0.035),GOLD)
+		_kasten(Vector3(x,licht+0.046,z),Vector3(w,0.10,tiefe),rand)
+		_kasten(Vector3(x,licht+0.14,0.79),Vector3(w,0.19,0.15),holz)
+		for seite: float in [-1.0,1.0]:
+			var pf := x+seite*(w*0.5-0.052)
+			_kasten(Vector3(pf,licht*0.5,z),Vector3(0.105,licht,tiefe),rand)
+			_kasten(Vector3(pf,licht*0.5,0.838),Vector3(0.134,licht,0.067),holz)
+			_kasten(Vector3(pf,0.18,0.84),Vector3(0.16,0.36,0.105),STEIN)
+		# Hinter dem Glas ein warmer Lichtstreifen und ein zweites, dunkleres Türblatt.
+		for seite: float in [-1.0,1.0]:
+			_kasten(Vector3(x+seite*oe*0.25,licht*0.49,0.15),Vector3(oe*0.43,licht*0.68,0.028),"#252e30")
+			_kasten(Vector3(x+seite*oe*0.25,licht*0.884,0.15),Vector3(oe*0.43,licht*0.096,0.027),"#c99863")
+		if oe>0.96:
+			_kasten(Vector3(x+oe*0.25,1.43,glas_z-0.019),Vector3(0.37,0.148,0.024),holz)
+			_schrift("Willkommen",Vector3(x+oe*0.25,1.43,glas_z+0.002),0.00103,ECRU)
+		_kasten(Vector3(x,0.27,glas_z+0.018),Vector3(oe,0.26,0.056),holz)
+		_kasten(Vector3(x,licht*0.81,glas_z+0.014),Vector3(oe,0.056,0.053),holz)
+		_kasten(Vector3(x - 0.11, 1.00, glas_z + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
+		_kasten(Vector3(x + 0.11, 1.00, glas_z + 0.044), Vector3(0.025, 0.24, 0.040), GOLD)
 	else:
 		_auslage(x, oe, licht, art, i)
 
@@ -679,10 +718,16 @@ func _tafel(pos: Vector3, art: String) -> void:
 func _nasenschild(x: float, y: float, art: String, farbe: String) -> void:
 	_stab(Vector3(x, y + 0.28, 0.41), Vector3(x, y + 0.28, 1.12), 0.054, "#413e36")
 	_stab(Vector3(x, y + 0.48, 0.43), Vector3(x, y + 0.29, 1.01), 0.036, "#413e36")
-	_kasten(Vector3(x, y - 0.02, 0.90), Vector3(0.068, 0.40, 0.44), farbe)
-	var schild := _schrift({"Buch":"B", "Apotheke":"A", "Konditorei":"C", "Hotel":"H"}.get(art, "·"),
-			Vector3(x + 0.041, y, 0.90), 0.0065, ECRU)
-	schild.rotation.y = PI * 0.5
+	var h := 0.55 if art=="Hotel" else 0.42
+	for z: float in [0.73,1.07]:
+		_stab(Vector3(x,y+0.28,z),Vector3(x,y+0.13,z),0.022,GOLD)
+	_kasten(Vector3(x,y-0.09,0.9),Vector3(0.069,h,0.49),GOLD)
+	_kasten(Vector3(x,y-0.09,0.9),Vector3(0.079,h-0.038,0.45),farbe)
+	for seite: float in [-1.0,1.0]:
+		var text: String = {"Hotel":"H","Buch":"BUCH","Konditorei":"Café","Apotheke":"A"}[art]
+		var schild := _schrift(text,Vector3(x+seite*0.045,y-0.09,0.9),0.007 if text.length()==1 else 0.0026,ECRU)
+		schild.rotation.y = seite*PI*0.5
+		schild.double_sided = false
 
 
 func _rohr(x: float, h: float) -> void:

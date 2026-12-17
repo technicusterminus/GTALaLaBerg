@@ -65,11 +65,12 @@ var _platz_ort := Vector3.ZERO
 var _platz_zugang := Vector3.ZERO
 var _platz_blick := Vector3.ZERO
 var _platz_bank := false
+var _sitzrichtung := Vector3.ZERO
 var _platz_bis := 0.0
 var _platz_dauer := 0.0
 
 
-func platzbesuch(id: int, zugang: Vector3, blick: Vector3, bank: bool, dauer: float) -> bool:
+func platzbesuch(id: int, zugang: Vector3, blick: Vector3, bank: bool, dauer: float, sitzrichtung := Vector3.ZERO) -> bool:
 	if not ist_gespraechsbereit() or platzphase != Platzphase.WEG or bank and not kann_bank_nutzen():
 		return false
 	platzstation = id
@@ -77,6 +78,7 @@ func platzbesuch(id: int, zugang: Vector3, blick: Vector3, bank: bool, dauer: fl
 	_platz_zugang = zugang
 	_platz_blick = blick
 	_platz_bank = bank
+	_sitzrichtung = sitzrichtung
 	_platz_dauer = dauer
 	platzphase = Platzphase.HIN
 	return true
@@ -104,6 +106,8 @@ func _platzbewegung(delta: float, jetzt: float) -> bool:
 	var blick := richtung
 	if platzphase == Platzphase.HALT:
 		blick = _platz_zugang - _platz_blick if _platz_bank else _platz_blick - global_position
+		if _platz_bank and not _sitzrichtung.is_zero_approx():
+			blick = _sitzrichtung
 		if not _platz_bank and im_gespraech():
 			blick = _gespraechspartner.global_position - global_position
 	elif platzphase == Platzphase.RUECK and _platz_bank:

@@ -16,8 +16,22 @@ const WEGE := [
 	[Vector2(19.1, -31.8), Vector2(25.2, -27.0), Vector2(30.6, -22.3), Vector2(38.3, -19.4)],
 	[Vector2(-26.4, 4.6), Vector2(-25.5, -4.8), Vector2(-25.3, -9.5), Vector2(-23.6, -14.1)],
 	[Vector2(-23.3, -13.8), Vector2(-22.5, -10.7), Vector2(-21.8, -7.1), Vector2(-22.1, -3.4)],
+	# Bummel direkt vor der Westzeile, den Nordgeschäften und am südlichen Ausgang.
+	[Vector2(-38.0, -43.8), Vector2(-38.1, -35.5), Vector2(-37.7, -24.5), Vector2(-37.8, -13.6)],
+	[Vector2(-37.1, -11.8), Vector2(-38.2, -5.2), Vector2(-38.8, 9.6), Vector2(-39.1, 17.0)],
+	[Vector2(-39.9, 32.0), Vector2(-39.2, 21.8), Vector2(-38.1, 12.0)],
+	[Vector2(-23.8, -53.8), Vector2(-17.9, -51.1), Vector2(-12.3, -47.8), Vector2(-4.9, -45.2)],
+	[Vector2(24.1, -33.4), Vector2(14.3, -37.1), Vector2(6.0, -41.7), Vector2(-1.6, -44.5)],
+	[Vector2(18.3, -1.9), Vector2(12.1, 2.0), Vector2(5.3, 8.3), Vector2(-1.8, 15.1)],
+	[Vector2(-16.9, 42.8), Vector2(-12.3, 30.8), Vector2(-6.9, 22.8), Vector2(-1.2, 16.5)],
+	[Vector2(-37.6, -23.1), Vector2(-36.5, -32.7), Vector2(-37.0, -42.0)],
 ]
 const THEMEN := {
+	"Bistro": [
+		["Magst du die andere Hälfte?", "Gern. Ich hol noch eine zweite Gabel."],
+		["Hast du schon bestellt?", "Ja, zwei Cappuccino und ein Wasser."],
+		["Bleiben wir noch kurz sitzen?", "Bis die Sonne hinterm Rathaus verschwindet."],
+	],
 	"Westen": [
 		["Brauchst du noch was vom REWE?", "Nur Milch. Ich hol uns beim Bäcker Brezen."],
 		["Fährst du mit dem Rad runter?", "Ja, wir treffen uns am Inselbad."],
@@ -29,6 +43,8 @@ const THEMEN := {
 		["Gehen wir unten am Fluss entlang?", "Gern, da ist jetzt Schatten."],
 	],
 	"Berg": [
+		["Hast du die Aquarelle im Fenster gesehen?", "Ja, das mit dem Wehr gefällt mir."],
+		["Nehmen wir den Tee für Oma mit?", "Den mit der Zitronenmelisse, bitte."],
 		["Noch bis zum Bayertor?", "Ja, oben machen wir kurz Pause."],
 		["Ich hab das Rad unten stehen lassen.", "Den Berg würd ich auch nicht rauffahren."],
 	],
@@ -78,6 +94,7 @@ var laeden: Laeden
 var fokus: Node3D
 var _hinweis := Label3D.new()
 var _gestellt := false
+var _berg_bereit := false
 var _takt := 0.0
 var _ruhe := 0.0
 var _dialogvorrat := {}
@@ -109,6 +126,9 @@ func _physics_process(delta: float) -> void:
 	if _takt > 0.0:
 		return
 	_takt = 0.32
+	if not _berg_bereit and platz._wurzel != null and kamera.global_position.distance_squared_to(Vector3(102,20,18)) < 156.0**2:
+		_berg_bereit = true
+		_bergwege()
 	if not _am_platz(kamera.global_position, 28.0):
 		var leute := _wohnnachbarn()
 		if _ruhe<=0.0:
@@ -127,14 +147,15 @@ func _physics_process(delta: float) -> void:
 		_stelle_gassenbesucher()
 		_stationen_planen()
 	var nahe := _nahe_passanten(kamera.global_position, 38.0)
-	if _naechster_besuch <= 0.0:
-		_naechster_besuch = 1.45
-		_platzbesuche(nahe)
-	_zeige_ansprechziel(nahe)
+	# Ein Gespräch beginnt vor dem nächsten Abstecher zur Auslage.
 	if _ruhe <= 0.0:
-		_ruhe = 2.1
+		_ruhe = 0.95
 		if _paar(nahe):
 			_ruhe = 5.7
+	if _naechster_besuch <= 0.0:
+		_naechster_besuch = 0.94
+		_platzbesuche(nahe)
+	_zeige_ansprechziel(nahe)
 
 
 func _wohnnachbarn() -> Array[Passant]:
@@ -214,7 +235,7 @@ func _paar(nahe: Array[Passant]) -> bool:
 			var d := b.global_position - a.global_position
 			if absf(d.y) > 0.66 or d.length_squared() < 1.15 or d.length_squared() > 2.52 ** 2:
 				continue
-			if a.platzstation < 0 and b.platzstation < 0 and a.weg.blick.dot(b.weg.blick) > 0.78 and a.begleitung != b:
+			if a.platzstation < 0 and b.platzstation < 0 and a.weg.blick.dot(b.weg.blick) > 0.78 and a.begleitung != b and b.begleitung != a:
 				continue
 			if not _in_sicht(a, b):
 				continue
@@ -263,15 +284,25 @@ func _lokale_antwort(p: Passant) -> String:
 	if p.is_in_group("stadtspaziergang") and not _am_platz(p.global_position):
 		if Wetter.nachtwert>0.6:
 			return "Guten Abend! Noch unterwegs?"
+		if p.global_position.x>80.0:
+			return "Ich hol den fertig gerahmten Druck aus der Galerie." if p.farbe%2==0 else "Nach dem Anstieg gönne ich mir ein Stück Kuchen."
 		if p.global_position.x< -900:
 			return "Grüß dich! Ich muss noch schnell zum Einkaufen."
 		return "Servus! Ich geh noch eine Runde am Lech."
 	var station := _stationsthema(p)
 	var ort := p.global_position
+	if station == "Bistro":
+		return "Die Plätze im Schatten sind heute besonders gefragt!"
 	if station == "Bank":
 		return "Servus. Ich ruhe mich kurz aus. Von hier sieht man fast den ganzen Hauptplatz."
 	if station == "Auslage":
-		return "Ich schau mir gerade die Auslage an. Die haben hier öfter etwas Neues."
+		var beruf: String = _stationen[p.platzstation]["art"]
+		return {"Buch":"Das ist der Band mit den alten Ansichten vom Lech!",
+			"Eis":"Heute gibt’s Pistazie. Magst du auch eine Kugel?",
+			"Optik":"Was meinst du, die runde oder die eckige Brille?",
+			"Baeckerei":"Die Brezen kommen gerade frisch aus dem Ofen.",
+			"Cafe":"Wartest du auch auf einen Tisch in der Sonne?",
+			"Konditorei":"Die Himbeertorte ist ja schon fast weg."}.get(beruf,"Ich schau mir gerade die neue Auslage an.")
 	var tipps := [
 		"Die Tourist-Information findest du unten im Rathaus, unter den großen Bögen.",
 		"Das ist der Marienbrunnen. Am Brunnenrand trifft man sich hier.",
@@ -289,6 +320,8 @@ func _lokale_antwort(p: Passant) -> String:
 func _stationsthema(p: Passant) -> String:
 	if p.platzstation < 0 or p.platzstation >= _stationen.size():
 		return ""
+	if _stationen[p.platzstation]["art"]=="Bistro":
+		return "Bistro"
 	return "Bank" if _stationen[p.platzstation]["art"] == "Bankplatz" else "Auslage"
 
 
@@ -321,6 +354,7 @@ func _stationen_planen() -> void:
 		if not is_nan(y):
 			zugang.y = y + 0.035
 			_stationen.append({"zugang": zugang, "blick": scheibe + Vector3.UP * 1.27, "art": fenster["art"]})
+	_stationen.append_array(platz.bistrositze)
 	for bank: Transform3D in platz.sitzbaenke:
 		for seitlich: float in [-0.40, 0.40]:
 			var sitz := bank * Vector3(seitlich, 0.035, 0.0)
@@ -336,7 +370,7 @@ func _platzbesuche(nahe: Array[Passant]) -> void:
 	for kind: Node in get_children():
 		if kind is Passant and kind.platzstation >= 0:
 			belegt[kind.platzstation] = true
-	if belegt.size() >= 5:
+	if belegt.size() >= 8:
 		return
 	var uhr := Time.get_ticks_msec() / 1000.0
 	for p in nahe:
@@ -352,20 +386,25 @@ func _platzbesuche(nahe: Array[Passant]) -> void:
 				continue
 			var station := _stationen[i]
 			var ziel: Vector3 = station["zugang"]
-			var bank: bool = station["art"] == "Bankplatz"
+			var bank: bool = station["art"] in ["Bankplatz","Bistro"]
 			if absf(ziel.y - ort.y) > 1.0 or bank and not p.kann_bank_nutzen():
 				continue
 			var strecke := ort.distance_squared_to(ziel)
 			var gewicht := strecke * (0.57 if bank and p.farbe % 3 != 2 else 1.0)
+			if station["art"]=="Bistro":
+				# Keine Abkürzung durch den Tisch zum gegenüberliegenden Stuhl.
+				if (ort-ziel).dot(station["richtung"])>0.28:
+					continue
+				gewicht *= 0.35
 			if strecke < 6.2 ** 2 and gewicht < kleinster and _station_erreichbar(ort, ziel, p):
 				naechste = i
 				kleinster = gewicht
 		if naechste < 0:
 			continue
 		var ziel := _stationen[naechste]
-		var bank: bool = ziel["art"] == "Bankplatz"
+		var bank: bool = ziel["art"] in ["Bankplatz","Bistro"]
 		var dauer := 13.0 + p.farbe % 8 if bank else 4.0 + p.farbe % 5
-		if p.platzbesuch(naechste, ziel["zugang"], ziel["blick"], bank, dauer):
+		if p.platzbesuch(naechste, ziel["zugang"], ziel["blick"], bank, dauer, ziel.get("richtung",Vector3.ZERO)):
 			p.set_meta("letzte_platzstation", naechste)
 			p.set_meta("naechster_platzbesuch", uhr + dauer + 19.0 + p.farbe % 16)
 			return
@@ -407,3 +446,52 @@ func _stelle_gassenbesucher() -> void:
 		passant.weg.setze(route, false)
 		passant.weg.bewege(float(i % 4) * 1.25)
 		add_child(passant)
+		if i in [12,15,17]:
+			# Zu zweit bummeln. Die Begleitung wartet nach einer Schaufensterpause.
+			var freund := Passant.new()
+			freund.name = "Begleitung%02d" % i
+			freund.farbe = 172+i
+			freund.tempo_ms = passant.tempo_ms
+			freund.halt_am_ziel = passant.halt_am_ziel
+			freund.weg.setze(route,false)
+			freund.weg.bewege(float(i%4)*1.25)
+			passant.weg.bewege(1.45)
+			freund.begleitung = passant
+			add_child(freund)
+
+# Zwei Gehlinien an der Alten Bergstraße. Höhen an der Steigung eng abtasten,
+# damit die Füße auch zwischen den Ladenstufen auf dem Straßenbelag bleiben.
+func _bergwege() -> void:
+	var achse := [Vector2(90.5,6.9),Vector2(96.6,12.3),Vector2(102.2,18.5),
+		Vector2(109.5,24.9),Vector2(116.9,30.1),Vector2(125.0,36.1)]
+	var raum := get_world_3d().direct_space_state
+	for seite in [-1.0,1.0]:
+		var route := PackedVector3Array()
+		for k in range(1,achse.size()):
+			var a: Vector2 = achse[k-1]
+			var b: Vector2 = achse[k]
+			for j in 6:
+				var punkt := a.lerp(b,float(j)/6.0)+Vector2(-0.68,0.73)*float(seite)*1.68
+				var oben := Vector3(punkt.x,28.0,punkt.y)
+				var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(oben,oben-Vector3.UP*16.0,1))
+				if hit.is_empty() or hit.normal.y<0.72 or (not route.is_empty() and absf(hit.position.y-route[-1].y)>0.7):
+					break
+				route.append(hit.position+Vector3.UP*0.035)
+			if route.size()<k*6:
+				break
+		if route.size()<10:
+			continue
+		for j in 3:
+			var gast := Passant.new()
+			gast.name = "BergGast%d" % (j+3 if seite>0 else j)
+			gast.farbe = 152+j+(3 if seite>0 else 0)
+			gast.tempo_ms = 0.93+0.13*j
+			gast.halt_am_ziel = Vector2(3.0,7.5)
+			var pfad := route.duplicate()
+			if j==1:
+				pfad.reverse()
+			gast.weg.setze(pfad,false)
+			for schritt in (2+j*3 if j!=1 else 5):
+				gast.weg.bewege(2.6)
+			gast.add_to_group("stadtspaziergang")
+			add_child(gast)
