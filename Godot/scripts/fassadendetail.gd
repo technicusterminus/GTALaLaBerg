@@ -306,6 +306,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	# An den Wohnzeilen und entlang der Stadtstrecke sind die Fenster breiter (Maske im
 	# Shader); Klapplaeden laegen dort auf dem Glas.
 	var breit := _breite_fenster(mitte_xz)
+	var wohnzeile := _von_wohnzeile(mitte_xz)
 	var laeden := not altstadt and haus > 0.5 and not breit
 	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
 	# dem Laden - nicht jedes Haus hat alles.
@@ -395,7 +396,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			# Hinter der Balkonbruestung: Balkontuer, keine Fensterbank.
 			if balkone.has(i) and unten >= float(balkone[i]) - 0.01:
 				continue
-			var halb := 1.025 if laeden else (0.78 if breit else 0.616)
+			# Je Fensterfeld wie im Shader: am Rand der Strecke stehen beide Arten in einer Wand.
+			var feld_breit := wohnzeile or _breites_feld(t * um + nn * ebene)
+			var halb := 1.025 if laeden else (0.78 if feld_breit else 0.616)
 			if not (_innen(fenster, Vector2(um, unten + 0.5)) and _innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
 				continue
@@ -417,14 +420,14 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 						continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
 			gesetzt += 1
-			if not breit:
+			if not feld_breit:
 				var sockel := Transform3D(basis,welt.call(um,unten,0.0))
 				if not laeden:
 					_lege(lagen,"fasche_alt" if altstadt else "fasche",sockel)
 				# Keine Kaesten im Erdgeschoss oder vor Tueren und Balkonen.
 				if n>n0 and _hash(Vector2(um,unten+ebene)) < (0.27 if altstadt else 0.16):
 					_lege(lagen,"blumen",sockel)
-			if verdachung and not breit and _innen(tri, Vector2(um, oben + 0.47)) \
+			if verdachung and not feld_breit and _innen(tri, Vector2(um, oben + 0.47)) \
 					and _innen(tri,Vector2(um-0.68,oben+0.27)) and _innen(tri,Vector2(um+0.68,oben+0.27)):
 				_lege(lagen, bekroenung, Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
 			if laeden:
@@ -643,6 +646,16 @@ func _breite_fenster(punkt: Vector2) -> bool:
 			if Rect2i(Vector2i.ZERO, _maske.get_size()).has_point(p) and roundi(_maske.get_pixelv(p).b * 255.0 / 40.0) > 0:
 				return true
 	return false
+
+
+## Wie hauspunkt in stadtoberflaeche.gdshaderinc, abgefragt in der Mitte des Fensterfelds.
+func _breites_feld(punkt: Vector2) -> bool:
+	if _maske == null:
+		_breite_fenster(punkt)
+	if _maske == null:
+		return false
+	var p := Vector2i((punkt + Vector2(1500.0, 64.0)).floor())
+	return Rect2i(Vector2i.ZERO, _maske.get_size()).has_point(p) and roundi(_maske.get_pixelv(p).b * 255.0 / 40.0) > 0
 
 
 ## Liegt die Wand auf einer Wohnzeile von Codex (wohnzeilen.gd)? Dann baut sie ihre

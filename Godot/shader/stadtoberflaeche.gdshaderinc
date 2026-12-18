@@ -204,6 +204,7 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, in
 }
 
 #include "res://shader/katharinenvorstadt.gdshaderinc"
+#include "res://shader/fassadentiefe.gdshaderinc"
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -273,8 +274,17 @@ void fragment() {
 	}
 	float spek = 0.2 + 0.6 * glanz;
 	vec3 leuchten = vec3(0.0);
+	float hoehe = 0.0;   // Relief in Metern (fassadentiefe.gdshaderinc)
+	float sicht = tiefensicht(abstand);
 	int wohnung = 0;
-	ivec2 hauspunkt = ivec2(floor(welt.xz+vec2(1500.0,64.0)));
+	// Gelesen wird die Maske in der Mitte des Fensterfelds: am Rand der Strecke wechselte die
+	// Hausart sonst mitten im Fenster. fassadendetail.gd fragt dieselbe Stelle ab.
+	vec2 feldmitte = welt.xz;
+	if (art==3 && wandart==0) {
+		float feldbreite = distance(welt.xz, ALTSTADT_MITTE) < ALTSTADT_R ? 2.4 : 2.7;
+		feldmitte += t*((floor(u/feldbreite)+0.5)*feldbreite-u);
+	}
+	ivec2 hauspunkt = ivec2(floor(feldmitte+vec2(1500.0,64.0)));
 	if (art==3 && (wandart==0 || wandart==1) && abs(wn.y)<0.12 &&
 			all(greaterThanEqual(hauspunkt,ivec2(0))) && all(lessThan(hauspunkt,textureSize(streckenmaske,0)))) {
 		wohnung = int(round(texelFetch(streckenmaske,hauspunkt,0).b*255.0/40.0));
@@ -574,7 +584,6 @@ void fragment() {
 		float relief = clamp((korn-0.925)*38.0,-2.5,2.5);
 		float nahe_wand = 1.0-smoothstep(14.0,58.0,abstand);
 		float tiefe = mix(0.024,0.064,grob)*nahe_wand;
-		vec2 gefaelle = vec2(dFdx(relief),dFdy(relief));
 		c *= 0.92 + 0.19*(putz-0.5) + 0.14*(kalkwolke-0.5) + relief*tiefe;
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
 		float handwerk = (1.0-max(turm,rathaus))*(1.0-smoothstep(54.0,135.0,abstand));
@@ -588,6 +597,10 @@ void fragment() {
 		float kerbe = 1.0-smoothstep(0.009,0.025+breite*0.5,schnitt);
 		float stuckputz = handwerk*step(0.72,grob)*mix(0.42,1.0,altstadt);
 		c *= 1.0-0.29*kerbe*stuckputz*min(1.0,0.045/breite)*(1.0-smoothstep(0.25,0.65,breite));
+		// Putzkorn, von Hand abgezogene Flaeche und Fugenschnitt als Relief.
+		float putzhoehe = relief*mix(0.0008,0.0024,grob) + putz*mix(0.004,0.014,altstadt)*alter - 0.009*stuckputz
+				*(1.0-smoothstep(0.006,0.03+breite*2.2,schnitt))*(1.0-smoothstep(0.10,0.30,breite));
+		putzschaden(meter, ton, alter*altstadt*(1.0-max(turm,rathaus)), fwidth(u)+fwidth(welt.y), sicht, c, putzhoehe);
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
 		// Buergerhaeuser), 2,7 m draussen. Fenster 0,95 x 1,55 m.
@@ -699,9 +712,15 @@ void fragment() {
 		float spur = (1.0-smoothstep(0.018,0.115+aa.x*achse,tropfen))*step(0.0,unter_bank)
 				*(1.0-smoothstep(0.0,0.28+0.55*laeufe,unter_bank));
 		wand *= 1.0 - 0.13 * regen - 0.22*spur*nahe_wand - 0.29*kante*stuckanteil;
-		// Ableitungen liegen im Bildraum. Scheiben und Profile bleiben glatt.
-		vec3 versatz_putz = vec3(gefaelle,0.0)*tiefe*(1.0-max(oeffnung,fasche));
-		n = normalize(n - versatz_putz + n*dot(n,versatz_putz));
+		// Flanken des Reliefs mindestens drei Bildpunkte breit: die Ableitung laeuft ueber Paare
+		// von Bildpunkten, schmalere Kanten zerfielen in Striche.
+		vec2 flanke = aa*3.0+vec2(0.012/achse,0.012/3.25);
+		float h_fasche = kasten(f,fa-fasche_d,fb+fasche_d,flanke);
+		float h_band = kasten(f,vec2(-1.0,0.065),vec2(2.0,0.10),vec2(1.0,flanke.y));
+		float h_sturz = kasten(f,vec2(fa.x-0.087,fb.y+0.028),vec2(fb.x+0.087,fb.y+0.066),flanke);
+		float h_grob = 1.0-smoothstep(0.02,0.06,max(aa.x,aa.y));
+		hoehe = (1.0-oeffnung)*(putzhoehe*(1.0-0.75*fasche) + h_grob*(0.022*h_fasche*(1.0-turm)
+				+ stuckanteil*(0.030*h_band+0.045*h_sturz)));
 		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
 		// Schmale Natursteinrahmen, helle Kalkfaschen oder getönter Reibeputz.
@@ -727,6 +746,9 @@ void fragment() {
 				vec3 grund = mix(kalkstein,c*0.72,innen*(1.0-reliefband));
 				grund *= 1.0-0.22*step(0.106,feld.y)*innen;
 				wand = mix(wand,grund,detailgrad*aussen*(hausart<0.52 ? 0.88 : 0.0));
+				float h_aussen = kasten(feld,vec2(-1.0,-0.19),vec2(breite_feld,0.19),weich*3.0+0.01);
+				float h_innen = kasten(feld,vec2(-1.0,-0.142),vec2(breite_feld-0.052,0.142),weich*3.0+0.01);
+				hoehe += (hausart<0.52 ? h_grob : 0.0)*(0.020*h_aussen-0.016*h_innen*(1.0-reliefband));
 			} else if (wohnung>0 || ton>0.57) {
 				// Wohnzeilen: schmale Laerchenbretter oder farbige Keramikfelder.
 				float schirm = kasten(feld,vec2(-1.0,-0.31),vec2(bx*achse+0.108,0.231),weich);
@@ -738,6 +760,9 @@ void fragment() {
 				vec3 keramik = mix(vec3(0.128,0.245,0.235),vec3(0.37,0.141,0.075),step(0.8,ton));
 				vec3 tafel = (wohnung==2 || hausart<0.46) ? holz : keramik*(0.91+putz*0.17);
 				wand = mix(wand,tafel,schirm*detailgrad*0.84);
+				float h_schirm = kasten(feld,vec2(-1.0,-0.31),vec2(bx*achse+0.108,0.231),weich*3.0+0.01);
+				float h_latte = (1.0-smoothstep(0.02,0.08+weich.x*9.0,spalt))*(1.0-smoothstep(0.012,0.03,weich.x));
+				hoehe += h_grob*h_schirm*(0.018-((wohnung==2 || hausart<0.46) ? 0.012*h_latte : 0.0));
 			}
 		}
 		// Weisse Rahmen, Pfosten, Kaempfer.
@@ -828,6 +853,7 @@ void fragment() {
 			uhr = mix(uhr, vec3(0.80, 0.60, 0.20), clamp(stunden + zeiger1 + zeiger2, 0.0, 1.0));
 			turmfarbe = mix(turmfarbe, uhr, blatt);
 			c = mix(c, turmfarbe, turm);
+			hoehe = mix(hoehe, 0.007*binder*lager*detail*(1.0-blatt)+0.004*patina, turm);
 			rau = mix(rau, mix(0.85, 0.4, blatt), turm);
 			spek = mix(spek, 0.3, turm);
 		}
@@ -921,6 +947,12 @@ void fragment() {
 		float ader = rauschen(vec2(u*1.6,welt.y*7.0+u*0.83)+sorte);
 		c = mix(vec3(0.30,0.292,0.26),fels*(0.76+0.36*ader)*(0.65+0.35*stein.x*stein.y),nah);
 		rau = 0.9;
+		if (sicht>0.0) {
+			hoehe = steinhoehe(kante,vec2(u,welt.y),sorte,ader)*nah;
+			// Moos und Schmutz sitzen in den Fugen, abgestossene Kanten sind heller.
+			float tal = 1.0-smoothstep(0.0,0.12,min(kante.x*2.0,kante.y));
+			c = mix(c,vec3(0.105,0.112,0.072),0.42*tal*smoothstep(0.42,0.75,rauschen(vec2(u,welt.y)*1.3))*nah*sicht);
+		}
 	} else if (art == 8) {
 		// === Ladenzone: Schaufenster ============================================
 		// Je Joch 3,4 m: ein Pfeiler im Hausputz, dann das Schaufenster mit
@@ -1035,6 +1067,15 @@ void fragment() {
 		pfeilerfarbe *= 0.68+0.32*nut;
 		pfeilerfarbe *= 1.0-0.28*step(abs(hoch-0.831),0.014);
 		c = mix(c, pfeilerfarbe, pfeiler);
+		// Rahmen, Kopfbrett, Kaempfer und Kassetten als Relief mit weichen Flanken.
+		vec2 hw = vec2(fwidth(u)/3.0,fwidth(hoch))*3.0+vec2(0.004,0.005);
+		float h_rand = max(1.0-smoothstep(0.028,0.028+hw.x,feld_x),smoothstep(0.972-hw.x,0.972,feld_x));
+		float h_holz = max(1.0-smoothstep(sockel,sockel+hw.y,hoch),smoothstep(kopf-hw.y,kopf,hoch));
+		float h_quer = 1.0-smoothstep(0.012,0.02+hw.y,abs(hoch-querholz));
+		float h_kassette = (1.0-smoothstep(-0.07-aa_feld*2.0,0.0,randfeld))*(1.0-smoothstep(sockel*0.93,sockel,hoch));
+		float h_pfeiler = smoothstep(0.0,0.012+hw.x,fj)*(1.0-smoothstep(0.108-hw.x,0.12,fj));
+		hoehe = pfeiler>0.5 ? 0.045*h_pfeiler : max(0.030*h_rand,max(0.022*h_holz,0.018*h_quer))
+				-0.013*h_kassette+0.0012*maserung*holz;
 		float glas = (1.0-pfeiler)*(1.0-holz)*(1.0-gold)*(1.0-clamp(rahmen+sprosse+stab,0.0,1.0));
 		rau = mix(0.85, 0.12, glas);
 		spek = mix(0.3, 0.5, glas);
@@ -1243,6 +1284,9 @@ void fragment() {
 	if (!(deckung && reliefart==3 && (art==4 || grundton.r-grundton.b>0.075)) && !(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
 		belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	}
+#ifndef STADTBODEN
+	n = tiefennormale(n, dFdx(VERTEX), dFdy(VERTEX), dFdx(hoehe), dFdy(hoehe), sicht);
+#endif
 	NORMAL = n;
 }
 #endif
