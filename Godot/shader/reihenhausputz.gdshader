@@ -7,6 +7,8 @@ varying vec2 meter;
 varying float wandfuss;
 
 void vertex() {
+	// Exakt dieselbe Projektion in Tiefen- und Farbpass erzwingen.
+	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX,1.0));
 	vec3 p = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	vec3 laengs = normalize(MODEL_MATRIX[0].xyz);
 	meter = vec2(dot(p,laengs),p.y);
@@ -26,11 +28,14 @@ void fragment() {
 	float tiefe = mix(0.025,0.067,koernigkeit * 0.5)*(1.0-smoothstep(12.0,42.0,length(VERTEX)));
 	float relief = clamp((korn-0.897)*38.0,-2.5,2.5);
 	float trocken = 0.93 + relief*tiefe + clamp((kalk-0.925)*3.1+(wolke-0.897)*4.0,-0.15,0.15);
-	vec3 da = vec3(dFdx(relief),dFdy(relief),0.0)*tiefe;
-	NORMAL = normalize(NORMAL - da + NORMAL*dot(da,NORMAL));
+	// Die Schalen sind nur wenige Zentimeter tief. Die Lichtnormale bleibt
+	// unabhaengig von den Bildschirmableitungen der Putzkoernung.
+	float spritzer = texture(putz,meter*vec2(0.81,0.39)).b;
+	float sockel = 1.0-smoothstep(0.13,0.19,wandfuss+0.06*(spritzer-0.8));
 	SPECULAR = 0.21;
 	float saum = (1.0-smoothstep(0.32,0.73+0.12*kalk,wandfuss))*mix(0.45,1.0,wolke);
 	vec3 mineral = mix(anstrich.rgb,anstrich.rgb*vec3(0.80,0.77,0.68),saum*(0.55+0.22*koernigkeit));
-	ALBEDO = mineral * trocken * (1.0-0.10*naesse);
+	mineral = mix(mineral,vec3(0.32,0.29,0.25),sockel);
+	ALBEDO = mineral * clamp(trocken,0.68,1.18) * (1.0-0.10*naesse);
 	ROUGHNESS = mix(0.84,0.97,koernigkeit*0.5) - 0.10*naesse;
 }

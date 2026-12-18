@@ -64,7 +64,13 @@ void fragment() {
 	float schulter = max(0.0,ausrichtung.y);
 	float saeule = rauschen(ort*vec3(1.9,0.8,1.9));
 	ALBEDO = laub * mix(0.68,1.02,0.38*schulter+0.62*saeule);
-	if (liguster) {
+	if (!liguster) {
+		// Blattbuendel streuen Licht auch an den senkrechten Schnittseiten.
+		// Die bereits berechneten Laubwerte brechen die harten Profilkanten.
+		vec3 blattlage = vec3(0.34*(zweig-0.5),0.56+0.28*(blatt-0.5),0.24*(saeule-0.5));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*blattlage);
+		ALBEDO *= mix(vec3(0.81,0.91,0.76),vec3(1.11,1.02,0.85),zweig);
+	} else {
 		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.0,0.37,0.0));
 		ALBEDO *= mix(vec3(0.74,0.84,0.72),vec3(1.12,1.08,0.87),UV.y);
 	}

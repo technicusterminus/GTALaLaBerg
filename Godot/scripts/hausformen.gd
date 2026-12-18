@@ -108,3 +108,29 @@ func schleppgaube(breit: bool) -> ArrayMesh:
 	_teil(Vector3(0,1.25,-0.914),Vector3(b+0.19,0.104,2.26),ZINK,Basis(Vector3.RIGHT,0.113))
 	_teil(Vector3(0,1.088,0.214),Vector3(b+0.20,0.068,0.075),ZINK.darkened(0.3))
 	return _fertig()
+
+
+# Anbauteile vor der Torhaut des Wohnhofs, Ursprung an der Torachse.
+func hoftor(stil: int) -> ArrayMesh:
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lack: Color = [Color("698381"),Color("ada697"),Color("727b88")][stil]
+	var gummi := Color("343b3c")
+	for seite in [-1,1]:
+		_teil(Vector3(seite*1.165,1.08,0.266),Vector3(0.065,2.16,0.079),lack)
+		_teil(Vector3(seite*1.123,1.08,0.28),Vector3(0.017,2.16,0.023),gummi)
+	_teil(Vector3(0,0.061,0.283),Vector3(2.25,0.044,0.034),gummi)
+	_teil(Vector3(0,0.83,0.29),Vector3(0.108,0.154,0.024),lack)
+	_teil(Vector3(0,0.785,0.306),Vector3(0.023,0.03,0.014),gummi)
+	if stil==0:
+		# Drei schmale Oberlichter mit Gummidichtung.
+		for x in [-0.65,0.0,0.65]:
+			_teil(Vector3(x,1.668,0.285),Vector3(0.536,0.189,0.023),gummi)
+			_teil(Vector3(x,1.668,0.299),Vector3(0.496,0.152,0.014),GLAS,Basis.IDENTITY,true)
+	elif stil==1:
+		for x in [-0.78,0.78]:
+			for i in 4:
+				_teil(Vector3(x,0.361+0.031*i,0.283),Vector3(0.38,0.016,0.024),ZINK)
+	else:
+		_teil(Vector3(-1.338,1.54,0.246),Vector3(0.16,0.24,0.104),ZINK)
+		_teil(Vector3(-1.338,1.54,0.307),Vector3(0.125,0.184,0.033),KALK)
+	return _fertig()

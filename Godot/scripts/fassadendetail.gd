@@ -72,6 +72,8 @@ func _sektor_bereit(id: String) -> void:
 	await get_tree().physics_frame
 	if not is_instance_valid(wurzel):
 		return
+	if wurzel.get_meta("index") == Vector2i(-4,-1):
+		_wohnhoftore(wurzel)
 	# Alle Netze des Sektors: die Abschnittsnetze (eigenes Material je Fläche) und die
 	# Gebäudeblöcke aus haeuserblock.gd (ein Netz, Art in UV2). Die Fernstufe der Blöcke
 	# (material_override) teilt das Netz mit der Nahstufe und bleibt außen vor.
@@ -740,6 +742,31 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 
 
 # --- Die Teile (lokal: X entlang der Wand, Y hoch, Z nach draussen, Ursprung auf der Wand) ---
+
+func _wohnhoftore(wurzel: Node3D) -> void:
+	const Hof = preload("res://scripts/frieda_weber.gd")
+	var raum := wurzel.get_world_3d().direct_space_state
+	var lagen := {}
+	var basis := Basis(Vector3.UP,-Hof.HOFRICHTUNG.angle())
+	var breite := Hof.HOFANFANG.distance_to(Vector2(-1619.48,-43.73))/9.0
+	for i in 9:
+		var ort := Hof.HOFANFANG + Hof.HOFRICHTUNG * ((i+0.5)*breite)
+		var fuss := ort + Hof.HOFQUER*0.38
+		var dach := ort - Hof.HOFQUER*0.28
+		var y := _boden(raum,Vector3(fuss.x,51,fuss.y),27.5)
+		if not is_finite(y):
+			continue
+		var decke := _boden(raum,Vector3(dach.x,51,dach.y),y)
+		if not is_finite(decke) or decke-y<2.05:
+			continue
+		var stil: int = [1,0,2,1,2,0,1,1,0][i]
+		var key := "hoftor_"+str(stil)
+		if not _teile.has(key):
+			_teile[key] = Hausformen.new().hoftor(stil)
+		_lege(lagen,key,Transform3D(basis,Vector3(ort.x,y,ort.y)))
+	for key: String in lagen:
+		_gruppe(wurzel,key,lagen[key])
+
 
 func _baue_teile() -> void:
 	var form := Hausformen.new()
