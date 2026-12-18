@@ -697,7 +697,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 return max(hs) if hs else fuss
 
             lang = float(np.ptp(eben[:, [0, 2]] @ np.array([-nrm[1], nrm[0]])))
-            mit_laden = in_altstadt and oben - fuss >= 6.0 and lang >= 2.5
+            mit_laden = in_altstadt and not ist_oeffentlich(haus) and oben - fuss >= 6.0 and lang >= 2.5
             geteilt = teile_wand(eben, folge, boden_vor, 2.85 if mit_laden else None)
             if geteilt is None:
                 lege(sektor, "Wall", putz, eben, folge)
@@ -779,7 +779,7 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                         quader_band(sektor, "Garagentor", GARAGENTORE[int(t_kante * 9) % len(GARAGENTORE)],
                                     tm - d * 1.2, tm + d * 1.2, y_g, y_g + min(2.15, hoehe - 0.3), aussen, 0.04)
                     zaehler["garagentor"] = zaehler.get("garagentor", 0) + zahl
-                if in_altstadt and art == "wohnhaus" and hoehe >= 6.0 and laenge >= 2.5:
+                if in_altstadt and art == "wohnhaus" and not ist_oeffentlich(haus) and hoehe >= 6.0 and laenge >= 2.5:
                     for sa, sb, y_s in stufen:
                         quader_band(sektor, "Laden", [0.21, 0.2, 0.18], sa, sb, y_s + 0.55, y_s + 2.85, aussen, 0.03)
                     zaehler["laden"] += 1
@@ -1220,6 +1220,11 @@ SCHUPPENFARBEN = [[0.52, 0.38, 0.24], [0.42, 0.30, 0.20], [0.70, 0.68, 0.64], [0
 # Gebaeudefunktion (ALKIS) -> Fassade. 31001_1000 Wohngebaeude, _2000 Gewerbe, _2463 Garage,
 # _30xx oeffentlich (Schule, Kirche, Krankenhaus, Kindergarten, Polizei, Feuerwehr),
 # 51009_1610 Ueberdachung, 51009_1700 Mauer, 53001_1800 Bruecke, 53009_2050 Wehr.
+def ist_oeffentlich(haus) -> bool:
+    """Schule, Theater, Museum, Amt, Klinik, Kirche (ALKIS 30xx/32xx): kein Geschaeftshaus."""
+    return (haus["funktion"] or "").startswith(("31001_30", "31001_32"))
+
+
 def hausart(haus) -> str:
     f = haus["funktion"] or ""
     dach = haus["dachart"] or ""
@@ -1231,11 +1236,10 @@ def hausart(haus) -> str:
         return "dach"            # Ueberdachung, Carport: Stuetzen und Dach, keine Tore
     if f.endswith("_2463") or f.endswith("_2461") or f.endswith("_2465"):
         return "schuppen"
-    if f.startswith("31001_30") or f.startswith("31001_32"):
+    if ist_oeffentlich(haus):
         if f in ("31001_3041", "31001_3043", "31001_3046"):
             return "wohnhaus"    # Kirchen klassisch
-        # Kloester, Kolleg, Schulen und Aemter der Altstadt mit Steildach sind Barockbauten,
-        # keine Glasbueros.
+        # Stadtmuseum, Stadttheater, Schulen der Altstadt mit Steildach: Putzbauten, keine Glasbueros.
         if not flach and haus["grund"] and math.dist(haus["grund"][0][:, [0, 2]].mean(axis=0),
                                                      ALTSTADT_MITTE) < ALTSTADT_R:
             return "wohnhaus"

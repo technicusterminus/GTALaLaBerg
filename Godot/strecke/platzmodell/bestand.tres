@@ -3,9 +3,9 @@
 [resource]
 metadata/quellen = {
 "res://daten/sektoren/S_N1_N1.col": "42c886afb498cd2caf422451d2d63bff",
-"res://daten/sektoren/S_N1_P0.col": "97a427aec5fe1f3032fdeeda21e14665",
-"res://daten/sektoren/S_P0_N1.col": "5116d8276319d98758b33439f35fd2c2",
-"res://daten/sektoren/S_P0_P0.col": "9797e263b079ebc30caa1db6c38be3fe",
+"res://daten/sektoren/S_N1_P0.col": "edfc0ce1952accbe74794a3e130a2f37",
+"res://daten/sektoren/S_P0_N1.col": "6c99c43c62ae6a68035a4c034dbd97da",
+"res://daten/sektoren/S_P0_P0.col": "1356f5d492f9c4f5a791793540ec32d9",
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
 "res://scripts/hauptplatz_daten.gd": "4ceebd3c16d9579a5b47247e70b394b2",
 "res://scripts/hauptplatz_fronten.gd": "9749fd19c52fa35ffd95f2a5cd807d85"

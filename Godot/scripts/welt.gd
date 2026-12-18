@@ -649,6 +649,7 @@ const FOTOS := {
 	"turm_pfarrkirche": [Vector2(-18, -138), 55.0, Vector2(9.4, -160.8), -8.0],
 	"turm_heiligkreuz": [Vector2(192, -8), 32.0, Vector2(219, 25.35), -9.0],
 	"mark_heiligkreuz": [Vector2(200, 45), 8.0, Vector2(241, 9), 14.0],
+	"mark_museum": [Vector2(191, 66), 2.0, Vector2(184, 38), -6.0],
 	"mark_bahnhof": [Vector2(-430, 300), 30.0, Vector2(-376, 260), 4.0],
 	"mark_engel": [Vector2(-1045, 85), 5.0, Vector2(-1006, 47), 10.0],
 	"mark_kloster": [Vector2(630, 10), 32.0, Vector2(695, -57), 4.0],
