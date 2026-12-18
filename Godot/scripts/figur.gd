@@ -1080,6 +1080,7 @@ func _process(delta: float) -> void:
 		haltung.nah = nah
 		haltung.boden = _rollstuhl==null and _aktuell in ["Walk","Walk_Formal","Idle","Reden","Wave","Run"]
 		var aktiv := (nah or haltung.boden) and not liegt() and not _augen_zu and _aktuell not in ["Death","HitRecieve"]
+		haltung.kopfdetails(aktiv and distanz<12.0**2)
 		if aktiv!=haltung.active: haltung.active = aktiv
 		if haltung.active and nah:
 			haltung.aktualisiere(delta,jetzt,self,_aktuell,jetzt<_sprechen_bis)

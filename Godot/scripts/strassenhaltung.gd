@@ -35,6 +35,11 @@ const FARBEN := ["ba563a","21616c","b18749","375386","8e354f","e1d8bd","476144",
 const HAARE := ["e6bd98","bc9171","8a7770","fff3dc","d3b2a7"]
 const IRIS := ["755035","576d62","49657a","543922","877149"]
 var augen: MeshInstance3D
+var kopfteile: Array[MeshInstance3D] = []
+var ruhepose := Transform3D.IDENTITY
+var details := false
+const BART := ["Mann_jung","Mann_mittel","Senior","Mann_kraeftig","Mann_anzug",
+	"Arbeiter","Mann_afrikanisch","Punk","Rollstuhlfahrer"]
 var augenblick := Vector2.ZERO
 var armposen: Array[Array] = []   # Knochen, Rotation in Ruhe, linke Seite, Hand
 var armruhe := Vector2.ZERO
@@ -92,6 +97,23 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 	var haut := rng.randi_range(0,TEINT.size()-1)
 	var iris := rng.randi_range(0,IRIS.size()-1)
 	handseite = -1.0 if rng.randf()<0.35 else 1.0
+	# Einheitliche Merkmale je Passant, auch nach dem erneuten Laden.
+	var gesicht := Vector4(rng.randf_range(-0.005,0.005),rng.randf_range(-0.003,0.004),
+		rng.randf_range(-0.004,0.005),rng.randf_range(-0.004,0.005))
+	var teint := Vector2(rng.randf_range(0.0,0.9),rng.randf_range(0.0,1.0) if typ in BART else 0.0)
+	var wurzel := Color(HAARE[haar]).srgb_to_linear()*0.065
+	var haarlinie: float = {"Mann_jung":0.047,"Kind":0.042,"Frau_jung":0.069,
+		"Mann_mittel":0.068,"Mann_kraeftig":0.068,"Arbeiter":0.07,
+		"Mann_afrikanisch":0.057,"Frau_elegant":0.054,"Frau_strasse":0.054}.get(typ,0.0)
+	var frisurform := Vector4(rng.randf_range(-0.005,0.005),rng.randf_range(0.004,0.012),
+		rng.randf_range(-0.026,0.032),rng.randf_range(-0.5,0.5))
+	if kopf>=0:
+		ruhepose = sk.get_bone_global_rest(kopf).affine_inverse()
+	var grau := rng.randf_range(0.43,0.89) if typ.begins_with("Senior") else 0.0
+	if typ.contains("mittel") or typ=="Mann_anzug":
+		grau = rng.randf_range(0.0,0.48)
+	var iro: MeshInstance3D
+	var hautnetz: Mesh
 	for mi: MeshInstance3D in sk.get_parent().find_children("*","MeshInstance3D",true,false):
 		if mi.mesh==null: continue
 		for i in mi.mesh.get_surface_count():
@@ -103,7 +125,7 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 			var ton := Color.WHITE
 			var frisur := (name_mat.begins_with("Human.short") or name_mat.begins_with("Human.bob")
 					or name_mat.begins_with("Human.long") or name_mat.begins_with("Human.ponytail")
-					or name_mat.begins_with("Human.afro"))
+					or name_mat.begins_with("Human.afro") or name_mat.begins_with("Human.braid"))
 			if (frisur or name_mat in ["Human.body","Human.low-poly"]) and mat.albedo_texture!=null:
 				var variante := haar if frisur else (haut if name_mat=="Human.body" else iris)
 				var schluessel := [mat,variante]
@@ -113,10 +135,15 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 						detail.shader = preload("res://shader/strassenhaar.gdshader")
 						var locken := name_mat.contains("afro")
 						detail.set_shader_parameter("ton",Color(HAARE[haar]))
-						detail.set_shader_parameter("schnitt",0.14 if locken else 0.32)
+						detail.set_shader_parameter("schnitt",0.085 if locken else 0.36)
 						detail.set_shader_parameter("locken",locken)
-						detail.set_shader_parameter("haaransatz",sk.get_bone_global_rest(kopf).origin)
-						detail.set_shader_parameter("fuelle",0.0025*haar if not locken and typ!="Senior" else 0.0)
+						var bob := name_mat.contains("bob")
+						detail.set_shader_parameter("pony",bob or name_mat.contains("short03"))
+						detail.set_shader_parameter("bob",bob)
+						detail.set_shader_parameter("schraeg",name_mat.contains("bob01"))
+						detail.set_shader_parameter("hut",typ=="Senior")
+						detail.set_shader_parameter("lang",bob or name_mat.contains("long") or name_mat.contains("ponytail") or name_mat.contains("braid"))
+						detail.set_shader_parameter("ansatz",0.038 if name_mat.contains("short02") else (0.057 if locken else 0.066))
 					elif name_mat=="Human.body":
 						detail.shader = preload("res://shader/strassenhaut.gdshader")
 						detail.set_shader_parameter("ton",Color(TEINT[haut]))
@@ -126,7 +153,17 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 					detail.set_shader_parameter("atlas",mat.albedo_texture)
 					_stoffe[schluessel]=detail
 				mi.set_surface_override_material(i,_stoffe[schluessel])
-				if name_mat=="Human.low-poly": augen=mi
+				if name_mat=="Human.low-poly":
+					augen=mi
+				else:
+					kopfteile.append(mi)
+					mi.set_instance_shader_parameter("profil",frisurform if frisur else gesicht)
+					if frisur:
+						mi.set_instance_shader_parameter("grau",grau)
+					else:
+						hautnetz = mi.mesh
+						mi.set_instance_shader_parameter("teint",teint)
+						mi.set_instance_shader_parameter("wurzel",Vector4(wurzel.r,wurzel.g,wurzel.b,haarlinie))
 				continue
 			elif name_mat.contains("suit") and not name_mat.contains("worksuit") and mat.albedo_texture!=null and mat.normal_texture!=null:
 				var key := [mat,stil]
@@ -143,7 +180,8 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 			elif name_mat.begins_with("Human.shoes"):
 				ton = Color(["9e9089","eedac5","9cabb8"][stil%3])
 			elif name_mat=="Iro":
-				ton = Color("adb3ac")
+				iro = mi
+				continue
 			elif name_mat.begins_with("Human.eyebrow") or name_mat.contains("eyelash"):
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				ton = Color(HAARE[haar])
@@ -160,7 +198,23 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 					m.metallic_specular=0.15
 				_stoffe[key]=m
 			mi.set_surface_override_material(i,_stoffe[key])
+	if augen!=null and kopf>=0 and typ!="Kind" and posmod(samen,17) in [1,5,8,15]:
+		preload("res://scripts/brillenrahmen.gd").aufsetzen(sk,kopf,augen.mesh.get_aabb().get_center(),(samen >> 2) & 1)
+	if iro!=null and hautnetz!=null and augen!=null and kopf>=0:
+		var farbe := Color("aa386e") if typ=="Punkerin" else Color("338565")
+		preload("res://scripts/haarkamm.gd").aufsetzen(sk,kopf,hautnetz,augen.mesh.get_aabb().get_center(),farbe,haar%3)
+		iro.hide()
 	sk.add_child(self)
+
+# Die Materialien bleiben geteilt. Nur im Nahbereich werden die drei Achsen
+# der aktuellen Pose samt Augenmittelpunkt an die Instanzen übertragen.
+func kopfdetails(an: bool) -> void:
+	if an==details: return
+	details=an
+	if not an:
+		for mi in kopfteile:
+			for parameter in [&"kopf_x",&"kopf_y",&"kopf_z"]:
+				mi.set_instance_shader_parameter(parameter,Vector4.ZERO)
 
 func aktualisiere(delta: float, zeit: float, figur: Node3D, clip: String, redet: bool) -> void:
 	var t := zeit*takt+phase
@@ -255,3 +309,13 @@ func _process_modification() -> void:
 	var pose := sk.get_bone_global_pose(kopf)
 	pose.basis = Basis.from_euler(Vector3(neigung,seite,rolle))*pose.basis*Basis.from_scale(Vector3(breite,1.0,tiefe))
 	sk.set_bone_global_pose(kopf,pose)
+	if details and augen!=null:
+		var lage := pose*ruhepose
+		var zentrum := lage*augen.mesh.get_aabb().get_center()
+		var x := lage.basis.x
+		var y := lage.basis.y
+		var z := lage.basis.z
+		for mi in kopfteile:
+			mi.set_instance_shader_parameter("kopf_x",Vector4(x.x,x.y,x.z,zentrum.x))
+			mi.set_instance_shader_parameter("kopf_y",Vector4(y.x,y.y,y.z,zentrum.y))
+			mi.set_instance_shader_parameter("kopf_z",Vector4(z.x,z.y,z.z,zentrum.z))

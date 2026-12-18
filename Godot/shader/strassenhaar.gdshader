@@ -1,36 +1,89 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://shader/kopf.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic;
 uniform vec3 ton : source_color;
-uniform float fuelle;
-uniform vec3 haaransatz;
 uniform float schnitt;
+instance uniform float grau = 0.0;
 uniform bool locken;
+uniform bool pony;
+uniform bool bob;
+uniform bool schraeg;
+uniform bool hut;
+uniform bool lang;
+uniform float ansatz;
+
 void vertex() {
-	// An der UV-Naht müssen doppelte Eckpunkte dieselbe Bewegung ausführen.
-	// Für den leichten Seitenscheitel wird der Kopf als Bezug verwendet.
-	vec3 relativ = VERTEX - haaransatz;
-	float krone = smoothstep(0.015,0.124,relativ.y);
-	VERTEX.x += fuelle*krone*(0.64+relativ.x*3.5);
-	VERTEX.y += fuelle*krone*0.59;
+	mat3 basis = ausrichtung();
+	ort = lokal(VERTEX,basis);
+	float x = abs(ort.x);
+	float krone = smoothstep(0.035,0.117,ort.y);
+	float seite = smoothstep(0.038,0.079,x);
+	float vorne = smoothstep(-0.027,0.025,ort.z);
+	vec3 delta = vec3(0.0);
+	if (!hut) {
+		delta.x = krone*(profil.x*0.5+ort.x*profil.y*6.0);
+		delta.y = krone*(profil.y+profil.x*ort.x*6.0);
+		delta.z = krone*(ort.z+0.08)*0.02;
+		if (pony) {
+			// Die Stirnpartie in Richtung Schläfe kämmen.
+			float straehne = vorne*(1.0-smoothstep(-0.026,0.074,ort.y));
+			delta.z -= straehne*(schraeg ? 0.016 : 0.003);
+			delta.y += straehne*(bob ? 0.032 : 0.024)*(1.0-seite*0.84);
+			delta.x -= straehne*(bob ? 0.014 : 0.004)*(1.0-seite);
+		}
+		if (lang) {
+			float spitzen = smoothstep(0.007,0.136,-ort.y);
+			delta.y += spitzen*profil.z;
+			delta.x += spitzen*(profil.x+sign(ort.x)*profil.y);
+		}
+	}
+	VERTEX += basis*delta*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
 }
 void fragment() {
 	vec4 haar = texture(atlas,UV);
 	ALPHA = haar.a;
 	ALPHA_SCISSOR_THRESHOLD = schnitt;
 	float w = UV.x*850.0+sin(UV.y*7.0)*4.0;
-	float strich = (0.068*sin(w)+0.047*sin(w*1.82+UV.y*9.0))*(1.0-smoothstep(0.4,2.8,fwidth(w)));
+	float strich = (0.088*sin(w)+0.065*sin(w*1.82+UV.y*9.0))*(1.0-smoothstep(0.4,2.8,fwidth(w)));
 	float hell = dot(haar.rgb,vec3(0.25,0.65,0.1));
 	vec3 pigment = mix(haar.rgb,vec3(hell),0.48)*ton;
 	ALBEDO = (pigment+ton*0.009)*(1.0+strich);
-	if (locken) {
-		float struktur = sin(UV.y*372.0+3.0*sin(UV.x*267.0))*sin(UV.x*327.0);
-		ALBEDO = mix(ALBEDO,ton*0.022,0.79);
-		// Die überlappenden Haarflächen sollen keine glänzenden Bänder bilden.
-		EMISSION = ton*0.007*(1.0+0.29*struktur);
+	float nah = 1.0-smoothstep(5.0,11.0,length(VERTEX));
+	if (nah>0.0 && !hut) {
+		float x = abs(ort.x);
+		if (schraeg) {
+			// Vereinzelte längere Spitzen an der Kontur stehen lassen.
+			float spitze = 0.00049*sin(ort.x*1093.0+ort.y*63.0)
+				+0.00063*sin(ort.x*427.0-ort.y*91.0);
+			float kamm = 0.025+profil.x+ort.x*(0.46+profil.w*0.24)+spitze;
+			float schnittkante = smoothstep(-0.009,0.004,ort.z)*(1.0-smoothstep(kamm-0.012,kamm,ort.y));
+			ALPHA *= 1.0-schnittkante*nah;
+		}
+		float rand = ansatz-0.014*smoothstep(0.012,0.05,x)-0.057*smoothstep(0.045,0.071,x);
+		float bahn = ort.x+ort.y*profil.w+0.0014*sin(ort.y*102.0+ort.x*65.0);
+		float straehne = korn(vec2(floor(bahn*1890.0),0.0));
+		float linie = smoothstep(-0.014,0.012,ort.y-rand+0.004*sin(ort.x*195.0));
+		float stirn = smoothstep(-0.054,-0.014,ort.z);
+		float kante = stirn*nah*(1.0-linie);
+		if (!pony && !lang && !locken) {
+			ALPHA *= 1.0-kante*(1.0-straehne)*0.92;
+			ALBEDO *= 1.0+kante*(0.34+0.48*straehne);
+		}
+		ALBEDO *= 1.0+nah*0.16*(straehne-0.5);
 	}
-	ROUGHNESS = locken ? 0.88 : 0.69+strich*0.41;
-	SPECULAR = locken ? 0.075 : 0.19;
+	if (locken) {
+		float struktur = korn(floor(UV*360.0));
+		ALBEDO = mix(ALBEDO,ton*0.024,0.91)*(1.0+nah*(struktur-0.5)*0.75);
+		EMISSION = ton*0.006;
+	}
+	if (grau>0.0) {
+		float schlaefe = smoothstep(0.038,0.069,abs(ort.x))*(1.0-smoothstep(0.016,0.09,ort.y));
+		float faeden = smoothstep(-0.06,0.105,strich);
+		ALBEDO = mix(ALBEDO,vec3(0.25+hell*0.6),grau*(0.29+0.39*schlaefe+0.32*faeden));
+	}
+	ROUGHNESS = locken ? 0.88 : 0.66+strich*0.44;
+	SPECULAR = locken ? 0.035 : 0.205;
 	RIM = 0.12;
 	RIM_TINT = 0.8;
 }
