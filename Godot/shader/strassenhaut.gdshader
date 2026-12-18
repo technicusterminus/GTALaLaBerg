@@ -2,7 +2,8 @@ shader_type spatial;
 #include "res://shader/kopf.gdshaderinc"
 uniform sampler2D atlas : source_color, filter_linear_mipmap;
 uniform vec3 ton : source_color;
-instance uniform vec4 wurzel = vec4(0.0);
+instance uniform vec3 wurzel = vec3(0.0);
+instance uniform vec4 kontur = vec4(0.0);
 instance uniform vec2 teint = vec2(0.0);
 
 void vertex() {
@@ -17,8 +18,13 @@ void vertex() {
 	float nase = (1.0-smoothstep(0.001,0.018,x))*(1.0-smoothstep(0.005,0.027,abs(ort.y+0.021)))
 		*smoothstep(0.017,0.033,ort.z);
 	float kinn = (1.0-smoothstep(0.006,0.028,abs(ort.y+0.093)))*(1.0-smoothstep(0.014,0.043,x));
-	vec3 delta = vec3(sign(ort.x)*(profil.x*kiefer+profil.y*wange*0.6),-profil.w*kinn*0.6,
-		profil.z*nase+profil.y*wange+profil.w*kinn);
+	float unterkiefer = smoothstep(0.066,0.099,-ort.y)*(1.0-smoothstep(0.1,0.14,-ort.y));
+	float fluegel = nase*smoothstep(0.0,0.009,x);
+	float seite = smoothstep(0.02,0.046,x);
+	float breite = 0.82*profil.x*kiefer+profil.y*wange*0.83+0.48*kontur.x*unterkiefer*seite;
+	vec3 delta = vec3(sign(ort.x)*(breite+kontur.y*fluegel),
+		-profil.w*unterkiefer*0.81+kontur.y*nase,
+		profil.z*nase+profil.y*wange+profil.w*kinn*0.7);
 	VERTEX += basis*(delta*vorn)*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
 }
 
@@ -35,26 +41,27 @@ void fragment() {
 	BACKLIGHT = basis * vec3(0.105,0.043,0.023);
 	float x = abs(ort.x);
 	float nah = 1.0-smoothstep(2.0,6.0,length(VERTEX));
-	// Weicher Übergang zwischen Stirn und dichterem Deckhaar.
-	if (wurzel.w>0.0 && nah>0.0 && ort.y>0.005) {
-		float kante = wurzel.w-0.012*smoothstep(0.014,0.051,x)-0.055*smoothstep(0.047,0.077,x);
-		float linie = ort.x+ort.y*0.12+0.0015*sin(ort.x*153.0+ort.y*66.0);
-		float streifen = korn(vec2(floor(linie*1500.0),0.0));
-		float faden = smoothstep(kante-0.005+0.003*streifen,kante+0.008,ort.y);
-		float grenze = smoothstep(0.005,0.022,ort.y)*smoothstep(-0.045,-0.009,ort.z);
-		ALBEDO = mix(ALBEDO,wurzel.rgb,nah*faden*grenze*(0.43+0.14*streifen));
+	// Weicher Ãœbergang zwischen Stirn und dichterem Deckhaar.
+	if (saum.x>0.0 && nah>0.0 && ort.y>0.0) {
+		vec2 rand = haaransatz(ort);
+		float flaum = smoothstep(-0.011,0.006,rand.x);
+		float grenze = smoothstep(0.0,0.022,ort.y)*smoothstep(-0.055,-0.018,ort.z);
+		ALBEDO = mix(ALBEDO,wurzel,nah*flaum*grenze*(0.52+0.22*rand.y));
 	}
 	float maske = nah*smoothstep(-0.056,-0.004,ort.z)*(1.0-smoothstep(0.064,0.082,x));
 	if (maske>0.001) {
 		float wangen = (1.0-smoothstep(0.008,0.031,length(vec2(x-0.042,ort.y+0.026))));
 		float punkte = korn(floor(UV*1750.0));
 		float sommersprossen = (1.0-smoothstep(0.002,0.016,abs(ort.y+0.019)))*smoothstep(0.94,0.986,punkte);
-		float bart = smoothstep(0.047-0.021*smoothstep(0.028,0.057,x),0.067,-ort.y)
+		float bart = smoothstep(0.055-0.033*smoothstep(0.028,0.057,x),0.069,-ort.y)
 			*(1.0-smoothstep(0.098,0.121,-ort.y));
 		bart *= smoothstep(0.008,0.015,length(vec2(ort.x*0.45,ort.y+0.059)));
-		ALBEDO *= vec3(1.0)+maske*(vec3(0.055,-0.044,-0.038)*wangen
-			-vec3(0.24,0.32,0.35)*sommersprossen*teint.x
-			-vec3(0.49,0.42,0.37)*bart*teint.y*(0.55+0.63*punkte));
+		ALBEDO *= vec3(1.0)+maske*(vec3(0.085,-0.088,-0.072)*wangen
+			-vec3(0.42,0.51,0.54)*sommersprossen*teint.x
+			-vec3(0.65,0.61,0.58)*bart*teint.y*(0.55+0.63*punkte));
+		float lippe = 1.0-smoothstep(0.006,0.012,length(vec2(x*0.42,ort.y+0.057)));
+		float mulde = 1.0-smoothstep(0.004,0.021,length(vec2(x-0.031,(ort.y+0.012)*1.65)));
+		ALBEDO *= vec3(1.0)+maske*(lippe*kontur.z*vec3(0.1,-0.29,-0.17)-0.22*mulde*kontur.w);
 		ROUGHNESS += (punkte-0.5)*0.08*maske;
 	}
 }

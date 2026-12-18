@@ -17,3 +17,17 @@ float korn(vec2 p) {
 	q += dot(q,q.yzx+33.33);
 	return fract((q.x+q.y)*q.z);
 }
+
+// Gemeinsame Kontur auf Stirn und Deckhaar. Abstaende in Metern.
+instance uniform vec3 saum = vec3(0.0);
+vec2 haaransatz(vec3 p) {
+	float x = abs(p.x);
+	float bogen = smoothstep(0.014,0.049,x);
+	float hoehe = saum.x+saum.y*(0.6+bogen)-0.009*bogen
+		-0.062*smoothstep(0.046,0.073,x)+p.x*saum.z*0.14
+		+0.0025*sin(171.0*p.x+saum.z*7.0);
+	float spur = p.x+p.y*saum.z*0.52+0.0016*sin(p.y*85.0+p.x*41.0);
+	float buendel = korn(vec2(floor(spur*395.0),1.0));
+	float haar = korn(vec2(floor(spur*1380.0),2.0));
+	return vec2(p.y-hoehe+0.0028*(buendel-0.5)+0.003*(haar-0.5),haar);
+}

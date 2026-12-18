@@ -107,6 +107,17 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 		"Mann_afrikanisch":0.057,"Frau_elegant":0.054,"Frau_strasse":0.054}.get(typ,0.0)
 	var frisurform := Vector4(rng.randf_range(-0.005,0.005),rng.randf_range(0.004,0.012),
 		rng.randf_range(-0.026,0.032),rng.randf_range(-0.5,0.5))
+	# Grundproportionen in Metern, mit individueller Streuung. Die Mundpartie
+	# bleibt an den animierten Lippen verankert.
+	const FORMEN := [
+		Vector4(0.008,0.002,-0.003,0.002), Vector4(-0.006,-0.002,0.004,0.008),
+		Vector4(0.004,0.005,-0.002,-0.005), Vector4(-0.007,0.005,0.001,-0.003),
+		Vector4(0.003,-0.003,0.006,0.005)]
+	gesicht = gesicht*0.54 + FORMEN[posmod(samen,FORMEN.size())]
+	if typ=="Kind": gesicht *= 0.55
+	var kontur := Vector4(rng.randf_range(-0.005,0.006),rng.randf_range(-0.003,0.004),
+		rng.randf_range(-0.8,0.8),rng.randf_range(0.0,1.0))
+	var saum := Vector3(haarlinie,rng.randf_range(-0.004,0.009),rng.randf_range(-0.5,0.5))
 	if kopf>=0:
 		ruhepose = sk.get_bone_global_rest(kopf).affine_inverse()
 	var grau := rng.randf_range(0.43,0.89) if typ.begins_with("Senior") else 0.0
@@ -143,7 +154,6 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 						detail.set_shader_parameter("schraeg",name_mat.contains("bob01"))
 						detail.set_shader_parameter("hut",typ=="Senior")
 						detail.set_shader_parameter("lang",bob or name_mat.contains("long") or name_mat.contains("ponytail") or name_mat.contains("braid"))
-						detail.set_shader_parameter("ansatz",0.038 if name_mat.contains("short02") else (0.057 if locken else 0.066))
 					elif name_mat=="Human.body":
 						detail.shader = preload("res://shader/strassenhaut.gdshader")
 						detail.set_shader_parameter("ton",Color(TEINT[haut]))
@@ -157,13 +167,15 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 					augen=mi
 				else:
 					kopfteile.append(mi)
+					mi.set_instance_shader_parameter("saum",saum)
 					mi.set_instance_shader_parameter("profil",frisurform if frisur else gesicht)
 					if frisur:
 						mi.set_instance_shader_parameter("grau",grau)
 					else:
 						hautnetz = mi.mesh
+						mi.set_instance_shader_parameter("kontur",kontur)
 						mi.set_instance_shader_parameter("teint",teint)
-						mi.set_instance_shader_parameter("wurzel",Vector4(wurzel.r,wurzel.g,wurzel.b,haarlinie))
+						mi.set_instance_shader_parameter("wurzel",Vector3(wurzel.r,wurzel.g,wurzel.b))
 				continue
 			elif name_mat.contains("suit") and not name_mat.contains("worksuit") and mat.albedo_texture!=null and mat.normal_texture!=null:
 				var key := [mat,stil]

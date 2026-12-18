@@ -11,7 +11,6 @@ uniform bool bob;
 uniform bool schraeg;
 uniform bool hut;
 uniform bool lang;
-uniform float ansatz;
 
 void vertex() {
 	mat3 basis = ausrichtung();
@@ -26,7 +25,7 @@ void vertex() {
 		delta.y = krone*(profil.y+profil.x*ort.x*6.0);
 		delta.z = krone*(ort.z+0.08)*0.02;
 		if (pony) {
-			// Die Stirnpartie in Richtung Schläfe kämmen.
+			// Die Stirnpartie in Richtung SchlÃƒÆ’Ã‚Â¤fe kÃƒÆ’Ã‚Â¤mmen.
 			float straehne = vorne*(1.0-smoothstep(-0.026,0.074,ort.y));
 			delta.z -= straehne*(schraeg ? 0.016 : 0.003);
 			delta.y += straehne*(bob ? 0.032 : 0.024)*(1.0-seite*0.84);
@@ -51,26 +50,26 @@ void fragment() {
 	ALBEDO = (pigment+ton*0.009)*(1.0+strich);
 	float nah = 1.0-smoothstep(5.0,11.0,length(VERTEX));
 	if (nah>0.0 && !hut) {
-		float x = abs(ort.x);
 		if (schraeg) {
-			// Vereinzelte längere Spitzen an der Kontur stehen lassen.
+			// Vereinzelte lÃƒÆ’Ã‚Â¤ngere Spitzen an der Kontur stehen lassen.
 			float spitze = 0.00049*sin(ort.x*1093.0+ort.y*63.0)
 				+0.00063*sin(ort.x*427.0-ort.y*91.0);
 			float kamm = 0.025+profil.x+ort.x*(0.46+profil.w*0.24)+spitze;
 			float schnittkante = smoothstep(-0.009,0.004,ort.z)*(1.0-smoothstep(kamm-0.012,kamm,ort.y));
 			ALPHA *= 1.0-schnittkante*nah;
 		}
-		float rand = ansatz-0.014*smoothstep(0.012,0.05,x)-0.057*smoothstep(0.045,0.071,x);
-		float bahn = ort.x+ort.y*profil.w+0.0014*sin(ort.y*102.0+ort.x*65.0);
-		float straehne = korn(vec2(floor(bahn*1890.0),0.0));
-		float linie = smoothstep(-0.014,0.012,ort.y-rand+0.004*sin(ort.x*195.0));
-		float stirn = smoothstep(-0.054,-0.014,ort.z);
-		float kante = stirn*nah*(1.0-linie);
-		if (!pony && !lang && !locken) {
-			ALPHA *= 1.0-kante*(1.0-straehne)*0.92;
-			ALBEDO *= 1.0+kante*(0.34+0.48*straehne);
+		if (saum.x>0.0 && !pony) {
+			vec2 rand = haaransatz(ort);
+			float stirn = smoothstep(-0.054,-0.013,ort.z)*smoothstep(0.007,0.035,ort.y);
+			float deckung = smoothstep(-0.006,0.007,rand.x+(lang ? 0.009 : 0.0));
+			// Lange Seitenpartien vor den Schläfen durchgehend lassen.
+			float kante = nah*stirn*(1.0-smoothstep(0.042,0.061,abs(ort.x)));
+			float auslauf = mix(1.0,deckung,kante);
+			ALPHA *= auslauf;
+			// Bei seitlichem Blick auch die Spitzen der vorderen Haarlage aufhellen.
+			ALBEDO += ton*0.022*kante*(1.0-deckung);
+			ALBEDO *= 1.0+kante*(1.0-deckung)*(0.9+rand.y);
 		}
-		ALBEDO *= 1.0+nah*0.16*(straehne-0.5);
 	}
 	if (locken) {
 		float struktur = korn(floor(UV*360.0));
