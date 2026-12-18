@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fensterfelder import EIGEN, raste_wand, teile_wand
+from fensterfelder import EIGEN, ladenjoche, raste_wand, teile_wand
 from gelaendekorrektur import GEBIETE
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -690,9 +690,9 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
             nrm = nrm / max(np.linalg.norm(nrm), 1e-9)
 
             def boden_vor(x, z, nrm=nrm):
-                # Hoechster Boden auf 4 m links und rechts: so weit reicht eine Stufe des Ladenbands,
+                # Hoechster Boden auf 4,4 m links und rechts: so weit reicht eine Stufe des Ladenbands,
                 # das Fenster liegt also nie tiefer als das Band, das es verdecken koennte.
-                hs = [gelaende.hoehe(x + nrm[0] - nrm[1] * s, z + nrm[1] + nrm[0] * s) for s in (-4.0, -2.0, 0.0, 2.0, 4.0)]
+                hs = [gelaende.hoehe(x + nrm[0] - nrm[1] * s, z + nrm[1] + nrm[0] * s) for s in (-4.4, -2.2, 0.0, 2.2, 4.4)]
                 hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
                 return max(hs) if hs else fuss
 
@@ -746,11 +746,19 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                 y_g = fuss if y_g is None or abs(y_g - fuss) > 6 else y_g
                 # Am Hang laufen Sockel und Ladenband in Stufen von hoechstens 4 m mit dem Gelaende,
                 # jede Stufe ueber dem hoechsten Boden davor: sonst steckt die Ladenzone bergseitig
-                # zur Haelfte in der Strasse.
+                # zur Haelfte in der Strasse. Mit Laden liegen die Stufen in den Pfeilern zwischen den
+                # gemalten Schaufenstern, sonst schneidet jede Stufe eine Scheibe durch.
                 stufen = []
-                zahl_st = max(1, int(math.ceil(laenge / 4.0)))
-                for s_i in range(zahl_st):
-                    sa, sb = a + d * (laenge * s_i / zahl_st), a + d * (laenge * (s_i + 1) / zahl_st)
+                mit_laden = (in_altstadt and art == "wohnhaus" and not ist_oeffentlich(haus)
+                             and hoehe >= 6.0 and laenge >= 2.5)
+                if mit_laden:
+                    a, b, schnitte, laden_von, laden_bis = ladenjoche(a, b, aussen)
+                    d = (b - a) / laenge
+                else:
+                    zahl_st = max(1, int(math.ceil(laenge / 4.0)))
+                    schnitte = [laenge * s_i / zahl_st for s_i in range(1, zahl_st)]
+                for s0, s1 in zip([0.0] + schnitte, schnitte + [laenge]):
+                    sa, sb = a + d * s0, a + d * s1
                     hs = [gelaende.hoehe(*(p + aussen * 1.0)) for p in (sa, (sa + sb) / 2, sb)]
                     hs = [y for y in hs if y is not None and abs(y - fuss) <= 6]
                     y_s = max(hs) if hs else y_g
@@ -779,9 +787,18 @@ def baue(lod: Lod2, gelaende: Gelaende, sektorgroesse: float) -> dict:
                         quader_band(sektor, "Garagentor", GARAGENTORE[int(t_kante * 9) % len(GARAGENTORE)],
                                     tm - d * 1.2, tm + d * 1.2, y_g, y_g + min(2.15, hoehe - 0.3), aussen, 0.04)
                     zaehler["garagentor"] = zaehler.get("garagentor", 0) + zahl
-                if in_altstadt and art == "wohnhaus" and not ist_oeffentlich(haus) and hoehe >= 6.0 and laenge >= 2.5:
+                if mit_laden:
                     for sa, sb, y_s in stufen:
-                        quader_band(sektor, "Laden", [0.21, 0.2, 0.18], sa, sb, y_s + 0.55, y_s + 2.85, aussen, 0.03)
+                        s0, s1 = max(laden_von, float((sa - a) @ d)), min(laden_bis, float((sb - a) @ d))
+                        if s1 - s0 < 0.05:
+                            continue
+                        quader_band(sektor, "Laden", [0.21, 0.2, 0.18], a + d * s0, a + d * s1, y_s + 0.55, y_s + 2.85, aussen, 0.03)
+                    # Ein an der Hausecke angeschnittenes Schaufenster bekommt dort seinen Putzpfeiler.
+                    for s0, y_s, offen in ((0.0, stufen[0][2], laden_von == 0.0),
+                                           (laenge - 0.22, stufen[-1][2], laden_bis == laenge)):
+                        if offen:
+                            quader_band(sektor, "Gesims", gesimsfarbe, a + d * s0, a + d * (s0 + 0.22),
+                                        y_s + 0.5, y_s + 2.87, aussen, 0.05)
                     zaehler["laden"] += 1
                 if haus["id"] == KIRCHE_FALTWERK:
                     if portal == (gi, e):

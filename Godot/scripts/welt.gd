@@ -662,6 +662,7 @@ const FOTOS := {
 	"alt_torplatz": [Vector2(365, 118), 2.2, Vector2(335, 110), 1.5],
 	"alt_bergstrasse": [Vector2(191.1, 112.3), 1.7, Vector2(166, 107), 3.0],
 	"alt_gasse_steil": [Vector2(164.3, 84.7), 1.7, Vector2(189, 80.5), 1.0],
+	"alt_laeden": [Vector2(96.5, 11.5), 1.7, Vector2(109, 24), 2.0],
 	"alt_sandauer": [Vector2(-45, -520), 18.0, Vector2(15, -490), 2.0],
 	"alt_kreuz_luft": [Vector2(140, 90), 60.0, Vector2(250, 30), 0.0],
 	"alt_lech_sued": [Vector2(-160, 1010), 35.0, Vector2(-240, 990), 0.0],

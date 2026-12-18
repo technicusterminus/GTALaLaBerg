@@ -206,6 +206,12 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -
 		var nn := Vector2(sin(w), -cos(w))
 		var ebene := Vector2(a.x, a.z).dot(nn)
 		var schluessel := Vector2i(roundi(w / 0.0087266), roundi(ebene / 0.08))
+		# Liegt eine Wand genau auf der 8-cm-Rundung, zerfiele sie sonst in zwei Flaechen mit je
+		# eigenem Umriss, Fallrohr und eigenen Fensterverzierungen.
+		for versatz: Vector2i in [Vector2i.ZERO, Vector2i(0, -1), Vector2i(0, 1)]:
+			if flaechen.has(schluessel + versatz) and absf(flaechen[schluessel + versatz]["ebene"] - ebene) < 0.04:
+				schluessel += versatz
+				break
 		if not flaechen.has(schluessel):
 			flaechen[schluessel] = {"w": w, "ebene": ebene, "tri": [], "fenster": []}
 		var t := Vector2(cos(w), sin(w))

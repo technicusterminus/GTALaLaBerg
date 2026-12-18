@@ -67,6 +67,39 @@ def _schneide(poly: list, k: int, wert: float, unten: bool) -> list:
     return aus
 
 
+JOCH, PFEILER = 3.4, 0.12         # Ladenzone im Shader: Joch in m, Anteil des Pfeilers am Jochanfang
+
+
+def ladenjoche(a: np.ndarray, b: np.ndarray, aussen: np.ndarray) -> tuple:
+    """Teilt eine Ladenkante a-b (xz) in den Pfeilern der gemalten Schaufenster. Liefert
+    (a, b, schnitte, von, bis): die Kante auf das Shaderraster gedreht, Laengen ab a fuer Stufen im
+    Band, und den Abschnitt mit Schaufenstern. Ein Randfeld, von dem weniger als ein halbes Joch Glas
+    uebrig ist, bleibt Putz."""
+    w = math.atan2(aussen[0], -aussen[1]) / SCHRITT
+    ziel = round(w) + max(-0.42, min(0.42, w - round(w)))
+    m, halb = (a + b) / 2, float(np.linalg.norm(b - a)) / 2
+    d = np.array([math.cos(ziel * SCHRITT), math.sin(ziel * SCHRITT)])
+    if np.dot(d, b - a) < 0:
+        d = -d
+    a, b, laenge = m - d * halb, m + d * halb, 2 * halb
+    t = np.array([math.cos(round(w) * SCHRITT), math.sin(round(w) * SCHRITT)])
+    u0, u1 = float(a @ t), float(b @ t)
+    # Die Bildschirmableitung liefert dem Shader die Normale nach innen: sein Raster laeuft gegen t,
+    # der Pfeiler liegt deshalb vor der Jochgrenze.
+    mitte = -PFEILER / 2 * JOCH
+    k0, k1 = sorted((u0, u1))
+    schnitte = sorted((k * JOCH + mitte - u0) / (u1 - u0) * laenge
+                      for k in range(math.ceil((k0 - mitte) / JOCH), math.floor((k1 - mitte) / JOCH) + 1))
+    if not schnitte:
+        return a, b, [], 0.0, laenge
+    von = schnitte[0] if schnitte[0] + mitte < JOCH / 2 else 0.0
+    bis = schnitte[-1] if laenge - schnitte[-1] + mitte < JOCH / 2 else laenge
+    if bis - von < 0.5:
+        von, bis = 0.0, laenge
+    # Stufen nicht knapp vor der Hausecke: das Reststueck laeuft mit dem Nachbarjoch.
+    return a, b, [s for s in schnitte if 1.0 <= s <= laenge - 1.0], von, bis
+
+
 def teile_wand(pkt: np.ndarray, tris: list, boden_an, laden_bis=None):
     """pkt (n, 3), tris: eine Wandebene eines Hauses. boden_an(x, z) -> Gelaendehoehe vor der Wand.
     Das ist der hoechste Boden im Umkreis: am Hang liegt er talseitig tiefer, dort ragte ein
