@@ -305,7 +305,8 @@ func _bewege_teile(delta: float, raeder_sichtbar := true) -> void:
 		for k in _raeder.size():
 			var lenk := _lenkwinkel if _vorne[k] else 0.0
 			_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
-			_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
+			if _vorne[k]:
+				_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
 	var a := (tempo - _tempo_vorher) / maxf(delta, 0.001)
 	_tempo_vorher = tempo
 	if raeder_sichtbar:
@@ -350,9 +351,13 @@ func _federung(delta: float, a: float, tempo: float) -> void:
 		0.0 if _einspurig else clampf(tempo * _gierrate * 0.0065, -0.05, 0.05)
 				- ((vr + hr) - (vl + hl)) * 0.5 / spur)
 	var w0 := TAU * FEDER_HZ
-	var beschl := (ziel - _feder) * w0 * w0 - _feder_v * 2.0 * FEDER_D * w0
-	_feder_v += beschl * delta
-	_feder += _feder_v * delta
+	# Bei Kameraspruengen kann noch Zeit aus einem Fernschritt anstehen.
+	var schritte := maxi(1,ceili(delta * 30.0))
+	var dt := delta / schritte
+	for schritt in schritte:
+		var beschl := (ziel - _feder) * w0 * w0 - _feder_v * 2.0 * FEDER_D * w0
+		_feder_v += beschl * dt
+		_feder += _feder_v * dt
 	_feder.x = clampf(_feder.x, -FEDERWEG, FEDERWEG)
 	_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
 	_aufbau.position.y = _feder.x
@@ -468,6 +473,7 @@ static var _kam_ort := Vector3.ZERO
 static var _kam_schritt := -1
 var _fern_zeit := 0.0
 var _fern_takt := -1
+var _fern_schritte := 1
 
 
 func _kameraabstand_quadrat() -> float:
@@ -787,20 +793,24 @@ func _physics_process(delta_ein: float) -> void:
 		return
 	# Nahe Wagen reagieren in jedem Physikschritt. Hinter der Sichtweite der
 	# Räder folgt der Verkehr derselben Route mit gebündelter, realer Schrittzeit.
+	# Den Abstand nur beim faelligen Streckenschritt neu ermitteln.
+	# Alle Fahrzeuge behalten die gesamte seitdem verstrichene Zeit.
+	_fern_zeit += delta_ein
+	if not polizei and _fern_schritte > 1 and (Engine.get_physics_frames()+_fern_takt)%_fern_schritte != 0:
+		return
 	var distanz := _kameraabstand_quadrat()
-	var schritte := 1
+	_fern_schritte = 1
 	if not polizei:
 		if distanz > 520.0*520.0:
-			schritte = 15
+			_fern_schritte = 20
 		elif distanz > 270.0*270.0:
-			schritte = 8
-		elif distanz > 150.0*150.0:
-			schritte = 4
+			_fern_schritte = 10
+		elif distanz > 165.0*165.0:
+			_fern_schritte = 6
 		elif distanz > 80.0*80.0:
-			schritte = 2
-	_fern_zeit += delta_ein
-	if (Engine.get_physics_frames() + _fern_takt) % schritte != 0:
-		return
+			_fern_schritte = 3
+		elif distanz > 40.0*40.0:
+			_fern_schritte = 2
 	var delta := _fern_zeit
 	_fern_zeit = 0.0
 	# Ohne Route (ausgeschaltet oder geparkt) bleibt der Wagen stehen, wo er ist.

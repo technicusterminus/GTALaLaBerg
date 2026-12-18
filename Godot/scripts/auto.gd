@@ -181,27 +181,30 @@ func _pruefe_zusammenstoss() -> void:
 	if ist_ausgeschaltet() or jetzt - _letzter_stoss < 1.0:
 		return
 	var fahrt := linear_velocity
-	for gruppe in ["verkehrsauto", "auto"]:
-		for a: Node3D in get_tree().get_nodes_in_group(gruppe):
-			if a == self:
-				continue
-			var weg := a.global_position - global_position
-			# Zwei Wagen sind je rund 4,5 m lang: naeher als 4,2 m zwischen den
-			# Mittelpunkten stehen sie nur, wenn es gekracht hat.
-			if Vector2(weg.x, weg.z).length_squared() > 4.2 * 4.2 or absf(weg.y) > 3.0:
-				continue
-			var richtung := Vector3(weg.x, 0, weg.z).normalized()
-			var andere_fahrt: Vector3 = a.geschwindigkeit_ms()
-			var annaeherung: float = (fahrt - andere_fahrt).dot(richtung) * 3.6
-			if annaeherung < 15.0:
-				continue
-			_letzter_stoss = jetzt
-			# 15 km/h kosten ein paar Prozent, ab 90 km/h ist der Wagen hin.
-			var schaden := remap(clampf(annaeherung, 15.0, 90.0), 15.0, 90.0, 5.0, 100.0)
-			verletze(schaden, -richtung, Schaden.Art.ANPRALL)
-			a.verletze(schaden, richtung, Schaden.Art.ANPRALL)
-			print("LALABERG_STOSS tempo=%.0f schaden=%.0f gegen=%s" % [annaeherung, schaden, a.name])
-			return
+	# Dieselbe Zellsuche wie beim Ausweichen. Die Reserve ueberbrueckt
+	# den Versatz zwischen Routenposition und Physikkoerper (sync_to_physics).
+	var kandidaten := Verkehrsauto.umgebung(global_position, 4.2 + 12.0)
+	kandidaten.append_array(get_tree().get_nodes_in_group("auto"))
+	for a: Node3D in kandidaten:
+		if a == self:
+			continue
+		var weg := a.global_position - global_position
+		# Zwei Wagen sind je rund 4,5 m lang: naeher als 4,2 m zwischen den
+		# Mittelpunkten stehen sie nur, wenn es gekracht hat.
+		if Vector2(weg.x, weg.z).length_squared() > 4.2 * 4.2 or absf(weg.y) > 3.0:
+			continue
+		var richtung := Vector3(weg.x, 0, weg.z).normalized()
+		var andere_fahrt: Vector3 = a.geschwindigkeit_ms()
+		var annaeherung: float = (fahrt - andere_fahrt).dot(richtung) * 3.6
+		if annaeherung < 15.0:
+			continue
+		_letzter_stoss = jetzt
+		# 15 km/h kosten ein paar Prozent, ab 90 km/h ist der Wagen hin.
+		var schaden := remap(clampf(annaeherung, 15.0, 90.0), 15.0, 90.0, 5.0, 100.0)
+		verletze(schaden, -richtung, Schaden.Art.ANPRALL)
+		a.verletze(schaden, richtung, Schaden.Art.ANPRALL)
+		print("LALABERG_STOSS tempo=%.0f schaden=%.0f gegen=%s" % [annaeherung, schaden, a.name])
+		return
 
 
 ## Der Motor laeuft mit Fahrer; Tonhoehe und Lautstaerke folgen dem Tempo.

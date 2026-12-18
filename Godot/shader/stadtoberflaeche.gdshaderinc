@@ -152,6 +152,16 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	float sn = floor(spalte);
 	float fr = fract(reihe);
 	float fs = fract(spalte);
+	// Gerundete Unterkante mit versetzter naechster Lage in den Zwickeln.
+	float bogen = (1.0-falzziegel)*0.31*(1.0-sqrt(max(0.0,1.0-3.96*(fs-0.5)*(fs-0.5))));
+	if (fr<bogen) {
+		rn -= 1.0;
+		sn = floor(spalte+0.5);
+		fs = fract(spalte+0.5);
+		fr += 0.70;
+	} else {
+		fr -= bogen;
+	}
 	float stein = hash21(vec2(rn, sn));
 	float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
 	float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * (1.0-smoothstep(0.92,1.0,fs));
@@ -164,6 +174,8 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	// Unterschiedliche Brennfarben innerhalb einer Charge, kein Wechsel des Grundtons.
 	vec3 brandton = mix(vec3(0.92,0.83,0.76),vec3(1.06,1.12,1.14),stein);
 	vec3 z = ziegel * brandton * (0.88 + 0.14 * stein) * schatten * (0.68 + 0.32 * fuge);
+	// Saum unter der Ueberdeckung, trockene Kante und feine Koernung.
+	z *= 0.75+0.25*smoothstep(0.0,0.16,fr)+0.21*(1.0-smoothstep(0.0,0.055,abs(fr-0.094)));
 	float alt = rauschen(vec2(u, wp.y) * 0.3);
 	z = mix(z, z * vec3(0.70, 0.62, 0.55), smoothstep(0.55, 0.85, alt) * 0.6);
 	z = mix(z, vec3(0.18, 0.20, 0.10), smoothstep(0.70, 0.90, alt) * 0.4 * (1.0 - altstadt));
@@ -175,6 +187,8 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	vec3 verwittert = ziegel * (0.64 + 0.23 * alt + 0.18 * feld + 0.19 * (brand-0.50));
 	// Breite Patina bleibt auch sichtbar, wenn die Fugen schon ausblenden.
 	float patina = smoothstep(0.36,0.84,feld)*smoothstep(0.27,0.76,alt);
+	float ablauf = wert(vec2(u*2.9,wp.y*0.54));
+	z *= 0.91+0.19*ablauf+0.35*(brand-0.50);
 	vec3 deckfarbe = mix(verwittert, z, nah * aufloesung);
 	return deckfarbe * mix(vec3(1.0),vec3(0.79,0.84,0.78),patina*nah);
 }
@@ -910,7 +924,7 @@ void fragment() {
 		vec2 adresse = vec2(floor(jn*0.5),ebene);
 		// Ein Sortiment pro Ladenpaar, leicht versetzte Ware je Auslage.
 		float handel = ladenzufall(adresse+7.0);
-		float hj = 0.90*handel+0.10*ladenzufall(vec2(jn,ebene));
+		float hj = 0.67*handel+0.33*ladenzufall(vec2(jn,ebene));
 		float lackwahl = ladenzufall(adresse+47.0);
 		float bauart = ladenzufall(adresse+23.0);
 		float detailgrad = 1.0-smoothstep(34.0,76.0,abstand);

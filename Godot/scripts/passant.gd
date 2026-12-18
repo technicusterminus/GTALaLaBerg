@@ -145,7 +145,7 @@ func _platz_abbrechen() -> void:
 
 func _ready() -> void:
 	sync_to_physics = true
-	_takt_versatz = int(get_instance_id() % 24)
+	_takt_versatz = int(get_instance_id() % 48)
 	add_to_group("verletzbar")
 	add_to_group("passanten")
 	if _mesh == null:
@@ -492,11 +492,13 @@ func _physics_process(delta_ein: float) -> void:
 	if _figur == null:
 		var distanz := _kameraabstand_quadrat()
 		if distanz > 500.0*500.0:
-			_fern_takt = 24
+			_fern_takt = 48
 		elif distanz > 270.0*270.0:
-			_fern_takt = 12
+			_fern_takt = 24
 		elif distanz > 120.0*120.0:
-			_fern_takt = 6
+			_fern_takt = 8
+		elif distanz > 80.0*80.0:
+			_fern_takt = 4
 	var delta := _fern_rest
 	_fern_rest = 0.0
 	var jetzt := _jetzt()
@@ -515,7 +517,7 @@ func _physics_process(delta_ein: float) -> void:
 		_instanz.position.y = 0.875
 	if not weg.gueltig():
 		return
-	if _fern_takt == 1:
+	if _fern_takt <= 4:
 		_weiche_aus()
 	else:
 		_versatz_ziel = Vector3.ZERO

@@ -1059,7 +1059,14 @@ func _process(delta: float) -> void:
 	if kam == null:
 		return
 	var distanz := kam.global_position.distance_squared_to(global_position)
-	var ausser_sicht := strassenanimation and distanz > 14.0**2 and not kam.is_position_in_frustum(global_position+Vector3.UP)
+	# Hinter der Kamera benoetigen auch nahe Passanten keine Gesichts- und
+	# Fusskorrektur. Im Randbereich den ganzen Koerper im Bild behalten.
+	var ausser_sicht := false
+	if strassenanimation and distanz > 2.5**2:
+		var mitte := global_position + Vector3.UP
+		if not kam.is_position_in_frustum(mitte):
+			var sicher := mitte - kam.global_basis.z * 2.1
+			ausser_sicht = not kam.is_position_in_frustum(sicher)
 	if strassenanimation and _anim != null:
 		var takt := 1.0/15.0 if distanz > 42.0**2 else (1.0/24.0 if distanz > 18.0**2 else 0.0)
 		if ausser_sicht:
@@ -1080,7 +1087,7 @@ func _process(delta: float) -> void:
 	if haltung!=null:
 		haltung.nah = nah
 		haltung.boden = _rollstuhl==null and _aktuell in ["Walk","Walk_Formal","Idle","Reden","Wave","Run"]
-		var aktiv := (nah or haltung.boden) and not liegt() and not _augen_zu and _aktuell not in ["Death","HitRecieve"]
+		var aktiv := not ausser_sicht and (nah or haltung.boden) and not liegt() and not _augen_zu and _aktuell not in ["Death","HitRecieve"]
 		haltung.kopfdetails(aktiv and distanz<12.0**2)
 		if aktiv!=haltung.active: haltung.active = aktiv
 		if haltung.active and nah:
