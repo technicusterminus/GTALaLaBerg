@@ -71,6 +71,14 @@ static func neu(art: int) -> Figur:
 func spiele(clip: String, tempo := 1.0) -> void:
 	if _anim == null:
 		return
+	if haltung!=null:
+		if clip=="Walk":
+			if haltung.formal and _anim.has_animation("Walk_Formal"):
+				clip="Walk_Formal"
+			tempo *= clampf(1.0/statur.y,0.94,1.07)
+			if mensch_name=="Kind": tempo *= 1.22
+		elif clip in ["Idle","Reden","Sitzen_Reden"]:
+			tempo *= haltung.takt
 	_anim.speed_scale = tempo
 	if clip == _aktuell:
 		return
@@ -81,6 +89,8 @@ func spiele(clip: String, tempo := 1.0) -> void:
 		return
 	_aktuell = clip
 	_anim.play(voll, 0.25)
+	if haltung!=null and clip in ["Walk","Walk_Formal","Reden","Sitzen_Reden","Idle"]:
+		_anim.seek(_schrittphase*_anim.get_animation(voll).length)
 
 
 var _oberkoerper: Oberkoerper
@@ -263,9 +273,21 @@ func faerbe(farben: Dictionary) -> void:
 
 ## Abwechslungsreiche Kleidung fuer Passanten (Oberteil, Hose, Schuhe, Haare) je nach samen;
 ## greift ueber die Materialnamen der Quaternius-Modelle.
+const Strassenhaltung := preload("res://scripts/strassenhaltung.gd")
+var haltung: Strassenhaltung
+var _schrittphase := 0.0
+
 func einkleiden(samen: int) -> void:
 	if echt:
-		return   # Kleidung, Haare und Haut kommen fertig aus MPFB (baue_menschen.py)
+		if strassenanimation and haltung==null:
+			var sk := _innen.find_children("*","Skeleton3D",true,false)
+			if not sk.is_empty():
+				haltung = Strassenhaltung.new()
+				haltung.einrichten(sk[0],samen,mensch_name,_anim.get_animation("Idle"))
+				haltung.augenniveau *= statur.y
+				_schrittphase = fposmod(haltung.phase/TAU,1.0)
+				_anim.seek(_schrittphase*_anim.current_animation_length,true)
+		return
 	var oben := [Color(0.80, 0.20, 0.18), Color(0.18, 0.32, 0.62), Color(0.92, 0.90, 0.84),
 			Color(0.24, 0.48, 0.30), Color(0.86, 0.68, 0.22), Color(0.50, 0.30, 0.56),
 			Color(0.20, 0.20, 0.22), Color(0.88, 0.58, 0.62)]
@@ -1052,16 +1074,26 @@ func _process(delta: float) -> void:
 			_anim.advance(_posenrest)
 			_posenrest = 0.0
 			_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
-	if ausser_sicht or _mimik.is_empty() or distanz > MIMIK_NAH*MIMIK_NAH:
-		return
+	var nah := not ausser_sicht and distanz <= MIMIK_NAH*MIMIK_NAH
 	var jetzt := Time.get_ticks_msec() / 1000.0
+	if haltung!=null:
+		haltung.nah = nah
+		haltung.boden = _rollstuhl==null and _aktuell in ["Walk","Walk_Formal","Idle","Reden","Wave","Run"]
+		var aktiv := (nah or haltung.boden) and not liegt() and not _augen_zu and _aktuell not in ["Death","HitRecieve"]
+		if aktiv!=haltung.active: haltung.active = aktiv
+		if haltung.active and nah:
+			haltung.aktualisiere(delta,jetzt,self,_aktuell,jetzt<_sprechen_bis)
+	if not nah or _mimik.is_empty():
+		return
 	# Blinzeln: alle 2 bis 6 Sekunden, ein Lidschlag dauert gut eine Zehntelsekunde.
 	_blinzel_uhr -= delta
 	if _blinzel_uhr <= 0.0:
 		_blinzel_uhr = randf_range(2.0, 6.0)
-		_blinzel = 0.14
+		_blinzel = 0.175
 	_blinzel = maxf(0.0, _blinzel - delta)
-	var lid := 1.0 if _augen_zu else (1.0 - absf(_blinzel - 0.07) / 0.07 if _blinzel > 0.0 else 0.0)
+	# Das Lid schließt zügig und öffnet sich etwas langsamer.
+	var lid := smoothstep(0.0,0.099,_blinzel)*(1.0-smoothstep(0.114,0.175,_blinzel))
+	if _augen_zu: lid = 1.0
 	# Sprechen: je Silbe eine Mundstellung, weich verbunden.
 	if jetzt < _sprechen_bis:
 		_silbe_uhr -= delta
@@ -1084,7 +1116,18 @@ func _process(delta: float) -> void:
 		_mund_jetzt[f] = lerpf(_mund_jetzt.get(f, 0.0), _mund_ziel.get(f, 0.0), k)
 	var g := minf(1.0, delta * 4.0)
 	for f in ["Laecheln", "Lachen", "Angst", "Wut", "Traurig", "Staunen"]:
-		_gefuehl_jetzt[f] = lerpf(_gefuehl_jetzt.get(f, 0.0), _gefuehl_ziel.get(f, 0.0), g)
+		var ziel: float = _gefuehl_ziel.get(f,0.0)
+		if haltung!=null and not _augen_zu:
+			if f=="Laecheln":
+				if _gefuehl_ziel.is_empty():
+					ziel = haltung.grundlaecheln
+				else:
+					ziel *= haltung.betonung
+			elif f=="Lachen" and _gefuehl_ziel.has("Laecheln") and jetzt<_sprechen_bis:
+				ziel = 0.31*maxf(0.0,sin(jetzt*3.7+haltung.phase))**4
+			elif f=="Staunen" and is_instance_valid(haltung.partner) and jetzt>=_sprechen_bis:
+				ziel = maxf(ziel,0.24*maxf(0.0,sin(jetzt*2.1+haltung.phase))**5)
+		_gefuehl_jetzt[f] = lerpf(_gefuehl_jetzt.get(f, 0.0),ziel,g)
 	for paar: Array in _mimik:
 		var mi: MeshInstance3D = paar[0]
 		var d: Dictionary = paar[1]

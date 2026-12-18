@@ -271,7 +271,7 @@ func _pruefe_figur(delta: float) -> void:
 		_figur.passe_an()
 		if not _figur.echt:
 			_figur.scale = Vector3.ONE * (0.92 + float(farbe * 13 % 17) * 0.011)
-		_figur.einkleiden(get_instance_id() % 100003)
+		_figur.einkleiden(farbe*127+modellnummer)
 		if _figur.mensch_name == "Rollstuhlfahrer":
 			_figur.setze_in_rollstuhl()
 			tempo_ms = 0.9
@@ -290,9 +290,21 @@ func _exit_tree() -> void:
 		_figur = null
 
 
+func _augenhoehe() -> float:
+	if _figur==null: return 1.59
+	if _figur._auf_bank or _figur.mensch_name=="Rollstuhlfahrer": return 1.12
+	return _figur.haltung.augenniveau if _figur.haltung!=null else 1.59
+
+
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	if _figur.haltung!=null:
+		var h := _figur.haltung
+		h.partner = _gespraechspartner if im_gespraech() else null
+		if h.partner!=null:
+			var gegen := (h.partner as Passant)._augenhoehe() if h.partner is Passant else 1.59
+			h.augendifferenz = _augenhoehe()-gegen
 	var sitzt := _platz_bank and platzphase == Platzphase.HALT
 	_figur.bankhaltung(sitzt, im_gespraech() and _gespraech_geste != "Idle", jetzt - (_platz_bis - _platz_dauer))
 	if _platz_bank and platzphase == Platzphase.RUECK:
@@ -341,10 +353,10 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele("HitRecieve")
 	elif in_panik():
 		_figur.spiele("Run", 1.1)
-	elif jetzt < _pause_bis:
-		_figur.spiele("Reden" if _figur.mensch_name.begins_with("Frau_strasse") else "Idle")
 	elif _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.spiele("Sitzen_Reden" if jetzt < _pause_bis else "Sitzen")
+	elif jetzt < _pause_bis and _figur.mensch_name.begins_with("Frau_strasse"):
+		_figur.spiele("Reden")
 	elif weg.halten and weg.am_ende:
 		_figur.spiele("Idle")
 	else:
@@ -549,12 +561,19 @@ func _physics_process(delta_ein: float) -> void:
 			elif voraus>0.0:
 				faktor *= clampf((voraus-0.88)/0.61,0.0,1.18)
 	var wenden := weg.wenden
-	weg.bewege(tempo_ms * faktor * delta)
+	# Anfahren und Abbremsen nur auf dem freien Gehweg. Beim Wenden
+	# und an festen Haltepunkten darf niemand über das Ziel rutschen.
+	var rollt := _figur!=null and _figur.mensch_name=="Rollstuhlfahrer"
+	var tempo := tempo_ms*faktor
+	if not rollt and not in_panik() and jetzt>=_stolpert_bis:
+		tempo = move_toward(_tempo_jetzt,tempo,delta*(4.0 if tempo>_tempo_jetzt else 5.6))
+	weg.bewege(tempo * delta)
 	if weg.wenden != wenden and not in_panik():
 		_pause_bis = maxf(_pause_bis, jetzt + (halt_am_ziel.x if weg.richtung > 0 else halt_am_ziel.y))
-	_tempo_jetzt = tempo_ms * faktor if _figur == null or _figur.mensch_name != "Rollstuhlfahrer" else 0.0
-	if _figur != null and _figur.mensch_name == "Rollstuhlfahrer":
-		_figur.rolle(tempo_ms * faktor * delta)
+		if jetzt < _pause_bis: tempo = 0.0
+	_tempo_jetzt = 0.0 if rollt else tempo
+	if rollt:
+		_figur.rolle(tempo * delta)
 	if weg.blick.length_squared() > 0.0:
 		var richtung := atan2(-weg.blick.x, -weg.blick.z)
 		_gier = lerp_angle(_gier, richtung, 1.0 - exp(-9.0 * delta))
