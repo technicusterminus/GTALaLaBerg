@@ -666,6 +666,7 @@ const FOTOS := {
 	# Aus der Naehe: Putz, Sockel, Ladenholz
 	"tiefe_bergstrasse": [Vector2(191.1, 112.3), 1.6, Vector2(189.2, 113.2), 1.5],
 	"tiefe_nord": [Vector2(52, -165), 1.7, Vector2(53.2, -168), 1.9],
+	"tiefe_daecher": [Vector2(60, -178), 1.7, Vector2(70, -200), 2.4],
 	"tiefe_steil": [Vector2(164.3, 84.7), 1.6, Vector2(166.6, 83.3), 1.7],
 	"tiefe_vorstadt": [Vector2(-708, 1080), 1.7, Vector2(-711, 1076), 2.3],
 	"alt_sandauer": [Vector2(-45, -520), 18.0, Vector2(15, -490), 2.0],

@@ -9,7 +9,7 @@ const ARTEN := {
 	"WandBeton": Vector2(3,4), "WandKirchenglas": Vector2(3,5),
 	"Haube": Vector2(14,0), "WandKirchenputz": Vector2(3,6), "WandKirchenfenster": Vector2(3,7), "Roof": Vector2(4,0), "Echtdach": Vector2(10,0),
 	"Flachdach": Vector2(11,0), "Lichtband": Vector2(12,0), "Tor": Vector2(13,0),
-	"Garagentor": Vector2(13,0), "Kamin": Vector2(7,0), "Sockel": Vector2(7,0),
+	"Garagentor": Vector2(13,0), "Kamin": Vector2(7,1), "Sockel": Vector2(7,0),
 	"Laden": Vector2(8,0), "Tuer": Vector2(9,0)
 }
 var punkte := PackedVector3Array()

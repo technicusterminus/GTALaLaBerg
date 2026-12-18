@@ -934,6 +934,27 @@ void fragment() {
 		c *= 0.92 + 0.12 * wert(welt.xz * 18.0);
 		rau = 0.8;
 #ifndef STADTBODEN
+	} else if (art == 7 && wandart == 1) {
+		// === Kamin: Klinker im Laeuferverband, oben verrusst, Kopfplatte aus Moertel ==
+		if (grundton.g > 0.45 && grundton.b < grundton.g*0.7) {
+			rau = 0.35;                       // Turmkreuz: vergoldet
+		} else if (abs(wn.y) > 0.35) {
+			c = vec3(0.24,0.235,0.22)*(0.8+0.35*rauschen(welt.xz*5.0));
+		} else {
+			vec2 z = vec2(u/0.25,welt.y/0.077);
+			z.x += 0.5*mod(floor(z.y),2.0);
+			vec2 zw = max(fwidth(vec2(u/0.25,welt.y/0.077)),vec2(0.001));
+			vec2 k = min(fract(z),1.0-fract(z));
+			float stein = smoothstep(0.015,0.04+zw.x*1.5,k.x)*smoothstep(0.05,0.12+zw.y*1.5,k.y);
+			float fein = 1.0-smoothstep(0.25,0.8,max(zw.x,zw.y));
+			float brand = hash21(floor(z)+floor(welt.xz*0.2));
+			vec3 ziegel = mix(vec3(0.21,0.079,0.048),vec3(0.35,0.158,0.092),brand);
+			vec3 mittel = vec3(0.265,0.125,0.082);
+			c = mix(mittel,mix(vec3(0.31,0.29,0.25),ziegel,stein),fein);
+			c *= 0.80+0.36*rauschen(vec2(u*1.7,welt.y*0.8));
+			hoehe = (0.007*stein+0.003*brand)*fein;
+		}
+		rau = max(rau,0.35);
 	} else if (art == 7) {
 		// === Sockel: Naturstein in Quadern =======================================
 		vec2 block = vec2(u/0.9,welt.y/0.45);

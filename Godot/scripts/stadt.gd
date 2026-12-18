@@ -1236,6 +1236,7 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 			m.set_shader_parameter("rauheit", 0.5)
 		"Kamin":
 			m.set_shader_parameter("stil", 7)
+			m.set_shader_parameter("fassade", 1)   # gemauert statt Naturstein
 		"Sockel":
 			m.set_shader_parameter("stil", 7)
 			m.set_shader_parameter("rauheit", 0.9)
