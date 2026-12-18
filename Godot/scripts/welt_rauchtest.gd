@@ -168,7 +168,11 @@ func _pruefe_kontakt() -> bool:
 
 
 ## Eine echte Kugel aus der Pistole, vom Stand aus auf eine hochstehende Scheibe.
+## Frueher gekaufte Waffen streuen weiter als die Scheibe gross ist: hier zaehlt die Pistole.
 func _pruefe_bude_schuss() -> bool:
+	var vorige: int = spieler.waffe.art
+	spieler.waehle_waffe(Waffe.Art.PISTOLE)
+	var kennzahl: Dictionary = Waffe.KENNZAHLEN[Waffe.Art.PISTOLE]
 	spieler.global_position = _boden(schiessbude.stand()) + Vector3(0, 0.3, 0)
 	schiessbude.test_oben = true
 	schiessbude.starte()
@@ -180,7 +184,11 @@ func _pruefe_bude_schuss() -> bool:
 	while schiessbude.treffer_runde == 0 and versuche < 8 and schiessbude.laeuft:
 		var oben := schiessbude.hochstehende()
 		if not oben.is_empty():
-			spieler.feuere_auf(oben[0].global_position)
+			# Vorhalt: auf 16 m faellt die Farbkugel tiefer, als die Scheibe Radius hat.
+			var scheibe: Vector3 = oben[0].global_position
+			var flugzeit: float = spieler.global_position.distance_to(scheibe) / float(kennzahl["tempo"])
+			var fall: float = 0.5 * Farbkugel.SCHWERKRAFT * float(kennzahl["g"]) * flugzeit * flugzeit
+			spieler.feuere_auf(scheibe + Vector3(0, fall, 0))
 			versuche += 1
 		# Physikschritte statt Zeit: im Render-Lauf mit Schatten laeuft das Spiel mit 1 bis 2
 		# Bildern je Sekunde, die Kugel braucht aber ihre Schritte, um anzukommen.
@@ -189,6 +197,7 @@ func _pruefe_bude_schuss() -> bool:
 	var treffer := schiessbude.treffer_runde
 	schiessbude.test_oben = false
 	schiessbude.beende()
+	spieler.waehle_waffe(vorige)
 	return _pruefe("bude_echter_schuss_treffer=%d_versuche=%d" % [treffer, versuche], treffer >= 1)
 
 
