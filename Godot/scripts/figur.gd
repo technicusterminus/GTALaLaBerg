@@ -1014,6 +1014,7 @@ var _mimik: Array = []           ## [MeshInstance3D, {Form: Index}]
 var _gefuehl_ziel := {}
 var _gefuehl_jetzt := {}
 var _blinzel_uhr := 2.0
+var _lidrand := 0.0
 var _blinzel := 0.0
 var _sprechen_bis := 0.0
 var _silbe_uhr := 0.0
@@ -1095,6 +1096,11 @@ func _process(delta: float) -> void:
 	# Das Lid schließt zügig und öffnet sich etwas langsamer.
 	var lid := smoothstep(0.0,0.099,_blinzel)*(1.0-smoothstep(0.114,0.175,_blinzel))
 	if _augen_zu: lid = 1.0
+	if haltung!=null and haltung.augen!=null:
+		var rand := smoothstep(0.72,1.0,lid)
+		if rand!=_lidrand:
+			_lidrand=rand
+			haltung.augen.set_instance_shader_parameter("lidrand",rand)
 	# Sprechen: je Silbe eine Mundstellung, weich verbunden.
 	if jetzt < _sprechen_bis:
 		_silbe_uhr -= delta

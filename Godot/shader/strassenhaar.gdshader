@@ -44,6 +44,8 @@ void fragment() {
 	ALPHA = haar.a;
 	ALPHA_SCISSOR_THRESHOLD = schnitt;
 	float w = UV.x*850.0+sin(UV.y*7.0)*4.0;
+	float locke = sin(w*0.123+1.5*sin(UV.y*18.0))+0.48*sin(w*0.31+UV.y*11.0);
+	w += 3.2*locke;
 	float strich = (0.088*sin(w)+0.065*sin(w*1.82+UV.y*9.0))*(1.0-smoothstep(0.4,2.8,fwidth(w)));
 	float hell = dot(haar.rgb,vec3(0.25,0.65,0.1));
 	vec3 pigment = mix(haar.rgb,vec3(hell),0.48)*ton;
@@ -81,7 +83,8 @@ void fragment() {
 		float faeden = smoothstep(-0.06,0.105,strich);
 		ALBEDO = mix(ALBEDO,vec3(0.25+hell*0.6),grau*(0.29+0.39*schlaefe+0.32*faeden));
 	}
-	ROUGHNESS = locken ? 0.88 : 0.66+strich*0.44;
+	ALBEDO *= 1.0+nah*(0.12*locke+strich*0.45);
+	ROUGHNESS = locken ? 0.88 : 0.63+strich*0.44+0.04*locke;
 	SPECULAR = locken ? 0.035 : 0.205;
 	RIM = 0.12;
 	RIM_TINT = 0.8;

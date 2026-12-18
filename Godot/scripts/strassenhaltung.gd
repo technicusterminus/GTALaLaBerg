@@ -174,6 +174,7 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 					else:
 						hautnetz = mi.mesh
 						mi.set_instance_shader_parameter("kontur",kontur)
+						mi.set_instance_shader_parameter("kranz",grau if typ=="Senior" else 0.0)
 						mi.set_instance_shader_parameter("teint",teint)
 						mi.set_instance_shader_parameter("wurzel",Vector3(wurzel.r,wurzel.g,wurzel.b))
 				continue

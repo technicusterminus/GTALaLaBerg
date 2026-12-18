@@ -13,3 +13,20 @@ Neu bauen:
 
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b -P Tools/baue_menschen.py
     "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b -P Tools/uebertrage_animationen.py
+
+## Köpfe für Godot erzeugen
+
+Der Sektorkonverter ruft `Tools/menschenform.py` beim Übertragen nach
+`Godot/daten/modelle/Menschen` auf. Das Werkzeug formt die Gesichter und
+Frisuren der MPFB-Exporte und unterteilt die Augenkugeln. Die GLB-Dateien
+in diesem Quellordner bleiben unverändert.
+
+Nur die Figuren neu erzeugen und die Modellstruktur prüfen (Python mit NumPy,
+im Projektverzeichnis, nach dem Abruf der GLB-Dateien mit Git LFS)
+
+    python Tools/menschenform.py
+    python Tools/test_menschenform.py
+
+Danach die geänderten GLB-Dateien in Godot importieren. Bei Änderungen am
+Blender-Export insbesondere die Namen der Körperteile, die Augenbindung
+und die Anordnung der Vertexdaten prüfen.

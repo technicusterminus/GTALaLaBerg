@@ -30,6 +30,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import menschenform
 from breslauer_strasse import KREUZUNGEN, breslauer_karte, breslauer_raster, strassenpunkt
 from karolinenbruecke import (BRUECKENSEKTOR, LAENGE, LAENGS, WEST, brueckenprofil, entferne_versunkene_fahrbahn,
                              fahrbahnstreifen, verkehr_auf_bruecke, wasser_am_brueckenkopf)
@@ -2137,7 +2138,7 @@ def main() -> int:
     # Menschen aus Tools/baue_menschen.py (MPFB) und ihre Bewegungen (uebertrage_animationen.py).
     (ZIEL / "modelle" / "Menschen").mkdir(parents=True, exist_ok=True)
     for glb in sorted((WURZEL / "Tools" / "Modelle" / "Menschen").glob("*.glb")):
-        shutil.copy(glb, ZIEL / "modelle" / "Menschen" / glb.name)
+        menschenform.modell(glb, ZIEL / "modelle" / "Menschen" / glb.name)
     for fbx in sorted((WURZEL / "Tools" / "Modelle").glob("*.fbx")):
         if fbx.stat().st_size < 1000:
             fehlend.append(fbx.name)
