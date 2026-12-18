@@ -127,7 +127,7 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 
 // Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
 // gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
-vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
+vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, inout vec3 norm_blick, mat3 ansicht, vec2 traufe) {
 	// Der Orthofoto-Ton bestimmt das Deckbild vor der lokalen Patina.
 	float deckung = hash21(floor(ziegel.rg*255.0+0.5));
 	// Am Lech wechseln ältere dunkelrote und jüngere orange Deckungen.
@@ -153,7 +153,7 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	float fr = fract(reihe);
 	float fs = fract(spalte);
 	// Gerundete Unterkante mit versetzter naechster Lage in den Zwickeln.
-	float bogen = (1.0-falzziegel)*0.31*(1.0-sqrt(max(0.0,1.0-3.96*(fs-0.5)*(fs-0.5))));
+	float bogen = (1.0-falzziegel)*0.47*(1.0-sqrt(max(0.0,1.0-3.96*(fs-0.5)*(fs-0.5))));
 	if (fr<bogen) {
 		rn -= 1.0;
 		sn = floor(spalte+0.5);
@@ -163,9 +163,9 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 		fr -= bogen;
 	}
 	float stein = hash21(vec2(rn, sn));
-	float rund = length(vec2((fs - 0.5) * 1.6, max(0.0, 0.45 - fr) * 2.0));
+
 	float fuge = smoothstep(0.02, 0.10, fr) * smoothstep(0.0, 0.08, fs) * (1.0-smoothstep(0.92,1.0,fs));
-	float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr) * step(rund, 1.0);
+	float schatten = 0.70 + 0.30 * smoothstep(0.0, 0.35, fr);
 	// Seitenfalz mit Lichtkante, daneben die flache Mulde.
 	float rippe = 1.0-smoothstep(0.025,0.15,abs(fs-0.22));
 	float mulde = 1.0-smoothstep(0.02,0.19,abs(fs-0.39));
@@ -182,13 +182,23 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt) {
 	float nah = 1.0 - smoothstep(160.0, 420.0, abs(abstand));
 	float fusspunkt = max(fwidth(raster_dach.x),fwidth(raster_dach.y));
 	float aufloesung = 1.0-smoothstep(0.20, 0.86, fusspunkt);
-	float brand = texture(dachstruktur,vec2(u,-wp.y)/vec2(3.6,2.1)).r;
+	// Licht und Farbe folgen demselben Falz. Eine zweite, anders
+	// skalierte Ziegel-Normalenkarte wuerde ein Gitter darueber legen.
+	vec3 quer = ansicht*vec3(traufe.x,0.0,traufe.y);
+	vec3 hang = normalize(cross(norm_blick,quer));
+	if (dot(hang,ansicht[1])<0.0) { hang=-hang; }
+	float welle = sin(6.2831853*fs);
+	float profil = mix((fs-0.5)*0.19,-0.25*welle+0.14*sin(12.56637*fs),falzziegel);
+	float lippe = 0.48*(1.0-smoothstep(0.0,0.14,fr))-0.062;
+	norm_blick = normalize(norm_blick+nah*aufloesung*(quer*profil-hang*lippe));
+	float brand = texture(dachstruktur,vec2(u+wp.y*0.37,-wp.y+u*0.13)*0.77).r;
 	float feld = wert(vec2(u*0.24,wp.y*0.14)+2.4);
 	vec3 verwittert = ziegel * (0.64 + 0.23 * alt + 0.18 * feld + 0.19 * (brand-0.50));
 	// Breite Patina bleibt auch sichtbar, wenn die Fugen schon ausblenden.
 	float patina = smoothstep(0.36,0.84,feld)*smoothstep(0.27,0.76,alt);
 	float ablauf = wert(vec2(u*2.9,wp.y*0.54));
-	z *= 0.91+0.19*ablauf+0.35*(brand-0.50);
+	z *= 0.90+0.26*ablauf+0.25*(brand-0.50);
+	z *= mix(vec3(0.74,0.69,0.66),vec3(1.20,1.19,1.12),stein);
 	vec3 deckfarbe = mix(verwittert, z, nah * aufloesung);
 	return deckfarbe * mix(vec3(1.0),vec3(0.79,0.84,0.78),patina*nah);
 }
@@ -827,7 +837,7 @@ void fragment() {
 		// Dachschraegen mit der Giebelfarbe an. Sie standen als graue Dreiecke
 		// zwischen den Ziegeldaechern. Jetzt Ziegel in der Dachfarbe der Palette.
 		vec3 ziegel = kraeftig(mix(vec3(0.25, 0.072, 0.035) * 1.3, vec3(0.40, 0.13, 0.06), 0.35), 0.85);
-		c = dachziegel(ziegel, u, welt, abstand, altstadt);
+		c = dachziegel(ziegel, u, welt, abstand, altstadt, n, mat3(VIEW_MATRIX), t);
 		rau = 0.7;
 	} else if (art == 3) {
 		// Waagerechte Teile (Gesimse, Simse): weiss abgesetzt wie auf den Fotos.
@@ -853,7 +863,7 @@ void fragment() {
 		if (abs(wn.y) > 0.97) {
 			c = vec3(0.30, 0.29, 0.27) * (0.8 + 0.25 * rauschen(welt.xz * 3.0));  // Flachdach, Kies
 		} else {
-			c = dachziegel(ziegel, u, welt, abstand, altstadt);
+			c = dachziegel(ziegel, u, welt, abstand, altstadt, n, mat3(VIEW_MATRIX), t);
 		}
 		rau = 0.7;
 #endif
@@ -948,6 +958,13 @@ void fragment() {
 			vec2 versatz = vec2(dot(v.xz,t),v.y)/max(0.25,abs(dot(v,wn)));
 			vec3 auslage;
 			ladenraum(vec2((fj-0.12)/0.88,UV.y),versatz,hj,nacht,auslage,auslagenlicht);
+			vec3 lot = normalize(vec3(wn.x,0.0,wn.z));
+			lot *= dot(v,lot)<0.0 ? -1.0 : 1.0;
+			float cosinus = clamp(dot(v,lot),0.14,1.0);
+			vec3 szene = glasumfeld(welt,reflect(-v,lot),lot,cosinus);
+			float spiegelanteil = (0.13+0.46*pow(1.0-cosinus,3.0))*(1.0-nacht);
+			auslage *= 1.0-spiegelanteil;
+			auslagenlicht = mix(auslagenlicht,szene,spiegelanteil);
 			float sichtbar=1.0-smoothstep(52.0,90.0,abstand);
 			innen=mix(innen,auslage,sichtbar);
 			auslagenlicht*=sichtbar;
@@ -1075,7 +1092,7 @@ void fragment() {
 			rau = 0.92;
 		} else {
 			float ton = smoothstep(0.035, 0.09, satt);
-			vec3 ziegel = dachziegel(c * 0.95, u, welt, abstand, altstadt);
+			vec3 ziegel = dachziegel(c * 0.95, u, welt, abstand, altstadt, n, mat3(VIEW_MATRIX), t);
 			float bahn = u / mix(0.43,0.68,hash21(floor(grundton.rg*255.0+0.5)));
 			float falz = fract(bahn);
 			float kante = smoothstep(0.0, 0.04, falz) * (1.0-smoothstep(0.93, 1.0, falz));
@@ -1180,7 +1197,7 @@ void fragment() {
 	if (art==4 || art==10) { c=deckung_im_wohnhof(c,welt.xz); }
 	if ((art == 4 || art == 10) && abs(wn.y) < 0.96 && welt.x > -396.74 && welt.x < -379.9
 			&& welt.z > 372.48 && welt.z < 388.50 && welt.y > 11.5 && welt.y < 19.7) {
-		c = dachziegel(vec3(0.35, 0.094, 0.053), u, welt, abstand, altstadt);
+		c = dachziegel(vec3(0.35, 0.094, 0.053), u, welt, abstand, altstadt, n, mat3(VIEW_MATRIX), t);
 		rau = 0.78;
 	}
 	if ((art == 4 || art == 10) && welt.x > -382.55 && welt.x < -380.35
@@ -1223,7 +1240,7 @@ void fragment() {
 	SPECULAR = spek;
 	METALLIC = 0.0;
 	EMISSION = leuchten;
-	if (!(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
+	if (!(deckung && reliefart==3 && (art==4 || grundton.r-grundton.b>0.075)) && !(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
 		belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	}
 	NORMAL = n;

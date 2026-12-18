@@ -4,23 +4,41 @@ float zimmerkasten(vec2 p, vec2 mitte, vec2 halb) {
 	return 1.0 - smoothstep(-aa,aa,max(d.x,d.y));
 }
 
-// Kontur des gegenüberliegenden Straßenzugs auf einer virtuellen Ebene.
-// Weltkoordinaten halten die Reflexion über benachbarte Scheiben zusammen.
+// Zwei 116-Grad-Aufnahmen aus dem Spiel. Virtuelle Gegenebene in 15 m
+// Entfernung. Die Projektion laeuft ueber Fenster und Stockwerke hinweg.
+uniform sampler2D glas_altstadt : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D glas_wohnhof : source_color, filter_linear_mipmap, repeat_disable;
+
+vec3 glasumfeld(vec3 reflexpunkt, vec3 richtung, vec3 lot, float winkel) {
+	vec2 quer = vec2(lot.z,-lot.x);
+	float lauf = dot(reflexpunkt.xz,quer);
+	float seite = dot(richtung.xz,quer);
+	float hoehe = reflexpunkt.y * 0.06667 + richtung.y/winkel;
+	// Hoehenprofil des westlichen Plateaus gegenueber dem Lech.
+	float plateau = smoothstep(225.0,580.0,-reflexpunkt.x);
+	hoehe -= mix(0.18,1.96,plateau);
+	float x = lauf/85.35 + seite/(5.69*winkel);
+	// Spiegelwiederholung statt einer Naht beim Wechsel des Ausschnitts.
+	vec2 uv = vec2(1.0-abs(mod(x+0.5,2.0)-1.0),0.5-hoehe*0.31243);
+	vec3 himmel = mix(vec3(0.09,0.113,0.132),vec3(0.48,0.66,0.86),smoothstep(-0.12,0.54,richtung.y));
+	vec3 bild;
+	if (reflexpunkt.x < -520.0) {
+		bild = texture(glas_wohnhof,uv,0.48).rgb;
+	} else {
+		bild = texture(glas_altstadt,uv,0.48).rgb;
+	}
+	float rand = smoothstep(0.37,0.51,abs(uv.y-0.5));
+	return mix(bild*vec3(0.86,0.94,1.0),himmel,0.12+0.88*rand);
+}
+
 void strassenreflex(vec3 scheibenort, vec3 normal_welt, vec3 blickstrahl, float nachtwert,
 		inout vec3 innenfarbe, inout vec3 lichtfarbe) {
-	vec3 ray = reflect(blickstrahl,normal_welt);
-	float winkel = clamp(dot(ray,normal_welt),0.24,1.0);
-	vec2 quer = vec2(normal_welt.z,-normal_welt.x);
-	float lage = dot(scheibenort.xz,quer)+dot(ray.xz,quer)*13.0/winkel;
-	float profil = 0.25 + 0.084*abs(fract(lage*0.069)*2.0-1.0);
-	float gruen = 0.21 + 0.105*sin(lage*0.62)+0.026*sin(lage*2.34);
-	float y = ray.y/winkel;
-	float himmel = smoothstep(profil-0.032,profil+0.024,y);
-	float baum = 1.0-smoothstep(gruen-0.05,gruen+0.038,y);
-	vec3 szene = mix(vec3(0.19,0.165,0.145),vec3(0.43,0.63,0.83),himmel);
-	szene = mix(szene,vec3(0.056,0.102,0.086),baum);
-	float anteil = (0.22+0.43*(1.0-winkel)*(1.0-winkel))*(1.0-nachtwert);
-	innenfarbe *= 1.0-anteil*0.84;
+	vec3 lot = normalize(normal_welt);
+	vec3 ray = reflect(blickstrahl,lot);
+	float winkel = clamp(abs(dot(ray,lot)),0.14,1.0);
+	vec3 szene = glasumfeld(scheibenort,ray,lot,winkel);
+	float anteil = (0.19+0.73*pow(1.0-winkel,3.0))*(1.0-0.94*nachtwert);
+	innenfarbe *= 1.0-anteil;
 	lichtfarbe += szene*anteil;
 }
 

@@ -55,6 +55,10 @@ func _physics_process(_delta: float) -> void:
 			break
 
 func _ready() -> void:
+	# Aufnahmen als gemeinsame Vorgabe auch fuer die vorgebackenen Materialien.
+	for shader: Shader in [preload("res://shader/stadt.gdshader"), preload("res://shader/hausblock.gdshader"), preload("res://shader/stadtrand.gdshader")]:
+		shader.set_default_texture_parameter("glas_altstadt", preload("res://texturen/gegenblick_katharinenstrasse.jpg"))
+		shader.set_default_texture_parameter("glas_wohnhof", preload("res://texturen/gegenblick_nord.jpg"))
 	_baue_teile()
 	stadt.sektor_bereit.connect(_sektor_bereit)
 
