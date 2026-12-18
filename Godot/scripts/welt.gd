@@ -689,6 +689,11 @@ const FOTOS := {
 	"tiefe_bergstrasse": [Vector2(191.1, 112.3), 1.6, Vector2(189.2, 113.2), 1.5],
 	"tiefe_nord": [Vector2(52, -165), 1.7, Vector2(53.2, -168), 1.9],
 	"tiefe_daecher": [Vector2(60, -178), 1.7, Vector2(70, -200), 2.4],
+	# Haustueren der Siedlungen (hausformen.gd)
+	"tuer_braun": [Vector2(417.46, 290.69), 1.5, Vector2(419.42, 290.59), 1.35],
+	"tuer_gruen": [Vector2(176.66, 435.56), 1.5, Vector2(174.71, 435.73), 1.35],
+	"tuer_rot": [Vector2(492.48, -481.41), 1.5, Vector2(491.99, -479.51), 1.35],
+	"tuer_weiss": [Vector2(419.02, 292.76), 1.5, Vector2(417.06, 292.78), 1.35],
 	"tiefe_steil": [Vector2(164.3, 84.7), 1.6, Vector2(166.6, 83.3), 1.7],
 	"tiefe_vorstadt": [Vector2(-708, 1080), 1.7, Vector2(-711, 1076), 2.3],
 	"alt_sandauer": [Vector2(-45, -520), 18.0, Vector2(15, -490), 2.0],
@@ -701,6 +706,7 @@ const FOTOS := {
 func _foto_ablauf() -> void:
 	hud.visible = false
 	karte.visible = false
+	fassaden.scheibe_us = 12000
 	var blick := Node3D.new()
 	add_child(blick)
 	var kam := Camera3D.new()
@@ -721,7 +727,7 @@ func _foto_ablauf() -> void:
 		# Sektoren laden lassen; die Kollision steht erst nach Physikschritten.
 		await get_tree().create_timer(7.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
-		while siedlungshof.offen > 0 and Time.get_ticks_msec() < frist:
+		while (siedlungshof.offen > 0 or fassaden.beschaeftigt()) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)

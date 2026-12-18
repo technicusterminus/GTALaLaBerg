@@ -36,7 +36,8 @@ var eingaenge := 0                  ## Hauseingaenge der Siedlung, fuer den Rauc
 # Kein Sektor darf die gesamte Physikzeit fuer sich beanspruchen.
 # Dekorationen erscheinen bis 416 m, daher vor der Sichtgrenze beginnen.
 const VORLAUF := 560.0
-const SCHEIBE_US := 1100
+var scheibe_us := 1100              ## je Bild; der Fotomodus nimmt sich mehr
+var in_arbeit := 0                  ## Sektoren, deren Teile gerade entstehen
 var _baubild := -1
 var _frist_us := 0
 var _wurzel: Node3D                 ## Sektor, der gerade bestueckt wird
@@ -48,7 +49,7 @@ func _budget_verbraucht() -> bool:
 	var bild := Engine.get_process_frames()
 	if bild != _baubild:
 		_baubild = bild
-		_frist_us = Time.get_ticks_usec() + SCHEIBE_US
+		_frist_us = Time.get_ticks_usec() + scheibe_us
 	return Time.get_ticks_usec() >= _frist_us
 
 
@@ -63,8 +64,24 @@ func _physics_process(_delta: float) -> void:
 			continue
 		if (eintrag[1] as Rect2).grow(VORLAUF).has_point(p):
 			_wartend.erase(id)
-			_verarbeite(eintrag[0],eintrag[2],false)
+			in_arbeit += 1
+			await _verarbeite(eintrag[0],eintrag[2],false)
+			in_arbeit -= 1
 			break
+
+
+## Steht im Umkreis des Fokus noch Fassadenarbeit aus?
+func beschaeftigt() -> bool:
+	if in_arbeit > 0:
+		return true
+	if not is_instance_valid(stadt.fokus):
+		return false
+	var p := Vector2(stadt.fokus.global_position.x,stadt.fokus.global_position.z)
+	for eintrag: Array in _wartend.values():
+		if is_instance_valid(eintrag[0]) and (eintrag[1] as Rect2).grow(VORLAUF).has_point(p):
+			return true
+	return false
+
 
 var _zeilenbereich := Rect2()
 
@@ -134,9 +151,9 @@ func _verarbeite(wurzel: Node3D, netze: Array[MeshInstance3D], sofort: bool) -> 
 	if not daten.is_empty() and not "--wandvergleich" in OS.get_cmdline_user_args():
 		wurzel.remove_meta("wanddaten")
 		if not daten.punkte.is_empty():
-			_bestuecke(wurzel,daten.punkte,daten.blind)
+			await _bestuecke(wurzel,daten.punkte,daten.blind)
 		return
-	_ausstatten(wurzel,netze,sofort)
+	await _ausstatten(wurzel,netze,sofort)
 
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
@@ -199,7 +216,7 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := fal
 	if dreiecke.is_empty():
 		_zaehle("sektor_ohne_wand")
 		return
-	_bestuecke(wurzel, dreiecke, blind)
+	await _bestuecke(wurzel, dreiecke, blind)
 
 
 ## Fasst die Dreiecke zu Wandflaechen zusammen und setzt deren Teile.
@@ -638,18 +655,23 @@ func _balkone(lagen: Dictionary, basis: Basis, welt: Callable, raum: PhysicsDire
 
 func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden: float, top: float, w: float) -> void:
 	var tuer: String = ["tuer_braun", "tuer_gruen", "tuer_rot", "tuer_weiss", "tuer_braun"][int(w * 5.0) % 5]
-	_lege(lagen, tuer, Transform3D(basis, welt.call(um, boden + 0.17, 0.0)))
+	# Die Sockelschale steht 10 cm vor der Wand: Blatt und Oberlicht sitzen davor im Futter.
+	var vor := basis.z * 0.095
+	_lege(lagen, tuer, Transform3D(basis, welt.call(um, boden + 0.17, 0.0) + vor))
 	var licht := top - (boden + 2.42)
 	if licht > 0.12:
 		_lege(lagen, "oberlicht", Transform3D(basis * Basis.from_scale(Vector3(1, licht, 1)),
-				welt.call(um, boden + 2.42, 0.0)))
+				welt.call(um, boden + 2.42, 0.0) + vor))
 	_lege(lagen, "tuerrahmen", Transform3D(basis * Basis.from_scale(Vector3(1, top - boden, 1)),
 			welt.call(um, boden, 0.0)))
+	_lege(lagen, "tuersturz", Transform3D(basis, welt.call(um, top, 0.0)))
 	_lege(lagen, "vordach_glas" if fmod(w * 7.0, 1.0) < 0.35 else "vordach_beton",
 			Transform3D(basis, welt.call(um, top + 0.12, 0.0)))
 	_lege(lagen, "stufe", Transform3D(basis, welt.call(um, boden, 0.0)))
 	_lege(lagen, "leuchte", Transform3D(basis, welt.call(um + (0.95 if w < 0.5 else -0.95), boden + 2.05, 0.0)))
 	eingaenge += 1
+	if "--fassadenzahl" in OS.get_cmdline_user_args():
+		print("LALABERG_TUER ", tuer, " ", welt.call(um, boden, 0.0), " raus ", basis.z)
 
 
 ## Dieselbe Maske wie "wohnung" in stadtoberflaeche.gdshaderinc (Blaukanal, 1 m je Pixel).
@@ -853,33 +875,13 @@ func _baue_teile() -> void:
 	_teile["rohr_kupfer"] = _rohr_netz(kupfer)
 	# Hauseingang: Holztuer 1,1 x 2,25 m mit Glasausschnitt, Rahmen, Oberlicht, Vordach,
 	# Betonstufe und eine runde Wandleuchte (Milchglas). Ursprung auf der Wand.
-	var glas := _mat(Color(0.10, 0.13, 0.15), 0.08, 0.3)
-	var rahmen := _mat(Color(0.86, 0.85, 0.81), 0.7)
 	var beton := _mat(Color(0.62, 0.61, 0.58), 0.9)
 	for f in [["tuer_braun", Color(0.30, 0.17, 0.08)], ["tuer_gruen", Color(0.10, 0.23, 0.15)],
 			["tuer_rot", Color(0.38, 0.10, 0.07)], ["tuer_weiss", Color(0.80, 0.79, 0.74)]]:
-		var netz := ArrayMesh.new()
-		var holz := _mat(f[1], 0.7)
-		_kasten(netz, holz, Vector3(1.10, 2.25, 0.05), Vector3(0, 1.125, 0.035))
-		match f[0]:
-			"tuer_gruen":
-				for y in [0.91,1.32,1.73]:
-					_kasten(netz,glas,Vector3(0.71,0.29,0.024),Vector3(0,y,0.066))
-			"tuer_rot":
-				_kasten(netz,glas,Vector3(0.24,1.53,0.024),Vector3(-0.25,1.28,0.066))
-			"tuer_weiss":
-				_kasten(netz,glas,Vector3(0.77,1.26,0.024),Vector3(0,1.42,0.066))
-				_kasten(netz,holz,Vector3(0.057,1.28,0.032),Vector3(0,1.42,0.084))
-			_:
-				_kasten(netz,glas,Vector3(0.36,1.10,0.02),Vector3(0,1.45,0.065))
-		_kasten(netz, _mat(f[1] * 0.75, 0.75), Vector3(0.70, 0.04, 0.02), Vector3(0, 0.55, 0.065))
-		_kasten(netz, eisen, Vector3(0.03, 0.22, 0.04), Vector3(0.42, 1.05, 0.08))
-		_teile[f[0]] = netz
-	_teile["oberlicht"] = _kasten_netz(glas, Vector3(1.10, 1.0, 0.03), Vector3(0, 0.5, 0.03))
-	var rahmennetz := ArrayMesh.new()   # 1 m hoch, auf die Tuerhoehe gestreckt
-	_kasten(rahmennetz, rahmen, Vector3(0.12, 1.0, 0.09), Vector3(-0.61, 0.5, 0.045))
-	_kasten(rahmennetz, rahmen, Vector3(0.12, 1.0, 0.09), Vector3(0.61, 0.5, 0.045))
-	_teile["tuerrahmen"] = rahmennetz
+		_teile[f[0]] = form.haustuer(f[0], f[1])
+	_teile["oberlicht"] = form.oberlicht()
+	_teile["tuersturz"] = form.tuersturz()
+	_teile["tuerrahmen"] = form.tuerfutter()   # 1 m hoch, auf die Tuerhoehe gestreckt
 	var bdach := ArrayMesh.new()
 	_kasten(bdach, beton, Vector3(1.90, 0.12, 1.05), Vector3(0, 0.06, 0.525))
 	_kasten(bdach, zink, Vector3(1.92, 0.05, 0.03), Vector3(0, 0.10, 1.06))
