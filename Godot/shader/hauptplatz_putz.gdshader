@@ -17,11 +17,18 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = vec2(punkt.x * 0.61 + punkt.z * 0.79, punkt.y);
-	float alter = korn(p * vec2(1.9, 0.65));
-	float struktur = korn(p * 43.0);
-	float abstand = length(VERTEX);
-	struktur = mix(struktur, 0.5, smoothstep(12.0, 32.0, abstand));
-	ALBEDO = farbe.rgb * (0.94 + 0.10 * alter + 0.08 * (struktur - 0.5));
-	ROUGHNESS = 0.89;
+	// Metrische Projektion auch auf schraegen Platzfronten. Eine feste
+	// Diagonale streckt den Putz auf den quer dazu stehenden Waenden.
+	vec3 normal_welt = mat3(INV_VIEW_MATRIX)*NORMAL;
+	vec2 p = vec2(abs(normal_welt.x)>abs(normal_welt.z) ? punkt.z : punkt.x,punkt.y);
+	float sorte = fract(dot(floor(farbe.rgb*127.0),vec3(0.213,0.537,0.321)));
+	float nah = 1.0-smoothstep(19.0,72.0,length(VERTEX));
+	float wolke = korn(p*vec2(0.39,0.57)+sorte*5.0)-0.5;
+	float lasur = korn(p*vec2(2.1,0.73))-0.5;
+	float fein = 1.0-smoothstep(0.008,0.032,max(fwidth(p.x),fwidth(p.y)));
+	float struktur = (korn(p*mix(29.0,58.0,sorte))-0.5)*fein;
+	float lauf = smoothstep(0.63,0.95,korn(p*vec2(6.4,0.58)));
+	float patina = (0.17*wolke+0.13*lasur-0.085*lauf)*(0.66+0.64*sorte);
+	ALBEDO = farbe.rgb * (0.99+nah*patina+0.17*struktur);
+	ROUGHNESS = 0.86+0.085*struktur+0.055*lasur;
 }

@@ -190,13 +190,14 @@ float reibeputz(float sorte) {
 }
 
 vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout float glanz, inout vec3 licht) {
-	float haus = hash21(floor(anker / 5.0 + 0.5));
+	vec2 adresse = floor(anker / 5.0 + 0.5);
+	float haus = hash21(adresse);
 	vec2 p = fract(uv) - vec2(0.5, 0.49);
 	float aa = clamp(max(fwidth(uv.x), fwidth(uv.y)) * 0.6, 0.004, 0.13);
 	float bruestung = mix(0.225, 0.29, moden) + 0.045*(haus-0.5);
 	float fenster = rechteck(p, vec2(bruestung, 0.265 + 0.09 * moden), aa);
 	float rahmen = rechteck(p, vec2(bruestung + 0.023, 0.295 + 0.09 * moden), aa);
-	float wohnung = hash21(floor(uv)+floor(anker));
+	float wohnung = hash21(floor(uv)+adresse*5.0);
 	float rollo = fract(wohnung*17.3);
 	float jalousie = step(0.72,rollo)*smoothstep(0.5-aa,0.5+aa,p.y+2.53*(rollo-0.72)+0.07);
 	float lamelle = 0.82 + 0.18 * cos(welt.y * 93.0)
@@ -216,6 +217,20 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	float feld = haus<0.36 ? achse : (haus<0.69 ? zweier*band : band);
 	putz=mix(putz,deckton,feld*(0.38+0.4*moden));
 	putz *= reibeputz(haus) * mix(0.93, 1.03, wert(welt.xz * 1.6 + welt.y * 1.7));
+	// Verkleidete Bruestungen und Putzpfeiler gliedern die langen Zeilen.
+	// Zwischen zwei Fensterpaaren bleibt jeweils ein breiteres Putzfeld.
+	float nah = 1.0-smoothstep(0.019,0.067,aa);
+	float hoehe = 0.265+0.09*moden;
+	float leiste = rechteck(p+vec2(0,hoehe+0.092),vec2(bruestung+0.048,0.044),aa);
+	float holz = 0.9+0.17*wert(vec2(uv.x*76.0,welt.y*1.7));
+	float nut = abs(fract(uv.x*18.0)-0.5);
+	holz *= 1.0-0.36*(1.0-smoothstep(0.02,0.075+aa*8.0,nut))*nah;
+	vec3 fuellung = haus>0.56 ? vec3(0.33,0.158,0.079)*holz : vec3(0.095,0.18,0.19);
+	putz = mix(putz,fuellung,leiste*nah*0.88);
+	float pfeiler = 1.0-smoothstep(0.047-aa,0.047+aa,0.5-paar);
+	putz = mix(putz,kalk*vec3(1.0,0.94,0.80),pfeiler*nah*0.77);
+	float schatten = 1.0-smoothstep(0.0,0.035+aa,abs(0.43-paar));
+	putz *= 1.0-0.14*schatten*nah;
 	if (uv.y < 0.28) {
 		putz *= mix(0.67, 1.0, smoothstep(-0.08, 0.25, uv.y));
 	}
@@ -228,6 +243,11 @@ vec3 hartmann_fassade(vec2 uv, vec2 anker, float moden, inout float rau, inout f
 	if (fenster > 0.0 && jalousie < 1.0) {
 		glas = raumscheibe(vec2(0.5)+p/(2.0*vec2(bruestung,0.265+0.09*moden)),
 			wohnung,licht);
+		// Schatten des Sturzes und seitliche Laibung, weich bis zur Scheibe.
+		float rand = min(bruestung-abs(p.x),hoehe-p.y);
+		float schutz = mix(1.0,0.53+0.47*smoothstep(0.0,0.07,rand),nah);
+		glas *= schutz*(0.78+0.39*wohnung);
+		licht *= schutz;
 		licht *= fenster*(1.0-sprosse)*(1.0-jalousie);
 	}
 	glanz = mix(0.25, 0.42, fenster * (1.0 - jalousie));
@@ -271,8 +291,10 @@ vec3 fassade(vec3 c, vec2 uv, inout float rau, inout float glanz, inout vec3 lic
 	}
 	// Aus den UV-Ableitungen folgt der gemeinsame Bezugspunkt einer Wand.
 	// Farbe und Fensterbauart bleiben über die Stockwerke hinweg konstant.
-	vec3 dx = dFdx(welt);
-	vec3 dy = dFdy(welt);
+	// Kamerarelative Ableitungen halten die Adresse auch 1,5 km vom
+	// Ursprung stabil. Die Weltposition selbst bleibt fuer den Anker erhalten.
+	vec3 dx = -dFdx(zum_auge);
+	vec3 dy = -dFdy(zum_auge);
 	vec3 u = (dx * uv_dy.y - dy * uv_dx.y) / det;
 	vec3 v = (dy * uv_dx.x - dx * uv_dy.x) / det;
 	// Der LoD2-Hauptbau hat 18,87 m Fassadenhöhe bei 5,1875 UV-Einheiten.

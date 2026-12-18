@@ -24,6 +24,7 @@ static var _maske: Image
 const WOHNZEILEN := preload("res://scripts/wohnzeilen.gd")   ## Codex: eigene Balkone und Eingänge
 const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixel
 
+const Hausformen := preload("res://scripts/hausformen.gd")
 var stadt: Stadt
 # Geladene Randsektoren erst bei Annaeherung ausstatten.
 var _wartend := {}
@@ -297,7 +298,12 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
 	# dem Laden - nicht jedes Haus hat alles.
 	var zweit := _hash(Vector2(roundf(ebene), roundf(mu)) + Vector2(3.1, 7.7))
-	var verdachung := zweit < 0.38
+	# Ein Motiv pro Front. Bei Giebeln und kurzen Wandstuecken unten
+	# pruefen, ob das komplette Profil auf der Wand Platz findet.
+	var bekroenung := "verdachung"
+	if altstadt and zweit > 0.24:
+		bekroenung = "stichbogen" if zweit < 0.56 else "dreieck"
+	var verdachung := zweit < (0.79 if altstadt else 0.38)
 	var gurt := zweit > 0.55
 	var bankname := "bank_alt" if altstadt else "bank"
 	# --- Hauseingaenge (Nachkriegssiedlung) ------------------------------------------
@@ -306,11 +312,43 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	# Tuer sitzt auf einer Fensterachse und verdeckt das unterste Fenster dort.
 	var tueren := {}    # Achse i -> Oberkante der Tuer
 	var balkone := {}   # Achse i -> Unterkante der ersten Balkontuer (Fensterunterkante)
+	# Die neuen Teile nutzen dieselben Ausschlussflaechen wie die Fenster.
+	var frei := not breit and not fenster.is_empty() and u1-u0>=6.4 and y1-y0>=5.4
+	var erker_achse := floori(lerpf(u0,u1,0.36+0.28*haus)/achse)
+	var erker_offen := frei and zweit<(0.63 if altstadt else 0.32)
 	var siedlungswand := Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
 			and _traufseite(tri, y1) and not _von_wohnzeile(mitte_xz)
 	var strassenseite := siedlungswand and _zum_gehweg(raum, welt, mu, aussen)
 	if siedlungswand and not strassenseite:
 		_balkone(lagen, basis, welt, raum, tri, u0, u1, y0, achse, aussen, ebene, balkone)
+	if frei and not siedlungswand and (altstadt or _traufseite(tri,y1)):
+		# In der Altstadt liegt die Tuer auf einem Schaufensterpfeiler,
+		# in den Wohnstrassen auf einer ganzen Fensterachse.
+		var i := floori(mu/achse)
+		var um := roundf((mu-0.204)/3.4)*3.4+0.204 if altstadt else (i+0.5)*achse
+		var boden := _boden(raum,welt.call(um,y0+5.5,aussen*0.53),y0)
+		if is_finite(boden) and um>u0+1.17 and um<u1-1.17 and _innen(tri,Vector2(um,boden+1.5)):
+			var weg := false
+			for dist in [3.4,6.4,9.4]:
+				if Gras.auf_fahrbahn(_wurzel,welt.call(um,boden,aussen*dist)):
+					weg=true
+					break
+			var platz := weg or (altstadt and haus<0.7)
+			for seite in [-0.87,0.87]:
+				if not platz: break
+				var y := _boden(raum,welt.call(um+seite,boden+3.0,aussen*0.38),boden)
+				platz = is_finite(y) and absf(y-boden)<0.078 and _innen(tri,Vector2(um+seite,boden+2.85))
+			if platz:
+				if altstadt:
+					var portal: String = ["portal_gruen","portal_eiche","portal_blau"][int(haus*3.0)]
+					_lege(lagen,portal,Transform3D(basis,welt.call(um,boden,0.0)))
+					eingaenge+=1
+				elif _innen(fenster,Vector2(um,boden+1.65)):
+					var fuss := 0.4+(ceilf((boden-0.4)/GESCHOSS-0.27)+0.27)*GESCHOSS
+					var top := maxf(boden+2.75,fuss+1.64)
+					if top-boden<3.55 and top<y1-0.65:
+						tueren[i]=boden
+						_eingang(lagen,basis,welt,um,boden,top,haus)
 	if strassenseite:
 		var zahl := maxi(1, roundi((u1 - u0) / 15.0))
 		for e in zahl:
@@ -355,6 +393,15 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 				var vorplatz := _boden(raum, welt.call(um, unten + 1.75, aussen * 0.65), unten - 1.0)
 				if not is_nan(vorplatz) and unten - 0.1 < vorplatz + 2.85:
 					continue
+			# Genau ein Erker pro geeigneter Front. Keine Ueberlagerung
+			# mit Laeden, Fensterbank, Balkon, Vordach oder Fallrohr.
+			if erker_offen and i==erker_achse and um>u0+1.23 and um<u1-1.23 and not tueren.has(i) and not balkone.has(i):
+				var grund := _boden(raum,welt.call(um,unten+0.4,aussen*0.84),y0)
+				if is_finite(grund) and unten-grund>=4.15 and unten-grund<8.4 and oben+0.74<y1:
+					if _innen(tri,Vector2(um-0.91,oben+0.36)) and _innen(tri,Vector2(um+0.91,oben+0.36)):
+						_lege(lagen,"erker_holz" if haus<0.5 else "erker_kalk",Transform3D(basis,welt.call(um,unten,0.0)))
+						erker_offen=false
+						continue
 			_lege(lagen, bankname, Transform3D(basis, welt.call(um, unten - 0.03, 0.0) + raus3 * 0.0))
 			gesetzt += 1
 			if not breit:
@@ -364,10 +411,11 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 				# Keine Kaesten im Erdgeschoss oder vor Tueren und Balkonen.
 				if n>n0 and _hash(Vector2(um,unten+ebene)) < (0.27 if altstadt else 0.16):
 					_lege(lagen,"blumen",sockel)
-			if verdachung and _innen(tri, Vector2(um, oben + 0.45)):
-				_lege(lagen, "verdachung", Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
+			if verdachung and not breit and _innen(tri, Vector2(um, oben + 0.47)) \
+					and _innen(tri,Vector2(um-0.68,oben+0.27)) and _innen(tri,Vector2(um+0.68,oben+0.27)):
+				_lege(lagen, bekroenung, Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
 			if laeden:
-				var farbe := "laden_gruen" if haus < 0.85 else "laden_braun"
+				var farbe := "laden_blau" if haus < 0.64 else ("laden_gruen" if haus < 0.85 else "laden_braun")
 				_lege(lagen, farbe, Transform3D(basis, welt.call(um - 0.475 - 0.25, unten, 0.0)))
 				_lege(lagen, farbe, Transform3D(basis, welt.call(um + 0.475 + 0.25, unten, 0.0)))
 	# --- Gurtgesims ueber dem Erdgeschoss --------------------------------------------
@@ -392,6 +440,12 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		var a: float = tr[0]
 		var b: float = tr[1]
 		var y: float = tr[2]
+		if frei and b-a>7.5 and haus<0.59 and y-y0>5.5:
+			var anzahl := mini(3,maxi(1,floori((b-a)/6.6)))
+			for g in anzahl:
+				var u := lerpf(a,b,(g+0.5)/anzahl)
+				var mitte: Vector3 = welt.call(u,y,-aussen*1.48)
+				_dachplatz(raum,lagen,basis,mitte,zweit>0.54)
 		var s := Transform3D(basis * Basis.from_scale(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, y - 0.06, 0.0))
 		_lege(lagen, "rinne_kupfer" if haus > 0.8 else "rinne", s)
 		# Traufgesims: profiliertes Putzband unter der Rinne.
@@ -428,6 +482,25 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			_lege(lagen, "schild_arm", Transform3D(basis, welt.call(su, sy, 0.0)))
 			var farben := ["schild_gruen", "schild_rot", "schild_blau", "schild_gold"]
 			_lege(lagen, farben[int(haus * 97.0) % farben.size()], Transform3D(basis, welt.call(su, sy, 0.0)))
+
+
+# Nur auf durchgehenden, zur Traufe geneigten Dachflaechen. Beide
+# Wangen muessen aufliegen, das hintere Ende im Dach verschwinden.
+func _dachplatz(raum: PhysicsDirectSpaceState3D, lagen: Dictionary, basis: Basis, mitte: Vector3, breit: bool) -> void:
+	var halb := 1.06 if breit else 0.74
+	var vorn := _boden(raum,mitte+Vector3.UP*9.0,mitte.y)
+	if not is_finite(vorn) or vorn-mitte.y<0.85 or vorn-mitte.y>2.63:
+		return
+	for s in [-halb,halb]:
+		var ecke: Vector3 = mitte+basis.x*s+Vector3.UP*9.0
+		var y := _boden(raum,ecke,mitte.y)
+		if not is_finite(y) or absf(y-vorn)>0.09:
+			return
+		var hinten := _boden(raum,ecke-basis.z*1.93,vorn)
+		if not is_finite(hinten) or hinten-vorn<1.47 or hinten-vorn>2.61:
+			return
+	mitte.y=vorn
+	_lege(lagen,"gaube_doppel" if breit else "gaube_zink",Transform3D(basis,mitte))
 
 
 ## Die Wand ist an den Fensterfeldern geteilt, ihre Traufe besteht aus vielen kurzen Kanten:
@@ -620,7 +693,7 @@ func _lege(lagen: Dictionary, name: String, t: Transform3D) -> void:
 func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
 	# Eine Sichtgrenze am Sektormittelpunkt blendet nahe Haeuser am Rand
 	# aus. Lokale Gruppen lassen sich ausserdem hinter der Kamera verwerfen.
-	if name not in ["fasche","fasche_alt","blumen","laden_gruen","laden_braun","bank","bank_alt"]:
+	if not name.begins_with("laden_") and not name.begins_with("portal_") and not name.begins_with("erker_") and name not in ["fasche","fasche_alt","blumen","bank","bank_alt","stichbogen","dreieck"]:
 		_gruppe(wurzel,name,lagen)
 		return
 	var gruppen := {}
@@ -644,9 +717,11 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	inst.multimesh = mm
 	inst.name = "Fassade_" + name
 	inst.visibility_range_end = SICHT * (1.6 if name.begins_with("rinne") or name.begins_with("rohr") else 1.0)
-	if name in ["blumen","fasche_alt","fasche"]:
+	if name in ["blumen","fasche_alt","fasche","stichbogen","dreieck"]:
 		inst.visibility_range_end = 118.0
 		inst.visibility_range_end_margin = 8.0
+	elif name.begins_with("portal_") or name.begins_with("erker_"):
+		inst.visibility_range_end = 165.0
 	elif name.begins_with("laden_"):
 		inst.visibility_range_end = 152.0
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -656,6 +731,14 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 # --- Die Teile (lokal: X entlang der Wand, Y hoch, Z nach draussen, Ursprung auf der Wand) ---
 
 func _baue_teile() -> void:
+	var form := Hausformen.new()
+	_teile["portal_gruen"] = form.portal(0)
+	_teile["portal_eiche"] = form.portal(1)
+	_teile["portal_blau"] = form.portal(2)
+	_teile["erker_kalk"] = form.erker(false)
+	_teile["erker_holz"] = form.erker(true)
+	_teile["gaube_zink"] = form.schleppgaube(false)
+	_teile["gaube_doppel"] = form.schleppgaube(true)
 	var stein := _mat(Color(0.70, 0.68, 0.63), 0.8)
 	var blech := _mat(Color(0.50, 0.52, 0.53), 0.45, 0.5)
 	var zink := _mat(Color(0.56, 0.58, 0.59), 0.5, 0.6)
@@ -682,6 +765,9 @@ func _baue_teile() -> void:
 	_kasten(verd, putz, Vector3(1.30, 0.07, 0.14), Vector3(0, 0.035, 0.07))
 	_kasten(verd, putz, Vector3(1.20, 0.10, 0.07), Vector3(0, -0.05, 0.035))
 	_teile["verdachung"] = verd
+	_teile["stichbogen"] = _fenstergiebel(putz, true)
+	_teile["dreieck"] = _fenstergiebel(stein, false)
+	_teile["laden_blau"] = _laden_netz(Color(0.24,0.34,0.39))
 	# Fensterladen: Holz mit Lamellen (Rillen in der Farbe), 48 cm breit, Fensterhoehe.
 	_teile["laden_gruen"] = _laden_netz(Color(0.10, 0.24, 0.13))
 	_teile["laden_braun"] = _laden_netz(Color(0.28, 0.15, 0.08))
@@ -700,7 +786,17 @@ func _baue_teile() -> void:
 		var netz := ArrayMesh.new()
 		var holz := _mat(f[1], 0.7)
 		_kasten(netz, holz, Vector3(1.10, 2.25, 0.05), Vector3(0, 1.125, 0.035))
-		_kasten(netz, glas, Vector3(0.36, 1.10, 0.02), Vector3(0, 1.45, 0.065))
+		match f[0]:
+			"tuer_gruen":
+				for y in [0.91,1.32,1.73]:
+					_kasten(netz,glas,Vector3(0.71,0.29,0.024),Vector3(0,y,0.066))
+			"tuer_rot":
+				_kasten(netz,glas,Vector3(0.24,1.53,0.024),Vector3(-0.25,1.28,0.066))
+			"tuer_weiss":
+				_kasten(netz,glas,Vector3(0.77,1.26,0.024),Vector3(0,1.42,0.066))
+				_kasten(netz,holz,Vector3(0.057,1.28,0.032),Vector3(0,1.42,0.084))
+			_:
+				_kasten(netz,glas,Vector3(0.36,1.10,0.02),Vector3(0,1.45,0.065))
 		_kasten(netz, _mat(f[1] * 0.75, 0.75), Vector3(0.70, 0.04, 0.02), Vector3(0, 0.55, 0.065))
 		_kasten(netz, eisen, Vector3(0.03, 0.22, 0.04), Vector3(0.42, 1.05, 0.08))
 		_teile[f[0]] = netz
@@ -827,6 +923,29 @@ func _kasten(netz: ArrayMesh, mat: Material, groesse: Vector3, mitte: Vector3) -
 
 
 # Ein Netz je Profil, mit seitlichen Gewaenden und vorspringendem Sturz.
+# Profilierter Sturz mit schmaler Tropfkante. Die Profile entstehen nur
+# zweimal, alle Fenster eines Typs teilen Netz, Material und Zeichenaufruf.
+func _fenstergiebel(mat: Material, rund: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := BoxMesh.new()
+	box.size = Vector3(1.29,0.072,0.132)
+	st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,-0.014,0.062)))
+	var segmente := 8 if rund else 2
+	var a := Vector3(-0.65,0.052,0.075)
+	for j in range(1,segmente+1):
+		var t := j*2.0/segmente-1.0
+		var b := Vector3(0.65*t,0.052+(0.147*(1.0-t*t) if rund else 0.192*(1.0-absf(t))),0.075)
+		var d := b-a
+		box.size = Vector3(d.length()+0.009,0.069,0.168)
+		st.append_from(box,0,Transform3D(Basis(Vector3.BACK,atan2(d.y,d.x)),(a+b)*0.5))
+		a=b
+	box.size = Vector3(0.122,0.194,0.156)
+	st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,0.097,0.067)))
+	st.set_material(mat)
+	return st.commit()
+
+
 func _fensterprofil(mat: Material, historisch: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
