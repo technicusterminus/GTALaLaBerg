@@ -1232,7 +1232,14 @@ def hausart(haus) -> str:
     if f.endswith("_2463") or f.endswith("_2461") or f.endswith("_2465"):
         return "schuppen"
     if f.startswith("31001_30") or f.startswith("31001_32"):
-        return "wohnhaus" if f in ("31001_3041", "31001_3043", "31001_3046") else "modern"   # Kirchen klassisch
+        if f in ("31001_3041", "31001_3043", "31001_3046"):
+            return "wohnhaus"    # Kirchen klassisch
+        # Kloester, Kolleg, Schulen und Aemter der Altstadt mit Steildach sind Barockbauten,
+        # keine Glasbueros.
+        if not flach and haus["grund"] and math.dist(haus["grund"][0][:, [0, 2]].mean(axis=0),
+                                                     ALTSTADT_MITTE) < ALTSTADT_R:
+            return "wohnhaus"
+        return "modern"
     if f.endswith("_2000") or f.endswith("_2523") or f.endswith("_2513"):
         if fl < 45 and h < 5:
             return "schuppen"
