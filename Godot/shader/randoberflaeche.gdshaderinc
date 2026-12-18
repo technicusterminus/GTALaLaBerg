@@ -558,6 +558,16 @@ void fragment() {
 		n = -n;
 	}
 	vec3 wn = mat3(INV_VIEW_MATRIX) * n;
+	// Am Stellplatz und an der Querstraße enden die senkrechten Seiten
+	// des Gehwegs im offenen Fahrbereich. Die Oberseiten bleiben erhalten.
+	if (garagenhof && wohnweg_belag == 1 && abs(wn.y)<0.12 && welt.y<27.6) {
+		vec2 einfahrt = welt.xz-vec2(-1683.7,-28.3);
+		float quer = dot(einfahrt,vec2(0.950,-0.313));
+		float tief = dot(einfahrt,vec2(0.313,0.950));
+		if (quer > -5.0 && quer < 1.95 && tief>2.8 && tief<8.1) { discard; }
+		vec2 strasse = welt.xz-vec2(-1707.6,-17.6);
+		if (abs(dot(strasse,vec2(0.951,-0.309)))<2.73 && abs(strasse.y)<3.2) { discard; }
+	}
 	vec3 c = farbe;
 	float rau = rauheit;
 	float glanz = 0.25;
@@ -802,6 +812,25 @@ void fragment() {
 			c = mix(c,hof_asphalt(hof),hofanteil);
 			rau = mix(rau,0.92,hofanteil);
 			glanz = mix(glanz,0.14,hofanteil);
+		}
+	}
+	// Einfassung und versetzte Betonplatten entlang des Wohnwegs.
+	if (garagenhof && welt.x > -1736.0 && welt.x < -1615.0 && welt.z > -46.0 && welt.z < -5.0 && welt.y < 27.85 && abs(wn.y)>0.82) {
+		vec2 p = welt.xz-vec2(-1707.6,-17.6);
+		vec2 meter = vec2(dot(p,vec2(0.968,-0.251)),dot(p,vec2(0.251,0.968)));
+		if (wohnweg_belag==1 && welt.x < -1668.0) {
+			vec2 platte=meter/vec2(0.48,0.32);
+			vec2 aa=max(fwidth(platte),vec2(0.002));
+			platte.x+=0.5*mod(floor(platte.y),2.0);
+			vec2 spalt=min(fract(platte),1.0-fract(platte));
+			vec2 naht=1.0-smoothstep(vec2(0.009)-aa*0.46,vec2(0.009)+aa*0.46,spalt);
+			float kontrast=(1.0-smoothstep(0.10,0.4,max(aa.x,aa.y)))*(1.0-smoothstep(12.0,27.0,length(blickposition)));
+			c*=1.0+kontrast*(0.12*(wert(floor(platte))-0.5)-0.54*max(naht.x,naht.y));
+		}
+		// Die gepflasterte Schürze unter dem westlichen Tor läuft bis zum Bord.
+		vec2 hof=hof_meter(welt.xz);
+		if (hof.x > -2.45 && hof.x < 2.9 && hof.y > -1.6 && hof.y < 1.15 && c.g > c.r*1.035 && c.g > c.b*1.08) {
+			c=vec3(0.245,0.231,0.199)*(0.74+0.44*hof_korn(hof*8.0));
 		}
 	}
 	if (klinikplatz && welt.y>27.3 && welt.y<29.1 && abs(wn.y)>0.60) {

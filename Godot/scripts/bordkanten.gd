@@ -9,6 +9,18 @@ static func schneide(id: String, felder: Array) -> int:
 	var idx: PackedInt32Array = felder[Mesh.ARRAY_INDEX]
 	var anzahl := 0
 	var vorhanden := PackedByteArray()
+	# Quer stehendes Endstück am Knick vor den Garagen. Anhand beider
+	# Endpunkte erkennen, auch wenn sich die Exportreihenfolge ändert.
+	if id == "S_N4_N1":
+		for i in range(0,p.size()-5,6):
+			if Vector2(p[i].x,p[i].z).distance_squared_to(Vector2(-1651.77,-38.18)) > 0.0001:
+				continue
+			if Vector2(p[i+1].x,p[i+1].z).distance_squared_to(Vector2(-1652.10,-37.10)) > 0.0001:
+				continue
+			for j in range(1,6):
+				p[i+j] = p[i]
+			anzahl += 1
+			break
 	for zeile: Array in PLAN.data.get(id,[]):
 		# Je sechs Ecken: Unterkante, Oberkante und hintere Oberkante.
 		var start := int(zeile[0])*6

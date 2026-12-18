@@ -828,6 +828,10 @@ func _baue_sektor(d: Dictionary) -> void:
 						netz.mesh = Bordkanten.aus_paket(id,netz.mesh)
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
 					netz.material_override = _material(meta.a,meta.c,hat_uv,k,String(meta.n).begins_with("LoD2_"))
+					# Instanzparameter des Randshaders auch nach dem Materialwechsel
+					# am gebackenen Netz setzen, wie beim Aufbau aus Rohdaten.
+					if k == Vector2i(-4,-1) and meta.a in ["Ground","Road","Gehweg","Sidewalk"]:
+						netz.set_instance_shader_parameter("garagenhof",true)
 				else:
 					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff(k)
 			teil.owner = null
@@ -882,6 +886,10 @@ func _baue_sektor(d: Dictionary) -> void:
 	if not _aufbau.has(id):
 		return
 	_hartmannviertel.baue(wurzel, k, e.get("breslauer_objekte", []))
+	if k == Vector2i(-4,-1):
+		var farbe := [0.5,0.5,0.5]
+		preload("res://scripts/wohnweg.gd").new().baue(wurzel,
+				_material("Road",farbe,false,k),_material("Gehweg",farbe,false,k))
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
