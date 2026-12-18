@@ -331,7 +331,8 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		# In der Altstadt liegt die Tuer auf einem Schaufensterpfeiler,
 		# in den Wohnstrassen auf einer ganzen Fensterachse.
 		var i := floori(mu/achse)
-		var um := roundf((mu-0.204)/3.4)*3.4+0.204 if altstadt else (i+0.5)*achse
+		var pfeiler := -0.204*aussen   # das Schaufensterraster des Shaders laeuft von aussen gesehen gegen t
+		var um := roundf((mu-pfeiler)/3.4)*3.4+pfeiler if altstadt else (i+0.5)*achse
 		var boden := _boden(raum,welt.call(um,y0+5.5,aussen*0.53),y0)
 		if is_finite(boden) and um>u0+1.17 and um<u1-1.17 and _innen(tri,Vector2(um,boden+1.5)):
 			var weg := false
