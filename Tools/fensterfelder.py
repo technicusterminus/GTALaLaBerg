@@ -69,6 +69,8 @@ def _schneide(poly: list, k: int, wert: float, unten: bool) -> list:
 
 def teile_wand(pkt: np.ndarray, tris: list, boden_an, laden_bis=None):
     """pkt (n, 3), tris: eine Wandebene eines Hauses. boden_an(x, z) -> Gelaendehoehe vor der Wand.
+    Das ist der hoechste Boden im Umkreis: am Hang liegt er talseitig tiefer, dort ragte ein
+    scheinbar vergrabenes Fenster hinter der Sockelstufe hervor; auch die werden blind.
     laden_bis: Oberkante des Ladenbands ueber dem Gelaende. Liefert (fenster, blind) als Listen von
     Dreiecken (3, 3) oder None, wenn nichts zu teilen ist."""
     d = pkt[np.asarray(tris)]
@@ -97,9 +99,9 @@ def teile_wand(pkt: np.ndarray, tris: list, boden_an, laden_bis=None):
             y = SOCKEL + (r + 0.27) * GESCHOSS
             oben = y + 1.55
             if boden is not None:
-                if oben < boden + 0.05:
-                    continue                    # ganz unter der Erde: sieht niemand
-                if y < boden + 0.25 or (laden_bis and y - 0.05 < boden + laden_bis < oben + 0.1):
+                if oben < boden - 4.0:
+                    continue                    # tief unter der Erde: sieht niemand
+                if y < boden + 0.25 or (laden_bis and y - 0.05 < boden + laden_bis):
                     blind.add((i, r))
                     continue
             p = np.column_stack([um + _PROBE[:, 0] * (HALB + RAND), y - 0.08 + _PROBE[:, 1] * 1.75])

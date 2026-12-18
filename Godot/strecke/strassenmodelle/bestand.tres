@@ -6,7 +6,7 @@ metadata/quellen = {
 "res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
 "res://scripts/stadtstrecke.gd": "53d632173ff05ab1fed70af0c95909b8",
 "res://scripts/wohngarten.gd": "e7515d08012b96435d4ef3249a05d1ba",
-"res://strecke/einschnitt.json": "1ce31931eca3facc13b86b16e790d935",
+"res://strecke/einschnitt.json": "50953ec537c88e45234df85f7f1bfa81",
 "res://strecke/rueckweg.json": "496d911cb33b96f3fc11437569da1605",
 "res://strecke/stadtstrecke.json": "93171c83b27d11d6b8c8d65b719094c0"
 }
