@@ -145,6 +145,7 @@ func _platz_abbrechen() -> void:
 
 func _ready() -> void:
 	sync_to_physics = true
+	set_process(false)
 	_takt_versatz = int(get_instance_id() % 48)
 	add_to_group("verletzbar")
 	add_to_group("passanten")
@@ -266,6 +267,7 @@ func _pruefe_figur(delta: float) -> void:
 		_figur = Figur.mensch(modellnummer)
 		if _figur == null:
 			return
+		set_process(true)
 		_figur.strassenanimation = true
 		add_child(_figur)
 		_figur.passe_an()
@@ -278,6 +280,7 @@ func _pruefe_figur(delta: float) -> void:
 		_figuren_zahl += 1
 		_instanz.visible = false
 	elif _figur != null and abstand > FIGUR_FERN:
+		set_process(false)
 		_figur.queue_free()
 		_figur = null
 		_figuren_zahl -= 1
@@ -294,6 +297,12 @@ func _augenhoehe() -> float:
 	if _figur==null: return 1.59
 	if _figur._auf_bank or _figur.mensch_name=="Rollstuhlfahrer": return 1.12
 	return _figur.haltung.augenniveau if _figur.haltung!=null else 1.59
+
+
+# Pose nach dem letzten Bewegungsschritt des Bildes und vor Figur._process setzen.
+# Die Kollision, Wegwahl und Gespraeche laufen weiter im Physiktakt.
+func _process(_delta: float) -> void:
+	_animiere(_jetzt())
 
 
 func _animiere(jetzt: float) -> void:
@@ -503,7 +512,6 @@ func _physics_process(delta_ein: float) -> void:
 	_fern_rest = 0.0
 	var jetzt := _jetzt()
 	_pruefe_figur(delta)
-	_animiere(jetzt)
 	_pruefe_anprall(jetzt)
 	if _figur != null and _figur.liegt() and jetzt >= _stolpert_bis and (not ist_ausgeschaltet() or jetzt >= _liegt_bis):
 		var wo := _figur.aufstehen()

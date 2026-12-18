@@ -18,6 +18,9 @@ const SHADER := preload("res://shader/stadt.gdshader")
 const SHADER_RAND := preload("res://shader/stadtrand.gdshader")
 const RAND_BIS := -2    ## Sektorspalten bis hierher (x < -500 m) im Stadtrand-Shader
 
+# Nur beim ersten Aufbau, solange der Spieler noch nicht steuert.
+var startaufbau := false
+var startumfang := 0
 var fokus: Node3D
 ## Gesetzt von moebel.gd, wenn die Baummodelle geladen sind: dann zeichnet die
 ## Stadt ihre eigenen Kegelbaeume nicht mehr.
@@ -123,7 +126,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_takt -= delta
 	if _takt <= 0.0 and fokus != null:
-		_takt = 0.25
+		_takt = 0.06 if startaufbau else 0.25
 		_aktualisiere()
 	_sperre.lock()
 	var daten = _fertig.pop_front() if not _fertig.is_empty() else null
@@ -209,6 +212,8 @@ func _aktualisiere() -> void:
 	for k: Vector2i in _kern:
 		if not gewuenscht.has(k) and _kern_noetig(k):
 			gewuenscht.append(k)
+	if startaufbau:
+		startumfang = gewuenscht.size()
 	_ausstattung_nachziehen(ort)
 	var blick := ort
 	var fahrend := fokus is VehicleBody3D
@@ -232,7 +237,7 @@ func _aktualisiere() -> void:
 		# nur einen Aufbau gleichzeitig am Hauptthread zulassen.
 		if fahrend and not _in_arbeit.is_empty() and _entfernung_zum_sektor(k,blick)>180.0:
 			break
-		if _in_arbeit.size() >= 2:
+		if _in_arbeit.size() >= (4 if startaufbau else 2):
 			break
 		# Fahrbahn und Nachbarsektoren in Fahrtrichtung sofort laden. Fernere
 		# Stadtblöcke zeitversetzt einspielen, damit ihre großen Netze und
@@ -773,13 +778,13 @@ func _pruefe_schnellen_weg() -> int:
 
 # --- Hauptthread -----------------------------------------------------------
 
-## Beide gleichzeitig ladenden Sektoren teilen sich das Zeitfenster eines Bildes.
+## Alle gleichzeitig ladenden Sektoren teilen sich das Zeitfenster eines Bildes.
 func _ladepause() -> void:
 	var bild := Engine.get_process_frames()
 	if bild != _baubild:
 		_baubild = bild
 		_baubeginn = Time.get_ticks_usec()
-	var budget := 850 if fokus is VehicleBody3D else AUFBAU_US
+	var budget := 7500 if startaufbau else (850 if fokus is VehicleBody3D else AUFBAU_US)
 	while Time.get_ticks_usec() - _baubeginn >= budget:
 		await get_tree().process_frame
 		if _baubild != Engine.get_process_frames():

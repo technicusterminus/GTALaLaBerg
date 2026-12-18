@@ -4,6 +4,7 @@ extends SkeletonModifier3D
 var kopf := -1
 var brust := -1
 var becken := -1
+var _ruhe_drehung: Array[Quaternion] = []
 var kontakt := PackedInt32Array()
 var abstand := PackedFloat32Array()
 var beine := PackedInt32Array()
@@ -75,6 +76,12 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 			for gelenk in ["_01","_02"]:
 				var glied := sk.find_bone(k+gelenk+seitenname)
 				if glied>=0: finger.append(glied)
+	# Die lokale Ruhepose bleibt bei allen Animationswechseln gleich.
+	_ruhe_drehung.resize(sk.get_bone_count())
+	for liste in [beine,wirbelsaeule,finger,PackedInt32Array([becken])]:
+		for knochen: int in liste:
+			if knochen >= 0:
+				_ruhe_drehung[knochen] = sk.get_bone_rest(knochen).basis.get_rotation_quaternion()
 	brust = sk.find_bone("spine_03")
 	for knochen in ["clavicle_l","clavicle_r"]:
 		var index := sk.find_bone(knochen)
@@ -285,10 +292,10 @@ func _process_modification() -> void:
 		# Am tiefsten Punkt der belasteten Sohle korrigieren, ohne die
 		# Beinlängen zu ändern oder das angehobene Bein herunterzuziehen.
 		if ruhe>0.01:
-			var basis := sk.get_bone_rest(becken).basis.get_rotation_quaternion()
+			var basis := _ruhe_drehung[becken]
 			sk.set_bone_pose_rotation(becken,sk.get_bone_pose_rotation(becken).slerp(basis,0.66*ruhe))
 			for i in beine:
-				var ziel := sk.get_bone_rest(i).basis.get_rotation_quaternion()
+				var ziel := _ruhe_drehung[i]
 				sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.61*ruhe))
 		var tief := INF
 		for i in kontakt.size():
@@ -299,10 +306,10 @@ func _process_modification() -> void:
 	if not nah: return
 	if ruhe>0.01:
 		for i in wirbelsaeule:
-			var ziel := sk.get_bone_rest(i).basis.get_rotation_quaternion()
+			var ziel := _ruhe_drehung[i]
 			sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.60*ruhe))
 		for i in finger:
-			var ziel := sk.get_bone_rest(i).basis.get_rotation_quaternion()
+			var ziel := _ruhe_drehung[i]
 			sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.65*ruhe))
 	var rumpf := sk.get_bone_global_pose(brust)
 	rumpf.basis = Basis(Vector3.RIGHT,schulter)*rumpf.basis

@@ -146,6 +146,7 @@ func _ready() -> void:
 	var start := Vector3(s["x"], s["y"], s["z"])
 	spieler.global_position = start + Vector3(0, 3, 0)
 	kamera.yaw = deg_to_rad(float(s["blick"]))
+	stadt.startaufbau = not _fotomodus and DisplayServer.get_name() != "headless"
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
 		call("_rauchtest_ablauf")   # in welt_rauchtest.gd
@@ -209,11 +210,32 @@ func versetze_spieler(ort: Vector3) -> void:
 	spieler.setze_auf_boden(Vector3(ort.x, 0.0, ort.z))
 
 
+# Vor der ersten Fahrt auch die umliegenden Strassenzuege vorbereiten.
+# Eingabe beendet den Vorlauf sofort, fehlende Pakete blockieren den Start nie.
+func _startviertel() -> void:
+	var hinweis := Label.new()
+	hud._platziere(hinweis,19,0.5,1.0,-320,-94,640,48,HORIZONTAL_ALIGNMENT_CENTER)
+	var start_ms := Time.get_ticks_msec()
+	var stand := -1
+	while not stadt.umgebung_geladen() and Time.get_ticks_msec()-start_ms < 12000:
+		if Input.is_key_pressed(KEY_ENTER) or Input.is_action_pressed("vorwaerts"):
+			break
+		if stand != stadt._geladen.size():
+			stand = stadt._geladen.size()
+			hinweis.text = "Landsberg wird geladen   %d / %d     ·     Enter zum Loslegen" % [stand,stadt.startumfang]
+		await get_tree().process_frame
+	stadt.startaufbau = false
+	hinweis.queue_free()
+	print("LALABERG_VORLAUF ms=",Time.get_ticks_msec()-start_ms," geladen=",stadt._geladen.size())
+
+
 func _sektor_bereit(id: String, start: Vector3) -> void:
 	# Der erste fertige Sektor kann ein anderer sein als der unter dem Spawn.
 	if stadt.eintrag_fuer(start).get("id", "") != id:
 		stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 		return
+	if stadt.startaufbau:
+		await _startviertel()
 	# Die Kollisionsform steht erst nach einem Physikschritt im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame

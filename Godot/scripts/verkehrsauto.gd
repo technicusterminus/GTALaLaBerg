@@ -93,6 +93,8 @@ const FEDERWEG := 0.09
 var _feder := Vector3.ZERO      ## Heben (m), Nicken (rad), Wanken (rad)
 var _feder_v := Vector3.ZERO
 var _rad_hub := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])   ## Einfederung je Rad (m)
+var _radfrage := PhysicsRayQueryParameters3D.new()
+var _pose_offen := false
 var _boden_in := randf() * 0.1
 var _lagen: Array = []          ## Radmitten des Modells (Wagenmesh.radlagen)
 var _gier := 0.0
@@ -137,6 +139,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	sync_to_physics = true
+	_radfrage.exclude = [get_rid()]
 	add_to_group("verkehrsauto")
 	add_to_group("verletzbar")
 	var form := CollisionShape3D.new()
@@ -187,6 +190,7 @@ func _ready() -> void:
 	if weg.gueltig():
 		_setze_position(weg.ort)
 	if polizei:
+		add_to_group("streifenwagen")
 		_baue_blaulicht()
 
 
@@ -302,11 +306,7 @@ func _bewege_teile(delta: float, raeder_sichtbar := true) -> void:
 		if absf(tempo) > 0.5:
 			lenk_soll = clampf(atan(_gierrate * _radstand / tempo), -0.6, 0.6)
 		_lenkwinkel = lerpf(_lenkwinkel, lenk_soll, minf(6.0 * delta, 1.0))
-		for k in _raeder.size():
-			var lenk := _lenkwinkel if _vorne[k] else 0.0
-			_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
-			if _vorne[k]:
-				_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
+		_pose_offen = true
 	var a := (tempo - _tempo_vorher) / maxf(delta, 0.001)
 	_tempo_vorher = tempo
 	if raeder_sichtbar:
@@ -361,6 +361,18 @@ func _federung(delta: float, a: float, tempo: float) -> void:
 	_feder.x = clampf(_feder.x, -FEDERWEG, FEDERWEG)
 	_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
 	_aufbau.position.y = _feder.x
+
+
+# Die Feder integriert jeden Physikschritt. Nur die letzte Pose geht an den Renderer.
+func _process(_delta: float) -> void:
+	if not _pose_offen:
+		return
+	_pose_offen = false
+	for k in _raeder.size():
+		var lenk := _lenkwinkel if _vorne[k] else 0.0
+		_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
+		if _vorne[k]:
+			_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
 	# Raeder: auf dem Boden, gegen den Aufbau federnd.
 	for k in mini(_raeder.size(), _lagen.size()):
 		var l: Vector4 = _lagen[k]
@@ -381,9 +393,9 @@ func _taste_boden() -> void:
 	for k in mini(4, _lagen.size()):
 		var l: Vector4 = _lagen[k]
 		var p := global_transform * Vector3(l.x, 0.0, l.z)
-		var frage := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p - Vector3.UP * 0.6)
-		frage.exclude = [get_rid()]
-		var treffer := raum.intersect_ray(frage)
+		_radfrage.from = p + Vector3.UP * 0.6
+		_radfrage.to = p - Vector3.UP * 0.6
+		var treffer := raum.intersect_ray(_radfrage)
 		var hub := 0.0
 		if not treffer.is_empty():
 			hub = clampf((treffer["position"] as Vector3).y - p.y, -FEDERWEG, FEDERWEG)
@@ -497,7 +509,7 @@ func _pruefe_gasse() -> void:
 	if Engine.get_physics_frames() != _blau_schritt:
 		_blau_schritt = Engine.get_physics_frames()
 		_blau.clear()
-		for w: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
+		for w: Verkehrsauto in get_tree().get_nodes_in_group("streifenwagen"):
 			if w.polizei and w.blaulicht_an():
 				_blau.append(w)
 	for s: Verkehrsauto in _blau:
@@ -548,6 +560,7 @@ func _blinke() -> void:
 
 ## Streifenwagen: dem Weg folgen und am letzten Punkt halten.
 func folge_weg(punkte: PackedVector3Array, tempo_kmh: float) -> void:
+	_kurve_index = -1
 	weg.route = punkte
 	weg.index = 0
 	weg.richtung = 1
@@ -643,6 +656,13 @@ func _pruefe_ueberholen() -> void:
 		ueberholungen += 1
 
 
+# Der Kurvenverlauf haengt nur vom naechsten Knoten und der Fahrtrichtung ab.
+# Die Routenpunkte bleiben bis zum Wechsel der Route unveraendert.
+var _kurve_index := -1
+var _kurve_richtung := 0
+var _kurve := 1.0
+
+
 func _berechne_bremse() -> void:
 	_pruefe_ueberholen()
 	_bremse_objekt = minf(Verkehrsbremse.vor_auto(self, _ueberholt),
@@ -650,7 +670,11 @@ func _berechne_bremse() -> void:
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
 	var ampel := 1.0 if polizei else Verkehrsbremse.vor_ampel(self)
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
-	_bremse = minf(minf(_bremse_objekt, ampel), minf(kreuzung, Verkehrsbremse.in_kurve(weg)))
+	if weg.index != _kurve_index or weg.richtung != _kurve_richtung:
+		_kurve_index = weg.index
+		_kurve_richtung = weg.richtung
+		_kurve = Verkehrsbremse.in_kurve(weg)
+	_bremse = minf(minf(_bremse_objekt, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
 	_pruefe_hupe(0.12)
 	if _gasse > 0.0:

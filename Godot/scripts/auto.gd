@@ -47,6 +47,7 @@ var _letzter_stoss := -10.0
 var _lenkung := 0.0
 var _motor: AudioStreamPlayer3D
 var _karosserie: MeshInstance3D
+var _licht_an := -1
 var _bremse_an := -1.0
 var _bremsen: Array = []   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht mit dem Rad
 var _huelle: Node3D
@@ -287,8 +288,10 @@ func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 ## Abblendlicht wie im Verkehr; mit Fahrer werfen zwei Scheinwerfer echtes Licht nach vorn.
 func _licht() -> void:
 	var an := Wetter.nachtwert > 0.3 and fahrer != null and modell != "fahrrad"
-	if _karosserie != null:
-		_karosserie.set_instance_shader_parameter("licht",1.0 if an else 0.0)
+	if _karosserie == null or _licht_an == int(an):
+		return
+	_licht_an = int(an)
+	_karosserie.set_instance_shader_parameter("licht",1.0 if an else 0.0)
 	if an and _scheinwerfer.is_empty():
 		var linse := Wagenmesh.linsenort(modell)
 		var seiten := [0.0] if Wagenmesh.ist_einspurig(modell) else [-linse.x,linse.x]
@@ -331,6 +334,7 @@ func setze_lack(farbe: Color) -> void:
 
 
 func _baue_karosserie() -> MeshInstance3D:
+	_licht_an = -1
 	_karosserie = MeshInstance3D.new()
 	if Wagenmesh.Flotte.TYPEN.has(modell):
 		Wagenmesh.Flotte.kennzeichen(_karosserie,modell,get_instance_id())

@@ -1,6 +1,7 @@
 extends RefCounted
-## Beim Fahren kann die 3D-Ansicht bei länger hoher Bildzeit in Stufen
-## skalieren. HUD und Karte werden stets in Fensterauflösung gezeichnet.
+## Standardmaessig bleiben Aufloesung, Reflexionen und Schatten auch auf
+## der Fahrt unveraendert. Die adaptive Regelung ist optional zuschaltbar.
+var _dynamisch := "--dynamische-aufloesung" in OS.get_cmdline_user_args()
 const STUFEN := [1.0, 0.88, 0.77, 0.68, 0.61]
 var _stufe := 0
 var _bilder := 0
@@ -30,6 +31,8 @@ func _setze_schattenatlas(klein: bool) -> void:
 
 
 func aktualisiere(port: Viewport, wetter: Wetter, faehrt: bool) -> void:
+	if not _dynamisch:
+		return
 	if not faehrt:
 		if _aktiv:
 			if _stufe > 0:

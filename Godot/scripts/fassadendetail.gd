@@ -66,7 +66,18 @@ func _physics_process(_delta: float) -> void:
 			_verarbeite(eintrag[0],eintrag[2],false)
 			break
 
+var _zeilenbereich := Rect2()
+
+
 func _ready() -> void:
+	# Weit ausserhalb der Wohnzeilen entfaellt die Suche an allen Hauskanten.
+	for sektor: Array in WOHNZEILEN.ZEILEN.values():
+		for zeile: Array in sektor:
+			var start: Vector3 = zeile[0]
+			var a := Vector2(start.x,start.z)
+			var b: Vector2 = zeile[1]
+			var bereich := Rect2(a,b-a).abs().grow(2.51)
+			_zeilenbereich = bereich if not _zeilenbereich.has_area() else _zeilenbereich.merge(bereich)
 	# Aufnahmen als gemeinsame Vorgabe auch fuer die vorgebackenen Materialien.
 	for shader: Shader in [preload("res://shader/stadt.gdshader"), preload("res://shader/hausblock.gdshader"), preload("res://shader/stadtrand.gdshader")]:
 		shader.set_default_texture_parameter("glas_altstadt", preload("res://texturen/gegenblick_katharinenstrasse.jpg"))
@@ -309,8 +320,8 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var haus := _hash(Vector2(roundf(mu), roundf(ebene)))
 	# An den Wohnzeilen und entlang der Stadtstrecke sind die Fenster breiter (Maske im
 	# Shader); Klapplaeden laegen dort auf dem Glas.
-	var breit := _breite_fenster(mitte_xz)
 	var wohnzeile := _von_wohnzeile(mitte_xz)
+	var breit := wohnzeile or _breite_fenster(mitte_xz)
 	var laeden := not altstadt and haus > 0.5 and not breit
 	# Je Haus eine eigene Handschrift: Verdachungen ueber den Fenstern, ein Gurtgesims ueber
 	# dem Laden - nicht jedes Haus hat alles.
@@ -334,7 +345,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var erker_achse := floori(lerpf(u0,u1,0.36+0.28*haus)/achse)
 	var erker_offen := frei and zweit<(0.63 if altstadt else 0.32)
 	var siedlungswand := Rect2(Siedlungshof.GEBIET).has_point(mitte_xz) and u1 - u0 >= 7.0 \
-			and _traufseite(tri, y1) and not _von_wohnzeile(mitte_xz)
+			and _traufseite(tri, y1) and not wohnzeile
 	var strassenseite := siedlungswand and _zum_gehweg(raum, welt, mu, aussen)
 	if siedlungswand and not strassenseite:
 		_balkone(lagen, basis, welt, raum, tri, u0, u1, y0, achse, aussen, ebene, balkone)
@@ -390,6 +401,11 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var n1 := int(floor((y1 - 0.4) / GESCHOSS))
 	var i0 := int(floor(u0 / achse))
 	var i1 := int(floor(u1 / achse))
+	# Die Breite einer Fensterachse bleibt ueber alle Geschosse gleich.
+	var breite_felder := PackedByteArray()
+	for i in range(i0, i1 + 1):
+		var um := (i + 0.5) * achse
+		breite_felder.append(int(wohnzeile or _breites_feld(t * um + nn * ebene)))
 	for n in range(n0, n1 + 1):
 		var unten := 0.4 + (n + 0.27) * GESCHOSS
 		var oben := unten + 1.55
@@ -401,7 +417,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			if balkone.has(i) and unten >= float(balkone[i]) - 0.01:
 				continue
 			# Je Fensterfeld wie im Shader: am Rand der Strecke stehen beide Arten in einer Wand.
-			var feld_breit := wohnzeile or _breites_feld(t * um + nn * ebene)
+			var feld_breit := breite_felder[i-i0] != 0
 			var halb := 1.025 if laeden else (0.78 if feld_breit else 0.616)
 			if not (_innen(fenster, Vector2(um, unten + 0.5)) and _innen(tri, Vector2(um - halb, unten - 0.1)) and _innen(tri, Vector2(um + halb, unten - 0.1))
 					and _innen(tri, Vector2(um - halb, oben + 0.1)) and _innen(tri, Vector2(um + halb, oben + 0.1))):
@@ -638,8 +654,6 @@ func _eingang(lagen: Dictionary, basis: Basis, welt: Callable, um: float, boden:
 
 ## Dieselbe Maske wie "wohnung" in stadtoberflaeche.gdshaderinc (Blaukanal, 1 m je Pixel).
 func _breite_fenster(punkt: Vector2) -> bool:
-	if _von_wohnzeile(punkt):
-		return true
 	if _maske == null:
 		_maske = preload("res://strecke/stadtstrecke.png").get_image()
 		if _maske.is_compressed():
@@ -665,6 +679,8 @@ func _breites_feld(punkt: Vector2) -> bool:
 ## Liegt die Wand auf einer Wohnzeile von Codex (wohnzeilen.gd)? Dann baut sie ihre
 ## Balkone und Eingänge selbst; hier entfällt alles, damit nichts doppelt steht.
 func _von_wohnzeile(punkt: Vector2) -> bool:
+	if not _zeilenbereich.has_point(punkt):
+		return false
 	for k: Vector2i in WOHNZEILEN.ZEILEN:
 		for zeile: Array in WOHNZEILEN.ZEILEN[k]:
 			var a: Vector3 = zeile[0]
@@ -682,12 +698,16 @@ func _zaehle(was: String) -> void:
 	_zaehler[was] = int(_zaehler.get(was, 0)) + 1
 
 
+var _dachfrage := PhysicsRayQueryParameters3D.new()
+
+
 func _frei_nach_oben(raum: PhysicsDirectSpaceState3D, p: Vector3) -> bool:
 	# Von oben herab: die Kollision zaehlt nur Vorderseiten, ein Strahl von innen nach oben
 	# ginge durchs Dach.
-	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 80, 0), p)
-	q.collision_mask = 1
-	return raum.intersect_ray(q).is_empty()
+	_dachfrage.from = p + Vector3(0, 80, 0)
+	_dachfrage.to = p
+	_dachfrage.collision_mask = 1
+	return raum.intersect_ray(_dachfrage).is_empty()
 
 
 ## Liegt p (u, y) in einer der Dreiecksflaechen?
