@@ -19,6 +19,7 @@ const ALTSTADT_R := 330.0
 const RATHAUS := Vector2(-49.8, -30.6)
 const SCHMALZTURM := Vector2(49.5, -18.5)
 const GESCHOSS := 3.25
+const ROHR_ECKE := 0.12   # Abstand des Fallrohrs von der Hausecke
 static var _maske: Image
 const WOHNZEILEN := preload("res://scripts/wohnzeilen.gd")   ## Codex: eigene Balkone und Eingänge
 const SICHT := 260.0                ## weiter weg ist eine Fensterbank kein Pixel
@@ -385,6 +386,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			var q: Vector2 = dr[(k + 1) % 3]
 			if absf(p.y - q.y) < 0.04 and p.y > y1 - 0.06 and absf(p.x - q.x) > 0.2:
 				traufen.append([minf(p.x, q.x), maxf(p.x, q.x), p.y])
+	traufen = _traufzuege(traufen, (u1 - u0) * 0.3)
 	var rohr_gesetzt := false
 	for tr: Array in traufen:
 		var a: float = tr[0]
@@ -396,8 +398,15 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		_lege(lagen, "traufgesims", Transform3D(basis * Basis.from_scale(Vector3(b - a, 1, 1)), welt.call((a + b) * 0.5, y - 0.12, 0.0)))
 		if not rohr_gesetzt:
 			rohr_gesetzt = true
-			var ru := a + 0.18 if haus < 0.5 else b - 0.18
+			# An die Hausecke: bevorzugt das Traufende, das auch Wandende ist.
+			var links_frei := a - u0 < 0.3
+			var rechts_frei := u1 - b < 0.3
+			var links_rohr := haus < 0.5 if links_frei == rechts_frei else links_frei
+			var ru := a + ROHR_ECKE if links_rohr else b - ROHR_ECKE
+			if not links_frei and not rechts_frei:
+				ru = clampf(roundf(ru / achse) * achse, a, b)   # zwischen zwei Fensterachsen
 			var hoehe := y - 0.1 - y0
+			_zaehle("rohr_ende" if minf(ru - u0, u1 - ru) < 0.35 else "rohr_mitten")
 			_lege(lagen, "rohr_kupfer" if haus > 0.8 else "rohr",
 					Transform3D(basis * Basis.from_scale(Vector3(1, hoehe, 1)), welt.call(ru, y0, 0.0)))
 	# Giebelseite ohne Traufe: das Fallrohr an der Ecke, wo die Dachkante am tiefsten ist.
@@ -406,7 +415,7 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 		# Rohr mitten durch die Doppelfassade bis zur Spitze.
 		var links := _oberkante(tri, u0 + 0.15)
 		var rechts := _oberkante(tri, u1 - 0.15)
-		var ecke := u0 + 0.15 if (haus < 0.5 if absf(links - rechts) < 0.5 else links < rechts) else u1 - 0.15
+		var ecke := u0 + ROHR_ECKE if (haus < 0.5 if absf(links - rechts) < 0.5 else links < rechts) else u1 - ROHR_ECKE
 		var ecke_oben := _oberkante(tri, ecke)
 		if ecke_oben - y0 > 4.0:
 			_lege(lagen, "rohr_kupfer" if haus > 0.8 else "rohr",
@@ -419,6 +428,23 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 			_lege(lagen, "schild_arm", Transform3D(basis, welt.call(su, sy, 0.0)))
 			var farben := ["schild_gruen", "schild_rot", "schild_blau", "schild_gold"]
 			_lege(lagen, farben[int(haus * 97.0) % farben.size()], Transform3D(basis, welt.call(su, sy, 0.0)))
+
+
+## Die Wand ist an den Fensterfeldern geteilt, ihre Traufe besteht aus vielen kurzen Kanten:
+## zu durchgehenden Zuegen verbinden. Was kuerzer als mindestens ist (gekappte Giebelspitze), ist
+## keine Traufe. Der laengste Zug steht vorn, an ihm haengt das Fallrohr.
+func _traufzuege(kanten: Array, mindestens: float) -> Array:
+	kanten.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	var zuege: Array = []
+	for k: Array in kanten:
+		if not zuege.is_empty() and k[0] < zuege[-1][1] + 0.05:
+			zuege[-1][1] = maxf(zuege[-1][1], k[1])
+			zuege[-1][2] = maxf(zuege[-1][2], k[2])
+		else:
+			zuege.append(k.duplicate())
+	zuege = zuege.filter(func(z: Array) -> bool: return z[1] - z[0] >= mindestens)
+	zuege.sort_custom(func(p: Array, q: Array) -> bool: return p[1] - p[0] > q[1] - q[0])
+	return zuege
 
 
 ## Erste Fensterreihe, deren Unterkante ueber dem Boden liegt (Raster wie im Shader).
