@@ -54,13 +54,18 @@ func _sektor_bereit(id: String) -> void:
 	if wurzel == null or not wurzel.has_meta("index"):
 		return
 	var k: Vector2i = wurzel.get_meta("index")
+	# Strahlen erst im Vorlauf der jeweiligen Sichtweite auswerten.
 	var hecken: Array = stadt._eintraege.get(k, {}).get("hecken", [])
 	if not hecken.is_empty():
-		_hecken(wurzel, hecken)
+		stadt.vormerken(wurzel,220.0,_hecken.bind(wurzel,hecken))
 	if _punkte.has(k):
-		offen += 1
-		await _stelle(wurzel, k, _punkte[k])
-		offen -= 1
+		stadt.vormerken(wurzel,500.0,_hof.bind(wurzel,k))
+
+
+func _hof(wurzel: Node3D, k: Vector2i) -> void:
+	offen += 1
+	await _stelle(wurzel, k, _punkte[k])
+	offen -= 1
 
 
 func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
@@ -78,7 +83,8 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 		lagen[art] = []
 	var beginn := Time.get_ticks_usec()
 	for p: Vector2 in punkte:
-		if Time.get_ticks_usec() - beginn > 2000:
+		if Time.get_ticks_usec() - beginn > 1000:
+			await get_tree().process_frame
 			await get_tree().physics_frame
 			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree():
 				return

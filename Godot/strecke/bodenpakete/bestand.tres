@@ -11,7 +11,7 @@ metadata/quellen = {
 "res://scripts/karolinenbruecke.gd": "c2789a4b1df49cdf9711a4b1e7948531",
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
 "res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
-"res://scripts/stadt.gd": "80a827433dc7d63968d0de5a37b6a526",
+"res://scripts/stadt.gd": "b0c003c43770dc1994cddb5caf3ae960",
 "res://strecke/einschnitt.json": "50953ec537c88e45234df85f7f1bfa81"
 }
 metadata/sektoren = {

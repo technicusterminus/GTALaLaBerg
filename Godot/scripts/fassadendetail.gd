@@ -37,7 +37,19 @@ var eingaenge := 0                  ## Hauseingaenge der Siedlung, fuer den Rauc
 # Dekorationen erscheinen bis 416 m, daher vor der Sichtgrenze beginnen.
 const VORLAUF := 560.0
 const SCHEIBE_US := 1100
+var _baubild := -1
+var _frist_us := 0
 var _wurzel: Node3D                 ## Sektor, der gerade bestueckt wird
+
+
+# Mehrere Sektoren und Physikschritte teilen sich ein Zeitfenster
+# pro gerendertem Bild. Strahltests bleiben im Physikschritt.
+func _budget_verbraucht() -> bool:
+	var bild := Engine.get_process_frames()
+	if bild != _baubild:
+		_baubild = bild
+		_frist_us = Time.get_ticks_usec() + SCHEIBE_US
+	return Time.get_ticks_usec() >= _frist_us
 
 
 func _physics_process(_delta: float) -> void:
@@ -96,10 +108,9 @@ func _sektor_bereit(id: String) -> void:
 	if netze.is_empty():
 		return
 	var bereich := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
-	# ArrayMesh.surface_get_arrays synchronisiert mit dem Renderer. Bei den
-	# permanenten Stadtsektoren noch beim Laden auslesen; nur die eigentliche
-	# Wandberechnung und die Strahlen bleiben fuer spaetere Physikschritte.
-	if stadt._kern.has(wurzel.get_meta("index")) or bereich.get_center().distance_to(ALTSTADT_MITTE) < ALTSTADT_R+650.0:
+	# Auch in dauerhaft geladenen Sektoren erst vor der Sichtgrenze
+	# bestuecken. Der Vorlauf deckt den groessten Sichtbereich (416 m) ab.
+	if stadt.fokus == null or "--wandvergleich" in OS.get_cmdline_user_args():
 		_verarbeite(wurzel,netze,true)
 	else:
 		_wartend[id] = [wurzel,bereich,netze]
@@ -118,7 +129,6 @@ func _verarbeite(wurzel: Node3D, netze: Array[MeshInstance3D], sofort: bool) -> 
 
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
-	var beginn := Time.get_ticks_usec()
 	var dreiecke := PackedVector3Array()
 	var blind := PackedByteArray()   # je Dreieck: 1 = ohne Fenster
 	for inst in netze:
@@ -147,11 +157,10 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := fal
 				# Gebäudeblock: nur Putzwand der Bürgerhäuser (Art 3, Fassade 0; 0,25 = blinde Felder
 				# ohne Fenster, sie zählen nur für den Wandumriss).
 				for i in range(0, idx.size() - 2, 3):
-					if not beim_laden and i%768==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+					while not beim_laden and i%768==0 and _budget_verbraucht():
 						await get_tree().physics_frame
 						if not is_instance_valid(wurzel):
 							return
-						beginn = Time.get_ticks_usec()
 					if arten[idx[i]].is_equal_approx(Vector2(3, 0)) or arten[idx[i]].is_equal_approx(Vector2(3, 0.25)):
 						dreiecke.append(pos[idx[i]])
 						dreiecke.append(pos[idx[i + 1]])
@@ -164,11 +173,10 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := fal
 			if stil == null or int(stil) != 3 or (fassade != null and int(fassade) != 0):
 				continue
 			for i in range(0, idx.size() - 2, 3):
-				if not beim_laden and i%768==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+				while not beim_laden and i%768==0 and _budget_verbraucht():
 					await get_tree().physics_frame
 					if not is_instance_valid(wurzel):
 						return
-					beginn = Time.get_ticks_usec()
 				dreiecke.append(pos[idx[i]])
 				dreiecke.append(pos[idx[i + 1]])
 				dreiecke.append(pos[idx[i + 2]])
@@ -185,14 +193,12 @@ func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := fal
 
 ## Fasst die Dreiecke zu Wandflaechen zusammen und setzt deren Teile.
 func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -> void:
-	var beginn := Time.get_ticks_usec()
 	var flaechen := {}
 	for i in range(0, d.size(), 3):
-		if i%192==0 and Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+		while i%192==0 and _budget_verbraucht():
 			await get_tree().physics_frame
 			if not is_instance_valid(wurzel):
 				return
-			beginn = Time.get_ticks_usec()
 		var a := d[i]
 		var b := d[i + 1]
 		var c := d[i + 2]
@@ -230,22 +236,20 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -
 	_wurzel = wurzel
 	var lagen := {}   # Teilname -> Array[Transform3D]
 	for f: Dictionary in flaechen.values():
-		if Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+		while _budget_verbraucht():
 			await get_tree().physics_frame
 			if not is_instance_valid(wurzel):
 				return
 			_wurzel = wurzel
 			raum = wurzel.get_world_3d().direct_space_state
-			beginn = Time.get_ticks_usec()
 		_flaeche(f, raum, lagen)
 	if "--fassadenzahl" in OS.get_cmdline_user_args():
 		print("LALABERG_FASSADE ", wurzel.name, " flaechen=", flaechen.size(), " baenke=", gesetzt, " ", _zaehler)
 	for name: String in lagen:
-		if Time.get_ticks_usec()-beginn >= SCHEIBE_US:
+		while _budget_verbraucht():
 			await get_tree().physics_frame
 			if not is_instance_valid(wurzel):
 				return
-			beginn = Time.get_ticks_usec()
 		_mehrfach(wurzel, name, lagen[name])
 
 

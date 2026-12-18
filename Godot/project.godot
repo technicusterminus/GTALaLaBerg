@@ -37,6 +37,10 @@ anti_aliasing/quality/screen_space_aa=2
 occlusion_culling/use_occlusion_culling=true
 lights_and_shadows/directional_shadow/size=2048
 
+[threading]
+
+worker_pool/max_threads=4
+
 [shader_globals]
 
 naesse={

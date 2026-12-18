@@ -178,8 +178,8 @@ func eintrag_fuer(pos: Vector3) -> Dictionary:
 func vormerken(wurzel: Node3D, sicht: float, auftrag: Callable) -> void:
 	var k: Vector2i = wurzel.get_meta(&"index")
 	var radius := sicht+130.0
-	# Dauerhaft geladene Sektoren schon beim Aufbau ausstatten.
-	if _kern.has(k) or fokus==null or _entfernung_zum_sektor(k,Vector2(fokus.global_position.x,fokus.global_position.z))<=radius:
+	# Die Lebensdauer des Sektors bestimmt nicht die Sichtweite der Ausstattung.
+	if fokus==null or _entfernung_zum_sektor(k,Vector2(fokus.global_position.x,fokus.global_position.z))<=radius:
 		auftrag.call()
 		return
 	_ausstattung.append({"sektor":wurzel,"index":k,"radius":radius,"auftrag":auftrag})
@@ -204,8 +204,10 @@ func _aktualisiere() -> void:
 			if _eintraege.has(k):
 				gewuenscht.append(k)
 	var ort := Vector2(fokus.global_position.x, fokus.global_position.z)
+	# Ferne, ohnehin ausgeblendete Kernsektoren erst beim Annaehern
+	# laden. Bereits aufgebaute bleiben wie bisher fuer die Rueckfahrt.
 	for k: Vector2i in _kern:
-		if not gewuenscht.has(k):
+		if not gewuenscht.has(k) and _kern_noetig(k):
 			gewuenscht.append(k)
 	_ausstattung_nachziehen(ort)
 	var blick := ort
@@ -226,6 +228,10 @@ func _aktualisiere() -> void:
 		var id: String = e["id"]
 		if _geladen.has(id) or _in_arbeit.has(id):
 			continue
+		# Nahe Fahrbahn weiter parallel vorbereiten. Bei Fernsektoren
+		# nur einen Aufbau gleichzeitig am Hauptthread zulassen.
+		if fahrend and not _in_arbeit.is_empty() and _entfernung_zum_sektor(k,blick)>180.0:
+			break
 		if _in_arbeit.size() >= 2:
 			break
 		# Fahrbahn und Nachbarsektoren in Fahrtrichtung sofort laden. Fernere
@@ -239,7 +245,7 @@ func _aktualisiere() -> void:
 			var vorderste := unten + Vector2(sektorgroesse if fahrtblick.x > 0.0 else 0.0, sektorgroesse if fahrtblick.y > 0.0 else 0.0)
 			if (vorderste-ort).dot(fahrtblick) < -180.0:
 				continue
-			if jetzt < _fernladen_ab or not _in_arbeit.is_empty():
+			if jetzt < _fernladen_ab:
 				continue
 			_fernladen_ab = jetzt + 1650
 		_in_arbeit[id] = true
@@ -267,6 +273,11 @@ func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
 	return ort.distance_to(ort.clamp(unten, unten + Vector2.ONE*sektorgroesse))
 
 
+func _kern_noetig(k: Vector2i) -> bool:
+	var ort := Vector2(fokus.global_position.x,fokus.global_position.z)
+	return _entfernung_zum_sektor(k,ort) <= SICHTWEITE + 400.0
+
+
 ## Auch in den Pausen zwischen zwei Fernladungen ist die Umgebung erst
 ## vollständig, wenn jeder angeforderte Sektor tatsächlich spielbereit ist.
 func umgebung_geladen() -> bool:
@@ -274,7 +285,7 @@ func umgebung_geladen() -> bool:
 		return false
 	var mitte := sektor_an(fokus.global_position)
 	for k: Vector2i in _kern:
-		if not _geladen.has(_eintraege[k].id):
+		if _kern_noetig(k) and not _geladen.has(_eintraege[k].id):
 			return false
 	for dx in range(-RADIUS,RADIUS+1):
 		for dz in range(-RADIUS,RADIUS+1):
@@ -768,7 +779,8 @@ func _ladepause() -> void:
 	if bild != _baubild:
 		_baubild = bild
 		_baubeginn = Time.get_ticks_usec()
-	elif Time.get_ticks_usec() - _baubeginn >= AUFBAU_US:
+	var budget := 850 if fokus is VehicleBody3D else AUFBAU_US
+	while Time.get_ticks_usec() - _baubeginn >= budget:
 		await get_tree().process_frame
 		if _baubild != Engine.get_process_frames():
 			_baubild = Engine.get_process_frames()
@@ -794,6 +806,9 @@ func _baue_sektor(d: Dictionary) -> void:
 	var bodenabschnitte: Array = []
 	var basis: PackedScene = d.basis
 	if basis != null:
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		var vorbereitet := basis.instantiate()
 		wurzel.add_child(vorbereitet)
 		for teil in vorbereitet.get_children():
@@ -819,8 +834,17 @@ func _baue_sektor(d: Dictionary) -> void:
 		if not _aufbau.has(id):
 			return
 
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	baeume += Baeume.stelle(wurzel, d["baeume"])
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	gauben += Gauben.stelle(wurzel, d["gauben"])
+	await _ladepause()
+	if not _aufbau.has(id):
+		return
 	giebel_zahl += Giebel.stelle(wurzel, d["giebel"])
 
 	if k in [Vector2i.ZERO, Vector2i(0,-1)]:
@@ -838,10 +862,16 @@ func _baue_sektor(d: Dictionary) -> void:
 			return
 		Klinikum.new().baue(wurzel)
 	if k == JvaTorbau.SEKTOR and DisplayServer.get_name() != "headless":
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		JvaTorbau.new().baue(wurzel)
 	if k == JvaTorbau.DACHSEKTOR and DisplayServer.get_name() != "headless":
 		JvaTorbau.new().baue_dachlaterne(wurzel)
 	if k == Platanenschule.SEKTOR and DisplayServer.get_name() != "headless":
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		Platanenschule.new().baue(wurzel)
 	await _ladepause()
 	if not _aufbau.has(id):
@@ -857,8 +887,14 @@ func _baue_sektor(d: Dictionary) -> void:
 		if k.x >= -4 and k.x <= -1 and k.y >= -3 and k.y <= 0:
 			preload("res://scripts/rueckweg.gd").new().baue(wurzel,k)
 	if k == Katharinenschule.SEKTOR:
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		Katharinenschule.new().baue(wurzel)
 	if e.has("karolinenbruecke"):
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		Karolinenbruecke.new().baue(wurzel, e["karolinenbruecke"])
 	await _ladepause()
 	if not _aufbau.has(id):
@@ -876,6 +912,9 @@ func _baue_sektor(d: Dictionary) -> void:
 				return
 			bruecken.baue(wurzel, profil)
 	if d.bodenpaket != null:
+		await _ladepause()
+		if not _aufbau.has(id):
+			return
 		var paket: Resource = d.bodenpaket
 		_veroeffentliche_sektor({"eintrag":e,"boden":paket.get_meta("boden"),"formen":paket.get_meta("formen")})
 	else:
