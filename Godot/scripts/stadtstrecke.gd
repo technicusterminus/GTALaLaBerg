@@ -56,6 +56,9 @@ func baue(wurzel: Node3D,k: Vector2i) -> void:
 				_markise(breite,1.00)
 				_schrift(gruppe,"Café Zirnheld",Vector3(0,3.25,0.28),breite*0.83)
 			"vitrine","schaukasten","markise":
+				# Die Altstadthaeuser haben eigene Ladenfronten (LoD2_Laden), der Kasten stand davor.
+				if Vector2(front[0],front[2]).distance_to(Vector2(110,-40)) < 330.0:
+					continue
 				_auslage(minf(breite,3.65),id,false)
 				if front[6]=="markise":
 					_markise(breite,0.70+0.11*(id%3))
