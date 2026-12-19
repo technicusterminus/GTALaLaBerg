@@ -103,9 +103,10 @@ void fragment() {
 		float glas_m = 0.0;
 		float chrom = metall;
 		vec3 leucht = vec3(0.0);
+		float matt = 0.0;
 		if (lackiert && detail_an) {
 			vec3 stoerung;
-			farbe_z = zeichnung(grund, glas_m, chrom, leucht, stoerung);
+			farbe_z = zeichnung(grund, glas_m, chrom, leucht, stoerung, matt);
 			if (ausschneiden && chrom > 0.5 && dot(farbe_z, vec3(0.333)) > 0.9) {
 				discard;
 			}
@@ -129,7 +130,8 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, vec3(0.04), chrom) * (1.0 - f * 0.6);
 		float dreck = lackiert && !ausschneiden ? strassenschmutz(grund) : 0.0;
 		ROUGHNESS = mix(mix(lackiert ? rauheit * 0.62 : rauheit, 0.19, glas_m), 0.21, chrom);
-		ROUGHNESS = mix(ROUGHNESS, 0.9, dreck);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.66, matt), 0.9, dreck);
+		f *= 1.0 - 0.75 * matt;
 		ALBEDO = mix(ALBEDO, vec3(0.135, 0.108, 0.080), dreck * 0.65);
 		f *= 1.0 - 0.8 * dreck;
 		SPECULAR = lackiert ? 0.21 : 0.4;

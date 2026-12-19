@@ -13,6 +13,13 @@ uniform vec2 linse;
 uniform vec3 optik = vec3(0.05,0.0,0.15);
 uniform vec4 fenster;
 uniform float gurt;
+// Glashaus (auto_glas.gdshader): Scheiben, Dichtung und Holme werden gerechnet, nicht aus den
+// Fotos gemischt. scheibenweg: Weg ueber das Dach am Anfang und Ende von Front- und Heckscheibe.
+uniform bool glashaus = false;
+uniform vec4 scheibenweg = vec4(0.0);
+// Fernnetze haben keine eigenen Scheiben, dort bleibt das gezeichnete Glas.
+uniform bool eigene_scheiben = false;
+uniform bool rennwagen = false;
 uniform float rauheit : hint_range(0.0, 1.0) = 0.35;
 uniform float metall : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 leuchten = vec3(0.0);
@@ -51,6 +58,7 @@ uniform float relief = 0.005;
 varying vec3 instanzfarbe;
 varying vec3 lok;
 varying vec3 lnorm;
+varying vec4 haus;         // Glashaus: quer 0..1, Dachstreifen, halbe Breite, Weg uebers Dach
 varying vec3 lok_blick;   // vom Punkt zur Kamera, in Wagenkoordinaten
 varying vec3 achse_x;     // Wagenachsen im Blickraum (fuer die gekippten Normalen)
 varying vec3 achse_y;
@@ -60,6 +68,7 @@ void vertex() {
 	instanzfarbe = COLOR.rgb;
 	lok = VERTEX;
 	lnorm = NORMAL;
+	haus = vec4(UV, UV2);
 	vec3 kamera = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
 	lok_blick = kamera - VERTEX;
 	achse_x = normalize((MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
@@ -138,7 +147,7 @@ float strassenschmutz(vec3 lack_farbe) {
 // chrom (sehr helle, ungesaettigte Teile ausserhalb von Lack, Glas, Lampen), leucht (die
 // Emission der Lampen: Rueck-/Bremslicht, Blinker, Scheinwerfer) und die Normalenstoerung.
 vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leucht,
-		out vec3 stoerung) {
+		out vec3 stoerung, out float matt) {
 	float u = 0.5 - lok.x / laenge;
 	vec3 v = normalize(lok_blick);
 	vec2 sg; vec2 og; vec2 fg; vec2 hg;
@@ -205,6 +214,16 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	stoerung = (vec3(-sg.x, -sg.y, 0.0) * ws + vec3(-og.x, 0.0, -og.y) * wo
 			+ vec3(0.0, -fg.y, -fg.x) * wf + vec3(0.0, -hg.y, -hg.x) * wh) / wsum;
 	float lum = dot(tc, vec3(0.333));
+	if (!ausschneiden) {
+		// Blech und Anbauteile getrennt mischen: sonst hellt das neutrale Blechgrau der einen
+		// Ansicht Grill, Einlaesse und Lampenraender der anderen zu grauen Schlieren auf.
+		vec4 w4 = vec4(ws, wo, wf, wh);
+		vec4 blech4 = w4 * (vec4(ms.r, mo.r, mf.r, mh.r) + 0.001);
+		vec4 rest4 = w4 * (vec4(1.001) - vec4(ms.r, mo.r, mf.r, mh.r));
+		vec4 hell4 = vec4(dot(ts, vec3(0.333)), dot(to, vec3(0.333)), dot(tf, vec3(0.333)), dot(th, vec3(0.333)));
+		lum = dot(hell4, blech4) / max(dot(blech4, vec4(1.0)), 0.0001);
+		tc = (ts * rest4.x + to * rest4.y + tf * rest4.z + th * rest4.w) / max(dot(rest4, vec4(1.0)), 0.0001);
+	}
 	// Fugen nur aus der klar fuehrenden Ansicht, gestreckte Nebenansichten schmieren.
 	vec4 fuehrung = smoothstep(vec4(0.6), vec4(0.85), vec4(ws, wo, wf, wh) / wsum);
 	float fuge = dot(fuehrung, vec4(us, uo, uf, uh));
@@ -221,16 +240,45 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		lack = max(lack,tuere*ws/wsum*(1.0-mk.b));
 	}
 	glas_m = smoothstep(0.3, 0.7, mk.g);
+	// Unterhalb der Heckscheibe zeigen die Fotos noch Glasreste: dort ist Blech.
+	// Vorn dasselbe am Windlauf, dazu die fotografierten Spiegel (die echten sind aus Blech).
+	if (eigene_scheiben && !glashaus && !ausschneiden) {
+		float rest = smoothstep(gurt - 0.10, gurt - 0.04, lok.y) * smoothstep(0.62, 0.68, u);
+		rest = max(rest, smoothstep(0.02, 0.12, textureLod(maske_oben, vec2(u, lok.z / oben_breite + 0.5), 4.5).g)
+				* wo / wsum * smoothstep(0.14, 0.18, u));
+		// Windlauf: was zwischen Haube und Scheibe noch dunkel gezeichnet ist.
+		rest = max(rest, wo / wsum * smoothstep(fenster.x - 0.15, fenster.x - 0.12, u) * (1.0 - smoothstep(0.5, 0.55, u))
+				* (rennwagen ? 0.0 : 1.0) * (bus ? 0.0 : 1.0));
+		rest = max(rest, smoothstep(0.3, 0.6, ws / wsum) * smoothstep(0.22, 0.25, u) * (1.0 - smoothstep(0.42, 0.46, u))
+				* smoothstep(gurt - 0.20, gurt - 0.15, lok.y) * (bus ? 0.0 : 1.0));
+		rest = max(rest * (1.0 - smoothstep(0.1, 0.4, mk.b)), glas_m);
+		lack = max(lack, rest);
+		tc = mix(tc, vec3(0.52), rest);
+		lum = mix(lum, 0.52, rest);
+		saett *= 1.0 - rest;
+		fuge *= 1.0 - rest;
+		glas_m *= 1.0 - rest;
+		stoerung *= 1.0 - rest;
+	}
 	float lampe = smoothstep(0.3, 0.7, mk.b);
+	if (rennwagen && u < 0.3) {
+		lampe *= smoothstep(linse.y - 0.13, linse.y - 0.10, lok.y);   // Zierblenden, keine Nebellampen
+	}
 	chrom = (1.0 - lack) * (1.0 - glas_m) * (1.0 - lampe)
-			* smoothstep(0.78, 0.9, lum) * (1.0 - smoothstep(0.03, 0.08, saett));
+			* smoothstep(0.78, 0.9, ausschneiden ? lum : dot(tc, vec3(0.333))) * (1.0 - smoothstep(0.03, 0.08, saett));
 	// Lampen: rot (Rueck- und Bremslicht), orange (Blinker), sonst weiss (Scheinwerfer und
 	// Tagfahrlicht, nur vorn).
 	float rot = lampe * smoothstep(0.08, 0.25, tc.r - max(tc.g, tc.b));
+	// Vorn gibt es keine roten Lampen: das sind Blinker und Tagfahrlicht.
+	float bug_rot = rot * (1.0 - smoothstep(0.30, 0.40, u));
+	rot -= bug_rot;
+	tc = mix(tc, vec3(tc.r, tc.r * 0.52, tc.r * 0.12), bug_rot);
 	float orange = lampe * (1.0 - rot) * smoothstep(0.15, 0.3, tc.r - tc.b)
 			* step(0.35 * tc.r, tc.g) * step(tc.g, 0.85 * tc.r);
 	float vorn = (wf + ws * step(u, 0.22)) / wsum;
 	float weiss = lampe * (1.0 - rot) * (1.0 - orange) * clamp(vorn * 1.5, 0.0, 1.0);
+	// Grill, Einlaesse und Kunststoff: matt, sonst spiegeln die Oeffnungen den Himmel.
+	matt = (1.0 - lack) * (1.0 - glas_m) * (1.0 - lampe) * (1.0 - smoothstep(0.35, 0.6, dot(tc, vec3(0.333))));
 	// Linse, Reflektorringe und Lichtleiter innerhalb der Lampenmaske.
 	// Der Blick faellt 5 cm hinter das Deckglas: beim Vorbeigehen wandert das Innere mit.
 	vec2 hinein = vec2(v.z * sign(lok.z), v.y) / max(abs(v.x), 0.35) * 0.05;
@@ -271,7 +319,7 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	vec3 lackbild = mix(tc,lackton,lack);
 	// Modellabhaengiger Fensterausschnitt. Schulter und Dachkante nutzen
 	// dieselbe Linie fuer Lack, Dichtung und Durchsicht.
-	if (!ausschneiden && abs(lok.z)>0.24*oben_breite) {
+	if (!ausschneiden && (glashaus || abs(lok.z)>0.24*oben_breite)) {
 		float y = lok.y/seite_hoehe;
 		float unten = (gurt+0.008)/seite_hoehe;
 		float links = fenster.x+0.011;
@@ -290,8 +338,31 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 			saeule = max(saeule,1.0-smoothstep(0.006,0.012,abs(u-0.735+0.086*(y-unten))));
 		}
 		float rahmen = smoothstep(unten-0.014,unten,y)*(1.0-smoothstep(oben,oben+0.015,y));
-		float deckung = aussen*smoothstep(unten-0.095,unten-0.046,y);
+		float deckung = glashaus ? 1.0 : aussen*smoothstep(unten-0.095,unten-0.046,y);
 		vec3 blech = lack_farbe*(0.46+0.39*lack_farbe)*(0.73+0.15*smoothstep(unten-0.09,unten,y));
+		if (glashaus) {
+			blech = lack_farbe*(0.46+0.39*lack_farbe)*0.767;
+			leucht *= 0.0;
+			matt = 0.0;
+			if (haus.y > 0.5) {
+				// Front- oder Heckscheibe: gerundetes Rechteck in Metern, schwarze Dichtung.
+				bool bug = haus.w < 0.5*(scheibenweg.y+scheibenweg.z);
+				vec2 grenze = bug ? scheibenweg.xy : scheibenweg.zw;
+				vec2 p = vec2(haus.x*haus.z, haus.w-0.5*(grenze.x+grenze.y));
+				vec2 halb = vec2(haus.z-0.030, 0.5*(grenze.y-grenze.x)-0.012);
+				vec2 q = abs(p)-halb+0.085;
+				float sd = length(max(q,0.0))+min(max(q.x,q.y),0.0)-0.085;
+				rahmen = 1.0-smoothstep(-0.004,0.002,sd);
+				feld = 1.0-smoothstep(-0.040,-0.034,sd);
+				saeule = 0.0;
+				if (bus && !bug) {
+					// Zwei Fluegeltueren: Steg in Wagenfarbe dazwischen.
+					float steg_b = 1.0-smoothstep(0.045,0.050,abs(lok.z));
+					rahmen *= 1.0-steg_b;
+					feld *= 1.0-smoothstep(0.075,0.080,-abs(lok.z)+0.155);
+				}
+			}
+		}
 		glas_m = mix(glas_m,feld*(1.0-saeule),deckung);
 		chrom *= 1.0-deckung;
 		stoerung *= 1.0-deckung;

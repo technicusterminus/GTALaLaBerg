@@ -14,7 +14,8 @@ void fragment() {
 	vec3 farbe_z = grund;
 	if (detail_an) {
 		vec3 stoerung;
-		farbe_z = zeichnung(grund, glas_m, chrom, leucht, stoerung);
+		float matt;
+		farbe_z = zeichnung(grund, glas_m, chrom, leucht, stoerung, matt);
 	}
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 r_welt = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz);

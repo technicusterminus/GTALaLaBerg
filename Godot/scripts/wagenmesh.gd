@@ -111,6 +111,10 @@ static func _profil(modell := "klein") -> Dictionary:
 			# schmale Buckel darin und beulten das Blech aus.
 			_profil_daten[modell]["halbe_breite"] = _glaette(_ohne_buckel(_profil_daten[modell]["halbe_breite"], 4), 3)
 			_profil_daten[modell]["dach"] = _glaette(_ohne_buckel(_profil_daten[modell]["dach"], 3), 1)
+			if modell == "super":
+				# Der Umriss hielt den Motordeckel fuer die Heckscheibe.
+				_profil_daten[modell]["heckscheibe"] = [0.68, 0.845]
+				_profil_daten[modell]["seitenfenster"][1] = 0.86
 	return _profil_daten[modell]
 
 
@@ -755,6 +759,10 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 	var scheiben := SurfaceTool.new()
 	for st in [lackflaeche, glasflaeche, unterbau, scheiben]:
 		(st as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Weg ueber das Dach: daran misst der Shader die Scheibenhoehe, auch an steilen Hecks.
+	var weg := PackedFloat32Array([0.0])
+	for i in range(1, n):
+		weg.append(weg[i-1]+Vector2(laenge/float(n-1),float(dach[i])-float(dach[i-1])).length())
 	for i in n - 1:
 		var u := float(i) / float(n - 1)
 		var kabine: bool = dach[i] > minf(dach[i], gurt) + 0.1
@@ -798,6 +806,11 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 				for v: Vector3 in tri:
 					# Gemeinsame Naht von Lack und Glas. Separate Verschiebungen
 					# pro Dreieck erzeugten Lichtspalte an den Scheiben.
+					if eingesetzt:
+						var schnitt := i if (v == a0 or v == a1) else i + 1
+						var rand_z: float = (halbringe[schnitt][7] as Vector2).x
+						ziel.set_uv(Vector2(absf(v.z)/maxf(rand_z,0.1),0.0 if halb == 6 else 1.0))
+						ziel.set_uv2(Vector2(rand_z,weg[schnitt]))
 					ziel.add_vertex(v)
 	# Bug und Heck schliessen: Faecher zum Mittelpunkt.
 	for ende in [0, n - 1]:
@@ -815,6 +828,7 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 	var netz := ArrayMesh.new()
 	var lackmaterial := _material(lack, true, instanziert, false, 0.3)
 	_zeichnung_zuweisen(lackmaterial, p, modell)
+	lackmaterial.set_shader_parameter("eigene_scheiben", mit_zeichnung and not ferne)
 	_anfuegen(netz, lackflaeche, lackmaterial)
 	if not mit_zeichnung:
 		_anfuegen(netz, glasflaeche, _material(Color(0.02, 0.03, 0.04), false, false, true))
@@ -826,6 +840,22 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		var glasmaterial := _material(lack, true, instanziert, false, 0.3)
 		glasmaterial.shader = GLAS_SHADER
 		_zeichnung_zuweisen(glasmaterial, p, modell)
+		glasmaterial.set_shader_parameter("eigene_scheiben", true)
+		glasmaterial.set_shader_parameter("glashaus", true)
+		# Die Scheiben enden dort, wo das Glashaus auf die Guertellinie trifft.
+		var erster := n - 1
+		var letzter := 0
+		for i in n:
+			if float(dach[i]) > gurt + 0.1:
+				erster = mini(erster, i)
+				letzter = maxi(letzter, i)
+		var marken := Vector4()
+		var grenzen := [maxf(float(wind[0])*(n-1),erster), float(wind[1])*(n-1),
+				float(heck[0])*(n-1), minf(float(heck[1])*(n-1),letzter+1)]
+		for k in 4:
+			var ort: float = clampf(grenzen[k],0.0,n-1.001)
+			marken[k] = lerpf(weg[int(ort)],weg[int(ort)+1],ort-floorf(ort))
+		glasmaterial.set_shader_parameter("scheibenweg", marken)
 		_innenraum(netz, p, modell, halbringe, dach, gitter)
 		_anfuegen(netz, scheiben, glasmaterial)
 	_raeder_und_licht(netz, p, halbringe, modell, mit_raedern)
@@ -1292,6 +1322,7 @@ static func _zeichnung_zuweisen(m: ShaderMaterial, p: Dictionary, modell: String
 		m.set_shader_parameter("fenster",Vector4(seite[0],wind[1],heck[0],seite[1]))
 		m.set_shader_parameter("gurt",p["gurt"])
 		m.set_shader_parameter("bus",modell=="bus")
+		m.set_shader_parameter("rennwagen",modell=="renn")
 		m.set_shader_parameter("coupe",modell in ["sport","renn","super"])
 	m.set_shader_parameter("oben_breite", p.get("oben_breite", 1.94))
 	m.set_shader_parameter("detail_an", true)
@@ -1404,14 +1435,40 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 			var alt := Vector3.ZERO
 			for k in 7:
 				var j := roundi((0.47+0.35*k/6.0)*(n-1))
-				var punkt: Vector3 = Vector3((0.5-float(j)/(n-1))*laenge,halbringe[j][8].y+0.07,0)+seitlich*0.55
+				var punkt: Vector3 = Vector3((0.5-float(j)/(n-1))*laenge,halbringe[j][8].y+0.052,0)+seitlich*0.55
 				if k%3 == 0:
-					_quader(schalen,Transform3D(Basis(),punkt-Vector3.UP*0.047),Vector3(0.104,0.096,0.05),7)
+					_quader(schalen,Transform3D(Basis(),punkt-Vector3.UP*0.034),Vector3(0.13,0.066,0.026),TEIL_FELGE)
 				if k>0:
 					var achse := alt-punkt
 					_quader(schalen,Transform3D(Basis(Vector3.BACK,atan2(achse.y,achse.x)),(alt+punkt)*0.5),
-							Vector3(achse.length()+0.004,0.036,0.045),TEIL_FELGE)
+							Vector3(achse.length()+0.004,0.026,0.034),TEIL_FELGE)
 				alt = punkt
+	# Zwei Wischer am unteren Scheibenrand, der Woelbung nach. Arm und Blatt getrennt.
+	var wi: Array = p["windschutz"]
+	var auf_scheibe := func(u: float, quer: float) -> Vector3:
+		var i := clampi(int(u*(n-1)),0,n-2)
+		var t := u*(n-1)-i
+		var r: Array = [halbringe[i],halbringe[i+1]]
+		var y := 0.0
+		for k in 2:
+			var innen: Vector2 = r[k][8]
+			var mitte: Vector2 = r[k][9]
+			y += lerpf(mitte.y,innen.y,minf(1.0,absf(quer)/maxf(innen.x,0.1)))*(t if k == 1 else 1.0-t)
+		return Vector3((0.5-u)*laenge,y+0.016,quer)
+	if not p.get("einspurig", false):
+		for wz: float in ([-0.08] if modell == "renn" else [-0.60,0.06]):
+			var spanne := float(wi[1])-float(wi[0])
+			var u0 := float(wi[0])
+			while u0 < float(wi[1]) and halbringe[int(u0*(n-1))][9].y < hoehe+0.115:
+				u0 += 0.005
+			u0 += spanne*0.07
+			var alt_w: Vector3 = auf_scheibe.call(u0,wz)
+			for k in range(1,5):
+				var neu_w: Vector3 = auf_scheibe.call(u0+spanne*0.035*k,wz+0.13*k)
+				var weg_w := neu_w-alt_w
+				var basis_w := Basis.looking_at(weg_w,Vector3.UP)
+				_quader(schalen,Transform3D(basis_w,(alt_w+neu_w)*0.5),Vector3(0.016,0.018,weg_w.length()+0.004),7)
+				alt_w = neu_w
 	if p.has("fluegel"):
 		var f: Dictionary = p["fluegel"]
 		var x0: float = (0.5 - float(f["u"][0])) * laenge
