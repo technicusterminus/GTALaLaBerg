@@ -106,7 +106,41 @@ static func _profil(modell := "klein") -> Dictionary:
 		_profil_daten[modell] = d if d is Dictionary else {}
 		if modell != "klein" and (_profil_daten[modell] as Dictionary).is_empty():
 			_profil_daten[modell] = _profil("klein")   # fehlt das Modell: Kleinwagen
+		elif not _profil_daten[modell].get("einspurig", false):
+			# Die Umrisse stammen aus Fotos: Aussenspiegel und Dachantenne stecken als
+			# schmale Buckel darin und beulten das Blech aus.
+			_profil_daten[modell]["halbe_breite"] = _glaette(_ohne_buckel(_profil_daten[modell]["halbe_breite"], 4), 3)
+			_profil_daten[modell]["dach"] = _glaette(_ohne_buckel(_profil_daten[modell]["dach"], 3), 1)
 	return _profil_daten[modell]
+
+
+## Entfernt Erhebungen, die schmaler als 2 * r + 1 Schnitte sind, und laesst alles andere stehen.
+static func _ohne_buckel(werte: Array, r: int) -> Array:
+	var n := werte.size()
+	var tief := []
+	for i in n:
+		var m := INF
+		for k in range(maxi(0, i - r), mini(n, i + r + 1)):
+			m = minf(m, float(werte[k]))
+		tief.append(m)
+	var ergebnis := []
+	for i in n:
+		var m := -INF
+		for k in range(maxi(0, i - r), mini(n, i + r + 1)):
+			m = maxf(m, float(tief[k]))
+		ergebnis.append(m)
+	return ergebnis
+
+
+## Bug und Heck (je drei Schnitte) behalten ihre Rundung.
+static func _glaette(werte: Array, mal: int) -> Array:
+	var a := werte.duplicate()
+	for runde in mal:
+		var neu := a.duplicate()
+		for i in range(3, a.size() - 3):
+			neu[i] = (float(a[i - 1]) + 2.0 * float(a[i]) + float(a[i + 1])) * 0.25
+		a = neu
+	return a
 
 
 ## Gibt es dieses Modell (Profil vorhanden)?
@@ -1019,14 +1053,30 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 		mitte_w.y = minf(mitte_w.y,gurt-0.04)
 		for j in RING:
 			_dreieck(st, ring[j], ring[(j + 1) % RING], mitte_w, nach_innen, 8)
-	# Boden
+	# Gerade Verkleidungen enden, wo sich das Heck verjuengt; sonst stehen ihre Ecken heraus.
+	var i_heck := i1
+	while i_heck > i_mitte and halbringe[i_heck][2].x < b+0.03:
+		i_heck -= 1
+	var x_gerade := maxf(x_hinten, (0.5-float(i_heck)/(n-1))*laenge)
+	# Boden, dahinter schmaler bis zur Rueckwand.
+	var b_heck := minf(b, (halbringe[i1][2] as Vector2).x-0.06)
 	_viereck(st, Vector3(x_vorn, boden, -b), Vector3(x_vorn, boden, b),
-			Vector3(x_hinten, boden, b), Vector3(x_hinten, boden, -b), Vector3.UP, 7)
+			Vector3(x_gerade, boden, b), Vector3(x_gerade, boden, -b), Vector3.UP, 7)
+	if x_gerade > x_hinten + 0.02:
+		_viereck(st, Vector3(x_gerade, boden, -b), Vector3(x_gerade, boden, b),
+				Vector3(x_hinten, boden, b_heck), Vector3(x_hinten, boden, -b_heck), Vector3.UP, 7)
 	# Armaturenbrett unter der Windschutzscheibe, Mittelkonsole.
 	# Die Dachholme folgen der Neigung der beiden Fensterenden.
 	var dachstart := clampi(int(float(wind[1])*n),i0+1,i1-1)
 	var dachende := clampi(int(float(heck[0])*n),dachstart+1,i1)
-	for paar in [[i0,dachstart],[i1,dachende]]:
+	# Fusspunkt erst dort, wo das Dach die Guertellinie verlaesst: davor laege der Holm aussen.
+	var fuss_vorn := i0
+	while fuss_vorn < dachstart-1 and float(dach[fuss_vorn]) < gurt+0.07:
+		fuss_vorn += 1
+	var fuss_hinten := i1
+	while fuss_hinten > dachende+1 and float(dach[fuss_hinten]) < gurt+0.07:
+		fuss_hinten -= 1
+	for paar in [[fuss_vorn,dachstart],[fuss_hinten,dachende]]:
 		var unten: int = paar[0]
 		var oben: int = paar[1]
 		for seite in [-1.0,1.0]:
@@ -1039,7 +1089,7 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			_quader(st,Transform3D(basis,(a+bogen)*0.5),Vector3(0.066,0.061,richtung.length()+0.028),8)
 	var dachrand: PackedVector3Array = innen_ring.call(dachstart)
 	var halter := dachrand[9]
-	var spiegel := _armaturen(st,x_vorn,x_hinten,gurt,boden,b,halter)
+	var spiegel := _armaturen(st,x_vorn,x_gerade,gurt,boden,b,halter)
 	netz.set_meta("spiegel",spiegel)
 	# Sitze: Hoehe nach dem Platz unter dem Dach ueber der Reihe (Kopfstuetzen sollen nicht
 	# durch eine schraege Heckscheibe stossen).
