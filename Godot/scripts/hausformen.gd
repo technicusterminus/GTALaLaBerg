@@ -50,7 +50,8 @@ func _teil(mitte: Vector3, groesse: Vector3, farbe: Color, drehung := Basis.IDEN
 		var normale: Vector3 = a[Mesh.ARRAY_NORMAL][i]
 		var quer := 1 if absf(normale.x) > 0.5 else 0
 		var laengs := 1 if absf(normale.z) > 0.5 else 2
-		if groesse[quer] > groesse[laengs]:
+		# Bei Stein bleibt es senkrecht, dort laeuft das Wasser herunter.
+		if groesse[quer] > groesse[laengs] and kennung.x != STEIN:
 			var tausch := quer
 			quer = laengs
 			laengs = tausch
@@ -131,6 +132,57 @@ func oberlicht() -> ArrayMesh:
 	_teil(Vector3(0,0.5,0.025),Vector3(1.10,1.0,0.03),GLAS,Basis.IDENTITY,true)
 	for x: float in [-0.53,0.0,0.53]:
 		_teil(Vector3(x,0.5,0.045),Vector3(0.045,1.0,0.03),Color(0.80,0.79,0.75))
+	return _fertig()
+
+
+## Einfache Bauteile aus einem Stoff: je Eintrag Mitte, Groesse, Farbe und Stoffart.
+func stuecke(liste: Array) -> ArrayMesh:
+	_beginne()
+	for s: Array in liste:
+		_holz = s[3]
+		_teil(s[0],s[1],s[2])
+	return _fertig()
+
+
+## Fensterladen, 48 cm breit: Rahmenhoelzer, schraege Lamellen, Baender aus Eisen.
+func laden(lack: Color) -> ArrayMesh:
+	_beginne()
+	_teil(Vector3(0,0.775,0.014),Vector3(0.46,1.53,0.012),lack.darkened(0.45))
+	for s in [-1,1]:
+		_teil(Vector3(0.215*s,0.775,0.036),Vector3(0.05,1.55,0.036),lack)
+	for y: float in [0.035,0.775,1.515]:
+		_teil(Vector3(0,y,0.035),Vector3(0.38,0.07,0.034),lack)
+	var schraeg := Basis(Vector3.RIGHT,-0.62)
+	for feld in 2:
+		for i in 9:
+			_teil(Vector3(0,0.108+0.740*feld+0.0735*i,0.036),Vector3(0.385,0.062,0.011),lack.lightened(0.06),schraeg)
+	_holz = GLATT
+	for y: float in [0.22,1.33]:
+		_teil(Vector3(0,y,0.0565),Vector3(0.44,0.026,0.005),Color("2c2d2e"))
+	return _fertig()
+
+
+## Balkon der Nachkriegszeit: Betonplatte mit Tropfkante, Felder aus Faserzement, Stahlrahmen.
+func balkon(farbe: Color) -> ArrayMesh:
+	_beginne(STEIN)
+	var eisen := Color("3d4143")
+	_teil(Vector3(0,-0.08,0.65),Vector3(2.60,0.16,1.30),Color(0.62,0.61,0.58))
+	_teil(Vector3(0,-0.175,1.27),Vector3(2.60,0.03,0.04),Color(0.50,0.49,0.46))
+	for i in 3:
+		_teil(Vector3(0.855*(i-1),0.50,1.262),Vector3(0.825,0.80,0.022),farbe)
+	for s in [-1,1]:
+		for i in 2:
+			_teil(Vector3(1.262*s,0.50,0.335+0.60*i),Vector3(0.022,0.80,0.565),farbe)
+	_holz = GLATT
+	for x: float in [-1.28,-0.4275,0.4275,1.28]:
+		_teil(Vector3(x,0.49,1.262),Vector3(0.035,0.98,0.04),eisen)
+	for s in [-1,1]:
+		for z: float in [0.03,0.635]:
+			_teil(Vector3(1.262*s,0.49,z),Vector3(0.04,0.98,0.032),eisen)
+		_teil(Vector3(1.27*s,1.0,0.64),Vector3(0.055,0.035,1.28),eisen)
+	_teil(Vector3(0,1.0,1.27),Vector3(2.62,0.035,0.06),eisen)
+	for y: float in [0.085,0.915]:
+		_teil(Vector3(0,y,1.262),Vector3(2.56,0.022,0.034),eisen)
 	return _fertig()
 
 

@@ -837,13 +837,12 @@ func _baue_teile() -> void:
 	_teile["gaube_zink"] = form.schleppgaube(false)
 	_teile["gaube_doppel"] = form.schleppgaube(true)
 	var stein := _mat(Color(0.70, 0.68, 0.63), 0.8)
-	var blech := _mat(Color(0.50, 0.52, 0.53), 0.45, 0.5)
 	var zink := _mat(Color(0.56, 0.58, 0.59), 0.5, 0.6)
 	var kupfer := _mat(Color(0.36, 0.50, 0.42), 0.55, 0.35)     # Patina, wie auf alten Altstadtdaechern
 	var eisen := _mat(Color(0.05, 0.05, 0.05), 0.5, 0.6)
 	# Fensterbank: Steinplatte 1,19 m breit, 6 cm hoch, 12 cm vor der Wand, leicht abgeschraegt.
-	_teile["bank_alt"] = _kasten_netz(stein, Vector3(1.19, 0.06, 0.13), Vector3(0, -0.03, 0.055))
-	_teile["bank"] = _kasten_netz(blech, Vector3(1.15, 0.035, 0.11), Vector3(0, -0.02, 0.05))
+	_teile["bank_alt"] = form.stuecke([[Vector3(0,-0.03,0.055),Vector3(1.19,0.06,0.13),Color(0.70,0.68,0.63),Hausformen.STEIN]])
+	_teile["bank"] = form.stuecke([[Vector3(0,-0.02,0.05),Vector3(1.15,0.035,0.11),Color(0.50,0.52,0.53),Hausformen.BLECH]])
 	# Gesimse aus Putz (hell, wie die Faschen im Shader): gestufte Profile, die Schatten werfen.
 	var putz := _mat(Color(0.80, 0.78, 0.73), 0.9)
 	_teile["fasche"] = _fensterprofil(_mat(Color(0.84,0.82,0.77),0.89),false)
@@ -864,10 +863,10 @@ func _baue_teile() -> void:
 	_teile["verdachung"] = verd
 	_teile["stichbogen"] = _fenstergiebel(putz, true)
 	_teile["dreieck"] = _fenstergiebel(stein, false)
-	_teile["laden_blau"] = _laden_netz(Color(0.24,0.34,0.39))
+	_teile["laden_blau"] = form.laden(Color(0.24,0.34,0.39))
 	# Fensterladen: Holz mit Lamellen (Rillen in der Farbe), 48 cm breit, Fensterhoehe.
-	_teile["laden_gruen"] = _laden_netz(Color(0.10, 0.24, 0.13))
-	_teile["laden_braun"] = _laden_netz(Color(0.28, 0.15, 0.08))
+	_teile["laden_gruen"] = form.laden(Color(0.10, 0.24, 0.13))
+	_teile["laden_braun"] = form.laden(Color(0.28, 0.15, 0.08))
 	# Regenrinne: halbrund (als Sechseck), 13 cm, ein Meter lang (wird gestreckt).
 	_teile["rinne"] = _rinne_netz(zink)
 	_teile["rinne_kupfer"] = _rinne_netz(kupfer)
@@ -875,17 +874,15 @@ func _baue_teile() -> void:
 	_teile["rohr_kupfer"] = _rohr_netz(kupfer)
 	# Hauseingang: Holztuer 1,1 x 2,25 m mit Glasausschnitt, Rahmen, Oberlicht, Vordach,
 	# Betonstufe und eine runde Wandleuchte (Milchglas). Ursprung auf der Wand.
-	var beton := _mat(Color(0.62, 0.61, 0.58), 0.9)
+	var beton := Color(0.62, 0.61, 0.58)
 	for f in [["tuer_braun", Color(0.30, 0.17, 0.08)], ["tuer_gruen", Color(0.10, 0.23, 0.15)],
 			["tuer_rot", Color(0.38, 0.10, 0.07)], ["tuer_weiss", Color(0.80, 0.79, 0.74)]]:
 		_teile[f[0]] = form.haustuer(f[0], f[1])
 	_teile["oberlicht"] = form.oberlicht()
 	_teile["tuersturz"] = form.tuersturz()
 	_teile["tuerrahmen"] = form.tuerfutter()   # 1 m hoch, auf die Tuerhoehe gestreckt
-	var bdach := ArrayMesh.new()
-	_kasten(bdach, beton, Vector3(1.90, 0.12, 1.05), Vector3(0, 0.06, 0.525))
-	_kasten(bdach, zink, Vector3(1.92, 0.05, 0.03), Vector3(0, 0.10, 1.06))
-	_teile["vordach_beton"] = bdach
+	_teile["vordach_beton"] = form.stuecke([[Vector3(0,0.06,0.525),Vector3(1.90,0.12,1.05),beton,Hausformen.STEIN],
+			[Vector3(0,0.10,1.06),Vector3(1.92,0.05,0.03),Hausformen.ZINK,Hausformen.BLECH]])
 	var gdach := ArrayMesh.new()
 	var scheibe := _mat(Color(0.62, 0.72, 0.74, 0.6), 0.05)
 	scheibe.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -896,7 +893,7 @@ func _baue_teile() -> void:
 	_kasten(gdach, eisen, Vector3(0.025, 0.025, 0.75), Vector3(-0.80, 0.32, 0.40))
 	_kasten(gdach, eisen, Vector3(0.025, 0.025, 0.75), Vector3(0.80, 0.32, 0.40))
 	_teile["vordach_glas"] = gdach
-	_teile["stufe"] = _kasten_netz(beton, Vector3(1.60, 0.17, 0.50), Vector3(0, 0.085, 0.25))
+	_teile["stufe"] = form.stuecke([[Vector3(0,0.085,0.25),Vector3(1.60,0.17,0.50),beton,Hausformen.STEIN]])
 	var leuchte := ArrayMesh.new()
 	var milch := _mat(Color(0.95, 0.93, 0.85), 0.3)
 	milch.emission_enabled = true
@@ -910,16 +907,7 @@ func _baue_teile() -> void:
 	for f in [["balkon_grau", Color(0.58, 0.58, 0.56)], ["balkon_gelb", Color(0.80, 0.68, 0.32)],
 			["balkon_gruen", Color(0.36, 0.52, 0.40)], ["balkon_blau", Color(0.34, 0.46, 0.60)],
 			["balkon_rot", Color(0.62, 0.30, 0.24)]]:
-		var netz := ArrayMesh.new()
-		var platte := _mat(f[1], 0.85)
-		_kasten(netz, beton, Vector3(2.60, 0.16, 1.30), Vector3(0, -0.08, 0.65))
-		_kasten(netz, platte, Vector3(2.56, 0.88, 0.04), Vector3(0, 0.50, 1.26))
-		_kasten(netz, platte, Vector3(0.04, 0.88, 1.22), Vector3(-1.26, 0.50, 0.65))
-		_kasten(netz, platte, Vector3(0.04, 0.88, 1.22), Vector3(1.26, 0.50, 0.65))
-		_kasten(netz, eisen, Vector3(2.62, 0.04, 0.05), Vector3(0, 0.98, 1.27))
-		_kasten(netz, eisen, Vector3(0.05, 0.04, 1.26), Vector3(-1.27, 0.98, 0.65))
-		_kasten(netz, eisen, Vector3(0.05, 0.04, 1.26), Vector3(1.27, 0.98, 0.65))
-		_teile[f[0]] = netz
+		_teile[f[0]] = form.balkon(f[1])
 	var kasten := ArrayMesh.new()   # aussen an der Bruestung, rote und rosa Geranien
 	_kasten(kasten, _mat(Color(0.45, 0.25, 0.14), 0.8), Vector3(1.6, 0.18, 0.20), Vector3(0, 0.88, 1.40))
 	_kasten(kasten, _mat(Color(0.16, 0.34, 0.12), 0.9), Vector3(1.55, 0.14, 0.26), Vector3(0, 1.02, 1.40))
@@ -979,12 +967,6 @@ func _mat(farbe: Color, rau: float, metall := 0.0) -> StandardMaterial3D:
 	m.roughness = rau
 	m.metallic = metall
 	return m
-
-
-func _kasten_netz(mat: Material, groesse: Vector3, mitte: Vector3) -> ArrayMesh:
-	var netz := ArrayMesh.new()
-	_kasten(netz, mat, groesse, mitte)
-	return netz
 
 
 func _kasten(netz: ArrayMesh, mat: Material, groesse: Vector3, mitte: Vector3) -> void:
@@ -1071,29 +1053,6 @@ func _blumenkasten() -> ArrayMesh:
 		_farbteil(st,blatt,Transform3D(Basis.from_scale(Vector3.ONE*0.42),p+Vector3(0.03,0.064,0.062)),Color("c53740") if i%2 else Color("ebaaa1"))
 	st.set_material(mat)
 	return st.commit()
-
-
-func _laden_netz(farbe: Color) -> ArrayMesh:
-	# Lamellen: abwechselnd hellere und dunklere Streifen, je 7 cm, leicht schraeg vorstehend.
-	var netz := ArrayMesh.new()
-	var hell := _mat(farbe * 1.15, 0.75)
-	var dunkel := _mat(farbe * 0.7, 0.8)
-	_kasten(netz, dunkel, Vector3(0.48, 1.55, 0.025), Vector3(0, 0.775, 0.02))
-	# Alle hellen Profile teilen eine Oberfläche. Die dunkle Rückwand
-	# behält ihr eigenes Material, die Lamellen bleiben dreidimensional.
-	var profile := SurfaceTool.new()
-	profile.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lamelle := BoxMesh.new()
-	lamelle.size = Vector3(0.40, 0.045, 0.02)
-	for i in 19:
-		profile.append_from(lamelle, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.08 + i * 0.075, 0.04)))
-	var rahmen := BoxMesh.new()
-	rahmen.size = Vector3(0.48, 0.06, 0.03)
-	for y: float in [0.03, 1.52]:
-		profile.append_from(rahmen, 0, Transform3D(Basis.IDENTITY, Vector3(0, y, 0.035)))
-	profile.set_material(hell)
-	profile.commit(netz)
-	return netz
 
 
 func _rinne_netz(mat: Material) -> ArrayMesh:

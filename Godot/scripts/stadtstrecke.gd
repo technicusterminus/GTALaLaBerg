@@ -1,6 +1,11 @@
 extends RefCounted
 ## Straßenfronten vom REWE bis zum Bayertor. Achsen aus Tools/rewe_bergstrasse.py.
 
+## Stoffart in shader/hausteil.gdshader: 0 Lack, 1 Lasur, 2 Stein, 3 Blech, 5 Messing.
+const STOFFE := {"#705240":1,"#887052":1,"#574a3e":1,
+	"#576e65":0,"#7b4b43":0,"#506270":0,"#6c674a":0,"#63576a":0,
+	"#d8cfb9":2,"#a9aaa0":2,"#676c69":3,"#767f79":3,"#707772":3,"#b6aa87":5,"#8a7960":5}
+
 var _sektoren := {}
 var _beete := {}
 var _hauswege := {}
@@ -78,6 +83,13 @@ func baue(wurzel: Node3D,k: Vector2i) -> void:
 			glas.albedo_color = Color(0.66,0.79,0.80,0.14)
 			glas.roughness = 0.16
 			mat = glas
+		elif STOFFE.has(farbe):
+			var teil := ShaderMaterial.new()
+			teil.shader = preload("res://shader/hausteil.gdshader")
+			teil.set_shader_parameter("einheit",true)
+			teil.set_shader_parameter("farbe",Color(farbe))
+			teil.set_shader_parameter("stoffart",STOFFE[farbe])
+			mat = teil
 		else:
 			mat = Brueckenmodell._material(farbe)
 		_modell._sammelnetz(gruppe,_teile[farbe],mat)
@@ -101,10 +113,16 @@ func _eingang(art: String,id: int) -> void:
 	_kasten(Vector3(0,1.10,0.246),Vector3(w,2.19,0.07),"#403e39")
 	_kasten(Vector3(0,1.11,0.296),Vector3(w-0.10,2.10,0.055),_holz)
 	_kasten(Vector3(0,1.62,0.334),Vector3(w-0.24,0.65,0.03),"Fenster")
+	# Rahmenhoelzer um Scheibe und Fuellungen, Trittblech unten.
+	for s: float in [-1.0,1.0]:
+		_kasten(Vector3(s*(w*0.5-0.105),1.11,0.342),Vector3(0.09,2.06,0.046),_holz)
+	for h: float in [0.205,1.20,2.04]:
+		_kasten(Vector3(0,h,0.341),Vector3(w-0.30,0.13,0.042),_holz)
+	_kasten(Vector3(0,0.19,0.366),Vector3(w-0.16,0.14,0.008),"#676c69")
 	for j in (3 if art=="portal" else 2):
 		var x := (j-1)*0.28 if art=="portal" else (j-0.5)*0.40
 		_kasten(Vector3(x,0.69,0.335),Vector3(0.22 if art=="portal" else 0.33,0.78,0.04),_holz)
-	_kasten(Vector3(w*0.30,1.01,0.39),Vector3(0.13,0.031,0.09),"#b6aa87")
+	_kasten(Vector3(w*0.5-0.13,1.07,0.40),Vector3(0.13,0.031,0.09),"#b6aa87")
 	if art=="portal":
 		_kasten(Vector3(0,2.37,0.21),Vector3(w+0.37,0.13,0.36),rand)
 		_kasten(Vector3(-w*0.68,1.10,0.17),Vector3(0.10,0.18,0.09),"#8a7960")

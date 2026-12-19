@@ -4,6 +4,11 @@ shader_type spatial;
 // UV: Stoffart und fester Wert je Brett.
 uniform float fuss = 0.0;   // 1: steht am Boden, unten Spritzwasser und abgestossener Lack
 
+// Gestreckter Einheitswuerfel (Brueckenmodell._sammelnetz): Masse aus der Lage, Stoff je Material.
+uniform bool einheit = false;
+uniform vec3 farbe : source_color = vec3(0.5);
+uniform int stoffart = 0;
+
 varying vec4 brett;
 varying flat vec2 stoff;
 varying flat float stueck;
@@ -35,6 +40,15 @@ void vertex() {
 	stoff = UV;
 	stueck = fract(dot(MODEL_MATRIX[3].xyz, vec3(0.137, 0.071, 0.193)) + UV.y);
 	hoch = VERTEX.y;
+	if (einheit) {
+		vec3 mass = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+		vec3 o = VERTEX * mass;
+		vec4 f = abs(NORMAL.z) > 0.5 ? vec4(o.xy, mass.xy) : (abs(NORMAL.x) > 0.5 ? vec4(o.zy, mass.zy) : vec4(o.xz, mass.xz));
+		f.zw *= 0.5;
+		brett = f.z > f.w && stoffart != 2 ? f.yxwz : f;
+		stoff = vec2(float(stoffart), 0.0);
+		COLOR = vec4(farbe, 1.0);
+	}
 	pflege = fract(dot(MODEL_MATRIX[3].xyz, vec3(0.211, 0.0, 0.317)));
 }
 
