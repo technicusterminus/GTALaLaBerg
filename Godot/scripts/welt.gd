@@ -854,6 +854,10 @@ func _umgebung() -> void:
 	wetter.name = "Wetter"
 	add_child(wetter)
 	wetter.richte_ein(sonne, env, himmel)
+	var dunst := Strassendunst.new()
+	dunst.spieler = spieler
+	add_child(dunst)
+	dunst.richte_ein(wetter)
 
 
 func _eingaben() -> void:
