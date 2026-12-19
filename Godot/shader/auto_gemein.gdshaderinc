@@ -76,6 +76,28 @@ void vertex() {
 	achse_z = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
 }
 
+float kasten(vec2 p, vec2 a, vec2 b, float r) {
+	vec2 q = abs(p - 0.5 * (a + b)) - 0.5 * (b - a) + r;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Seitenfenster des Kleinbusses, Masse aus der Seitenansicht: x Meter ab Bug, y ueber Boden.
+// Tuerfenster mit schraeger Vorderkante und Steg, dahinter drei Scheiben im schwarzen Band.
+// Ergebnis: x Scheibe, y Dichtung und Rahmen.
+vec2 busfenster(vec2 p) {
+	float tuer = max(kasten(p, vec2(1.0, 1.375), vec2(2.085, 2.055), 0.07),
+			dot(p - vec2(1.325, 1.375), vec2(-0.879, 0.477)));
+	float steg = abs(p.x - 1.565 - 0.158 * (p.y - 1.35)) - 0.016;
+	float band = kasten(p, vec2(2.30, 1.375), vec2(5.52, 2.09), 0.05);
+	float spalt = min(abs(p.x - 3.662), abs(p.x - 4.886)) - 0.005;
+	float scheibe = min(min(kasten(p, vec2(2.37, 1.445), vec2(3.56, 2.025), 0.06),
+			kasten(p, vec2(3.75, 1.445), vec2(4.80, 2.025), 0.06)),
+			kasten(p, vec2(4.96, 1.445), vec2(5.45, 2.025), 0.06));
+	float klar = max(1.0 - smoothstep(-0.004, 0.0, max(tuer, -steg)), 1.0 - smoothstep(-0.004, 0.0, scheibe));
+	float rahmen = max(1.0 - smoothstep(0.028, 0.034, tuer), 1.0 - smoothstep(-0.003, 0.003, max(band, -spalt)));
+	return vec2(klar, rahmen);
+}
+
 // Eine Ansicht mit Parallaxe: uv die Abbildung, uv_je_m ihre Ableitung nach den beiden
 // Ebenenachsen, blick_ebene/blick_senk der Blick in Ebene und senkrecht dazu. Liefert die
 // Farbe, in m die Masken (Lack, Glas, Lampe) und in stoer die Neigung der Hoehe (m je m).
@@ -240,6 +262,19 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		lack = max(lack,tuere*ws/wsum*(1.0-mk.b));
 	}
 	glas_m = smoothstep(0.3, 0.7, mk.g);
+	if (bus && !glashaus) {
+		// Schuerze aus schwarzem Kunststoff; der helle Fotogrund darunter ist kein Blech.
+		float schuerze = (1.0 - smoothstep(0.17, 0.18, u)) * (1.0 - smoothstep(0.60, 0.64, lok.y))
+				* smoothstep(0.1, 0.4, mk.r) * (1.0 - smoothstep(0.1, 0.3, mk.b));
+		lack *= 1.0 - schuerze;
+		tc = mix(tc, vec3(0.06), schuerze);
+		// Dachhaube: die Draufsicht zeigt dort noch den Scheibenrahmen.
+		float haube = wo / wsum * smoothstep(0.20, 0.22, u) * (1.0 - smoothstep(0.42, 0.48, u));
+		lack = max(lack, haube);
+		lum = mix(lum, 0.52, haube);
+		fuge *= 1.0 - haube;
+		stoerung *= 1.0 - haube;
+	}
 	// Unterhalb der Heckscheibe zeigen die Fotos noch Glasreste: dort ist Blech.
 	// Vorn dasselbe am Windlauf, dazu die fotografierten Spiegel (die echten sind aus Blech).
 	if (eigene_scheiben && !glashaus && !ausschneiden) {
@@ -249,8 +284,8 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		// Windlauf: was zwischen Haube und Scheibe noch dunkel gezeichnet ist.
 		rest = max(rest, wo / wsum * smoothstep(fenster.x - 0.15, fenster.x - 0.12, u) * (1.0 - smoothstep(0.5, 0.55, u))
 				* (rennwagen ? 0.0 : 1.0) * (bus ? 0.0 : 1.0));
-		rest = max(rest, smoothstep(0.3, 0.6, ws / wsum) * smoothstep(0.22, 0.25, u) * (1.0 - smoothstep(0.42, 0.46, u))
-				* smoothstep(gurt - 0.20, gurt - 0.15, lok.y) * (bus ? 0.0 : 1.0));
+		rest = max(rest, smoothstep(0.3, 0.6, ws / wsum) * smoothstep(bus ? 0.17 : 0.22, bus ? 0.18 : 0.25, u) * (1.0 - smoothstep(0.42, 0.46, u))
+				* smoothstep(gurt - (bus ? 0.12 : 0.20), gurt - (bus ? 0.08 : 0.15), lok.y));
 		rest = max(rest * (1.0 - smoothstep(0.1, 0.4, mk.b)), glas_m);
 		lack = max(lack, rest);
 		tc = mix(tc, vec3(0.52), rest);
@@ -319,7 +354,7 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	vec3 lackbild = mix(tc,lackton,lack);
 	// Modellabhaengiger Fensterausschnitt. Schulter und Dachkante nutzen
 	// dieselbe Linie fuer Lack, Dichtung und Durchsicht.
-	if (!ausschneiden && (glashaus || abs(lok.z)>0.24*oben_breite)) {
+	if (!ausschneiden && (glashaus || !bus) && (glashaus || abs(lok.z)>0.24*oben_breite)) {
 		float y = lok.y/seite_hoehe;
 		float unten = (gurt+0.008)/seite_hoehe;
 		float links = fenster.x+0.011;
@@ -344,6 +379,12 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 			blech = lack_farbe*(0.46+0.39*lack_farbe)*0.767;
 			leucht *= 0.0;
 			matt = 0.0;
+			if (bus && haus.y < 0.5) {
+				vec2 bf = busfenster(vec2(u * laenge, lok.y));
+				feld = bf.x;
+				rahmen = bf.y;
+				saeule = 0.0;
+			}
 			if (haus.y > 0.5) {
 				// Front- oder Heckscheibe: gerundetes Rechteck in Metern, schwarze Dichtung.
 				bool bug = haus.w < 0.5*(scheibenweg.y+scheibenweg.z);

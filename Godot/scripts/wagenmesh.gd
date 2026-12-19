@@ -19,6 +19,8 @@ static var _profil_daten = null
 ## Fahrzeugmodelle: "klein" ist der Kleinwagen (daten/auto_profil.json, texturen/auto_*),
 ## die anderen kommen aus Tools/baue_auto_modelle.py (daten/auto_profil_<modell>.json,
 ## texturen/auto_<modell>_*).
+## Holme des Kleinbusses zwischen den Seitenfenstern (Meter ab Bug, wie in auto_gemein).
+const BUS_HOLME := [Vector2(2.09,2.32),Vector2(3.53,3.76),Vector2(4.79,4.96),Vector2(5.45,5.9)]
 const MODELLE := ["klein", "limousine", "kombi", "bus", "sport", "renn", "super"]
 const Flotte := preload("res://scripts/lieferaufbau.gd")
 const RAD_BREITE := 0.24
@@ -115,6 +117,15 @@ static func _profil(modell := "klein") -> Dictionary:
 				# Der Umriss hielt den Motordeckel fuer die Heckscheibe.
 				_profil_daten[modell]["heckscheibe"] = [0.68, 0.845]
 				_profil_daten[modell]["seitenfenster"][1] = 0.86
+			elif modell == "bus":
+				# Frontscheibe nur bis zum Ansatz des Hochdachs, Guertellinie unter den Fenstern.
+				_profil_daten[modell]["gurt"] = 1.30
+				_profil_daten[modell]["windschutz"] = [0.139, 0.25]
+				_profil_daten[modell]["seitenfenster"][0] = 0.182
+				# Heck fast senkrecht bis unter die Fenster.
+				var bd: Array = _profil_daten[modell]["dach"]
+				for k in 4:
+					bd[bd.size()-5+k] = [2.80,2.74,2.45,1.42][k]
 	return _profil_daten[modell]
 
 
@@ -737,6 +748,11 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 			hp[7].x -= einzug
 			hp[8].x -= einzug
 			hp[8].y -= 0.023
+			if modell == "bus":
+				# Kastenwagen: Flanke ohne Absatz bis ans Dach, nur leicht eingezogen.
+				hp[6].x = breite*0.965
+				hp[7].x = breite*0.905
+				hp[8].x = breite*0.77
 		elif u < 0.31 and modell != "bus":
 			# Lichtkante entlang der Haube, nach vorne weich auslaufend.
 			hp[7].y += 0.026*smoothstep(0.0,0.11,u)*(1.0-smoothstep(0.21,0.31,u))
@@ -795,6 +811,8 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 				ziel = glasflaeche
 			var eingesetzt := mit_zeichnung and not ferne and kabine \
 					and (halb == 6 or halb == 7 or (halb == 8 and frontglas))
+			if modell == "bus" and u > 0.5 and float(dach[i+1]) < gurt+0.1:
+				eingesetzt = false   # unter den Heckscheiben: Tuerblech
 			if eingesetzt:
 				ziel = scheiben
 			var j2 := (j + 1) % RING
@@ -855,6 +873,13 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		for k in 4:
 			var ort: float = clampf(grenzen[k],0.0,n-1.001)
 			marken[k] = lerpf(weg[int(ort)],weg[int(ort)+1],ort-floorf(ort))
+		if modell == "bus":
+			# Die Hecktueren stehen fast senkrecht: Scheiben nach der Hoehe einpassen.
+			for k in 2:
+				var ziel_y: float = [2.06,1.40][k]
+				for i in range(int(0.85*n),n-1):
+					if float(dach[i]) >= ziel_y and float(dach[i+1]) < ziel_y:
+						marken[2+k] = lerpf(weg[i],weg[i+1],inverse_lerp(float(dach[i]),float(dach[i+1]),ziel_y))
 		glasmaterial.set_shader_parameter("scheibenweg", marken)
 		_innenraum(netz, p, modell, halbringe, dach, gitter)
 		_anfuegen(netz, scheiben, glasmaterial)
@@ -1071,7 +1096,7 @@ static func fahrerplatz(modell: String) -> ArrayMesh:
 
 static func _armaturen(st: SurfaceTool, x_vorn: float, x_hinten: float, gurt: float,
 		boden: float, b: float, halter: Vector3) -> Vector3:
-	var spiegel := Vector3(x_vorn-0.67,minf(halter.y-0.044,gurt+0.395),-0.027)
+	var spiegel := Vector3(x_vorn-0.67,minf(halter.y-0.044,maxf(gurt+0.395,halter.y-0.12)),-0.027)
 	var spiegelfuss := spiegel+Vector3(0.014,0.028,0)
 	var arm := halter-spiegelfuss
 	_quader(st,Transform3D(Basis.looking_at(arm.normalized(),Vector3.UP),(halter+spiegelfuss)*0.5),Vector3(0.016,0.016,arm.length()),7)
@@ -1175,6 +1200,22 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			var mitte_q := (ra[j] + ra[j2] + rb[j] + rb[j2]) * 0.25
 			var achse := Vector3(mitte_q.x, boden + (float(dach[i]) - boden) * 0.45, 0.0)
 			# Freier Durchblick statt eines geschlossenen Innenkastens.
+			if modell == "bus" and (halb == 6 or halb == 7) and i >= int(float(wind[1])*n) and i < int(float(heck[0])*n):
+				# Holme und Dachseite auch von innen, sonst saehe man durch die Wand ins Freie.
+				var xs := (float(i)+0.5)/float(n-1)*laenge
+				var holm := halb == 7
+				for h: Vector2 in BUS_HOLME:
+					holm = holm or (xs > h.x and xs < h.y)
+				var unten := [ra[j],rb[j],rb[j2],ra[j2]]
+				if not holm:
+					# Nur der Streifen ueber der Fensteroberkante.
+					for paar in [[0,3],[1,2]]:
+						var tief: int = paar[0] if unten[paar[0]].y < unten[paar[1]].y else paar[1]
+						var hoch: int = paar[1] if tief == paar[0] else paar[0]
+						var t := clampf((2.10-unten[tief].y)/maxf(unten[hoch].y-unten[tief].y,0.01),0.0,1.0)
+						unten[tief] = unten[tief].lerp(unten[hoch],t)
+				_viereck(st,unten[0],unten[1],unten[2],unten[3],achse-mitte_q,8)
+				continue
 			if halb >= 6 and (halb < 8 or i < int(float(wind[1])*n) or i >= int(float(heck[0])*n)):
 				continue
 			var teil := 6 if halb >= 8 else 8
@@ -1214,7 +1255,8 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 	var fuss_hinten := i1
 	while fuss_hinten > dachende+1 and float(dach[fuss_hinten]) < gurt+0.07:
 		fuss_hinten -= 1
-	for paar in [[fuss_vorn,dachstart],[fuss_hinten,dachende]]:
+	# Der Kleinbus hat hinten senkrechte Tueren, seine Holme stehen schon in der Seitenwand.
+	for paar in ([[fuss_vorn,dachstart]] if modell == "bus" else [[fuss_vorn,dachstart],[fuss_hinten,dachende]]):
 		var unten: int = paar[0]
 		var oben: int = paar[1]
 		for seite in [-1.0,1.0]:
@@ -1222,6 +1264,8 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 			# Exakter Anschluss an die Innenkante des Dachhimmels.
 			var himmel: PackedVector3Array = innen_ring.call(oben)
 			var bogen := himmel[8 if seite>0 else 10]
+			if modell == "bus":
+				bogen += Vector3(-0.05,-0.07,0.0)
 			var richtung := bogen-a
 			var basis := Basis.looking_at(richtung.normalized(),Vector3.UP)
 			_quader(st,Transform3D(basis,(a+bogen)*0.5),Vector3(0.066,0.061,richtung.length()+0.028),8)
@@ -1393,6 +1437,10 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 		_quader(schalen,Transform3D(Basis(Vector3.RIGHT,-s*0.46),fuss+seitlich*0.056),
 				Vector3(0.078,0.044,0.188),7)
 		# Abgerundete, nach vorn verjuengte Kappe mit zurueckgesetztem Glas.
+		if modell == "bus":
+			# Hoher Transporterspiegel.
+			dreh = dreh*Basis.from_scale(Vector3(1.3,2.5,1.15))
+			spiegel += Vector3.UP*0.085
 		var t := Transform3D(dreh,spiegel)
 		var kontur := [Vector2(-0.080,-0.047),Vector2(0.064,-0.047),Vector2(0.096,-0.027),
 				Vector2(0.098,0.019),Vector2(0.065,0.051),Vector2(-0.051,0.057),
