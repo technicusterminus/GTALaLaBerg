@@ -24,7 +24,7 @@ void fragment() {
 	float f = mix(f_lack, f_glas, glas_m);
 	vec3 deckend = mix(farbe_z, vec3(0.04), chrom) * (1.0 - f * 0.6);
 	ALBEDO = mix(deckend, vec3(0.010, 0.014, 0.018), glas_m);
-	ROUGHNESS = mix(rauheit + 0.055, 0.32, glas_m);
+	ROUGHNESS = mix(rauheit * 0.62, 0.32, glas_m);
 	SPECULAR = mix(0.21, 0.038, glas_m);
 	METALLIC = chrom * 0.6;
 	EMISSION = bild * f * spiegelung * mix(0.65, 1.0, glas_m) + leucht;

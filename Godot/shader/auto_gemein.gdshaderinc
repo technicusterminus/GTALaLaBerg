@@ -89,6 +89,50 @@ vec3 ansicht(sampler2D tex, sampler2D mtex, vec2 uv, vec2 uv_je_m, vec2 blick_eb
 	return bild;
 }
 
+// Der weisse Fotogrund schlaegt am Umriss durch: dort neutrales Blech statt Fransen.
+// rand: auch der graue Uebergang, den die Maske nicht zuordnet (schwarze Leisten bleiben).
+void saeume(sampler2D tex, vec2 uv, float gilt, float rand, inout vec3 t, inout vec3 m, inout vec2 stoer) {
+	vec3 umfeld = textureLod(tex, uv, 2.5).rgb;
+	float hell = max(smoothstep(0.80, 0.90, min(umfeld.r, min(umfeld.g, umfeld.b))),
+			smoothstep(0.86, 0.94, min(t.r, min(t.g, t.b))));
+	float saett = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
+	float grau = smoothstep(0.10, 0.20, dot(t, vec3(0.333))) * (1.0 - smoothstep(0.08, 0.16, saett))
+			* (1.0 - smoothstep(0.5, 0.8, m.r));
+	float w = max(hell * gilt, grau * rand) * (1.0 - smoothstep(0.3, 0.6, m.b)) * (1.0 - smoothstep(0.3, 0.6, m.g));
+	t = mix(t, vec3(0.52), w);
+	m = mix(m, vec3(1.0, 0.0, 0.0), w);
+	stoer *= 1.0 - w;
+}
+
+float wuerfel(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+
+float rauschen(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(wuerfel(i), wuerfel(i + vec3(1, 0, 0)), f.x),
+			mix(wuerfel(i + vec3(0, 1, 0)), wuerfel(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(wuerfel(i + vec3(0, 0, 1)), wuerfel(i + vec3(1, 0, 1)), f.x),
+			mix(wuerfel(i + vec3(0, 1, 1)), wuerfel(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+// Strassenschmutz: Spritzer von unten, Laeufer an den Flanken, Staub auf dem Dach. Wie viel,
+// haengt an Farbe und Laenge: nicht jeder Wagen war gleich lang nicht in der Waschanlage.
+float strassenschmutz(vec3 lack_farbe) {
+	float stufe = mix(0.12, 0.75, fract(dot(lack_farbe, vec3(17.3, 41.7, 29.1)) + laenge * 3.7));
+	float grob = rauschen(lok * vec3(2.6, 3.4, 2.6));
+	float mittel = rauschen(lok * 13.0);
+	float spur = rauschen(vec3(lok.x * 24.0, lok.y * 1.3, lok.z * 24.0));
+	float spritz = (1.0 - smoothstep(0.16, 0.42 + 0.42 * grob, lok.y)) * (0.4 + 0.6 * mittel);
+	float laeufer = smoothstep(0.64, 0.88, spur) * (1.0 - abs(lnorm.y)) * 0.16;
+	float staub = smoothstep(0.7, 0.97, lnorm.y) * 0.22 * grob * mittel;
+	return clamp((spritz + laeufer + staub) * stufe, 0.0, 0.8);
+}
+
 // Die vier Ansichten, nach der Richtung der Flaeche gemischt. Lack (Maske R) wird mit der
 // Wagenfarbe getoent, alles andere bleibt, wie es gezeichnet ist. Aus: glas (Maske G),
 // chrom (sehr helle, ungesaettigte Teile ausserhalb von Lack, Glas, Lampen), leucht (die
@@ -119,6 +163,21 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		wo *= wo;
 		wf *= wf;
 		wh *= wh;
+		// Ueber der Guertellinie noch schaerfer trennen: an den Holmen zeigten sonst zwei
+		// Ansichten zugleich ihre Scheibenkante.
+		float holm = smoothstep(gurt - 0.06, gurt + 0.06, lok.y);
+		ws = mix(ws, ws * ws, holm);
+		wo = mix(wo, wo * wo, holm);
+		wf = mix(wf, wf * wf, holm);
+		wh = mix(wh, wh * wh, holm);
+		float rand = smoothstep(0.30, 0.36, abs(lok.z));   // nicht die weissen Kennzeichen
+		float aussen_w = max(smoothstep(0.70, 0.78, abs(lok.z)), holm);
+		vec3 fs = ts.rgb; vec3 fo = to.rgb; vec3 ff = tf.rgb; vec3 fh = th.rgb;
+		saeume(tex_seite, vec2(u, 1.0 - lok.y / seite_hoehe), 1.0, 1.0, fs, ms, sg);
+		saeume(tex_oben, vec2(u, lok.z / oben_breite + 0.5), 1.0, 1.0, fo, mo, og);
+		saeume(tex_front, vec2(0.5 - lok.z / (bus ? 2.14 : front_breite), 1.0 - lok.y / seite_hoehe), rand, aussen_w, ff, mf, fg);
+		saeume(tex_heck, vec2(0.5 + lok.z / heck_breite, 1.0 - lok.y / seite_hoehe), rand, aussen_w, fh, mh, hg);
+		ts = fs; to = fo; tf = ff; th = fh;
 		// An der Haubenkante nicht ein zweites Mal die in der Draufsicht
 		// enthaltenen Lampen und Grillteile auf das Blech projizieren.
 		float nase = (1.0-smoothstep(0.08,0.19,u))*smoothstep(0.34,0.67,lnorm.y);
@@ -126,7 +185,7 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		mo = mix(mo,vec3(1.0,0.0,0.0),nase);
 		og *= 1.0-nase;
 		// Dasselbe an der Heckkante: die Rueckleuchten zeigt schon die Heckansicht.
-		float heckl = smoothstep(0.74,0.82,u)
+		float heckl = max(smoothstep(0.74,0.82,u),1.0-smoothstep(0.24,0.31,u))
 				* smoothstep(0.02,0.10,textureLod(maske_oben, vec2(u, lok.z / oben_breite + 0.5), 5.0).b);
 		to = mix(to,vec3(0.52),heckl);
 		mo = mix(mo,vec3(1.0,0.0,0.0),heckl);
@@ -173,7 +232,9 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	float vorn = (wf + ws * step(u, 0.22)) / wsum;
 	float weiss = lampe * (1.0 - rot) * (1.0 - orange) * clamp(vorn * 1.5, 0.0, 1.0);
 	// Linse, Reflektorringe und Lichtleiter innerhalb der Lampenmaske.
-	vec2 d = vec2(abs(lok.z),lok.y)-linse;
+	// Der Blick faellt 5 cm hinter das Deckglas: beim Vorbeigehen wandert das Innere mit.
+	vec2 hinein = vec2(v.z * sign(lok.z), v.y) / max(abs(v.x), 0.35) * 0.05;
+	vec2 d = vec2(abs(lok.z),lok.y)-linse - hinein;
 	float versatz = sign(d.x)*optik.y*0.5;
 	float radius = length(d-vec2(versatz,versatz*optik.z))/optik.x;
 	float kern = 1.0-smoothstep(0.33,0.76,radius);
@@ -185,7 +246,16 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	leucht = vec3(1.0, 0.04, 0.02) * rot * (0.35 + 3.0 * bremse)
 			+ vec3(1.0, 0.45, 0.05) * orange * seite_an * takt * 3.0 * step(0.5, abs(blinker))
 			+ vec3(0.91,0.96,1.0)*weiss*(0.009+0.085*lichtband+licht*(0.08+3.3*kern+1.05*lichtband));
-	tc = mix(tc,vec3(0.08,0.107,0.13)+0.28*tc+vec3(0.17*ring+0.12*kern),weiss);
+	// Verchromte Schale um die Linse: oben spiegelt sie den Boden, unten den Himmel.
+	vec2 rd = (d-vec2(versatz,versatz*optik.z))/optik.x;
+	float schale = 1.0-smoothstep(0.95,1.08,radius);
+	float spiegel = mix(0.07,0.80,smoothstep(0.35,-0.75,rd.y)) * (0.8+0.2*cos(atan(rd.y,rd.x)*24.0));
+	float auge = 1.0-smoothstep(0.50,0.58,radius);
+	vec3 linsenbild = vec3(0.035,0.05,0.07) + vec3(0.75)*(1.0-smoothstep(0.05,0.16,length(rd-vec2(-0.16,0.2))));
+	vec3 lampenbild = mix(tc*0.72,vec3(spiegel)*vec3(0.94,0.97,1.0),schale*0.85);
+	lampenbild = mix(lampenbild,linsenbild,auge);
+	lampenbild += vec3(0.30)*stab*(1.0-schale) + vec3(0.22)*ring;
+	tc = mix(tc,lampenbild,weiss);
 	stoerung *= 1.0-0.83*weiss;
 	// Die Vorlagen enthalten bereits Studiolicht. Helle Stellen komprimieren,
 	// dabei dunkle Fugen und den Farbton der einzelnen Wagen erhalten.

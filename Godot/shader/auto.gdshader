@@ -127,8 +127,11 @@ void fragment() {
 		f = mix(f, 0.85, chrom);
 		ALBEDO = mix(farbe_z, farbe_z * 0.35, glas_m);
 		ALBEDO = mix(ALBEDO, vec3(0.04), chrom) * (1.0 - f * 0.6);
-		float staub = lackiert && !ausschneiden ? 0.16*(1.0-smoothstep(0.2,0.62,lok.y)) : 0.0;
-		ROUGHNESS = mix(mix(rauheit + staub + (lackiert ? 0.055 : 0.0), 0.19, glas_m), 0.21, chrom);
+		float dreck = lackiert && !ausschneiden ? strassenschmutz(grund) : 0.0;
+		ROUGHNESS = mix(mix(lackiert ? rauheit * 0.62 : rauheit, 0.19, glas_m), 0.21, chrom);
+		ROUGHNESS = mix(ROUGHNESS, 0.9, dreck);
+		ALBEDO = mix(ALBEDO, vec3(0.135, 0.108, 0.080), dreck * 0.65);
+		f *= 1.0 - 0.8 * dreck;
 		SPECULAR = lackiert ? 0.21 : 0.4;
 		METALLIC = chrom * 0.6;
 		EMISSION = leuchten + bild * f * spiegelung * (lackiert ? 0.65 : 0.4) + leucht;
