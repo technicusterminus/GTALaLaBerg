@@ -43,6 +43,11 @@ worker_pool/max_threads=4
 
 [shader_globals]
 
+sonnenwind={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 1)
+}
+
 naesse={
 "type": "float",
 "value": 0.0

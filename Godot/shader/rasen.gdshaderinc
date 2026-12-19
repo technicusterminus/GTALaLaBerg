@@ -36,7 +36,15 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	// Feines Halmrauschen, in der Ferne geglaettet.
 	if (abstand>70.0) { return c; }
 	float nah = 1.0 - smoothstep(25.0, 70.0, abstand);
-	c *= 1.0 + (wert(p * 9.0) - 0.5) * 0.22 * nah;
+	c *= 1.0 + (wert(p * 9.0) - 0.5) * 0.32 * nah;
+	// Kurze Büschel in zwei Wuchsrichtungen. Die Projektion bleibt an
+	// der Wiese verankert, nur die räumlich auflösbaren Halme zeichnen.
+	if (abstand < 18.0) {
+		vec2 q = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*p;
+		float halm = wert(q*vec2(51.0,17.0)+gross);
+		float halm_quer = wert(q.yx*vec2(32.0,12.0)-halm);
+		c *= 1.0+(halm*0.58+halm_quer*0.42-0.55)*0.84*(1.0-smoothstep(5.0,18.0,abstand));
+	}
 
 	// Inseln von trockenem Altgras mit weichen, ausgefransten Rändern.
 	float stroh = smoothstep(0.54,0.76,wert(p*0.59+gross)*0.64+wert(p*2.3)*0.36);

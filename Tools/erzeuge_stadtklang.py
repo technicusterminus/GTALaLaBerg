@@ -226,6 +226,25 @@ def regen(dauer=10.0):
     schreibe("SFX_Regen", naht(x, 0.3), 0.6)
 
 
+def wehr():
+    """Drei zyklische Rauschbänder für Strömung, Walze und Sprühwasser."""
+    n = SR * 11
+    wasser = np.random.default_rng(3607)
+
+    def band(lo, hi):
+        x = filter_band(wasser.standard_normal(n), lo, hi)
+        return x / x.std()
+
+    # Langsame, voneinander unabhängige Schübe. Keine Einzelgeräusche
+    # mit erkennbarer Wiederkehr, auch an der Schleifengrenze.
+    schub = np.tanh(band(0.2, 1.7))
+    gischt = np.tanh(band(0.4, 4.4))
+    grund = band(42, 225) * (0.71 + 0.085 * schub)
+    walze = band(170, 1640) * (0.81 + 0.13 * gischt)
+    spruehen = band(1230, 8400) * (0.44 + 0.096 * schub + 0.082 * gischt)
+    schreibe("SFX_Lechwehr", grund + walze + spruehen, 0.74)
+
+
 if __name__ == "__main__":
     ZIEL.mkdir(exist_ok=True)
     rotor()
@@ -235,3 +254,4 @@ if __name__ == "__main__":
     wind()
     glocke()
     regen()
+    wehr()

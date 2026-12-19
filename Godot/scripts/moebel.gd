@@ -36,6 +36,9 @@ static var _glas_material: StandardMaterial3D
 var _lichtorte := {}           ## Sektorwurzel -> Array[Vector3] (Leuchtenkoepfe)
 var _lichter: Array[OmniLight3D] = []
 var _licht_uhr := 0.0
+var _nahlicht: Array[OmniLight3D] = []
+var _kegel: SpotLight3D
+const LADENLICHT := 12
 
 
 var auftraege_aktiv := 0
@@ -212,61 +215,124 @@ func _freier_rand(wurzel: Node3D, k: Vector2i, pos: Vector2, y: float, seite: Ve
 	return true
 
 
-## Nachts: die LICHTER naechsten Leuchten um die Kamera leuchten wirklich (ohne Schatten,
-## das waere zu teuer). Alle halbe Sekunde neu verteilt, weich ein- und ausgeblendet.
+## Straßenlicht und Licht aus den Häusern werden nach Ort zugeteilt.
+## Bleibt ein Mast in Reichweite, behält er seine Leuchte auch bei einem
+## Wechsel der Reihenfolge. So geht beim Vorbeifahren kein ganzer Zug aus.
 func _process(delta: float) -> void:
 	var nacht := Wetter.nachtwert
 	if _glas_material != null:
-		var glanz := lerpf(0.25, 5.0, nacht)
-		if _glas_material.emission_energy_multiplier != glanz:
-			_glas_material.emission_energy_multiplier = glanz
+		_glas_material.emission_energy_multiplier = lerpf(0.25, 5.0, nacht)
+	if nacht <= 0.001 and _lichter.is_empty():
+		return
+	for gruppe: Array in [_lichter, _nahlicht]:
+		for l: OmniLight3D in gruppe:
+			var ziel: float = l.get_meta("ziel", 0.0)
+			if l.light_energy != ziel:
+				l.light_energy = move_toward(l.light_energy, ziel, delta * 5.0)
+				l.visible = l.light_energy > 0.005
 	_licht_uhr -= delta
-	for l in _lichter:
-		var ziel := float(l.get_meta("ziel", 0.0))
-		if not is_equal_approx(l.light_energy,ziel):
-			l.light_energy = move_toward(l.light_energy, ziel, delta * 4.0)
-		if l.visible != (l.light_energy > 0.01):
-			l.visible = l.light_energy > 0.01
-	if _licht_uhr > 0.0:
+	if _licht_uhr>0.0:
 		return
-	_licht_uhr = 0.5
-	if _lichter.is_empty():
-		for i in LICHTER:
-			var l := OmniLight3D.new()
-			l.light_color = Color(1.0, 0.78, 0.50)
-			l.omni_range = 15.0
-			l.omni_attenuation = 1.4
-			l.shadow_enabled = false
-			l.light_energy = 0.0
-			l.visible = false
-			add_child(l)
-			_lichter.append(l)
+	_licht_uhr = 0.31
 	var kam := get_viewport().get_camera_3d()
-	if kam == null or nacht < 0.05:
-		for l in _lichter:
-			l.set_meta("ziel", 0.0)
+	if kam == null:
 		return
+	if _lichter.is_empty():
+		for i in LICHTER + LADENLICHT:
+			var l := OmniLight3D.new()
+			l.light_energy = 0
+			l.visible = false
+			l.set_meta("ziel",0.0)
+			add_child(l)
+			if i<LICHTER:
+				_lichter.append(l)
+			else:
+				_nahlicht.append(l)
+		# Nur ein Schattenpass nach unten, keine sechs Würfelseiten je Mast.
+		_kegel = SpotLight3D.new()
+		_kegel.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
+		_kegel.spot_angle = 58.0
+		_kegel.spot_angle_attenuation = 1.25
+		_kegel.rotation.x = -PI/2.0
+		_kegel.visible = false
+		add_child(_kegel)
 	var hier := kam.global_position
-	var naechste: Array = []
-	for w in _lichtorte.keys():
-		if not is_instance_valid(w):
-			_lichtorte.erase(w)
-			continue
-		for p: Vector3 in _lichtorte[w]:
-			var d := p.distance_squared_to(hier)
-			if d < LICHT_WEIT * LICHT_WEIT:
-				naechste.append([d, p])
-	naechste.sort_custom(func(a, b): return a[0] < b[0])
-	for i in LICHTER:
-		var l := _lichter[i]
-		if i < naechste.size():
-			var p: Vector3 = naechste[i][1]
-			if l.global_position.distance_squared_to(p) > 0.01:
-				l.light_energy = 0.0           # an neuer Stelle von dunkel an einblenden
-				l.global_position = p
-			l.set_meta("ziel", 2.6 * nacht)
+	var mast := []
+	var haus := []
+	if nacht>0.01:
+		for w in _lichtorte.keys():
+			if not is_instance_valid(w):
+				_lichtorte.erase(w)
+				continue
+			for p: Vector3 in _lichtorte[w]:
+				var d := p.distance_squared_to(hier)
+				if d < LICHT_WEIT*LICHT_WEIT:
+					mast.append([d,p,0])
+		for sektor in get_tree().get_nodes_in_group("lichtpunkte"):
+			for art in ["auslagen","haustueren"]:
+				if not sektor.has_meta(art):
+					continue
+				var punkte: PackedVector3Array = sektor.get_meta(art)
+				for p in punkte:
+					var d := p.distance_squared_to(hier)
+					if d < 46.0*46.0:
+						haus.append([d,p,1 if art=="auslagen" else 2])
+	mast.sort_custom(func(a,b): return a[0]<b[0])
+	haus.sort_custom(func(a,b): return a[0]<b[0])
+	_verteile(_lichter,mast,nacht)
+	_verteile(_nahlicht,haus,nacht)
+	var nah: bool = not mast.is_empty() and mast[0][0]<20.0*20.0
+	_kegel.visible = nah
+	if nah:
+		var ort: Vector3 = mast[0][1]
+		var alt := Vector2(ort.x,ort.z).distance_to(Vector2(110,-40))<330
+		_kegel.global_position = ort-Vector3.UP*0.26
+		_kegel.spot_range = 9.0 if alt else 14.0
+		_kegel.spot_attenuation = 1.08
+		_kegel.light_color = Color("ffc685") if alt else Color("ffe1b5")
+		_kegel.light_energy = (1.15 if alt else 2.7)*nacht*(1.0-smoothstep(144,400,mast[0][0]))
+
+
+func _verteile(pool: Array[OmniLight3D], kandidaten: Array, nacht: float) -> void:
+	var frei: Array[OmniLight3D] = []
+	var ziele := {}
+	for k: Array in kandidaten:
+		if ziele.size() == pool.size():
+			break
+		ziele[k[1]]=k
+	for l in pool:
+		if ziele.has(l.global_position):
+			_belichte(l,ziele[l.global_position],nacht)
+			ziele.erase(l.global_position)
 		else:
-			l.set_meta("ziel", 0.0)
+			l.set_meta("ziel",0.0)
+			frei.append(l)
+	for p: Vector3 in ziele:
+		var l: OmniLight3D = frei.pop_back()
+		l.light_energy=0.0
+		l.visible=false
+		l.global_position=p
+		_belichte(l,ziele[p],nacht)
+
+
+func _belichte(l: OmniLight3D, k: Array, nacht: float) -> void:
+	var p := l.global_position
+	var sorte := fposmod(p.x*0.174+p.z*0.263,1.0)
+	var kraft: float
+	if k[2]==0:
+		var alt := Vector2(p.x,p.z).distance_to(Vector2(110,-40))<330
+		l.light_color = Color("ffc383") if alt else Color("ffcf94").lerp(Color("ffe8ce"),sorte)
+		l.omni_range = 12.0 if alt else 16.5
+		l.omni_attenuation = 1.36
+		kraft = (1.83 if alt else 2.75)*(1.0-smoothstep(9400,16900,k[0]))
+	else:
+		var laden: bool = k[2]==1
+		l.light_color = Color("ffb26a").lerp(Color("ffe6bc"),sorte) if laden else Color("ffd099")
+		l.omni_range = 5.8 if laden else 4.1
+		l.omni_attenuation = 1.14
+		l.light_specular = 0.34
+		kraft = ((0.72+0.56*sorte) if laden else 0.56)*(1.0-smoothstep(900,2116,k[0]))
+	l.set_meta("ziel",kraft*nacht)
 
 
 func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
@@ -412,6 +478,93 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 			"Baum_Ahorn": ahorne,"Baum_Birke": birken})
 
 
+# Blattmasken in linearen Kanälen für die vier Zweige pro Art.
+const TRIEBE := {
+	"Baum_Linde": preload("res://texturen/trieb_linde.png"),
+	"Baum_Ahorn": preload("res://texturen/trieb_ahorn.png"),
+	"Baum_Birke": preload("res://texturen/trieb_birke.png"),
+	"Baum_Fichte": preload("res://texturen/trieb_fichte.png"),
+	"Strauch": preload("res://texturen/trieb_strauch.png"),
+}
+
+
+## Zwischen den zehn Hauptästen der Birke und dem hängenden Laub
+## fehlen die dünnen Zweige. Einmal am gemeinsam genutzten Modell
+## aufbauen, damit auch bei versetzten Blattkarten kein Büschel schwebt.
+static func _birkenzweige(netz: ArrayMesh, holz: int, laub: int) -> void:
+	var astenden := PackedVector3Array()
+	var rinde: PackedVector3Array = netz.surface_get_arrays(holz)[Mesh.ARRAY_VERTEX]
+	for p in rinde:
+		if Vector2(p.x,p.z).length_squared() < 0.25:
+			continue
+		if _astabstand_quadrat(p, astenden) > 0.01:
+			astenden.append(p)
+	if astenden.is_empty():
+		return
+
+	# Die längste Dreieckskante einer quadratischen Karte ist ihre Diagonale.
+	# Ihre Mitte bleibt auch nach der Neuordnung der Indizes beim Import gleich.
+	var flaeche := netz.surface_get_arrays(laub)
+	var ecken: PackedVector3Array = flaeche[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = flaeche[Mesh.ARRAY_INDEX]
+	var triebe := {}
+	for i in range(0, idx.size(), 3):
+		var a := ecken[idx[i]]
+		var b := ecken[idx[i+1]]
+		var c := ecken[idx[i+2]]
+		var ab := a.distance_squared_to(b)
+		var ac := a.distance_squared_to(c)
+		var bc := b.distance_squared_to(c)
+		var ort := (a+b if ab >= maxf(ac,bc) else (a+c if ac > bc else b+c))*0.5
+		var feld := Vector3i((ort/0.32).floor())
+		if not triebe.has(feld):
+			triebe[feld] = [ort, _astabstand_quadrat(ort, astenden)]
+	var ziele := triebe.values()
+	ziele.sort_custom(func(a, b): return a[1] < b[1])
+
+	var hauptaeste := astenden.size()
+	var zweige := SurfaceTool.new()
+	zweige.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ziel in ziele:
+		var ende: Vector3 = ziel[0]
+		var anfang := astenden[0]
+		var best := INF
+		for p in astenden:
+			var d := p.distance_squared_to(ende)
+			if d < best:
+				anfang = p
+				best = d
+		if best < 0.071:
+			continue
+		astenden.append(ende)
+		var achse := (ende-anfang).normalized()
+		var quer := achse.cross(Vector3.UP if absf(achse.y)<0.95 else Vector3.RIGHT).normalized()
+		var radius := clampf(0.006+sqrt(best)*0.008,0.008,0.016)
+		for i in 3:
+			var u := quer.rotated(achse,TAU*i/3.0)
+			var v := quer.rotated(achse,TAU*(i+1)/3.0)
+			zweige.set_normal((u+v).normalized())
+			for punkt in [anfang+u*radius, ende+u*radius*0.5, anfang+v*radius,
+					anfang+v*radius, ende+u*radius*0.5, ende+v*radius*0.5]:
+				zweige.add_vertex(punkt)
+	if astenden.size() > hauptaeste:
+		var bast := StandardMaterial3D.new()
+		bast.albedo_color = Color(0.32,0.26,0.19)
+		bast.roughness = 0.87
+		zweige.set_material(bast)
+		# Die importierte Schattenkopie hat nur zwei Oberflächen.
+		# Für die dritte Fläche denselben Baum auch im Tiefenpass verwenden.
+		netz.shadow_mesh = null
+		zweige.commit(netz)
+
+
+static func _astabstand_quadrat(p: Vector3, aeste: PackedVector3Array) -> float:
+	var d := INF
+	for a in aeste:
+		d = minf(d,p.distance_squared_to(a))
+	return d
+
+
 ## Das Netz aus dem GLB; das Laub bekommt Alpha-Schnitt und beidseitige Flaechen,
 ## sonst stehen die Blattkarten als Quadrate da oder verschwinden von hinten.
 static func _lade_baum(pfad: String) -> Mesh:
@@ -424,12 +577,16 @@ static func _lade_baum(pfad: String) -> Mesh:
 		szene.free()
 		return null
 	var netz: Mesh = mi.mesh.duplicate()
+	var art := pfad.get_file().get_basename()
+	var holz_index := -1
+	var laub_index := -1
 	for i in netz.get_surface_count():
 		var m := netz.surface_get_material(i)
 		if m is BaseMaterial3D and (m as BaseMaterial3D).albedo_texture != null:
 			var laub := ShaderMaterial.new()
 			laub.shader = preload("res://shader/kronenlaub.gdshader")
-			laub.set_shader_parameter("zweig", (m as BaseMaterial3D).albedo_texture)
+			laub.set_shader_parameter("zweig", TRIEBE.get(art, TRIEBE.Strauch))
+			laub.set_shader_parameter("birke", art == "Baum_Birke")
 			var grenzen := netz.get_aabb()
 			var mitte := grenzen.get_center()
 			mitte.y = grenzen.position.y + grenzen.size.y * 0.58
@@ -437,6 +594,16 @@ static func _lade_baum(pfad: String) -> Mesh:
 			laub.set_shader_parameter("kronenhoehe", maxf(0.1, grenzen.size.y))
 			laub.set_shader_parameter("nadeln", pfad.ends_with("Fichte.glb"))
 			netz.surface_set_material(i, laub)
+			laub_index = i
+		elif m is BaseMaterial3D:
+			var rinde := ShaderMaterial.new()
+			rinde.shader = preload("res://shader/rinde.gdshader")
+			rinde.set_shader_parameter("struktur", preload("res://texturen/wolkenfeld.png"))
+			rinde.set_shader_parameter("birke", art == "Baum_Birke")
+			netz.surface_set_material(i, rinde)
+			holz_index = i
+	if art == "Baum_Birke" and netz is ArrayMesh and holz_index >= 0 and laub_index >= 0:
+		_birkenzweige(netz, holz_index, laub_index)
 	szene.free()
 	return netz
 

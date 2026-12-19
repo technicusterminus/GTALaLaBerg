@@ -4,6 +4,7 @@ extends RefCounted
 ## nach daten/ton kopiert). Fehlt eine Datei, bleibt es einfach still.
 
 static var _cache := {}
+const STRASSE := &"LaLaBerg_Strasse"
 
 
 ## Der Klang name (ohne .wav); mit schleife = true als Endlosschleife.
@@ -19,7 +20,9 @@ static func strom(name: String, schleife := false) -> AudioStreamWAV:
 			s = roh.duplicate() as AudioStreamWAV
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			s.loop_begin = 0
-			s.loop_end = roh.data.size() / 2   # 16 Bit, mono
+			# Godot importiert WAV auch komprimiert. Schleifenpunkte sind
+			# Sampleframes, unabhängig von Dateigröße und Kanalzahl.
+			s.loop_end = roundi(roh.get_length() * roh.mix_rate)
 		else:
 			s = roh
 	_cache[schluessel] = s
@@ -35,6 +38,8 @@ static func einmal(baum: SceneTree, name: String, ort: Vector3, db := 0.0,
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
 	p.volume_db = db
+	if name in ["SFX_Schritt","SFX_Schritt_Gras","SFX_Glocke"] and AudioServer.get_bus_index(STRASSE)>=0:
+		p.bus=STRASSE
 	p.pitch_scale = tonhoehe
 	p.unit_size = 18.0
 	p.max_distance = 300.0
@@ -53,6 +58,8 @@ static func schleife(eltern: Node3D, name: String, db := 0.0) -> AudioStreamPlay
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
 	p.volume_db = db
+	if name in ["SFX_Motor","SFX_Sirene"] and AudioServer.get_bus_index(STRASSE)>=0:
+		p.bus=STRASSE
 	p.unit_size = 14.0
 	p.max_distance = 260.0
 	eltern.add_child(p)

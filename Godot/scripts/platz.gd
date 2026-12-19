@@ -73,11 +73,56 @@ func _sektor_bereit(id_neu: String) -> void:
 	if anzahl == 0 or not is_inside_tree():
 		return
 	_wurzel = gruppe
+	_fenstergewande()
 	_ausstatten()
 	for licht: OmniLight3D in _wurzel.find_children("*", "OmniLight3D", true, false):
 		_leuchten.append(licht)
 	_raum = null
 	print("LALABERG_PLATZ Fronten=", anzahl, " Moebel=", gesetzt)
+
+
+## Auch am vorberechneten Platz die originalen Fenstermaße übernehmen.
+## Alle Profile werden zu einer Instanzgruppe zusammengefasst.
+func _fenstergewande() -> void:
+	var lagen: Array[Transform3D] = []
+	for inst: MultiMeshInstance3D in _wurzel.find_children("*","MultiMeshInstance3D",true,false):
+		var mat := inst.material_override as ShaderMaterial
+		if mat==null or mat.shader!=preload("res://shader/wohnfenster.gdshader"):
+			continue
+		var basis := _wurzel.global_transform.affine_inverse()*inst.global_transform
+		for i in inst.multimesh.instance_count:
+			var t := basis*inst.multimesh.get_instance_transform(i)
+			if t.basis.y.length()<0.74 or t.basis.x.length()<0.46:
+				continue
+			t.basis.z = t.basis.z.normalized()
+			lagen.append(t)
+	if lagen.is_empty():
+		return
+	var modell := SurfaceTool.new()
+	modell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var box := BoxMesh.new()
+	for x: float in [-0.564,0.564]:
+		box.size=Vector3(0.076,1.12,0.235)
+		modell.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(x,0,-0.01)))
+	box.size=Vector3(1.21,0.063,0.23)
+	modell.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,0.55,-0.005)))
+	box.size=Vector3(1.28,0.038,0.31)
+	modell.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,-0.554,0.051)))
+	var kalk := StandardMaterial3D.new()
+	kalk.albedo_color=Color("cfc1a9")
+	kalk.roughness=0.83
+	modell.set_material(kalk)
+	var netz := MultiMesh.new()
+	netz.transform_format=MultiMesh.TRANSFORM_3D
+	netz.mesh=modell.commit()
+	netz.instance_count=lagen.size()
+	for i in lagen.size():
+		netz.set_instance_transform(i,lagen[i])
+	var rahmen := MultiMeshInstance3D.new()
+	rahmen.name="Platzgewaende"
+	rahmen.multimesh=netz
+	rahmen.visibility_range_end=145.0
+	_wurzel.add_child(rahmen)
 
 
 func boden(p: Vector2) -> float:
@@ -110,7 +155,7 @@ func _process(delta: float) -> void:
 		if l.visible != an:
 			l.visible = an
 		if an:
-			l.light_energy = float(l.get_meta("nachtstaerke", 0.8)) * nacht * (1.0 - smoothstep(900.0, 2800.0, abstand))
+			l.light_energy = float(l.get_meta("nachtstaerke", 0.8)) * nacht * 1.26 * (1.0 - smoothstep(900.0, 2800.0, abstand))
 
 
 func _ausstatten() -> void:

@@ -12,6 +12,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
 
 global uniform float naesse;
+global uniform vec4 sonnenwind;
 uniform int sorte = 0;      // 0 Gras, 1 Blume, 2 Bodendecker, 3 Unkraut, 4 Laub
 
 varying vec3 grund;
@@ -42,11 +43,11 @@ void vertex() {
 	grund = sorte == 0 ? rasen(INSTANCE_CUSTOM.rgb, ort.xz, 40.0) : vec3(0.0);
 	// Wind: langsame Boeen ueber die Wiese, darin schnelles Zittern. Laub liegt still.
 	if (sorte != 4) {
-		float boe = 0.5 + 0.5 * sin(TIME * 0.7 + ort.x * 0.08 + ort.z * 0.05);
+		float boe = 0.5 + 0.5 * sin(ort.x * 0.19 + ort.z * 0.11 - TIME * 1.15);
 		vec2 wind = vec2(sin(TIME * 2.1 + ort.x * 0.9 + ort.z * 0.4), cos(TIME * 1.7 + ort.z * 0.8)) * 0.025
 				+ vec2(0.05, 0.02) * boe;
 		float staerke = sorte == 2 ? 0.25 : 1.0;          // Efeu bewegt sich kaum
-		VERTEX.xz += wind * spitze * spitze * staerke / max(length(MODEL_MATRIX[0].xyz), 0.01);
+		VERTEX.xz += wind * spitze * spitze * staerke * sonnenwind.w / max(length(MODEL_MATRIX[0].xyz), 0.01);
 	}
 	// Ferne: aus dem Boden wachsen lassen.
 	VERTEX.y *= smoothstep(36.0, 22.0, d);
@@ -62,7 +63,7 @@ void fragment() {
 	float rau = 0.85;
 	if (sorte == 0) {
 		// Unten etwas dunkler (Halme beschatten sich), zur Spitze heller als der Boden.
-		c = grund * mix(0.72, 1.22, spitze);
+		c = grund * mix(0.44, 1.18, spitze) * (0.75 + 0.34 * zufall);
 		c = mix(c, c * vec3(1.10, 1.06, 0.72), smoothstep(0.75, 1.0, spitze) * 0.6);
 	} else if (sorte == 1) {
 		vec3 blatt = vec3(0.07, 0.15, 0.035) * (0.8 + 0.4 * zufall);

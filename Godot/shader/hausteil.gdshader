@@ -1,4 +1,5 @@
 shader_type spatial;
+global uniform float naesse;
 // Anbauteile der Haeuser aus hausformen.gd: Portale, Haustueren, Erker, Gauben.
 // CUSTOM0: Lage auf der Brettflaeche in Metern (Faser laengs y) und halbe Ausdehnung.
 // UV: Stoffart und fester Wert je Brett.
@@ -119,6 +120,13 @@ void fragment() {
 		metall = 0.75;
 	}
 	NORMAL = tiefennormale(n, dFdx(VERTEX), dFdy(VERTEX), dFdx(hoehe), dFdy(hoehe), sicht);
+	// Der Himmel trifft die waagerechten Absätze. Niederschlag dunkelt
+	// offenporigen Stein stärker ab als Lack oder poliertes Messing.
+	float auflage = max(0.0,dot(n,mat3(VIEW_MATRIX)*vec3(0.0,1.0,0.0)));
+	float nass = naesse*(0.23+0.77*auflage);
+	float poroes = art==2 ? 0.35 : 0.14;
+	c *= 1.0-nass*poroes;
+	rau = mix(rau,min(0.32,rau),nass*0.75);
 	ALBEDO = max(c, vec3(0.0));
 	ROUGHNESS = clamp(rau, 0.05, 1.0);
 	SPECULAR = spek;

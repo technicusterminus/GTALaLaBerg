@@ -89,6 +89,7 @@ func _ready() -> void:
 	platz.stadt = stadt
 	add_child(platz)
 	stadtklang.wetter = wetter
+	stadtklang.stadt = stadt
 	add_child(stadtklang)
 	add_child(kamera)
 	add_child(spieler)
@@ -217,11 +218,15 @@ func _startviertel() -> void:
 	hud._platziere(hinweis,19,0.5,1.0,-320,-94,640,48,HORIZONTAL_ALIGNMENT_CENTER)
 	var start_ms := Time.get_ticks_msec()
 	var stand := -1
-	while not stadt.umgebung_geladen() and Time.get_ticks_msec()-start_ms < 12000:
+	# Bei kaltem Shadercache war nach 12 s gelegentlich erst der vierte
+	# Sektor bereit. Den Vorlauf nur bei weiterem Ladefortschritt verlängern.
+	var frist := start_ms+12000
+	while not stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
 		if Input.is_key_pressed(KEY_ENTER) or Input.is_action_pressed("vorwaerts"):
 			break
 		if stand != stadt._geladen.size():
 			stand = stadt._geladen.size()
+			frist = mini(start_ms+35000,maxi(frist,Time.get_ticks_msec()+6500))
 			hinweis.text = "Landsberg wird geladen   %d / %d     ·     Enter zum Loslegen" % [stand,stadt.startumfang]
 		await get_tree().process_frame
 	stadt.startaufbau = false
@@ -802,12 +807,13 @@ func _umgebung() -> void:
 	# Umgebungsverdeckung: dunkle Ecken in Gassen, unter Traufen, an Laibungen.
 	var ohne_schatten := "--ohneschatten" in OS.get_cmdline_user_args()
 	env.ssao_enabled = not ohne_schatten
-	env.ssao_radius = 1.4
+	env.ssao_radius = 1.08
 	env.ssao_intensity = 2.0
 	env.ssao_power = 1.5
-	env.ssao_detail = 0.6
+	env.ssao_detail = 0.83
+	env.ssao_light_affect = 0.16
 	env.glow_enabled = true
-	env.glow_intensity = 0.25
+	env.glow_intensity = 0.34
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.02
 	env.glow_hdr_threshold = 1.2
@@ -833,12 +839,12 @@ func _umgebung() -> void:
 	sonne.shadow_enabled = not "--ohneschatten" in OS.get_cmdline_user_args()
 	sonne.directional_shadow_max_distance = 140.0
 	sonne.directional_shadow_blend_splits = true
-	sonne.directional_shadow_split_1 = 0.30
+	sonne.directional_shadow_split_1 = 0.22
 	sonne.light_color = Color(1.0, 0.96, 0.90)
 	sonne.light_energy = 1.75
 	# Zwei Schattenbereiche halten die Konturen auf Straßenhöhe bei 140 m Reichweite scharf.
 	sonne.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sonne.shadow_blur = 0.6
+	sonne.shadow_blur = 0.84
 	add_child(sonne)
 	# Tageszeit und Wetter stellen Sonne, Himmel und Umgebung von nun an selbst.
 	wetter.name = "Wetter"

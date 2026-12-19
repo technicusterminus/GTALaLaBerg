@@ -15,6 +15,15 @@ const ALTSTADT_MITTE := Vector2(110.0, -40.0)
 const ALTSTADT_R := 330.0
 
 var wetter: Wetter
+var stadt: Stadt
+var _hall := AudioEffectReverb.new()
+var _bus_eigen := false
+var _quellen: Array[AudioStreamPlayer3D] = []
+var _akustik_uhr := 0.0
+var _enge := 0.0
+var _wand := PackedFloat32Array()
+var _schall_index := 0
+var _wasser: Array[AudioStreamPlayer3D] = []
 var _verkehr: AudioStreamPlayer
 var _voegel: AudioStreamPlayer
 var _wind: AudioStreamPlayer
@@ -27,12 +36,28 @@ var _schritt_uhr := 0.0
 
 
 func _ready() -> void:
+	# Nur Weltgeräusche laufen über den Gassenhall. Musik, Radio und
+	# Benutzeroberfläche bleiben direkt auf ihrer bisherigen Ausgabe.
+	if AudioServer.get_bus_index(Ton.STRASSE)<0:
+		var bus := AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(bus,Ton.STRASSE)
+		_hall.room_size=0.41
+		_hall.damping=0.66
+		_hall.predelay_msec=22.0
+		_hall.wet=0.025
+		_hall.dry=1.0
+		AudioServer.add_bus_effect(bus,_hall)
+		_bus_eigen=true
+	_wehr()
 	_verkehr = _flaeche("SFX_Verkehr", -14.0)
 	_voegel = _flaeche("SFX_Voegel", -18.0)
 	_wind = _flaeche("SFX_Wind", -22.0)
 	for i in MOTOREN:
 		var p := AudioStreamPlayer3D.new()
 		p.stream = Ton.strom("SFX_Motor", true)
+		p.bus = Ton.STRASSE
+		_quellen.append(p)
 		p.unit_size = 9.0
 		p.max_distance = 120.0
 		p.volume_db = -6.0
@@ -44,6 +69,76 @@ func _ready() -> void:
 	if brunnen == null and platz == null:
 		push_warning("Stadtklang: Klaenge fehlen (Tools/erzeuge_stadtklang.py, konvertiere_sektoren.py)")
 	_letzte_viertel = _viertel()
+
+
+func _exit_tree() -> void:
+	var bus := AudioServer.get_bus_index(Ton.STRASSE)
+	if _bus_eigen and bus>0:
+		AudioServer.remove_bus(bus)
+
+
+func _wehr() -> void:
+	if stadt==null:
+		return
+	var sektor := stadt.eintrag_fuer(Vector3(-170,0,130))
+	var bogen: Array = sektor.get("karolinenbruecke",{}).get("wehr",[])
+	if bogen.size()<2:
+		return
+	var lauf := Curve3D.new()
+	for punkt: Array in bogen:
+		lauf.add_point(Vector3(punkt[0],3.1,punkt[1]))
+	# Drei getrennte Abstrahlorte bewegen das Rauschen beim Gang über
+	# die Brücke vom linken zum rechten Ufer. Versatz gegen Kammfilter.
+	for i in 3:
+		var ort := lauf.sample_baked(lauf.get_baked_length()*(i+0.5)/3.0)
+		var p := _ort("SFX_Lechwehr",ort,-7.5,23.0,161.0)
+		if p!=null:
+			p.name="Lechwehr"+str(i)
+			p.pitch_scale=0.92+0.063*i
+			_wasser.append(p)
+
+
+# Pro Takt eine gegenüberliegende Wandpaarung und maximal drei
+# direkte Schallwege. Die Wände müssen auf beiden Seiten nah sein.
+func _physics_process(delta: float) -> void:
+	_akustik_uhr-=delta
+	if _akustik_uhr>0.0:
+		return
+	_akustik_uhr=0.075
+	var kamera := get_viewport().get_camera_3d()
+	if kamera==null:
+		return
+	var raum := get_world_3d().direct_space_state
+	var hier := kamera.global_position
+	var achse := _schall_index%4
+	var d := Vector3.RIGHT.rotated(Vector3.UP,achse*PI*0.25)
+	var ohr := hier+Vector3.UP*0.52
+	if _wand.is_empty():
+		_wand.resize(4)
+	var eng := 1.0
+	for seite: float in [-1.0,1.0]:
+		var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(ohr,ohr+d*seite*21.0,1))
+		if hit.is_empty() or absf(hit.normal.y)>0.6:
+			eng=0.0
+			break
+		eng*=1.0-smoothstep(4.0,21.0,ohr.distance_to(hit.position))
+	_wand[achse]=eng
+	_enge=lerpf(_enge,maxf(maxf(_wand[0],_wand[1]),maxf(_wand[2],_wand[3])),0.25)
+	_hall.wet=0.018+0.245*_enge
+	_hall.room_size=0.32+0.29*_enge
+	_hall.predelay_msec=34.0-21.0*_enge
+	_schall_index+=1
+	for i in range(_schall_index%4,_quellen.size(),4):
+		var p := _quellen[i]
+		var ziel := p.global_position+Vector3.UP*0.48
+		if not p.playing or hier.distance_squared_to(ziel)>p.max_distance*p.max_distance:
+			continue
+		var treffer := raum.intersect_ray(PhysicsRayQueryParameters3D.create(hier,ziel,1))
+		var verdeckt := not treffer.is_empty() and ziel.distance_squared_to(treffer.position)>1.0
+		var laut: float = p.get_meta("direkt",-6.0)
+		p.volume_db=lerpf(p.volume_db,laut-(10.0 if verdeckt else 0.0),0.59)
+		p.attenuation_filter_cutoff_hz=lerpf(p.attenuation_filter_cutoff_hz,1250.0 if verdeckt else 11000.0,0.64)
+		p.attenuation_filter_db=-19.0 if verdeckt else -6.0
 
 
 func _flaeche(name: String, db: float) -> AudioStreamPlayer:
@@ -67,9 +162,13 @@ func _ort(name: String, ort: Vector3, db: float, einheit: float, weit: float) ->
 	p.volume_db = db
 	p.unit_size = einheit
 	p.max_distance = weit
+	p.bus = Ton.STRASSE
+	p.set_meta("direkt",db)
+	_quellen.append(p)
 	add_child(p)
 	p.global_position = ort
-	p.play()
+	if name!="SFX_Lechwehr":
+		p.play()
 	return p
 
 
@@ -93,6 +192,15 @@ func _process(delta: float) -> void:
 		_motoren_pitch()
 		return
 	_takt = 0.35
+	# Die Strömung nur am Fluss mischen. Außerhalb der Hörweite
+	# vorstarten und erst mit Abstand stoppen, damit am Rand nichts springt.
+	for i in _wasser.size():
+		var p := _wasser[i]
+		var abstand := hier.distance_squared_to(p.global_position)
+		if abstand<175.0*175.0 and not p.playing:
+			p.play(i*2.97)
+		elif abstand>195.0*195.0 and p.playing:
+			p.stop()
 	# Wie belebt ist es hier? Fahrende Wagen im Umkreis bestimmen den Verkehr in der Ferne.
 	var wagen: Array = []
 	for a: Node3D in get_tree().get_nodes_in_group("verkehrsauto"):
@@ -103,7 +211,7 @@ func _process(delta: float) -> void:
 			wagen.append([d, a])
 	if _verkehr != null:
 		var dichte := clampf(wagen.size() / 12.0, 0.0, 1.0)
-		_verkehr.volume_db = lerpf(_verkehr.volume_db, lerpf(-26.0, -10.0, dichte), 0.3)
+		_verkehr.volume_db = lerpf(_verkehr.volume_db, lerpf(-26.0, -10.0, dichte) - 4.5*_enge, 0.3)
 	var regen := wetter.regen if wetter else 0.0
 	var boee := wetter.boee if wetter else 0.0
 	# Im Gruenen (ausserhalb der dichten Altstadt) mehr Voegel und Wind.
@@ -111,7 +219,7 @@ func _process(delta: float) -> void:
 	if _voegel != null:
 		_voegel.volume_db = lerpf(-24.0, -12.0, gruen) - 23.0*Wetter.nachtwert - 12.0*regen - clampf((hier.y - 40.0) / 4.0, 0.0, 20.0)
 	if _wind != null:
-		_wind.volume_db = lerpf(-28.0, -19.0, gruen) + 4.0*boee + 2.5*regen + clampf((hier.y - 30.0) / 10.0, 0.0, 8.0)
+		_wind.volume_db = lerpf(-28.0, -19.0, gruen) - 5.0*_enge + 4.0*boee + 2.5*regen + clampf((hier.y - 30.0) / 10.0, 0.0, 8.0)
 	# Die naechsten Wagen bekommen einen eigenen Motor.
 	wagen.sort_custom(func(x, y): return x[0] < y[0])
 	for i in MOTOREN:
@@ -121,6 +229,9 @@ func _process(delta: float) -> void:
 			if ziel == null:
 				_motoren[i].stop()
 			else:
+				_motoren[i].volume_db = -6.0
+				_motoren[i].attenuation_filter_cutoff_hz = 11000.0
+				_motoren[i].attenuation_filter_db = -6.0
 				_motoren[i].play(randf() * 0.5)
 
 

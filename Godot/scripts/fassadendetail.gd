@@ -107,6 +107,7 @@ func _sektor_bereit(id: String) -> void:
 	var wurzel := stadt.wurzel_von(id)
 	if wurzel == null:
 		return
+	stadt.vormerken(wurzel,235.0,_ladenband.bind(wurzel))
 	# Die Kollision des Sektors steht erst nach Physikschritten im Raum.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -273,12 +274,17 @@ func _bestuecke(wurzel: Node3D, d: PackedVector3Array, blind: PackedByteArray) -
 		_flaeche(f, raum, lagen)
 	if "--fassadenzahl" in OS.get_cmdline_user_args():
 		print("LALABERG_FASSADE ", wurzel.name, " flaechen=", flaechen.size(), " baenke=", gesetzt, " ", _zaehler)
+	var licht := PackedVector3Array()
 	for name: String in lagen:
+		if name=="leuchte" or name.begins_with("portal_"):
+			for lage: Transform3D in lagen[name]:
+				licht.append(lage * (Vector3(0,0,0.35) if name=="leuchte" else Vector3(0,2.32,0.57)))
 		while _budget_verbraucht():
 			await get_tree().physics_frame
 			if not is_instance_valid(wurzel):
 				return
 		_mehrfach(wurzel, name, lagen[name])
+	_lichtpunkte(wurzel,licht,"haustueren")
 
 
 func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary) -> void:
@@ -464,6 +470,8 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 				# Keine Kaesten im Erdgeschoss oder vor Tueren und Balkonen.
 				if n>n0 and _hash(Vector2(um,unten+ebene)) < (0.27 if altstadt else 0.16):
 					_lege(lagen,"blumen",sockel)
+				elif n>n0 and not laeden and zweit<0.54 and (i-i0+int(haus*5))%3==0 and _innen(tri,Vector2(um,unten-0.36)):
+					_lege(lagen,"gitter_alt" if altstadt else "gitter",sockel)
 			if verdachung and not feld_breit and _innen(tri, Vector2(um, oben + 0.47)) \
 					and _innen(tri,Vector2(um-0.68,oben+0.27)) and _innen(tri,Vector2(um+0.68,oben+0.27)):
 				_lege(lagen, bekroenung, Transform3D(basis, welt.call(um, oben + 0.16, 0.0)))
@@ -762,10 +770,80 @@ func _lege(lagen: Dictionary, name: String, t: Transform3D) -> void:
 	(lagen[name] as Array).append(t)
 
 
+# Punktwolken statt eigener Nodes pro Leuchte. Der Sektor nimmt die
+# Quellen beim Entladen automatisch aus der Auswahl.
+func _lichtpunkte(wurzel: Node3D, punkte: PackedVector3Array, art: String) -> void:
+	if punkte.is_empty():
+		return
+	wurzel.set_meta(art, punkte)
+	wurzel.add_to_group("lichtpunkte")
+
+
+func _ladenband(wurzel: Node3D) -> void:
+	var raster: Vector2i = wurzel.get_meta("index")
+	var e := stadt.eintrag_fuer(Vector3(raster.x+0.5,0,raster.y+0.5)*stadt.sektorgroesse)
+	# Auch bei gebackenen Sektoren nur das Ladenband holen (vier
+	# Sektoren, jeweils unter 100 kB). Die übrigen Abschnitte überspringen.
+	var laeden := PackedVector3Array()
+	var offset := 0
+	for a: Dictionary in e.get("abschnitte",[]):
+		var n := int(a.v)
+		if a.n == "LoD2_Laden" and n % 8 == 0:
+			var datei := FileAccess.open("res://daten/sektoren/%s.msh" % e.id, FileAccess.READ)
+			if datei:
+				datei.seek(offset)
+				laeden = stadt._zu_vec3(datei.get_buffer(n * 12).to_float32_array())
+			break
+		offset += n * (20 if a.get("uv",false) else 12) + int(a.i) * 4
+	if not laeden.is_empty():
+		_ladenzeilen(wurzel,laeden)
+
+
+func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
+	var rahmen: Array[Transform3D] = []
+	var licht := PackedVector3Array()
+	for i in range(0,ecken.size()-7,8):
+		var a := ecken[i]
+		var b := ecken[i+1]
+		var breite := a.distance_to(b)
+		if breite<0.92:
+			continue
+		# Jeweils nur einen Teil des Viertels pro Bild aufbauen.
+		if i%384==376:
+			await get_tree().process_frame
+			if not is_instance_valid(wurzel):
+				return
+		# Die letzten beiden Ecken liegen in der Wand, 3 cm hinter der Scheibe.
+		var vorne := a-ecken[i+6]
+		if vorne.length_squared()<0.0001:
+			continue
+		var rechts := Vector3.UP.cross(vorne).normalized()
+		var basis := Basis(rechts,Vector3.UP,rechts.cross(Vector3.UP))
+		var mitte := a.lerp(b,0.5)
+		var punkt := Vector2(mitte.x,mitte.z)
+		if HauptplatzDaten.hat_eigene_front(punkt,Vector2(rechts.x,rechts.z)):
+			continue
+		# Vorhandene Schreinerarbeit der Bergstraße freilassen.
+		var bestand := false
+		if Rect2(79,1,54,44).has_point(punkt):
+			for paar in preload("res://scripts/bergstrasse.gd").ZEILEN:
+				var start: Vector3 = paar[0]
+				if mitte.distance_squared_to(start.lerp(paar[1],0.5))<0.04:
+					bestand = true
+					break
+		if not bestand:
+			rahmen.append(Transform3D(basis*Basis.from_scale(Vector3(breite-0.04,1,1)),mitte))
+		if breite>1.36:
+			licht.append(mitte+basis.z*0.53+Vector3.UP*1.15)
+	if not rahmen.is_empty():
+		_mehrfach(wurzel,"laden_rahmen",rahmen)
+	_lichtpunkte(wurzel,licht,"auslagen")
+
+
 func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
 	# Eine Sichtgrenze am Sektormittelpunkt blendet nahe Haeuser am Rand
 	# aus. Lokale Gruppen lassen sich ausserdem hinter der Kamera verwerfen.
-	if not name.begins_with("laden_") and not name.begins_with("portal_") and not name.begins_with("erker_") and name not in ["fasche","fasche_alt","blumen","bank","bank_alt","stichbogen","dreieck"]:
+	if not name.begins_with("gitter") and not name.begins_with("laden_") and not name.begins_with("portal_") and not name.begins_with("erker_") and name not in ["fasche","fasche_alt","blumen","bank","bank_alt","stichbogen","dreieck"]:
 		_gruppe(wurzel,name,lagen)
 		return
 	var gruppen := {}
@@ -789,7 +867,7 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	inst.multimesh = mm
 	inst.name = "Fassade_" + name
 	inst.visibility_range_end = SICHT * (1.6 if name.begins_with("rinne") or name.begins_with("rohr") else 1.0)
-	if name in ["blumen","fasche_alt","fasche","stichbogen","dreieck"]:
+	if name in ["blumen","fasche_alt","fasche","stichbogen","dreieck","gitter","gitter_alt"]:
 		inst.visibility_range_end = 118.0
 		inst.visibility_range_end_margin = 8.0
 	elif name.begins_with("portal_") or name.begins_with("erker_"):
@@ -829,6 +907,9 @@ func _wohnhoftore(wurzel: Node3D) -> void:
 
 func _baue_teile() -> void:
 	var form := Hausformen.new()
+	_teile["laden_rahmen"] = form.ladenrahmen()
+	_teile["gitter_alt"] = form.fenstergitter(true)
+	_teile["gitter"] = form.fenstergitter(false)
 	_teile["portal_gruen"] = form.portal(0)
 	_teile["portal_eiche"] = form.portal(1)
 	_teile["portal_blau"] = form.portal(2)
@@ -840,14 +921,14 @@ func _baue_teile() -> void:
 	var zink := _mat(Color(0.56, 0.58, 0.59), 0.5, 0.6)
 	var kupfer := _mat(Color(0.36, 0.50, 0.42), 0.55, 0.35)     # Patina, wie auf alten Altstadtdaechern
 	var eisen := _mat(Color(0.05, 0.05, 0.05), 0.5, 0.6)
-	# Fensterbank: Steinplatte 1,19 m breit, 6 cm hoch, 12 cm vor der Wand, leicht abgeschraegt.
-	_teile["bank_alt"] = form.stuecke([[Vector3(0,-0.03,0.055),Vector3(1.19,0.06,0.13),Color(0.70,0.68,0.63),Hausformen.STEIN]])
-	_teile["bank"] = form.stuecke([[Vector3(0,-0.02,0.05),Vector3(1.15,0.035,0.11),Color(0.50,0.52,0.53),Hausformen.BLECH]])
+	# Fensterbank: Steinplatte 1,19 m breit, 6 cm hoch, 20 cm vor der Wand.
+	_teile["bank_alt"] = form.stuecke([[Vector3(0,-0.03,0.091),Vector3(1.19,0.06,0.216),Color(0.70,0.68,0.63),Hausformen.STEIN]])
+	_teile["bank"] = form.stuecke([[Vector3(0,-0.02,0.068),Vector3(1.15,0.035,0.165),Color(0.50,0.52,0.53),Hausformen.BLECH]])
 	# Gesimse aus Putz (hell, wie die Faschen im Shader): gestufte Profile, die Schatten werfen.
 	var putz := _mat(Color(0.80, 0.78, 0.73), 0.9)
 	_teile["fasche"] = _fensterprofil(_mat(Color(0.84,0.82,0.77),0.89),false)
 	_teile["fasche_alt"] = _fensterprofil(stein,true)
-	_teile["blumen"] = _blumenkasten()
+	_teile["blumen"] = preload("res://scripts/fenstergruen.gd").new().baue()
 	var traufe := ArrayMesh.new()
 	_kasten(traufe, putz, Vector3(1.0, 0.10, 0.10), Vector3(0, -0.20, 0.05))
 	_kasten(traufe, putz, Vector3(1.0, 0.08, 0.18), Vector3(0, -0.11, 0.09))
@@ -1010,47 +1091,15 @@ func _fensterprofil(mat: Material, historisch: bool) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var box := BoxMesh.new()
 	var b := 0.118 if historisch else 0.074
-	var tief := 0.083 if historisch else 0.051
+	var tief := 0.154 if historisch else 0.104
 	box.size = Vector3(b,1.58,tief)
 	for seite in [-1,1]:
 		st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(seite*(0.477+b*0.5),0.763,tief*0.5-0.008)))
 	box.size = Vector3(0.955+2*b,b,tief+0.022)
 	st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,1.55+b*0.5,tief*0.5)))
 	if historisch:
-		box.size = Vector3(0.15,0.16,0.132)
+		box.size = Vector3(0.15,0.16,0.215)
 		st.append_from(box,0,Transform3D(Basis.IDENTITY,Vector3(0,1.60,0.058)))
-	st.set_material(mat)
-	return st.commit()
-
-
-# Topf und Bepflanzung als eine farbige Oberflaeche pro Instanz.
-func _farbteil(st: SurfaceTool, mesh: PrimitiveMesh, lage: Transform3D, farbe: Color) -> void:
-	var arrays := mesh.get_mesh_arrays()
-	var ecken: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normalen: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for i in arrays[Mesh.ARRAY_INDEX]:
-		st.set_color(farbe)
-		st.set_normal(normalen[i])
-		st.add_vertex(lage*ecken[i])
-
-
-func _blumenkasten() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var mat := _mat(Color.WHITE,0.91)
-	mat.vertex_color_use_as_albedo = true
-	var topf := BoxMesh.new()
-	topf.size = Vector3(0.86,0.165,0.185)
-	_farbteil(st,topf,Transform3D(Basis.IDENTITY,Vector3(0,0.056,0.105)),Color("95573c"))
-	var blatt := SphereMesh.new()
-	blatt.radial_segments = 4
-	blatt.rings = 1
-	blatt.radius = 0.112
-	blatt.height = 0.19
-	for i in 5:
-		var p := Vector3((i-2)*0.16,0.155+0.023*sin(i*4.0),0.14)
-		_farbteil(st,blatt,Transform3D(Basis.IDENTITY,p),Color("406032") if i%2 else Color("5c772c"))
-		_farbteil(st,blatt,Transform3D(Basis.from_scale(Vector3.ONE*0.42),p+Vector3(0.03,0.064,0.062)),Color("c53740") if i%2 else Color("ebaaa1"))
 	st.set_material(mat)
 	return st.commit()
 

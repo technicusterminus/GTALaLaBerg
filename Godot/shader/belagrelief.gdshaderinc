@@ -23,12 +23,12 @@ void belagrelief(vec3 ort, float entfernung, mat3 ansicht, float nassanteil, ino
 		unten = normalize(cross(nw,rechts));
 		if (unten.y>0.0) { unten=-unten; }
 		uv = vec2(dot(ort.xz,r)/3.6,-ort.y/2.1);
-		staerke = 0.54;
+		staerke = 0.67;
 	} else {
 		rechts = normalize(vec3(1,0,0)-nw*nw.x);
 		unten = normalize(cross(rechts,nw));
 		uv = ort.xz / (reliefart==1 ? 2.8 : 2.0);
-		staerke = reliefart==1 ? 0.36 : 0.28;
+		staerke = reliefart==1 ? 0.60 : 0.46;
 	}
 	// Quelldaten sind DirectX-Normalen, der grüne Kanal zeigt zur nächsten Bildzeile.
 	vec2 rille = texture(reliefkarte,uv).rg*2.0-1.0;

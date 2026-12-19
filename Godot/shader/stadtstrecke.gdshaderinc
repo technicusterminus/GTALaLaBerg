@@ -48,7 +48,12 @@ vec3 deckschicht(vec3 grund,vec2 p) {
 	// Massstab laesst die Mischung ohne harte Sektorgrenzen wechseln.
 	float kies = smoothstep(0.32,0.54,texture(asphaltkorn,gedreht.yx/83.0).r);
 	vec3 bindung = mix(vec3(0.92,0.95,0.98),vec3(1.09,1.065,1.025),kies);
-	float splitt = fein*mix(1.14,2.05,kies)+alt*1.28;
+	float splitt = fein*mix(1.68,2.49,kies)+alt*1.38;
+	// Feine Einschlüsse aus derselben Gesteinsprobe in gedrehter Lage.
+	float nah = 1.0-smoothstep(0.015,0.071,aa);
+	if (nah > 0.0) {
+		splitt += (texture(asphaltkorn,gedreht/1.15).r-0.43)*1.60*nah;
+	}
 	return grund * mix(bindung,vec3(0.95,0.97,1.0),anteil*flicken)
 			* clamp(1.0+splitt,0.67,1.29)*(1.0-reparatur);
 }

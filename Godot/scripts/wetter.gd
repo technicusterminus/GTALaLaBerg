@@ -155,10 +155,10 @@ func _stelle() -> void:
 	if absf(licht_dir.y) > 0.999:
 		licht_dir = (licht_dir + Vector3(0.01, 0, 0)).normalized()
 	sonne.global_basis = Basis.looking_at(-licht_dir, Vector3.UP)
-	var farbe := Color(1.0, 0.96, 0.90)
+	var farbe := Color(1.0, 0.945, 0.855)
 	farbe = farbe.lerp(Color(1.0, 0.80, 0.58), smoothstep(30.0, 10.0, hoehe))
 	farbe = farbe.lerp(Color(1.0, 0.52, 0.26), smoothstep(8.0, 0.0, hoehe))
-	var kraft := 1.75 * pow(smoothstep(-3.0, 22.0, hoehe), 0.7)
+	var kraft := 1.96 * pow(smoothstep(-3.0, 22.0, hoehe), 0.7)
 	if hoehe <= -3.0:
 		farbe = Color(0.55, 0.66, 0.95)
 		kraft = 0.16 * smoothstep(-3.0, -9.0, hoehe)
@@ -172,7 +172,7 @@ func _stelle() -> void:
 	zenit = zenit.lerp(Color(0.16, 0.28, 0.60), gold)
 	horizont = horizont.lerp(Color(1.0, 0.60, 0.36), gold * 0.85)
 	var nacht_z := Color(0.006, 0.012, 0.035)
-	var nacht_h := Color(0.03, 0.045, 0.085)
+	var nacht_h := Color(0.038, 0.046, 0.075)
 	var daemmer := smoothstep(2.0, -8.0, hoehe)
 	zenit = zenit.lerp(nacht_z, daemmer)
 	horizont = horizont.lerp(nacht_h.lerp(Color(0.30, 0.22, 0.32), smoothstep(-10.0, -2.0, hoehe) * 0.6), daemmer)
@@ -181,17 +181,25 @@ func _stelle() -> void:
 	zenit = zenit.lerp(grau_z, grau)
 	horizont = horizont.lerp(grau_h, grau)
 	if himmel != null:
+		himmel.set_shader_parameter("sonnenweg",zur_sonne)
+		himmel.set_shader_parameter("sternzeit",stunde*TAU/24.0)
 		himmel.set_shader_parameter("zenit", Vector3(zenit.r, zenit.g, zenit.b))
 		himmel.set_shader_parameter("horizont", Vector3(horizont.r, horizont.g, horizont.b))
 		himmel.set_shader_parameter("wolken_menge", lerpf(0.45, 1.0, grau))
-		himmel.set_shader_parameter("wolken_licht", lerpf(1.0, 0.45, grau) * lerpf(0.12, 1.0, tag))
+		himmel.set_shader_parameter("wolken_licht", lerpf(1.0, 0.45, grau) * lerpf(0.032, 1.0, tag))
 
 	# Umgebung: nachts kuehl und dunkel, aber spielbar (das Auge gewoehnt sich: Belichtung).
-	env.ambient_light_energy = lerpf(0.09, 0.55, tag) * lerpf(1.0, 1.25, grau)
-	env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(Color(0.60, 0.55, 0.48), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
+	env.ambient_light_energy = lerpf(0.09, 0.63, tag) * lerpf(1.0, 1.08, grau)
+	env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(Color(0.57, 0.57, 0.56), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
 	env.tonemap_exposure = lerpf(1.45, 0.9, tag) * lerpf(1.0, 1.15, grau)
 	env.fog_light_color = Color(0.05, 0.06, 0.10).lerp(Color(0.66, 0.76, 0.90).lerp(Color(0.95, 0.70, 0.50), gold), tag).lerp(Color(0.55, 0.57, 0.60) * lerpf(0.1, 1.0, tag), grau)
-	env.fog_density = lerpf(0.0002, 0.0022, grau)
+	# Feuchtigkeit streut das Licht auf langen Sichtachsen stärker.
+	env.fog_density = lerpf(0.00049 + 0.00085 * gold, 0.0034, grau)
+	env.fog_sun_scatter = tag * (0.14 + 0.24 * gold) * (1.0 - grau)
+	env.adjustment_saturation = lerpf(1.0, 0.976 - 0.10 * grau, tag)
+	var wind := 0.68 + 0.59 * boee + 0.57 * maxf(regen, _regen_ziel)
+	RenderingServer.global_shader_parameter_set("sonnenwind",
+			Vector4(zur_sonne.x, zur_sonne.y, zur_sonne.z, wind))
 	# Auch bei trockenem Wetter spiegeln sich sichtbare Uferpartien im Lech.
 	var kamera := get_viewport().get_camera_3d()
 	var am_fluss := kamera != null and absf(kamera.global_position.x + 170.0) < 430.0

@@ -45,7 +45,9 @@ void fragment() {
 	}
 	ALPHA = blatt.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.34;
-	ALBEDO = blatt.rgb*0.80*laubton;
+	vec3 laub = blatt.rgb*laubton;
+	float luma = dot(laub,vec3(0.24,0.67,0.09));
+	ALBEDO = mix(laub,vec3(luma),0.21)*mix(0.52,0.76,smoothstep(0.06,0.83,1.0-uv.y));
 	NORMAL = normalize(mat3(VIEW_MATRIX)*vec3(0.10,1.0,-0.13));
 	BACKLIGHT = ALBEDO*0.20;
 	ROUGHNESS = 0.93;

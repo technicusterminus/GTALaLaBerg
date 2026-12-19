@@ -286,3 +286,44 @@ func hoftor(stil: int) -> ArrayMesh:
 		_teil(Vector3(-1.338,1.54,0.246),Vector3(0.16,0.24,0.104),ZINK)
 		_teil(Vector3(-1.338,1.54,0.307),Vector3(0.125,0.184,0.033),KALK)
 	return _fertig()
+
+## Französisches Fenster. Das Gitter sitzt auf zwei Konsolen vor dem
+## Fensterbrett. Offene Seiten und zurücklaufende Handläufe bleiben in
+## der Schrägansicht sichtbar. Je Variante ein gemeinsames Netz.
+func fenstergitter(alt: bool) -> ArrayMesh:
+	_beginne()
+	var eisen := Color("304441") if alt else Color("4a5155")
+	var metall := Color("a58961") if alt else Color("8d9799")
+	_teil(Vector3(0,-0.086,0.168),Vector3(1.24,0.066,0.355),KALK if alt else ZINK)
+	for x: float in [-0.555,0.555]:
+		_teil(Vector3(x,-0.17,0.114),Vector3(0.065,0.062,0.32),eisen,Basis(Vector3.RIGHT,-0.69))
+		_teil(Vector3(x,0.296,0.302),Vector3(0.035,0.69,0.035),eisen)
+		_teil(Vector3(x,0.641,0.18),Vector3(0.042,0.04,0.283),metall)
+	_teil(Vector3(0,0.642,0.302),Vector3(1.16,0.042,0.047),metall)
+	_teil(Vector3(0,0.057,0.302),Vector3(1.115,0.033,0.03),eisen)
+	if alt:
+		for i in range(-4,5):
+			_teil(Vector3(i*0.113,0.35,0.302),Vector3(0.018,0.565,0.018),eisen)
+		for i in [-3,0,3]:
+			_teil(Vector3(i*0.113,0.36,0.315),Vector3(0.088,0.088,0.023),metall,Basis(Vector3.BACK,PI*0.25))
+	else:
+		for i in range(1,5):
+			_teil(Vector3(0,0.059+i*0.116,0.302),Vector3(1.095,0.019,0.022),eisen)
+	return _fertig()
+
+
+## Seiten und vorspringender Sturz bilden eine Schale um die bestehende
+## Auslage. Die Breite wird beim Instanzieren an die Geländestufe angepasst.
+func ladenrahmen() -> ArrayMesh:
+	_beginne(LASUR)
+	var eiche := Color("694533")
+	for x: float in [-0.482,0.482]:
+		_teil(Vector3(x,1.14,0.064),Vector3(0.036,2.28,0.15),eiche)
+		_teil(Vector3(x,1.14,0.151),Vector3(0.015,2.28,0.032),KALK)
+		_teil(Vector3(x,0.099,0.12),Vector3(0.045,0.215,0.13),ZINK)
+	_teil(Vector3(0,0.022,0.103),Vector3(0.96,0.074,0.224),ZINK)
+	_teil(Vector3(0,2.272,0.088),Vector3(1,0.105,0.204),eiche)
+	_teil(Vector3(0,2.232,0.199),Vector3(0.969,0.019,0.025),MESSING)
+	_teil(Vector3(0,2.35,0.137),Vector3(1,0.057,0.302),KALK)
+	_teil(Vector3(0,2.398,0.156),Vector3(1,0.027,0.345),ZINK,Basis(Vector3.RIGHT,0.082))
+	return _fertig()

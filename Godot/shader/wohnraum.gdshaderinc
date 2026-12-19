@@ -96,6 +96,25 @@ void wohnraum(vec2 zimmer_uv, vec2 versatz, float frontal, float spiegel_y, floa
 	} else if (stoffwahl<0.25) {
 		tuch *= vec3(0.59,0.77,0.86);
 	}
+	// Hängelampe bzw. seitliches Regal auf halber Raumtiefe.
+	// Die Silhouette verschiebt sich vor der Rückwand, hinter der Gardine.
+	vec2 vorn = zimmer_uv - clamp(versatz,vec2(-3.0),vec2(3.0))*vec2(0.265,0.217);
+	float platz = 0.24+0.5*fract(einrichtung*15.37);
+	float birne = 0.0;
+	float zarge = zimmerkasten(zimmer,vec2(0.29,0.39),vec2(0.17,0.39));
+	float durchgang = zimmerkasten(zimmer,vec2(0.29,0.38),vec2(0.141,0.38));
+	wand *= 1.0 - rueckwand*step(0.38,einrichtung)*(0.47*zarge+0.33*durchgang);
+	if (einrichtung < 0.61) {
+		float kabel = zimmerkasten(vorn,vec2(platz,0.86),vec2(0.006,0.19));
+		float stoffschirm = zimmerkasten(vorn,vec2(platz,0.64),vec2(clamp(0.116+(0.64-vorn.y)*0.35,0.06,0.15),0.064));
+		birne = zimmerkasten(vorn,vec2(platz,0.581),vec2(0.102,0.015));
+		wand *= 1.0-0.76*kabel;
+		wand=mix(wand,vec3(0.74,0.51,0.28),stoffschirm);
+	} else {
+		float schrank = zimmerkasten(vorn,vec2(platz,0.095),vec2(0.29,0.148));
+		float topf = zimmerkasten(vorn,vec2(platz-0.08,0.284),vec2(0.057,0.043));
+		wand *= 1.0-0.79*max(schrank,topf);
+	}
 	vec3 innen = mix(wand, tuch * (0.85 + 0.15 * falte), gardine);
 	if (geriffelt) {
 		float rille = cos(zimmer_uv.x * 77.0) * exp(-fwidth(zimmer_uv.x)*50.0);
@@ -114,8 +133,20 @@ void wohnraum(vec2 zimmer_uv, vec2 versatz, float frontal, float spiegel_y, floa
 	float bewohnt = smoothstep(0.08+einrichtung*0.72,0.29+einrichtung*0.66,nachtanteil)*step(0.42,stoffwahl);
 	vec3 licht = mix(vec3(1.0,0.57,0.26),vec3(0.94,0.79,0.56),einrichtung);
 	float lampe_an = geriffelt ? 0.10 : 1.0;
-	float lichtfeld = exp(-4.0*length((zimmer-vec2(0.66,0.45))*vec2(0.80,1.0)));
-	schein = innen * licht * bewohnt * lampe_an * (0.5+0.56*lichtfeld) * (1.0-reflex);
-	schein += vec3(0.066,0.13,0.21)*himmel*(1.0-nachtanteil)*(1.0-0.52*gardine);
+	// Verschiedene Lichtfarben, helle Wand hinter dem Schirm und
+	// dunkle Seitenflächen statt gleichmäßig leuchtender Rechtecke.
+	float art = fract(einrichtung*13.673);
+	licht = mix(licht,vec3(0.55,0.73,1.0),smoothstep(0.81,0.92,art)*0.82);
+	float lichtfeld = exp(-3.9*length((zimmer-vec2(platz,0.61))*vec2(0.82,1.06)));
+	float staerke = mix(0.44,1.27,fract(einrichtung*73.8));
+	float streuung = mix(0.49+0.55*rueckwand,0.69,gardine);
+	float glutfaden = (1.0-gardine)*birne*1.76;
+	schein = licht*bewohnt*lampe_an*(innen*(0.28+1.55*lichtfeld)*streuung*staerke+glutfaden)*(1.0-reflex);
+	// Oben nimmt die Laibung dem Glas einen Teil des Himmels.
+	// Die Gegenfront bleibt auch an schräg betrachteten Scheiben sichtbar.
+	float frei = smoothstep(0.01,0.23,randabstand);
+	float tageslicht = himmel*(1.0-nachtanteil)*(1.0-0.52*gardine);
+	schein += vec3(0.034,0.056,0.078)*tageslicht*(0.44+0.56*frei);
+	scheibenfarbe *= mix(0.68,1.0,frei)*(0.79+0.26*stoffwahl);
 	farbe_innen = scheibenfarbe;
 }

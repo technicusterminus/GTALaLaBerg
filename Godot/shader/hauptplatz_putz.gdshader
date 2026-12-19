@@ -1,5 +1,6 @@
 shader_type spatial;
 
+global uniform float naesse;
 uniform vec4 farbe : source_color = vec4(0.8, 0.75, 0.67, 1.0);
 varying vec3 punkt;
 
@@ -29,6 +30,26 @@ void fragment() {
 	float struktur = (korn(p*mix(29.0,58.0,sorte))-0.5)*fein;
 	float lauf = smoothstep(0.63,0.95,korn(p*vec2(6.4,0.58)));
 	float patina = (0.17*wolke+0.13*lasur-0.085*lauf)*(0.66+0.64*sorte);
-	ALBEDO = farbe.rgb * (0.99+nah*patina+0.17*struktur);
-	ROUGHNESS = 0.86+0.085*struktur+0.055*lasur;
+	// Kalkputz mit flachen Kellenzügen, kleinen Poren und dunkleren Laufspuren.
+	// Die Höhe ist in Metern angegeben. Ableitungen aus dem Kameraraum
+	// verhindern Flimmern auf schrägen, weit entfernten Platzfronten.
+	float poren = smoothstep(0.69,0.88,korn(p*37.0+sorte*3.4))*fein;
+	float zug = korn(p*mix(vec2(8.0,1.2),vec2(2.1,9.4),sorte))-0.5;
+	float hoehe = (struktur*0.0027+zug*0.0028-poren*0.0017)*nah;
+	// Horizontale Putzquader an ausgewählten historischen Fronten.
+	float reihe = p.y*2.24;
+	float abstand = abs(fract(reihe)-0.5);
+	float schatten = (1.0-smoothstep(0.009,0.028+fwidth(reihe)*0.6,abstand))*smoothstep(0.57,0.74,sorte)*nah;
+	patina += 0.14*wolke*sorte-0.22*schatten;
+	hoehe -= 0.012*schatten;
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	vec3 a = cross(dy,NORMAL);
+	vec3 b = cross(NORMAL,dx);
+	float det = dot(a,dx);
+	vec3 gefaelle = (a*dFdx(hoehe)+b*dFdy(hoehe))*sign(det)/max(abs(det),1e-8);
+	NORMAL = normalize(NORMAL-gefaelle/max(1.0,3.0*length(gefaelle)));
+	float film = naesse*(0.12+0.36*lauf+0.44*max(0.0,normal_welt.y));
+	ALBEDO = farbe.rgb*(0.971+nah*(patina+0.064*zug-0.16*poren)+0.23*struktur)*(1.0-0.29*film);
+	ROUGHNESS = clamp(0.86+0.085*struktur+0.055*lasur-0.42*film,0.32,1.0);
 }

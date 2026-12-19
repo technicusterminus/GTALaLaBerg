@@ -302,6 +302,17 @@ void fragment() {
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}
+		// Die feinen Halme folgen nur den Rasenflächen des Geländes.
+		// Im Fernbereich übernimmt wieder die großflächige Rasenfarbe.
+		if (abstand < 53.0 && c.g>1.05*c.r && c.g>1.3*c.b) {
+			vec2 quer = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*welt.xz;
+			vec3 halm = texture(wiesendetail,welt.xz*0.53).rgb;
+			vec3 klee = texture(wiesendetail,quer*0.25).rgb;
+			float narbe = dot(mix(halm,klee,0.34),vec3(1.67,3.41,0.82));
+			float nah = 1.0-smoothstep(18.0,53.0,abstand);
+			c *= mix(1.0,clamp(0.15+narbe,0.38,1.55),nah);
+			rau = mix(rau,0.95,nah);
+		}
 		float steil = smoothstep(0.93, 0.72, abs(wn.y));
 		c = mix(c, vec3(0.20, 0.13, 0.07) * (0.8 + 0.4 * g), steil);
 	} else if (art == 2) {
@@ -583,7 +594,11 @@ void fragment() {
 		float korn = texture(detail_putz, meter*strich + vec2(ton,1.0-ton)).r;
 		float relief = clamp((korn-0.925)*38.0,-2.5,2.5);
 		float nahe_wand = 1.0-smoothstep(14.0,58.0,abstand);
-		float tiefe = mix(0.024,0.064,grob)*nahe_wand;
+		// Gröberes Kalkkorn bleibt in der Straßenansicht lesbar.
+		float schicht = texture(detail_putz,meter.yx*vec2(0.165,0.21)+ton).r;
+		float schlag = clamp((schicht-0.925)*36.0,-1.7,1.7);
+		relief = relief*0.81 + 0.47*schlag;
+		float tiefe = mix(0.052,0.103,grob)*nahe_wand;
 		c *= 0.92 + 0.19*(putz-0.5) + 0.14*(kalkwolke-0.5) + relief*tiefe;
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
 		float handwerk = (1.0-max(turm,rathaus))*(1.0-smoothstep(54.0,135.0,abstand));
@@ -600,6 +615,32 @@ void fragment() {
 		// Putzkorn, von Hand abgezogene Flaeche und Fugenschnitt als Relief.
 		float putzhoehe = relief*mix(0.0008,0.0024,grob) + putz*mix(0.004,0.014,altstadt)*alter - 0.009*stuckputz
 				*(1.0-smoothstep(0.006,0.03+breite*2.2,schnitt))*(1.0-smoothstep(0.10,0.30,breite));
+		// Hausweise Materialwechsel, an die Pigmente aller Wandseiten
+		// gebunden. Der Bestand am Rathaus und Turm bleibt erhalten.
+		float materialwahl = fract(ton*8.463);
+		float fussabdruck=max(fwidth(u),fwidth(welt.y));
+		float ausbau = (1.0-max(turm,rathaus))*(1.0-smoothstep(110.0,235.0,abstand));
+		if (materialwahl<0.22 && altstadt<0.5) {
+			// Bretter mit schmaler Schattenfuge und wettergrauen Fasern.
+			float x = u*6.5;
+			float faser = rauschen(vec2(u*49.0,welt.y*0.88));
+			float brett = hash21(vec2(floor(x),ton));
+			float fuge = (1.0-smoothstep(0.018,0.056+fussabdruck*3.0,abs(fract(x+0.5)-0.5)))*(1.0-smoothstep(0.025,0.102,fussabdruck));
+			vec3 holz = mix(vec3(0.29,0.151,0.082),vec3(0.486,0.396,0.301),ton);
+			holz *= (0.72+0.28*brett+0.25*faser)*(1.0-0.63*fuge);
+			c=mix(c,holz,ausbau*0.86);
+			putzhoehe+=ausbau*(0.003*faser-0.009*fuge);
+		} else if (materialwahl>0.72) {
+			// Versetzte Werksteinlagen mit leicht ausgewaschenen Kanten.
+			vec2 block = meter/vec2(0.83,0.36);
+			block.x+=0.5*mod(floor(block.y),2.0);
+			vec2 rand = abs(fract(block)-0.5)*vec2(0.83,0.36);
+			float rille = (1.0-smoothstep(0.003,0.013+fussabdruck*0.75,min(0.415-rand.x,0.18-rand.y)));
+			float stein = hash21(floor(block)+ton);
+			float fugen = ausbau*(1.0-smoothstep(0.025,0.14,fussabdruck));
+			c*=1.0+fugen*(0.14*(stein-0.5)-0.34*rille);
+			putzhoehe+=fugen*(0.004*stein-0.009*rille);
+		}
 		putzschaden(meter, ton, alter*altstadt*(1.0-max(turm,rathaus)), fwidth(u)+fwidth(welt.y), sicht, c, putzhoehe);
 
 		// Fensterraster: Geschoss 3,25 m, Achse 2,4 m in der Altstadt (schmale
@@ -1215,6 +1256,13 @@ void fragment() {
 	if (streckenfahrbahn) {
 		if (altstadt<0.5) { c = deckschicht(c,welt.xz); }
 		c = strassenbelag(c,welt.xz);
+		// Polierte Bindemittelflächen zwischen den matten Splittkörnern.
+		float koernung = texture(asphaltkorn,welt.xz/2.8).r;
+		float freier_stein = smoothstep(0.36,0.53,koernung);
+		float nah = 1.0-smoothstep(19.0,58.0,abstand);
+		rau = mix(rau,0.53+0.38*freier_stein,nah);
+		spek = mix(spek,0.35-0.14*freier_stein,nah);
+		c *= 1.0+nah*(freier_stein-0.46)*0.28;
 	}
 	// Am Vorplatz treffen sich mehrere schmale Wege, die der Import als Asphalt
 	// über einen weißen Platz gelegt hat. Unter den Baumkronen bleibt die
