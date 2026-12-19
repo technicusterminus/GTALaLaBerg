@@ -6,6 +6,7 @@ uniform vec3 horizont : source_color = vec3(0.60, 0.75, 0.93);
 uniform vec3 boden : source_color = vec3(0.32, 0.30, 0.27);
 uniform float wolken_menge : hint_range(0.0, 1.0) = 0.45;
 // Helligkeit der Wolken (scripts/wetter.gd): 1 am Tag, dunkel bei Regen und in der Nacht.
+uniform float stadtglanz = 0.0;
 uniform float wolkenzeit = 0.0;
 uniform float wolken_licht = 1.0;
 
@@ -45,13 +46,13 @@ vec4 wolkenhimmel(vec3 d) {
 	float abend = (1.0-smoothstep(0.0,0.155,abs(sonnenweg.y+0.036)))*(1.0-0.76*smoothstep(0.5,1.0,wolken_menge));
 	float westen = clamp(0.48+0.52*dot(d.xz,sonnenweg.xz),0.0,1.0);
 	float dunkel = 1.0-smoothstep(-0.17,0.015,sonnenweg.y);
-	vec3 c = mix(horizont,zenit,pow(h,0.53));
+	vec3 c = mix(horizont,zenit,pow(h,mix(0.53,0.39,smoothstep(0.08,0.48,sonnenweg.y))));
 	float glanz = abend*(0.3+westen*0.7);
 	c = mix(c,mix(vec3(0.27,0.122,0.183),vec3(0.92,0.324,0.115),westen*westen),
 		glanz*exp(-h*3.4)*0.82);
 	c += vec3(0.09,0.034,0.036)*abend*exp(-12.0*abs(h-0.16));
 	// Über dem Zentrum hellt der Himmel in Bodennähe stärker auf.
-	float stadt = 1.0-smoothstep(180.0,1750.0,length(POSITION.xz-vec2(0.0,-25.0)));
+	float stadt = stadtglanz;
 	vec3 dunst = vec3(0.064,0.033,0.015)*dunkel*exp(-h*6.0)*(0.21+0.79*stadt);
 	c += dunst;
 	if (d.y<=0.0) {
@@ -76,6 +77,8 @@ vec4 wolkenhimmel(vec3 d) {
 	float rand=clamp(0.52+4.0*(masse-schirm)-0.55*kern,0.0,1.0);
 	float krone=smoothstep(-0.035,0.072,gipfel-basis);
 	vec3 schatten=mix(vec3(0.68,0.755,0.88),vec3(0.28,0.345,0.46),kern);
+	// Wasserdampf streut kühles Himmelslicht an der Unterseite.
+	schatten *= mix(vec3(1.0),vec3(0.74,0.81,0.94),smoothstep(0.1,0.5,sonnenweg.y)*(1.0-wolken_menge));
 	vec3 tageslicht=mix(schatten,vec3(1.48,1.41,1.35),clamp(rand+krone*0.46,0.0,1.0))*wolken_licht;
 	vec3 abendlicht=mix(vec3(0.102,0.079,0.132),vec3(0.81,0.328,0.23),clamp(rand*0.77+krone*0.42,0.0,1.0));
 	vec3 wolke=mix(tageslicht,abendlicht*(0.59+westen*0.67),glanz)+dunst*0.84;

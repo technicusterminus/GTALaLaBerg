@@ -49,7 +49,27 @@ func _tempo() -> void:
 		wagen.tempo_ms = TEMPO
 
 
+# Kleinste Zahl fertiger Bilder in einem gleitenden Sekundenfenster.
+# Der strengere Test jedes einzelnen Frames bleibt davon unabhängig.
+func _minimum_fps(werte: Array[float]) -> int:
+	var ende := 0
+	var summe := 0.0
+	var minimum := werte.size()
+	for start in werte.size():
+		while ende < werte.size() and summe+werte[ende] <= 1000.0:
+			summe += werte[ende]
+			ende += 1
+		if ende == werte.size() and summe < 1000.0:
+			break
+		if ende == start:
+			return 0
+		minimum = mini(minimum,ende-start)
+		summe -= werte[start]
+	return minimum
+
+
 func _bericht(titel: String, werte: Array[float]) -> void:
+	var minimum := _minimum_fps(werte)
 	werte.sort()
 	var p95 := werte[ceili(werte.size()*0.95)-1]
 	var p99 := werte[ceili(werte.size()*0.99)-1]
@@ -57,7 +77,7 @@ func _bericht(titel: String, werte: Array[float]) -> void:
 	var langsamere := werte.filter(func(t): return t>1000.0/30.0).size()
 	var ziel := langsamere==0
 	stabil = stabil and ziel
-	print("QUER ",titel," FPS=%.1f P95=%.1f P99=%.1f Max=%.1f Budget=%d/%d Skala=%.2f" % [fps,p95,p99,werte[-1],langsamere,werte.size(),skala]," Spitze=",spitzenort if titel!="Gesamt" else "-", " Last=",spitzenlast if titel!="Gesamt" else "-")
+	print("QUER ",titel," FPS=%.1f P95=%.1f P99=%.1f Max=%.1f Budget=%d/%d Skala=%.2f" % [fps,p95,p99,werte[-1],langsamere,werte.size(),skala]," Minimum_1s=",minimum," Spitze=",spitzenort if titel!="Gesamt" else "-", " Last=",spitzenlast if titel!="Gesamt" else "-")
 
 
 func _test() -> void:

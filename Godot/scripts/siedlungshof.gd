@@ -250,12 +250,60 @@ static func _kaesten(netz: ArrayMesh, teile: Array, stoff: Material) -> void:
 ## Geschnittene Hecken aus dem Heckenplan (konvertiere_sektoren.heckenplan): je Abschnitt
 ## [x0, y0, z0, x1, y1, z1, höhe, sorte]. Ein Strang mit leicht ausgebauchtem, oben
 ## gerundetem Profil; Höhe und Breite wellen sich, die Enden sind abgeschrägt.
+var _heckenjobs := {}
+
+
+func _exit_tree() -> void:
+	for job: int in _heckenjobs:
+		WorkerThreadPool.wait_for_task_completion(job)
+	_heckenjobs.clear()
+
+
 func _hecken(wurzel: Node3D, liste: Array) -> void:
 	if _laub == null:
 		_laub = ShaderMaterial.new()
 		_laub.shader = preload("res://shader/schnitthecke.gdshader")
 		_laub.set_shader_parameter("kleinlaub", preload("res://texturen/laub.jpg"))
 		_laub.set_shader_parameter("breitlaub", preload("res://texturen/laub2.jpg"))
+	# Bis zu 700 Hecken in einem Sektor. Nur die fertigen Puffer und
+	# Zaungruppen in die Szene übernehmen, ohne den Renderer zu blockieren.
+	var daten := {}
+	offen += 1
+	var job := WorkerThreadPool.add_task(_heckendaten.bind(liste,daten))
+	_heckenjobs[job] = true
+	while not WorkerThreadPool.is_task_completed(job):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_task_completion(job)
+	_heckenjobs.erase(job)
+	offen -= 1
+	if not is_instance_valid(wurzel) or wurzel.is_queued_for_deletion():
+		return
+	gestellt["hecken_m"] += daten.meter
+	var abschnitte: Dictionary = daten.abschnitte
+	if not abschnitte.is_empty():
+		if _zaunholz == null:
+			_zaunholz = BoxMesh.new()
+			var lack := StandardMaterial3D.new()
+			lack.albedo_color = Color("#94704c")
+			lack.roughness = 0.86
+			_zaunholz.material = lack
+		for zelle in abschnitte:
+			_multi(wurzel, _zaunholz, abschnitte[zelle], 95.0)
+	if daten.felder.is_empty():
+		return
+	var netz := ArrayMesh.new()
+	netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,daten.felder)
+	netz.surface_set_material(0, _laub)
+	var inst := MeshInstance3D.new()
+	inst.mesh = netz
+	inst.visibility_range_end = 220.0
+	wurzel.add_child(inst)
+
+
+# Eigenes SurfaceTool je Auftrag. Kein Zugriff auf Nodes oder Materialien.
+static func _heckendaten(liste: Array, daten: Dictionary) -> void:
+	var meter := 0
+	var gefuellt := false
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -315,27 +363,15 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 					_laub_dreieck(st, vorher[k], ring[k], ring[k + 1], ton)
 					_laub_dreieck(st, vorher[k], ring[k + 1], vorher[k + 1], ton)
 			vorher = ring
-		gestellt["hecken_m"] += int(laenge)
-	if not abschnitte.is_empty():
-		if _zaunholz == null:
-			_zaunholz = BoxMesh.new()
-			var lack := StandardMaterial3D.new()
-			lack.albedo_color = Color("#94704c")
-			lack.roughness = 0.86
-			_zaunholz.material = lack
-		for zelle in abschnitte:
-			_multi(wurzel, _zaunholz, abschnitte[zelle], 95.0)
-	var netz := ArrayMesh.new()
-	st.generate_normals()
-	st.index()
-	st.commit(netz)
-	if netz.get_surface_count() == 0:
-		return
-	netz.surface_set_material(0, _laub)
-	var inst := MeshInstance3D.new()
-	inst.mesh = netz
-	inst.visibility_range_end = 220.0
-	wurzel.add_child(inst)
+		gefuellt = true
+		meter += int(laenge)
+	daten.meter = meter
+	daten.abschnitte = abschnitte
+	daten.felder = []
+	if gefuellt:
+		st.generate_normals()
+		st.index()
+		daten.felder = st.commit_to_arrays()
 
 
 # Die Riegel folgen dem Gefälle, die Latten bleiben lotrecht. Alle Teile
@@ -359,7 +395,7 @@ static func _staketenzaun(teile: Array[Transform3D], a: Vector3, b: Vector3,
 		teile.append(Transform3D(pfosten, a.lerp(b,t)+Vector3.UP*0.46-seite*0.07))
 
 
-func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color) -> void:
+static func _laub_dreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ton: Color) -> void:
 	st.set_color(ton)
 	for v: Vector3 in [a, b, c]:
 		st.add_vertex(v)

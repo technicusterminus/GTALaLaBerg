@@ -53,6 +53,8 @@ const Strassenfronten := preload("res://scripts/stadtstrecke.gd")
 var _strassenfronten: Strassenfronten
 const AUFBAU_US := 1450
 var _baubild := -1
+var baufortschritt := 0
+var _weitere_ausstattung := false
 var _baubeginn := 0
 var _aufbau := {}  # Bereits erzeugte, noch nicht in der Spielwelt registrierte Sektoren.
 var _ladejobs := {}  # Sektor-ID -> WorkerThreadPool-Auftrag.
@@ -124,6 +126,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Angefangene Gruppen vor dem nächsten 250-ms-Suchlauf abarbeiten.
+	if _weitere_ausstattung and fokus != null and _takt > delta:
+		_ausstattung_nachziehen(Vector2(fokus.global_position.x,fokus.global_position.z))
 	_takt -= delta
 	if _takt <= 0.0 and fokus != null:
 		_takt = 0.06 if startaufbau else 0.25
@@ -189,6 +194,10 @@ func vormerken(wurzel: Node3D, sicht: float, auftrag: Callable) -> void:
 
 
 func _ausstattung_nachziehen(ort: Vector2) -> void:
+	# Bei gemeinsamen Sektorgrenzen nicht sämtliche Höfe, Straßenmöbel
+	# und Ladenfronten im selben Bild beginnen. 130 m Vorlauf bleiben.
+	_weitere_ausstattung = false
+	var frist := Time.get_ticks_usec()+650
 	for i in range(_ausstattung.size()-1,-1,-1):
 		var eintrag := _ausstattung[i]
 		if not is_instance_valid(eintrag.sektor) or eintrag.sektor.is_queued_for_deletion():
@@ -196,6 +205,9 @@ func _ausstattung_nachziehen(ort: Vector2) -> void:
 		elif _entfernung_zum_sektor(eintrag.index,ort)<=eintrag.radius:
 			_ausstattung.remove_at(i)
 			eintrag.auftrag.call()
+			if not startaufbau and Time.get_ticks_usec() >= frist:
+				_weitere_ausstattung = i > 0
+				return
 
 
 func _aktualisiere() -> void:
@@ -780,6 +792,8 @@ func _pruefe_schnellen_weg() -> int:
 
 ## Alle gleichzeitig ladenden Sektoren teilen sich das Zeitfenster eines Bildes.
 func _ladepause() -> void:
+	if startaufbau:
+		baufortschritt += 1
 	var bild := Engine.get_process_frames()
 	if bild != _baubild:
 		_baubild = bild

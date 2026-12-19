@@ -218,15 +218,19 @@ func _startviertel() -> void:
 	hud._platziere(hinweis,19,0.5,1.0,-320,-94,640,48,HORIZONTAL_ALIGNMENT_CENTER)
 	var start_ms := Time.get_ticks_msec()
 	var stand := -1
+	var bau := -1
 	# Bei kaltem Shadercache war nach 12 s gelegentlich erst der vierte
 	# Sektor bereit. Den Vorlauf nur bei weiterem Ladefortschritt verlängern.
 	var frist := start_ms+12000
 	while not stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
 		if Input.is_key_pressed(KEY_ENTER) or Input.is_action_pressed("vorwaerts"):
 			break
+		# Auch Teilnetze und Kollisionsformen zählen als Fortschritt.
+		if bau != stadt.baufortschritt or stand != stadt._geladen.size():
+			bau = stadt.baufortschritt
+			frist = mini(start_ms+45000,maxi(frist,Time.get_ticks_msec()+12000))
 		if stand != stadt._geladen.size():
 			stand = stadt._geladen.size()
-			frist = mini(start_ms+35000,maxi(frist,Time.get_ticks_msec()+6500))
 			hinweis.text = "Landsberg wird geladen   %d / %d     ·     Enter zum Loslegen" % [stand,stadt.startumfang]
 		await get_tree().process_frame
 	stadt.startaufbau = false

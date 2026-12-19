@@ -37,7 +37,9 @@ void strassenreflex(vec3 scheibenort, vec3 normal_welt, vec3 blickstrahl, float 
 	vec3 ray = reflect(blickstrahl,lot);
 	float winkel = clamp(abs(dot(ray,lot)),0.14,1.0);
 	vec3 szene = glasumfeld(scheibenort,ray,lot,winkel);
-	float anteil = (0.19+0.73*pow(1.0-winkel,3.0))*(1.0-0.94*nachtwert);
+	// Die schräg gespiegelte Gegenfront behält ihren Kontrast.
+	float rand = 1.0-winkel;
+	float anteil = (0.19+0.73*rand*rand*rand)*(1.0-0.94*nachtwert);
 	innenfarbe *= 1.0-anteil;
 	lichtfarbe += szene*anteil;
 }
@@ -130,6 +132,12 @@ void wohnraum(vec2 zimmer_uv, vec2 versatz, float frontal, float spiegel_y, floa
 	// Ein tiefer Raum erhält weniger Tageslicht als der Stoff unmittelbar am Glas.
 	vec3 scheibenfarbe = mix(innen * mix(0.32,0.82,gardine), glas*0.63, reflex);
 	// Räume gehen mit der Dämmerung zu unterschiedlichen Zeitpunkten an.
+	float frei = smoothstep(0.01,0.23,randabstand);
+	float tageslicht = himmel*(1.0-nachtanteil)*(1.0-0.52*gardine);
+	schein = vec3(0.034,0.056,0.078)*tageslicht*(0.44+0.56*frei);
+	farbe_innen = scheibenfarbe*mix(0.68,1.0,frei)*(0.79+0.26*stoffwahl);
+	// Unterhalb der frühesten Einschaltzeit ist jede Lampe aus.
+	if (nachtanteil <= 0.08) { return; }
 	float bewohnt = smoothstep(0.08+einrichtung*0.72,0.29+einrichtung*0.66,nachtanteil)*step(0.42,stoffwahl);
 	vec3 licht = mix(vec3(1.0,0.57,0.26),vec3(0.94,0.79,0.56),einrichtung);
 	float lampe_an = geriffelt ? 0.10 : 1.0;
@@ -141,12 +149,5 @@ void wohnraum(vec2 zimmer_uv, vec2 versatz, float frontal, float spiegel_y, floa
 	float staerke = mix(0.44,1.27,fract(einrichtung*73.8));
 	float streuung = mix(0.49+0.55*rueckwand,0.69,gardine);
 	float glutfaden = (1.0-gardine)*birne*1.76;
-	schein = licht*bewohnt*lampe_an*(innen*(0.28+1.55*lichtfeld)*streuung*staerke+glutfaden)*(1.0-reflex);
-	// Oben nimmt die Laibung dem Glas einen Teil des Himmels.
-	// Die Gegenfront bleibt auch an schräg betrachteten Scheiben sichtbar.
-	float frei = smoothstep(0.01,0.23,randabstand);
-	float tageslicht = himmel*(1.0-nachtanteil)*(1.0-0.52*gardine);
-	schein += vec3(0.034,0.056,0.078)*tageslicht*(0.44+0.56*frei);
-	scheibenfarbe *= mix(0.68,1.0,frei)*(0.79+0.26*stoffwahl);
-	farbe_innen = scheibenfarbe;
+	schein += licht*bewohnt*lampe_an*(innen*(0.28+1.55*lichtfeld)*streuung*staerke+glutfaden)*(1.0-reflex);
 }
