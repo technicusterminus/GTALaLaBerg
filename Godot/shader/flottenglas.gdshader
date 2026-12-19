@@ -8,8 +8,9 @@ void fragment() {
 	float sky = smoothstep(-0.06,0.68,ray.y);
 	float grazing = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.0);
 	ALBEDO = vec3(0.024,0.051,0.069);
-	ROUGHNESS = 0.14;
-	METALLIC = 0.38;
+	ROUGHNESS = 0.045;
+	SPECULAR = 0.35;
+	METALLIC = 0.0;
 	EMISSION = mix(vec3(0.011,0.033,0.039),vec3(0.135,0.228,0.31),sky)*(1.0-0.87*licht);
 	ALPHA = 0.26 + 0.16*sky + 0.47*grazing;
 }

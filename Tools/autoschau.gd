@@ -86,8 +86,12 @@ func _ablauf() -> void:
 	var dreiecke := {}
 	for modell: String in liste:
 		var m := MeshInstance3D.new()
+		var start := Time.get_ticks_usec()
 		m.mesh = Wagenmesh.netz(Color(LACKE.get(modell, "808080")), false, modell, false)
+		print("AUTOSCHAU bauzeit ", modell, " ms ", (Time.get_ticks_usec() - start) / 1000)
 		buehne.add_child(m)
+		if Wagenmesh.Flotte.TYPEN.has(modell):
+			Wagenmesh.Flotte.kennzeichen(m, modell, 27)
 		# Raeder und Bremsen einzeln wie beim fahrenden Wagen (verkehrsauto.gd).
 		var lagen := Wagenmesh.radlagen(modell)
 		for k in lagen.size():
