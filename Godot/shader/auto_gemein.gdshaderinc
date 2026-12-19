@@ -2,6 +2,7 @@
 // (Scheiben mit Durchsicht): Uniforms, Ansichten mit Masken und Relief, Lampen, Umgebung.
 
 
+global uniform float nacht;
 uniform vec3 farbe = vec3(0.5);
 uniform bool lackiert = false;
 uniform bool instanziert = false;
@@ -70,7 +71,7 @@ void vertex() {
 // Ebenenachsen, blick_ebene/blick_senk der Blick in Ebene und senkrecht dazu. Liefert die
 // Farbe, in m die Masken (Lack, Glas, Lampe) und in stoer die Neigung der Hoehe (m je m).
 vec3 ansicht(sampler2D tex, sampler2D mtex, vec2 uv, vec2 uv_je_m, vec2 blick_ebene,
-		float blick_senk, out vec3 m, out vec2 stoer) {
+		float blick_senk, out vec3 m, out vec2 stoer, out float fuge) {
 	float h = texture(mtex, uv).a;
 	vec2 schub = -blick_ebene / max(abs(blick_senk), 0.25) * (1.0 - h) * relief;
 	vec2 uv2 = uv + schub * uv_je_m;
@@ -79,7 +80,13 @@ vec3 ansicht(sampler2D tex, sampler2D mtex, vec2 uv, vec2 uv_je_m, vec2 blick_eb
 	float hb = texture(mtex, uv2 + vec2(0.0, e.y)).a - texture(mtex, uv2 - vec2(0.0, e.y)).a;
 	stoer = vec2(ha / (2.0 * e.x) * uv_je_m.x, hb / (2.0 * e.y) * uv_je_m.y) * relief;
 	m = texture(mtex, uv2).rgb;
-	return texture(tex, uv2).rgb;
+	// Schmale dunkle Linien gegen ihre naechste Umgebung: Spaltmasse von Tuer, Haube, Klappe.
+	// Nur innerhalb des Lacks, damit Schatten und schwarze Anbauteile nicht als Fuge gelten.
+	vec3 bild = texture(tex, uv2).rgb;
+	float nah = dot(textureLod(tex, uv2, 3.0).rgb, vec3(0.333));
+	fuge = clamp((1.0 - dot(bild, vec3(0.333)) / max(nah, 0.05)) * 2.0 - 0.12, 0.0, 1.0)
+			* smoothstep(0.80, 0.97, textureLod(mtex, uv2, 4.0).r);
+	return bild;
 }
 
 // Die vier Ansichten, nach der Richtung der Flaeche gemischt. Lack (Maske R) wird mit der
@@ -92,15 +99,16 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	vec3 v = normalize(lok_blick);
 	vec2 sg; vec2 og; vec2 fg; vec2 hg;
 	vec3 ms; vec3 mo; vec3 mf; vec3 mh;
+	float us; float uo; float uf; float uh;
 	vec3 ts = ansicht(tex_seite, maske_seite, vec2(u, 1.0 - lok.y / seite_hoehe),
-			vec2(-1.0 / laenge, -1.0 / seite_hoehe), v.xy, v.z, ms, sg);
+			vec2(-1.0 / laenge, -1.0 / seite_hoehe), v.xy, v.z, ms, sg, us);
 	vec3 to = ansicht(tex_oben, maske_oben, vec2(u, lok.z / oben_breite + 0.5),
-			vec2(-1.0 / laenge, 1.0 / oben_breite), v.xz, v.y, mo, og);
+			vec2(-1.0 / laenge, 1.0 / oben_breite), v.xz, v.y, mo, og, uo);
 	// Von vorn gesehen liegt die rechte Wagenseite (+Z) links im Bild, von hinten rechts.
 	vec3 tf = ansicht(tex_front, maske_front, vec2(0.5 - lok.z / (bus ? 2.14 : front_breite), 1.0 - lok.y / seite_hoehe),
-			vec2(-1.0 / front_breite, -1.0 / seite_hoehe), v.zy, v.x, mf, fg);
+			vec2(-1.0 / front_breite, -1.0 / seite_hoehe), v.zy, v.x, mf, fg, uf);
 	vec3 th = ansicht(tex_heck, maske_heck, vec2(0.5 + lok.z / heck_breite, 1.0 - lok.y / seite_hoehe),
-			vec2(1.0 / heck_breite, -1.0 / seite_hoehe), v.zy, v.x, mh, hg);
+			vec2(1.0 / heck_breite, -1.0 / seite_hoehe), v.zy, v.x, mh, hg, uh);
 	float ws = pow(abs(lnorm.z), 2.0);
 	float wo = pow(max(lnorm.y, 0.0), 2.0);
 	float wf = pow(max(lnorm.x, 0.0), 2.0);
@@ -117,6 +125,14 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		to = mix(to,vec3(0.52),nase);
 		mo = mix(mo,vec3(1.0,0.0,0.0),nase);
 		og *= 1.0-nase;
+		// Dasselbe an der Heckkante: die Rueckleuchten zeigt schon die Heckansicht.
+		float heckl = smoothstep(0.74,0.82,u)
+				* smoothstep(0.02,0.10,textureLod(maske_oben, vec2(u, lok.z / oben_breite + 0.5), 5.0).b);
+		to = mix(to,vec3(0.52),heckl);
+		mo = mix(mo,vec3(1.0,0.0,0.0),heckl);
+		og *= 1.0-heckl;
+		uo *= 1.0-heckl;
+		uo *= 1.0-nase;
 		if (bus && u<0.14 && lok.y<gurt) {
 			float bug = 1.0-smoothstep(0.04,0.135,u);
 			wf = mix(wf,1.0,bug);
@@ -130,6 +146,9 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 	stoerung = (vec3(-sg.x, -sg.y, 0.0) * ws + vec3(-og.x, 0.0, -og.y) * wo
 			+ vec3(0.0, -fg.y, -fg.x) * wf + vec3(0.0, -hg.y, -hg.x) * wh) / wsum;
 	float lum = dot(tc, vec3(0.333));
+	// Fugen nur aus der klar fuehrenden Ansicht, gestreckte Nebenansichten schmieren.
+	vec4 fuehrung = smoothstep(vec4(0.6), vec4(0.85), vec4(ws, wo, wf, wh) / wsum);
+	float fuge = dot(fuehrung, vec4(us, uo, uf, uh));
 	float saett = max(max(tc.r, tc.g), tc.b) - min(min(tc.r, tc.g), tc.b);
 	float lack = smoothstep(0.3, 0.7, mk.r);
 	if (!ausschneiden && !coupe && lok.y<gurt) {
@@ -177,6 +196,7 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 		lackton = pigment * (1.52 * lum / (0.51 + lum));
 		lackton = mix(lackton,vec3(0.107,0.091,0.078),0.13*flanke);
 		lackton *= 1.0 - 0.30 * flanke;
+		lackton *= 1.0 - 0.6 * fuge;
 	}
 	vec3 lackbild = mix(tc,lackton,lack);
 	// Modellabhaengiger Fensterausschnitt. Schulter und Dachkante nutzen
@@ -223,20 +243,20 @@ uniform vec3 innen_farbe = vec3(0.06, 0.06, 0.065);   // Sitze, Verkleidung
 vec3 umwelt(vec3 r) {
 	float h = r.y;
 	vec3 oben = vec3(0.30, 0.50, 0.82);
-	vec3 horizont = vec3(0.98, 0.84, 0.70);
+	vec3 horizont = vec3(0.86, 0.90, 0.95);
 	vec3 himmel = mix(horizont, oben, pow(clamp(h, 0.0, 1.0), 0.45));
-	// Sonne tief im Westen (welt.gd: -15 Grad): warmer Fleck im Spiegelbild.
-	vec3 sonne = normalize(vec3(-0.75, 0.26, 0.6));
-	himmel += vec3(1.0, 0.75, 0.45) * pow(max(dot(r, sonne), 0.0), 220.0) * 1.35;
-	himmel += vec3(1.0, 0.7, 0.4) * pow(max(dot(r, sonne), 0.0), 12.0) * 0.25;
+	// Sonne am Tagesstand (welt.gd: 38 Grad hoch): scharfer Kern, weicher Hof.
+	float sonne = max(dot(r, vec3(0.506, 0.616, -0.604)), 0.0);
+	himmel += vec3(1.0, 0.95, 0.85) * (pow(sonne, 900.0) * 5.0 + pow(sonne, 14.0) * 0.22);
 	float az = atan(r.z, r.x);
 	float kante = 0.05 + 0.09 * abs(sin(az * 3.0) * sin(az * 7.3 + 1.0))
 			+ 0.05 * step(0.6, fract(sin(floor(az * 14.0) * 43.7) * 917.3));
-	vec3 haeuser = mix(vec3(0.20, 0.17, 0.15), vec3(0.42, 0.37, 0.30),
+	vec3 haeuser = mix(vec3(0.07, 0.07, 0.07), vec3(0.24, 0.21, 0.18),
 			0.5 + 0.5 * sin(az * 37.0));
-	vec3 boden = mix(vec3(0.10, 0.10, 0.11), vec3(0.35, 0.31, 0.27), exp(min(h,0.0) * 14.0));
+	vec3 boden = mix(vec3(0.05, 0.05, 0.055), vec3(0.17, 0.16, 0.15), exp(min(h,0.0) * 9.0));
 	// Weiche Uebergaenge: harte Kanten werden auf leicht gewellten Flaechen zu Zickzack.
 	vec3 oben_teil = mix(haeuser, himmel, smoothstep(kante - 0.03, kante + 0.05, h));
-	return mix(boden, oben_teil, smoothstep(-0.04, 0.03, h));
+	// Nachts bleibt vom Himmel nur ein Rest, sonst leuchtete der Lack von selbst.
+	return mix(boden, oben_teil, smoothstep(-0.04, 0.03, h)) * mix(1.0, 0.17, nacht);
 }
 

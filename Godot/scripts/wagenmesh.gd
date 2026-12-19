@@ -193,9 +193,10 @@ static func _spur(p: Dictionary, i: int) -> float:
 ## Flanke und Schulter, Felge mit Horn, Bett und Speichen in einer Schuessel (die Nabe steht
 ## vor), dahinter eine dunkle Rueckwand. links: die Aussenseite zeigt nach -Z.
 ## Eine Flaeche; welches Teil (Gummi, Felge, Innen) steht in UV2.x, die Farben im Material.
-static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
+## grob: einfache Fassung fuer die fest eingebauten Raeder geparkter Wagen (Hunderte).
+static func rad_netz(modell := "klein", nr := 0, links := false, grob := false) -> ArrayMesh:
 	var p := _profil(modell)
-	var schluessel := "%s|%d|%s" % [modell, nr, links]
+	var schluessel := "%s|%d|%s|%s" % [modell, nr, links, grob]
 	if _rad_cache.has(schluessel):
 		return _rad_cache[schluessel]
 	if p.get("einspurig", false):
@@ -206,6 +207,9 @@ static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	var h := RAD_BREITE * 0.5
 	# Felgengroesse (Anteil am Raddurchmesser): Sportler grosse Felge, flacher Reifen.
 	var fg := (0.77 if modell in ["sport", "super", "renn"] else 0.72) / 0.67
+	if not grob:
+		_rad_cache[schluessel] = _feines_rad(modell, r, s, h, fg)
+		return _rad_cache[schluessel]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Reifen: Profil (Radius, z) vom inneren zum aeusseren Wulst, weich schattiert.
@@ -228,11 +232,7 @@ static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	_drehflaeche(st, Vector2(0.60 * fg * r, -0.2 * h * s), Vector2(0.0, -0.2 * h * s), 24,
 			TEIL_INNEN, 2, s)
 	# Speichen: Sportler zehn schmale, sonst fuenf breite; vorn gewoelbt (Nabe steht vor).
-	var anzahl := 5
-	match modell:
-		"bus", "stadtbus", "lkw": anzahl = 8
-		"kombi", "transporter": anzahl = 6
-		"limousine", "sport", "super", "renn": anzahl = 10
+	var anzahl := _speichen(modell)
 	var breit_innen := 0.96 / float(anzahl)
 	var breit_aussen := (1.12 if modell in ["bus","lkw","stadtbus","transporter"] else 0.52) / float(anzahl)
 	for k in anzahl:
@@ -268,6 +268,113 @@ static func rad_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	return netz
 
 
+static func _speichen(modell: String) -> int:
+	match modell:
+		"bus", "stadtbus", "lkw": return 8
+		"kombi", "transporter": return 6
+		"limousine", "sport", "super", "renn": return 10
+	return 5
+
+
+## Rad fuer fahrende Wagen: runde Reifenschulter mit Profil (Shader, ueber UV), Felgenhorn,
+## nach innen gewoelbte Speichen mit Fase, Radschrauben und Nabendeckel.
+static func _feines_rad(modell: String, r: float, s: float, h: float, fg: float) -> ArrayMesh:
+	const SEG := 36
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2.ZERO)
+	st.set_smooth_group(0)
+	var wulst := 0.66 * fg
+	var reifen := [Vector2(wulst, -0.90), Vector2(lerpf(wulst, 1.0, 0.45), -1.0),
+			Vector2(0.955, -0.93), Vector2(0.988, -0.80), Vector2(1.0, -0.55), Vector2(1.0, 0.55),
+			Vector2(0.988, 0.80), Vector2(0.955, 0.93), Vector2(lerpf(wulst, 1.0, 0.45), 1.0),
+			Vector2(wulst, 0.90)]
+	for j in reifen.size() - 1:
+		var p0: Vector2 = reifen[j]
+		var p1: Vector2 = reifen[j + 1]
+		# UV.y: 1..2 Laufflaeche quer, 3..4 Flanke vom Wulst zur Schulter, 0 ohne Zeichnung.
+		var lauf := p0.x > 0.95 and p1.x > 0.95
+		var v0 := 1.5 + p0.y * 0.5 if lauf else 3.0 + (p0.x - wulst) / (1.0 - wulst)
+		var v1 := 1.5 + p1.y * 0.5 if lauf else 3.0 + (p1.x - wulst) / (1.0 - wulst)
+		for k in SEG:
+			var ecken := []
+			for e: Array in [[p0, k, v0], [p0, k + 1, v0], [p1, k + 1, v1], [p1, k, v1]]:
+				var q: Vector2 = e[0]
+				ecken.append([_polar(q.x * r, TAU * float(e[1] % SEG) / SEG, q.y * h * s),
+						Vector2(float(e[1]) / SEG, e[2])])
+			var mitte: Vector3 = (ecken[0][0] + ecken[2][0]) * 0.5
+			for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+				var a: Vector3 = ecken[tri[0]][0]
+				var u: Vector3 = ecken[tri[1]][0]
+				var v: Vector3 = ecken[tri[2]][0]
+				if (v - a).cross(u - a).dot(mitte) < 0.0:
+					tri = [tri[0], tri[2], tri[1]]
+				for i: int in tri:
+					st.set_uv2(Vector2(TEIL_GUMMI, 0))
+					st.set_uv(ecken[i][1])
+					st.add_vertex(ecken[i][0])
+	st.set_uv(Vector2.ZERO)
+	# Felgenhorn, Fase, Bett und dunkle Rueckwand.
+	st.set_smooth_group(2)
+	_drehflaeche(st, Vector2(0.675 * fg * r, 0.90 * h * s), Vector2(0.655 * fg * r, 0.97 * h * s), SEG, TEIL_FELGE, 2, s)
+	_drehflaeche(st, Vector2(0.655 * fg * r, 0.97 * h * s), Vector2(0.635 * fg * r, 0.93 * h * s), SEG, TEIL_FELGE, 2, s)
+	_drehflaeche(st, Vector2(0.635 * fg * r, 0.93 * h * s), Vector2(0.615 * fg * r, 0.70 * h * s), SEG, TEIL_FELGE, 1)
+	st.set_smooth_group(4)
+	_drehflaeche(st, Vector2(0.615 * fg * r, 0.70 * h * s), Vector2(0.60 * fg * r, -0.2 * h * s), SEG, TEIL_FLANKE, 1)
+	st.set_smooth_group(-1)
+	_drehflaeche(st, Vector2(0.60 * fg * r, -0.2 * h * s), Vector2(0.0, -0.2 * h * s), 24, TEIL_INNEN, 2, s)
+	var anzahl := _speichen(modell)
+	var nutz := modell in ["bus", "lkw", "stadtbus", "transporter"]
+	var halb_innen := 0.30 / float(anzahl) * r
+	var halb_aussen := (0.62 if nutz else 0.36) / float(anzahl) * fg * r
+	const STUFEN := 4
+	for k in anzahl:
+		var w := TAU * float(k) / anzahl
+		if modell in ["limousine", "super"]:
+			w += 0.145 if k % 2 == 0 else -0.145
+		var laengs := Vector3(cos(w), sin(w), 0)
+		var quer := Vector3(-sin(w), cos(w), 0)
+		var alt := []
+		for stufe in STUFEN + 1:
+			var t := float(stufe) / STUFEN
+			var mitte := laengs * lerpf(0.13, 0.625, t) * fg * r
+			var halb := lerpf(halb_innen, halb_aussen, t * t)
+			# Schuessel: an der Nabe tief, erst zum Horn hin nach aussen gezogen.
+			var z := lerpf(0.66, 0.92, 1.0 - (1.0 - t) * (1.0 - t)) * h
+			var ring := []
+			for q: Vector2 in [Vector2(-1, -0.030), Vector2(-1, -0.006), Vector2(-0.66, 0),
+					Vector2(0.66, 0), Vector2(1, -0.006), Vector2(1, -0.030)]:
+				ring.append(mitte + quer * q.x * halb + Vector3(0, 0, (z + q.y) * s))
+			if stufe > 0:
+				for j in 5:
+					var rand := j == 0 or j == 4
+					st.set_smooth_group(-1 if rand else 3)
+					_viereck(st, alt[j], alt[j + 1], ring[j + 1], ring[j],
+							quer * (-1.0 if j == 0 else 1.0) if rand else Vector3(0, 0, s),
+							TEIL_FLANKE if rand else TEIL_FELGE)
+			alt = ring
+	# Nabe, Schrauben und Deckel.
+	st.set_smooth_group(-1)
+	var nabe := 0.20 * fg * r
+	_drehflaeche(st, Vector2(nabe, 0.45 * h * s), Vector2(nabe, 0.67 * h * s), 20, TEIL_FLANKE, 0)
+	_drehflaeche(st, Vector2(nabe, 0.67 * h * s), Vector2(nabe * 0.9, 0.70 * h * s), 20, TEIL_FELGE, 2, s)
+	_drehflaeche(st, Vector2(nabe * 0.9, 0.70 * h * s), Vector2(0.0, 0.70 * h * s), 20, TEIL_FELGE, 2, s)
+	_drehflaeche(st, Vector2(nabe * 0.44, 0.70 * h * s), Vector2(nabe * 0.40, 0.80 * h * s), 14, TEIL_FLANKE, 0)
+	_drehflaeche(st, Vector2(nabe * 0.40, 0.80 * h * s), Vector2(0.0, 0.82 * h * s), 14, TEIL_FLANKE, 2, s)
+	var schrauben := 8 if nutz else 5
+	for k in schrauben:
+		var ort := _polar(nabe * 0.68, TAU * (k + 0.5) / schrauben, 0.70 * h * s)
+		var kopf := ort + Vector3(0, 0, 0.007 * s)
+		for e in 6:
+			var a := _polar(0.0105, TAU * e / 6.0, 0)
+			var c := _polar(0.0105, TAU * (e + 1) / 6.0, 0)
+			_viereck(st, ort + a, ort + c, kopf + c, kopf + a, a + c, TEIL_FLANKE)
+			_dreieck(st, kopf + a, kopf + c, kopf, Vector3(0, 0, s), TEIL_SCHEIBE)
+	var netz := ArrayMesh.new()
+	_anfuegen(netz, st, _radmaterial(modell))
+	return netz
+
+
 ## Bremsscheibe und Bremssattel hinter der Felge: dreht nicht mit, lenkt aber.
 static func bremse_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh:
 	var p := _profil(modell)
@@ -291,9 +398,9 @@ static func bremse_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh
 	# Sattel hinten oben ueber der Scheibe, ihrer Rundung folgend (zwei schraege Kloetze).
 	for k in 2:
 		var w := 2.15 + 0.32 * k
-		var mitte := _polar(0.50 * fg * r, w, (0.25 * h + 0.03) * s)
+		var mitte := _polar(0.50 * fg * r, w, (0.25 * h + 0.012) * s)
 		_quader(st, Transform3D(Basis(Vector3.BACK, w), mitte),
-				Vector3(0.13 * r, 0.17 * r, 0.055), TEIL_SATTEL)
+				Vector3(0.13 * r, 0.17 * r, 0.048), TEIL_SATTEL)
 	var netz := ArrayMesh.new()
 	_anfuegen(netz, st, _radmaterial(modell))
 	_rad_cache[schluessel] = netz
@@ -378,6 +485,7 @@ const TEIL_FELGE := 1
 const TEIL_SCHEIBE := 2
 const TEIL_SATTEL := 3
 const TEIL_INNEN := 4
+const TEIL_FLANKE := 17   ## dunkel lackierte Flanken von Speichen, Bett und Schrauben
 
 
 static func _radius(p: Dictionary, nr: int) -> float:
@@ -1270,8 +1378,10 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 			var vorn := Vector3.RIGHT*0.041
 			var fa := t * (va*0.74+vorn)
 			var fb := t * (vb*0.74+vorn)
+			schalen.set_smooth_group(5)
 			_viereck(schalen,na,nb,fb,fa,dreh*(va+vb),7)
 			_dreieck(schalen,fa,fb,t*(vorn*1.55),dreh.x,7)
+			schalen.set_smooth_group(-1)
 			_viereck(schalen,na,nb,gb,ga,-dreh.x,7)
 			_dreieck(schalen,ga,gb,t*(-vorn),-dreh.x,9)
 		for griff: Vector2 in griffe:
@@ -1333,7 +1443,7 @@ static func _raeder_und_licht(netz: ArrayMesh, p: Dictionary, halbringe: Array, 
 	for k in lagen.size():
 		var l: Vector4 = lagen[k]
 		var t := Transform3D(Basis(), Vector3(l.x, l.y, l.z))
-		alle.append_from(rad_netz(modell, k / 2, k % 2 == 0), 0, t)
+		alle.append_from(rad_netz(modell, k / 2, k % 2 == 0, true), 0, t)
 		alle.append_from(bremse_netz(modell, k / 2, k % 2 == 0), 0, t)
 	alle.commit(netz)
 	netz.surface_set_material(netz.get_surface_count() - 1, _radmaterial(modell))

@@ -16,7 +16,30 @@ void fragment() {
 		vec3 c = vec3(0.03);
 		float met = 0.3;
 		float rau = 0.6;
-		if (teil == 0) { c = vec3(0.028, 0.028, 0.03); met = 0.0; rau = 0.85; }
+		if (teil == 0) {
+			c = vec3(0.028, 0.028, 0.03); met = 0.0; rau = 0.85;
+			// Profil nur, solange die Rillen groesser als ein Bildpunkt sind.
+			if (UV.y > 2.5) {
+				float v = UV.y - 3.0;
+				float fein = 1.0 - smoothstep(0.01, 0.05, fwidth(v));
+				float rippe = 1.0 - smoothstep(0.012, 0.03, min(abs(v - 0.12), abs(v - 0.78)));
+				// Erhabene Schrift in zwei Boegen, als Bloecke verschiedener Breite.
+				float bogen = step(0.12, abs(fract(UV.x * 2.0) - 0.5));
+				float zelle = UV.x * 92.0;
+				float zeichen = step(0.22, fract(zelle)) * step(0.24, fract(sin(floor(zelle) * 12.99) * 437.5));
+				float schrift = (1.0 - bogen) * zeichen * step(0.36, v) * step(v, 0.58);
+				c *= 1.0 + fein * (0.55 * rippe + 0.9 * schrift);
+				c += vec3(0.012, 0.010, 0.008) * smoothstep(0.6, 1.0, v);
+			} else if (UV.y > 0.5) {
+				float v = UV.y - 1.0;
+				float fein = 1.0 - smoothstep(0.02, 0.06, fwidth(v));
+				float nut = 1.0 - smoothstep(0.018, 0.034, abs(fract(v * 5.0) - 0.5) / 5.0);
+				float quer_b = fwidth(UV.x * 64.0);
+				float lamelle = (1.0 - smoothstep(0.05, 0.12, abs(fract(UV.x * 64.0 + abs(v - 0.5) * 5.0) - 0.5)))
+						* (1.0 - smoothstep(0.2, 0.6, quer_b));
+				c = mix(vec3(0.040, 0.038, 0.036), vec3(0.006), fein * max(nut, 0.8 * lamelle));
+			}
+		}
 		else if (teil == 1) { c = felge_farbe * 0.72; met = 0.65; rau = 0.34; }
 		else if (teil == 2) { c = vec3(0.076, 0.073, 0.068); met = 0.48; rau = 0.61; }
 		else if (teil == 3) { c = sattel_farbe; met = 0.1; rau = 0.3; }
@@ -33,6 +56,7 @@ void fragment() {
 			rau = 0.91;
 		}
 		else if (teil == 13) { c = vec3(0.22,0.23,0.24); met = 0.46; rau = 0.41; }
+		if (teil == 17) { c = felge_farbe * 0.16; met = 0.4; rau = 0.42; }
 		if (teil == 15) { c = vec3(0.024,0.022,0.021); met = 0.0; rau = 0.49; }
 		if (teil == 5 || teil == 7 || teil == 14 || teil == 15) {
 			vec2 uv = vec2(lok.x+lok.y,lok.z+lok.y*0.27);

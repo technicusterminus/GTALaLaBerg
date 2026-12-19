@@ -1,7 +1,7 @@
 extends SceneTree
 ## Alle Fahrzeugtypen einzeln im Spiellicht, von vorn und hinten, als eine Bildtafel.
 ## python Tools/teste_godot_verdeckt.py GODOT --path Godot -s ../Tools/autoschau.gd
-##   -- --bild=C:/.../autos [--nur=klein,kombi] [--licht]
+##   -- --bild=C:/.../autos [--nur=klein,kombi] [--licht] [--nacht]
 const ALLE := ["klein","limousine","kombi","bus","sport","renn","super","city","transporter","lkw","stadtbus"]
 const LACKE := {"klein":"b3262b","limousine":"26303c","kombi":"8f979c","bus":"e4e2da","sport":"d8a515",
 	"renn":"1f5fa8","super":"c9461c","city":"5b9c8c","transporter":"e8e8e4","lkw":"3f6b94","stadtbus":"c8ccce"}
@@ -56,6 +56,17 @@ func _ablauf() -> void:
 	sonne.shadow_enabled = true
 	sonne.directional_shadow_max_distance = 40.0
 	buehne.add_child(sonne)
+	if "--nacht" in OS.get_cmdline_user_args():
+		# Werte wie wetter.gd bei tag = 0.
+		RenderingServer.global_shader_parameter_set("nacht", 1.0)
+		sonne.light_energy = 0.12
+		sonne.light_color = Color(0.6, 0.7, 1.0)
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.02, 0.025, 0.05)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.22, 0.27, 0.40)
+		env.ambient_light_energy = 0.09
+		env.tonemap_exposure = 1.45
 	var boden := MeshInstance3D.new()
 	var platte := PlaneMesh.new()
 	platte.size = Vector2(200, 200)
@@ -75,8 +86,16 @@ func _ablauf() -> void:
 	var dreiecke := {}
 	for modell: String in liste:
 		var m := MeshInstance3D.new()
-		m.mesh = Wagenmesh.netz(Color(LACKE.get(modell, "808080")), false, modell, true)
+		m.mesh = Wagenmesh.netz(Color(LACKE.get(modell, "808080")), false, modell, false)
 		buehne.add_child(m)
+		# Raeder und Bremsen einzeln wie beim fahrenden Wagen (verkehrsauto.gd).
+		var lagen := Wagenmesh.radlagen(modell)
+		for k in lagen.size():
+			for netz: ArrayMesh in [Wagenmesh.rad_netz(modell, k / 2, k % 2 == 0), Wagenmesh.bremse_netz(modell, k / 2, k % 2 == 0)]:
+				var rad := MeshInstance3D.new()
+				rad.mesh = netz
+				rad.position = Vector3(lagen[k].x, lagen[k].y, lagen[k].z)
+				m.add_child(rad)
 		if licht:
 			for n in ["licht", "bremse"]:
 				m.set_instance_shader_parameter(n, 1.0)
