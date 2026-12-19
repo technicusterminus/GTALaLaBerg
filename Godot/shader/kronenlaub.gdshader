@@ -89,9 +89,15 @@ void fragment() {
 	}
 	float gruen = smoothstep(0.05,0.40,blatt.g);
 	vec3 farbe = mix(vec3(0.135,0.084,0.042),mix(innen,aussen,spitze),gruen);
+	// Tief in der Krone faellt kaum Licht, aussen stehen einzelne helle und trockene Triebe.
+	if (!nadeln) {
+		farbe *= mix(0.58,1.16,smoothstep(0.10,0.80,spitze));
+		float trieb = fract(sin(dot(floor(UV*2.0)+floor(vec2(hoehe*9.0,lichtung*5.0)),vec2(12.7,78.2))+individueller_ton*40.0)*4375.5);
+		farbe = mix(farbe,farbe*vec3(1.55,1.16,0.62),0.60*smoothstep(0.66,0.98,trieb)*spitze);
+	}
 	ALBEDO = farbe*(0.13+1.43*blatt.r)*(1.0-0.22*naesse);
 	float gegenlicht = smoothstep(0.38,0.97,dot(-VIEW,mat3(VIEW_MATRIX)*sonnenwind.xyz));
-	BACKLIGHT = ALBEDO*vec3(1.12,1.0,0.58)*blatt.g*(0.32+1.62*gegenlicht);
+	BACKLIGHT = ALBEDO*vec3(1.12,1.0,0.58)*blatt.g*(0.36+2.1*gegenlicht);
 	ROUGHNESS = mix(0.73,0.40,naesse)-0.17*falte;
 	SPECULAR = 0.15+0.10*blatt.g;
 }

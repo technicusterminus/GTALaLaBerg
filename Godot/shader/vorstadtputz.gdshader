@@ -37,6 +37,10 @@ void fragment() {
 	vec3 da = vec3(dFdx(relief),dFdy(relief),0.0)*tiefe;
 	NORMAL = normalize(NORMAL - da + NORMAL*dot(da,NORMAL));
 	ton *= 0.94 + relief*tiefe + clamp(wolken*3.1,-0.09,0.09);
+	// Sonnenbleiche in grossen Feldern, gegen die Schattenseiten stumpfer.
+	float bleich = smoothstep(-0.01,0.05,wolken);
+	ton = mix(ton,vec3(dot(ton,vec3(0.33,0.50,0.17)))*vec3(1.12,1.07,0.95),0.28*bleich);
+	ton *= 1.0-0.20*schlieren*(1.0-sockel);
 	ALBEDO = mix(ton,ton*vec3(0.76,0.75,0.59),schmutz);
 	ROUGHNESS = 0.86+0.11*schmutz;
 	SPECULAR = 0.19;

@@ -23,6 +23,22 @@ vec3 tiefennormale(vec3 n, vec3 dpdx, vec3 dpdy, float dhdx, float dhdy, float s
 // Gealterter Kalkputz: Haarrisse und Stellen, an denen die Schale bis auf den Ziegel abgeplatzt
 // ist. m: Lage auf der Wand in Metern, haus: fester Wert je Haus, alter: 0 frisch, 1 sehr alt.
 void putzschaden(vec2 m, float haus, float alter, float bildpunkt, float sicht, inout vec3 c, inout float hoehe) {
+	// Verwitterung gilt jeder Wand, auch in der Ferne: Sonne bleicht in grossen Feldern aus,
+	// Regen zieht unter jedem Geschossband Schmutzfahnen, Ecken bleiben stumpf und grau.
+	float wetter = 0.40 + 0.60 * alter;
+	float feld = rauschen(m * vec2(0.17, 0.21) + haus * 53.0);
+	float bleich = smoothstep(0.45, 0.80, feld) * wetter;
+	c = mix(c, vec3(dot(c, vec3(0.33, 0.50, 0.17))) * vec3(1.16, 1.09, 0.95), 0.30 * bleich);
+	float grau = smoothstep(0.55, 0.20, feld) * wetter;
+	c *= 1.0 - grau * vec3(0.13, 0.14, 0.16);
+	float fein = 1.0 - smoothstep(0.05, 0.30, bildpunkt);
+	if (fein > 0.0) {
+		float ab = 1.0 - fract((m.y - 0.4) / 3.25);
+		float bahn = rauschen(vec2(m.x * 4.6 + haus * 31.0, floor((m.y - 0.4) / 3.25) * 7.0 + m.y * 0.16));
+		float faser = rauschen(vec2(m.x * 17.0, m.y * 0.55 + haus * 9.0));
+		float fahne = smoothstep(0.56, 0.82, bahn) * (0.55 + 0.45 * faser) * smoothstep(0.02, 0.10, ab) * (1.0 - smoothstep(0.25, 0.95, ab));
+		c = mix(c, c * vec3(0.50, 0.47, 0.41), 0.75 * fahne * wetter * fein);
+	}
 	if (sicht < 0.01 || alter < 0.05) { return; }
 	float grob = rauschen(m * vec2(0.62, 0.78) + haus * 41.0);
 	float rand = wert(m * 7.3) * 0.6 + wert(m * 19.0) * 0.4;
@@ -35,7 +51,7 @@ void putzschaden(vec2 m, float haus, float alter, float bildpunkt, float sicht, 
 	c *= 1.0 - 0.55 * riss;
 	hoehe -= 0.003 * riss;
 
-	float schwelle = mix(0.97, 0.835, alter);
+	float schwelle = mix(0.95, 0.80, alter);
 	float maske = grob + (rand - 0.5) * 0.085;
 	float offen = smoothstep(schwelle, schwelle + 0.006 + bildpunkt * 0.5, maske) * sicht;
 	// Feuchter, dunkler Hof rund um die Fehlstelle.

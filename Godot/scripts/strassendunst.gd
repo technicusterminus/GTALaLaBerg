@@ -95,7 +95,8 @@ static func _filmfarben() -> ImageTexture3D:
 				var gruen := maxf(0.0, c.y - maxf(c.x, c.z))
 				c += Vector3(0.50, -0.16, -0.06) * gruen
 				var rot := maxf(0.0, c.x - maxf(c.y, c.z))
-				c += Vector3(-0.07, 0.13, 0.05) * rot
+				# Ziegel: dunkler und erdig statt lachsfarben.
+				c = (c + Vector3(-0.06, 0.02, 0.0) * rot) * (1.0 - 0.62 * rot)
 				var blau := maxf(0.0, c.z - maxf(c.x, c.y))
 				c += Vector3(0.10, 0.03, -0.07) * blau
 				var hell := c.dot(Vector3(0.30, 0.59, 0.11))

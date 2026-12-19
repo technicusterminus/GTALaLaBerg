@@ -76,6 +76,12 @@ void fragment() {
 		NORMAL = normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(0.0,0.37,0.0));
 		ALBEDO *= mix(vec3(0.74,0.84,0.72),vec3(1.12,1.08,0.87),UV.y);
 	}
+	// Staubige Blaetter, vertrocknete Stellen und tiefe Luecken zwischen den Trieben.
+	float trocken = smoothstep(0.60,0.84,rauschen(ort*vec3(1.3,1.7,1.3)+7.0));
+	float grauwert = dot(ALBEDO,vec3(0.30,0.55,0.15));
+	ALBEDO = mix(ALBEDO,vec3(grauwert)*vec3(1.08,1.06,0.66),0.36);
+	ALBEDO = mix(ALBEDO,vec3(grauwert)*vec3(1.72,1.20,0.62),0.62*trocken);
+	ALBEDO *= mix(0.50,1.12,smoothstep(0.22,0.66,0.5*zweig+0.5*blatt));
 	ALBEDO *= (0.87-0.21*naesse)*(0.88+0.21*licht);
 	ROUGHNESS = mix(0.73,0.86,thuja)-0.32*naesse-0.10*licht;
 	SPECULAR = 0.26;

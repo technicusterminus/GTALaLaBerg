@@ -12,8 +12,8 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	// Grossflaechig: satt-blaugruen bis trocken-gelblich.
 	float gross = rasen_flecken(p, 38.0);
 	vec3 satt = c * vec3(0.86, 1.02, 0.92);
-	vec3 trocken = mix(c, vec3(0.34, 0.31, 0.15), 0.45);
-	c = mix(satt, trocken, smoothstep(0.55, 0.85, gross));
+	vec3 trocken = mix(c, vec3(0.33, 0.285, 0.145), 0.58);
+	c = mix(satt, trocken, smoothstep(0.42, 0.76, gross));
 	c *= 0.84 + 0.30 * rasen_flecken(p + vec2(11.0, 5.0), 9.0);
 
 	// Maehstreifen: je 60-m-Feld gemaeht oder nicht, Richtung zufaellig.
@@ -30,8 +30,8 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	c = mix(c, c * vec3(0.72, 0.86, 0.70), klee * 0.6);
 
 	// Ausgetretene Stellen und Trampelpfade: erdig.
-	float erde = smoothstep(0.86, 0.95, rasen_flecken(p + vec2(41.0, 17.0), 6.0));
-	c = mix(c, vec3(0.20, 0.15, 0.09), erde * 0.75);
+	float erde = smoothstep(0.74, 0.88, rasen_flecken(p + vec2(41.0, 17.0), 6.0));
+	c = mix(c, vec3(0.235, 0.180, 0.115) * (0.8 + 0.4 * wert(p * 3.3)), erde * 0.80);
 
 	// Feines Halmrauschen, in der Ferne geglaettet.
 	if (abstand>70.0) { return c; }
