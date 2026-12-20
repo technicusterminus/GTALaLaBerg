@@ -46,6 +46,7 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 		zellen[k].append(t)
 	if registrieren:
 		eltern.set_meta(&"baumstandorte",standorte)
+	var fern := {}
 	for liste: Array in zellen.values():
 		var erster: Transform3D = liste[0]
 		var umfang := erster * box
@@ -54,7 +55,45 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			umfang = umfang.merge(t * box)
 		_gruppe(eltern,art,modell,liste,umfang,0.0,minf(nah,reichweite))
 		if reichweite>nah:
-			_gruppe(eltern,art+"Ferne",_fernbild(art,box),liste,umfang,nah,reichweite)
+			# Fernkronen brauchen nur zwei Dreiecke. Mehrere kleine Gruppen
+			# teilen einen Aufruf, behalten aber ihre exakten Umschaltpunkte.
+			var mitte := umfang.get_center()
+			var block := Vector2i(floori(mitte.x/180.0),floori(mitte.z/180.0))
+			if not fern.has(block):
+				fern[block] = []
+			fern[block].append([umfang,liste])
+	for paket: Array in fern.values():
+		_fernblock(eltern,art,_fernbild(art,box),paket,reichweite)
+
+
+static func _fernblock(eltern: Node3D, art: String, bild: QuadMesh, paket: Array, sicht: float) -> void:
+	var anzahl := 0
+	var box: AABB = paket[0][0]
+	for teil: Array in paket:
+		box = box.merge(teil[0])
+		anzahl += teil[1].size()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = bild
+	mm.instance_count = anzahl
+	var index := 0
+	for teil: Array in paket:
+		var mitte: Vector3 = teil[0].get_center()
+		if eltern.is_inside_tree():
+			mitte = eltern.to_global(mitte)
+		var parameter := Color(mitte.x,mitte.y,mitte.z,sicht)
+		for t: Transform3D in teil[1]:
+			mm.set_instance_transform(index,t)
+			mm.set_instance_custom_data(index,parameter)
+			index += 1
+	mm.custom_aabb = box.grow(0.36)
+	var inst := MultiMeshInstance3D.new()
+	inst.name = art+"Ferne"
+	inst.multimesh = mm
+	inst.visibility_range_end = sicht + box.size.length()*0.5
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	eltern.add_child(inst)
 
 
 static func _fernbild(art: String, box: AABB) -> QuadMesh:

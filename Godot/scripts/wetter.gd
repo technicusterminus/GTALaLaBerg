@@ -194,12 +194,13 @@ func _stelle() -> void:
 	env.ambient_light_sky_contribution = 0.55-0.12*klar
 	env.ambient_light_energy = lerpf(0.09, 0.63+0.055*klar, tag) * lerpf(1.0, 1.08, grau)
 	env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(Color(0.57, 0.57, 0.56).lerp(Color(0.695,0.621,0.54),klar), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
-	env.tonemap_exposure = lerpf(1.45, 0.9-0.043*klar, tag) * lerpf(1.0, 1.15, grau)
+	env.tonemap_exposure = lerpf(1.45, 0.9-0.154*klar, tag) * lerpf(1.0, 1.15, grau)
 	env.fog_light_color = Color(0.05, 0.06, 0.10).lerp(Color(0.66, 0.76, 0.90).lerp(Color(0.95, 0.70, 0.50), gold), tag).lerp(Color(0.55, 0.57, 0.60) * lerpf(0.1, 1.0, tag), grau)
 	# Feuchtigkeit streut das Licht auf langen Sichtachsen stärker.
-	env.fog_density = lerpf(0.00049 + 0.00085 * gold, 0.0034, grau)
+	env.adjustment_contrast = 1.06 + 0.038*klar
+	env.fog_density = lerpf(0.00049 - 0.000235*klar + 0.00085 * gold, 0.0034, grau)
 	env.fog_sun_scatter = tag * (0.14 + 0.24 * gold) * (1.0 - grau)
-	env.adjustment_saturation = lerpf(1.0, 0.976 + 0.065*klar - 0.10 * grau, tag)
+	env.adjustment_saturation = lerpf(1.0, 0.976 + 0.136*klar - 0.10 * grau, tag)
 	var wind := 0.68 + 0.59 * boee + 0.57 * maxf(regen, _regen_ziel)
 	RenderingServer.global_shader_parameter_set("sonnenwind",
 			Vector4(zur_sonne.x, zur_sonne.y, zur_sonne.z, wind))

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://shader/lechschatten.gdshaderinc"
 global uniform float naesse;
 global uniform float nacht;
 varying vec3 welt;
@@ -35,12 +36,20 @@ void fragment() {
 			h += dot(h,h.yzx+33.33);
 			float wohnung = fract((h.x+h.y)*h.z);
 			vec3 scheibe = mix(vec3(0.076,0.097,0.105),vec3(0.21,0.265,0.31),wohnung);
-			c = mix(c,scheibe,glas);
+			// Heller Rahmen und dunklere Laibung bleiben auch unter einem Pixel weich.
+			vec2 rand = abs(fract(zelle)-0.5)-halb;
+			vec2 band = 1.0-smoothstep(-fw,fw,rand-vec2(0.052,0.035));
+			float rahmen = max(0.0,band.x*band.y-glas)*step(0.1,abs(UV2.y-0.25));
+			c = mix(c,vec3(0.79,0.745,0.63),rahmen*0.62);
+			c = mix(c,scheibe*0.71,glas);
 			licht = vec3(0.64,0.36,0.15) * step(0.63,wohnung) * glas * nacht;
 		}
 	} else if (art == 4 || art == 10) {
 		float ton = smoothstep(0.02,0.09,c.r-c.b);
-		c *= mix(vec3(0.84),vec3(0.83,0.71,0.65),ton);
+		// Alterung in zusammenhängenden Tonziegelfeldern.
+		float brand = sin(dot(welt.xz,vec2(1.13,0.47))+welt.y*1.9)
+			* sin(dot(welt.xz,vec2(-0.34,0.61)));
+		c *= mix(vec3(0.84),vec3(0.64,0.43,0.35)*(1.0+0.115*brand),ton);
 	} else if (art == 7) {
 		c = vec3(0.29,0.27,0.24);
 	} else if (art == 8 || art == 12) {
@@ -50,7 +59,7 @@ void fragment() {
 	// Wicklung nach unten - die Daecher lagen dann im Schatten und waren fast schwarz.
 	vec3 vn = normalize(mat3(VIEW_MATRIX) * n);
 	NORMAL = dot(vn, VIEW) < 0.0 ? -vn : vn;
-	ALBEDO = c * (1.0 - 0.11 * naesse);
+	ALBEDO = c * (1.0 - 0.11 * naesse) * lechschatten(welt,length(relativ));
 	ROUGHNESS = 0.86 - 0.23 * naesse;
 	EMISSION = licht;
 }

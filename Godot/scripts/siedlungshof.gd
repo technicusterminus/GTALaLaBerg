@@ -269,15 +269,40 @@ func _hecken(wurzel: Node3D, liste: Array) -> void:
 	# Zaungruppen in die Szene übernehmen, ohne den Renderer zu blockieren.
 	var daten := {}
 	offen += 1
-	var job := WorkerThreadPool.add_task(_heckendaten.bind(liste,daten))
+	var job := WorkerThreadPool.add_task(_heckenpakete.bind(liste,daten))
 	_heckenjobs[job] = true
 	while not WorkerThreadPool.is_task_completed(job):
 		await get_tree().process_frame
 	WorkerThreadPool.wait_for_task_completion(job)
 	_heckenjobs.erase(job)
+	var start := Time.get_ticks_usec()
+	for paket: Dictionary in daten.teile:
+		if not is_instance_valid(wurzel) or wurzel.is_queued_for_deletion():
+			break
+		_hecken_einsetzen(wurzel,paket)
+		if Time.get_ticks_usec()-start > 850:
+			await get_tree().process_frame
+			start = Time.get_ticks_usec()
 	offen -= 1
-	if not is_instance_valid(wurzel) or wurzel.is_queued_for_deletion():
-		return
+
+
+# Statt eines 500-m-Netzes örtliche Sichtboxen bilden. Keine Hecke
+# teilen, damit Abschlussflächen und die Normalen am Ende erhalten bleiben.
+static func _heckenpakete(liste: Array, daten: Dictionary) -> void:
+	var zellen := {}
+	for h: Array in liste:
+		var k := Vector2i(floori((h[0]+h[3])/144.0),floori((h[2]+h[5])/144.0))
+		if not zellen.has(k):
+			zellen[k] = []
+		zellen[k].append(h)
+	daten.teile = []
+	for teil: Array in zellen.values():
+		var paket := {}
+		_heckendaten(teil,paket)
+		daten.teile.append(paket)
+
+
+func _hecken_einsetzen(wurzel: Node3D, daten: Dictionary) -> void:
 	gestellt["hecken_m"] += daten.meter
 	var abschnitte: Dictionary = daten.abschnitte
 	if not abschnitte.is_empty():

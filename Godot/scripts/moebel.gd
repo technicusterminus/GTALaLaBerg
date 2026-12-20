@@ -345,6 +345,20 @@ func _boden(raum: PhysicsDirectSpaceState3D, p: Vector2) -> float:
 
 
 func _mehrfach(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> void:
+	# Eine Laterne im Bild soll nicht die Schatten aller Masten im
+	# gesamten Sektor anfordern.
+	var gruppen := {}
+	for lage in lagen:
+		var k := Vector2i(floori(lage.origin.x/90.0),floori(lage.origin.z/90.0))
+		if not gruppen.has(k):
+			var gruppe: Array[Transform3D] = []
+			gruppen[k] = gruppe
+		gruppen[k].append(lage)
+	for gruppe: Array in gruppen.values():
+		_laternengruppe(wurzel,netz,gruppe)
+
+
+func _laternengruppe(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> void:
 	if lagen.is_empty():
 		return
 	var mm := MultiMesh.new()

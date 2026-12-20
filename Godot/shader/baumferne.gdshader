@@ -25,7 +25,15 @@ void vertex() {
 	auswahl = vec3(mod(erst,8.0),mod(erst+1.0,8.0),smoothstep(0.26,0.74,fract(winkel)));
 	hochsicht = smoothstep(0.44,0.66,zum.y);
 	MODELVIEW_MATRIX = VIEW_MATRIX*mat4(vec4(rechts,0),vec4(hoch,0),vec4(zum,0),vec4(mitte,1));
-	VERTEX = vec3((UV.x-0.5)*ausschnitt*breite,(0.5-UV.y)*ausschnitt*hoehe,0.0);
+	// Dasselbe Sichtzentrum wie beim detaillierten Baum. Außerhalb
+	// des Intervalls entsteht kein Fragment, auch im Rückspiegel.
+	float distanz = distance(CAMERA_POSITION_WORLD, INSTANCE_CUSTOM.xyz);
+	float nah = art == 4.0 ? 34.0 : 78.0;
+	if (distanz < nah || distanz >= INSTANCE_CUSTOM.w) {
+		VERTEX = vec3(0.0);
+	} else {
+		VERTEX = vec3((UV.x-0.5)*ausschnitt*breite,(0.5-UV.y)*ausschnitt*hoehe,0.0);
+	}
 }
 
 vec4 seitenansicht(vec2 uv, float reihe) {

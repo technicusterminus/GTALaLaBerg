@@ -2,6 +2,8 @@
 #include "res://shader/wohndach.gdshaderinc"
 #include "res://shader/rueckweg.gdshaderinc"
 
+#include "res://shader/lechschatten.gdshaderinc"
+
 uniform bool gebaeudeblock = false;
 uniform vec3 farbe = vec3(0.7);
 uniform float rauheit : hint_range(0.0, 1.0) = 0.9;
@@ -1345,7 +1347,12 @@ void fragment() {
 	if (art != 2) {
 		nass(c, rau, spek, welt, wn);
 	}
-	ALBEDO = c;
+	// In der Totale bleibt der Eisenoxidton erhalten. Helles Blech aussparen.
+	if (art==4 || art==10) {
+		float ziegelton = smoothstep(0.045,0.16,c.r-c.b)*smoothstep(40.0,155.0,abstand);
+		c *= mix(vec3(1.0),vec3(0.76,0.54,0.44),ziegelton);
+	}
+	ALBEDO = c * lechschatten(welt,abstand);
 	ROUGHNESS = rau;
 	SPECULAR = spek;
 	METALLIC = 0.0;

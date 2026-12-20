@@ -87,6 +87,7 @@ func _ready() -> void:
 	print("LALABERG_PAKETE boden=",_bodenbestand.size()," waende=",_wandpakete.size())
 	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
 	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
+	_fernmaterial.set_shader_parameter("dachhoehen", preload("res://texturen/lechhoehen.png"))
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")
 	var verz = JSON.parse_string(text)
 	if verz == null:
@@ -291,6 +292,10 @@ func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
 
 
 func _kern_noetig(k: Vector2i) -> bool:
+	# Vorbereitete Pakete entlang der Ost-West-Achse beim Spielstart
+	# registrieren. Die Sichtprüfung bleibt auch für diese Sektoren aktiv.
+	if startaufbau and k.x in [0,1] and k.y >= -2 and k.y <= 1 and _bodenbestand.has(_eintraege[k].id):
+		return true
 	var ort := Vector2(fokus.global_position.x,fokus.global_position.z)
 	return _entfernung_zum_sektor(k,ort) <= SICHTWEITE + 400.0
 
@@ -1092,6 +1097,10 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 		return
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
 	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
+	# Fernpakete gleich verdeckt einsetzen. Andernfalls sieht der
+	# Renderer beim Einhängen kurz alle Teile bis zur nächsten Prüfung.
+	if _kern.has(k) and _entfernung_zum_sektor(k,Vector2(standort.x,standort.z)) >= SICHTWEITE+200.0:
+		wurzel.visible = false
 	add_child(wurzel)
 	preload("res://scripts/westachse.gd").new().stelle(wurzel,k)
 	if k == Vector2i(-1, 0):
@@ -1191,6 +1200,7 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shader/stadtboden.gdshader") if boden else SHADER
+	m.set_shader_parameter("dachhoehen", preload("res://texturen/lechhoehen.png"))
 	if boden and art == "Water":
 		m.shader = preload("res://shader/stadtwasser.gdshader")
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
