@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Abschnitt 0 – Sicherung und Rückführung, zuerst Schwimmen | `auto`, `drehbuch`, `hud`, `kamera`, `laeden`, `passant`, `polizei`, `polizist`, `radio`, `sonderfahrzeug`, `spieler`, `stadt`, `verkehr*`, `waffe`, `welt`, `welt_rauchtest`, `wetter`, `wasserstand`, `pruefung/schwimmen`, `einsatz`, `geschoss`, `innenraeume`, `fahrtechnik`, `wrack`, `fahrbahnbaeume`, `strassenprofil`, `nachbarn` (alle `.gd`) | 21.12.2026 |
+| Codex | Rückführung von Fahrzeugen, Kampf B, Innenräumen, Straßen und Alltag, danach Flugplatz und Lechufer | Godot/scripts/{auto,verkehr*,polizei*,einsatz,wrack,fahrtechnik,radio,zweiradfahrer,sonderfahrzeug,passant,nachbarn,welt*,spieler,waffe,geschoss,hud,kamera,laeden,drehbuch,innenraeume,stadt*,moebel,baumstaffel,siedlungshof,frieda_weber,bordkanten,fahrbahnbaeume,strassenprofil,wetter,stadtalltag,hauptplatz_leben,fuchstal,flug*,fallschirm,karte,lechsaum}.gd, zugehörige Shader, strecke, pruefung, Tools und Dokumentation | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -446,3 +446,35 @@ Als nächstes in Abschnitt 0 die übrigen offenen Änderungen weiter getrennt ü
 4. Euromaster Holzhauser Straße 12 von der Annahme bis in die Halle.
 5. Schulen mit durchgehenden Eingängen und Fluren.
 6. Kirchen mit Kirchenschiff und Turmzugang. Keine Versetzung in einen separaten Innenraum.
+
+## Rückführung nach dem Schwimmen und Flugschule
+Ausgang ac767f3. Im Hauptordner 111 Nutzdateien abweichend, davon 62 alte Bodenpakete. Geratshof nur im Windows-Spiel mit Heli. In main kein Flugplatz. GTA V ist Referenz für durchgängiges Fahren, Fliegen, Aussteigen und gewertete Kurse. Eigene Modelle und Übungen.
+Prüfplan je Rückführung mit Rauchtest und Zusatzprüfungen, vorher fehlende Funktionen als FEHLT zählen.
+1. Zwei verschiedene Motorprofile, beim Test aus Daten verglichen.
+2. Vier unabhängig geführte Reifendrücke und vier Trefferzustände je Testwagen.
+3. Mindestens ein übernehmbarer Parkplatz, keine doppelte Übergabe.
+4. Tür nach dem Einstieg in unter 2 s wieder geschlossen.
+5. Mindestens sieben verschiedene Auswahlen, für jede positives Magazin.
+6. Nachladen füllt ein leeres Magazin wieder und blockiert Schüsse bis zum Ende.
+7. Keine zweite Eingabesteuerung, Gangart und Schwimmen weiterhin aktiv.
+8. Innenräume nur mit Ausstieg und unverändertem Rückweg.
+9. Keine verringerte Zahl von 97 bestehenden Rauchproben.
+10. Alle 90 Sektoren bleiben verfügbar, keine neue Fehlermeldung im Rauchlauf.
+11. Mindestens 100 Zeitpläne ohne Umleitung von Paaren, Umkehr ohne Ortswechsel.
+12. Vier Tagesprofile, bei Regen höheres Tempo und anderer Gesprächseinstieg.
+13. Gleiche Prüfungen weiterhin mit Gamepad, Kamerafuehrung und Waffenrad.
+
+Flugplatz, geplante Messung mit pruefung/flugplatz.gd, je Eintrag vorher nicht vorhanden. Vorbild sind Trainingsflüge mit direkter Rückmeldung.
+1. Südstrecke lädt die Startkachel mit endlicher Bodenhöhe.
+2. Mindestens zwei unterschiedliche Flugzeuge am Flugplatz.
+3. Einstieg und Ausstieg am Boden, Maschine ohne Schlüssel benutzbar.
+4. Kein senkrechtes Abheben im Stand bei 2 s Höhenruder.
+5. Start durch Beschleunigen und Ziehen, mindestens 5 m Höhe.
+6. Kurvenflug ändert den Kurs um mindestens 10 Grad.
+7. Mindestens drei bewertete Übungen, Fehlversuche wiederholbar.
+8. Tore nur in Reihenfolge, ein Vorbeiflug außerhalb des Radius zählt nicht.
+9. Rückkehr zum Boden bei geringer Geschwindigkeit, kein Versinken.
+10. Absprung führt in Freifall, Öffnung verringert Sinkgeschwindigkeit messbar.
+11. Steuerung des Schirms ändert die horizontale Flugrichtung.
+12. Nach der Landung geht die Figur wieder zu Fuß, keine bleibende Eingabesperre.
+13. Bilder, Fehlerprotokoll, Rauchtest und Messfahrten getrennt dokumentieren.
