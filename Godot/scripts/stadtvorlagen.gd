@@ -4,7 +4,7 @@ extends RefCounted
 const FRONTEN := ["res://scripts/stadtstrecke.gd","res://scripts/rueckweg.gd",
 	"res://scripts/wohngarten.gd","res://scripts/brueckenmodell.gd","res://strecke/stadtstrecke.json",
 	"res://strecke/rueckweg.json","res://strecke/einschnitt.json"]
-const BODEN := ["res://scripts/stadt.gd","res://scripts/haeuserblock.gd",
+const BODEN := ["res://scripts/weganschluss.gd","res://scripts/stadt.gd","res://scripts/haeuserblock.gd",
 	"res://scripts/katharinenweg.gd",
 	"res://scripts/gras.gd","res://scripts/frieda_weber.gd","res://scripts/bayertor.gd",
 	"res://scripts/hauptplatz_fronten.gd","res://scripts/inselbad.gd","res://scripts/rueckweg.gd",

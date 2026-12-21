@@ -167,6 +167,8 @@ func _treffe(s: Node, d: Array) -> void:
 	if not is_instance_valid(ziel) or ziel.call("ist_ausgeschaltet"):
 		return
 	var r: Vector3 = ziel.global_position - s.global_position
+	if absf(r.y) > 1.2 or not Polizist.freier_zugriff(s as Spieler, ziel as PhysicsBody3D):
+		return
 	r.y = 0.0
 	if r.length() > TREFFWEITE:
 		return
@@ -174,7 +176,7 @@ func _treffe(s: Node, d: Array) -> void:
 	treffer += 1
 	var art := Schaden.Art.ANPRALL if d[4] else Schaden.Art.BESCHUSS
 	ziel.verletze(float(d[3]), richtung + Vector3.UP * 0.2, art)
-	if d[4] and String(ziel.get_script().resource_path).ends_with("/polizist.gd"):
+	if d[4] and ziel is Polizist:
 		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
 	elif d[4]:
 		Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BESCHOSSEN)
@@ -207,7 +209,7 @@ func _suche(s: Node) -> Node3D:
 	var bester: Node3D = null
 	var wert := INF
 	for n in get_tree().get_nodes_in_group("verletzbar"):
-		if n == s or not (n is Node3D) or not (n is CharacterBody3D or n is AnimatableBody3D):
+		if not (n is Passant or n is Polizist):
 			continue
 		if n.call("ist_ausgeschaltet"):
 			continue
@@ -222,7 +224,7 @@ func _suche(s: Node) -> Node3D:
 		if winkel > KEGEL:
 			continue
 		var w := l + winkel / 60.0
-		if w < wert:
+		if w < wert and Polizist.freier_zugriff(s as Spieler, n as PhysicsBody3D):
 			wert = w
 			bester = n
 	return bester

@@ -6,7 +6,7 @@ var aktiv:={}
 var takt:=0.0
 var direkt:=false
 var welt
-var flur=preload("res://shader/fuchstal.gdshader")
+var weite:=preload("res://scripts/flurferne.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
 
@@ -23,6 +23,7 @@ var rueckflug := 0.0
 
 func _ready() -> void:
 	welt=get_parent()
+	add_child(weite)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self
 	schirm.feld=self
@@ -204,9 +205,11 @@ func _process(dt:float) -> void:
 	if not flugzeuge.is_empty():
 		for flieger in flugzeuge:
 			flieger.visible=flieger.fliegt or p.distance_squared_to(Vector2(flieger.global_position.x,flieger.global_position.z))<980*980
-	if aktiv.is_empty() and (p.y<1300 or p.x> -780):return
+	weite.visible=p.y>1300 and p.x< -780
+	if aktiv.is_empty() and not weite.visible:return
 	for e in aktiv.keys():
 		if (Vector2(e)+Vector2(200,200)).distance_to(p)>1120:
+			weite.nah(e,false)
 			aktiv[e][0].queue_free()
 			aktiv.erase(e)
 	var nah:=990.0
@@ -250,11 +253,10 @@ func _lade(e:Vector2i) -> void:
 			if i>0 and j>0:
 				for nr in [k-52,k-51,k-1,k-51,k,k-1]:st.add_index(nr)
 	st.generate_normals()
-	var mat:=ShaderMaterial.new()
-	mat.shader=flur
-	mat.set_shader_parameter("flurstueck",ImageTexture.create_from_image(bild))
-	mat.set_shader_parameter("wiese",preload("res://texturen/wiese.jpg"))
-	mat.set_shader_parameter("korn",preload("res://texturen/putz.jpg"))
+	weite.vorbereiten()
+	weite.nah(e,true)
+	var mat:=weite.material(ImageTexture.create_from_image(bild))
+	preload("res://scripts/flurholz.gd").baue(gruppe,e)
 	_baue(gruppe,st.commit(),mat)
 	if FileAccess.file_exists(pfad+".geo"):
 		var v:=FileAccess.get_file_as_bytes(pfad+".geo").to_float32_array()

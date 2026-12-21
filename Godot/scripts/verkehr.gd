@@ -5,6 +5,9 @@ extends Node3D
 ## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
 const PARKRASTER := 48.0
+## Fahrzeuge und Geschosse nutzen dieselbe Ebene. Bodenstrahlen bleiben auf 1,
+## damit das Ausrichten weder das eigene Dach noch einen Nachbarn trifft.
+const PARK_EBENE := 16
 const PARKNAH := 60.0
 const PARKSICHT := 380.0
 # Drei Gehwege am Danziger Platz. Höhen an der Gehwegoberfläche,
@@ -417,7 +420,9 @@ func _stelle_geparkte(liste: Array) -> void:
 			mm.set_instance_color(i, lack)
 			var feld := Vector2i((Vector2(ort.x,ort.z)/PARKRASTER).floor())
 			if not parkfelder.has(feld): parkfelder[feld]=[]
-			parkfelder[feld].append({"nah":mm,"fern":fern,"id":i,"lage":lage,"modell":schluessel[1],"lack":lack,"frei":false})
+			var platz := {"nah":mm,"fern":fern,"id":i,"lage":lage,"modell":schluessel[1],"lack":lack,"frei":false}
+			parkfelder[feld].append(platz)
+			_parkhuelle(platz)
 			if fern != null:
 				fern.set_instance_transform(i, lage)
 				fern.set_instance_color(i, lack)
@@ -443,6 +448,22 @@ func _parkgruppe(mm: MultiMesh, beginn: float, ende: float) -> void:
 
 
 var parkfelder := {}
+var _parkformen := {}
+
+## Prüft auch die noch nie besuchten Straßenzüge, unabhängig von der Kamera.
+func parkhuellen_vollstaendig() -> bool:
+	var anzahl := 0
+	for feld: Array in parkfelder.values():
+		for p: Dictionary in feld:
+			if p.frei:
+				if p.has("ziel"):
+					return false
+				continue
+			var ziel: StaticBody3D = p.get("ziel")
+			if not is_instance_valid(ziel) or ziel.collision_layer != PARK_EBENE or not ziel.transform.is_equal_approx(p.lage):
+				return false
+			anzahl += 1
+	return anzahl == geparkt and anzahl > 0
 
 func parkplatz(pos: Vector3, reichweite: float) -> Dictionary:
 	var kandidat := {}
@@ -458,6 +479,8 @@ func parkplatz(pos: Vector3, reichweite: float) -> Dictionary:
 	return kandidat
 
 func uebernehme_parker(p: Dictionary,diebstahl := true) -> Auto:
+	if p.frei:
+		return p.wagen
 	var a := Auto.new()
 	a.modell=p.modell
 	a.lack=p.lack
@@ -491,7 +514,6 @@ func _physics_process(_dt: float) -> void:
 		for z in range(k.y-3,k.y+4):
 			for p in parkfelder.get(Vector2i(x,z),[]):
 				if p.frei or p.get("geprueft",false) or p.get("spaeter",0)>_park_takt: continue
-				_parkhuelle(p)
 				if not _parker_erden(p): p.spaeter=_park_takt+90
 				rest-=1
 				if rest==0: return
@@ -531,7 +553,6 @@ func _parker_erden(p: Dictionary) -> bool:
 	t.origin.y=y+0.008
 	p.lage=t
 	p.geprueft=true
-	_parkhuelle(p)
 	p.ziel.transform=t
 	ausgerichtet+=1
 	for mm in [p.nah,p.fern]:
@@ -539,16 +560,27 @@ func _parker_erden(p: Dictionary) -> bool:
 	return true
 
 func _parkhuelle(p:Dictionary) -> void:
-	if p.has("ziel"): return
+	# Nur die Bodenanpassung ist kameraabhängig. Alle Karosserien stehen von
+	# Anfang an in der Physik. Die Form wird pro Modell einmal angelegt.
+	if not _parkformen.has(p.modell):
+		var masse := Wagenmesh.masse(p.modell)
+		var umriss := BoxShape3D.new()
+		# Bei Pkw schützt die Karosserie in der Hocke. Hinter dem hohen
+		# Kleinbus kann man stehen. Ein Motorrad ergibt keine volle Deckung.
+		var hoehe := 1.22
+		if p.modell == "bus":
+			hoehe = 2.64
+		elif Wagenmesh.ist_einspurig(p.modell):
+			hoehe = 0.84
+		umriss.size = Vector3(masse.x, hoehe, maxf(0.4, masse.y))
+		_parkformen[p.modell] = umriss
 	var ziel := StaticBody3D.new()
-	ziel.collision_layer=16
+	ziel.collision_layer=PARK_EBENE
 	ziel.collision_mask=0
 	var form := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	var masse := Wagenmesh.masse(p.modell)
-	box.size=Vector3(masse.x,1.22,maxf(0.4,masse.y))
+	var box: BoxShape3D = _parkformen[p.modell]
 	form.shape=box
-	form.position.y=0.66
+	form.position.y=0.05 + box.size.y * 0.5
 	ziel.add_child(form)
 	ziel.transform=p.lage
 	ziel.set_meta("parkplatz",p)

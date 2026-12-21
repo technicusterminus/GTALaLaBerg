@@ -14,6 +14,13 @@ static func vorbereiten(e:Dictionary) -> void:
 	for p:Array in daten.hoehen.get(e.id,[]):
 		var key := Vector2i(roundi(p[0]*100),roundi(p[2]*100))
 		zellen[key]=Vector2(p[1],p[3])
+	# Entfallene Fahrbahnecken dürfen den Kollisionsboden unter dem
+	# Uferweg nicht anheben. Die neuen Punkte folgen bereits dem Gelände.
+	var wege: Dictionary = preload("res://scripts/weganschluss.gd").daten
+	if wege.has(e.id):
+		var frei: PackedInt32Array = wege[e.id].ohne_profil
+		for i in range(0,frei.size(),2):
+			zellen.erase(Vector2i(frei[i],frei[i+1]))
 	if not zellen.is_empty(): raster[e.id]=zellen
 
 static func runde(id:String,v:PackedVector3Array) -> bool:

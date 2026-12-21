@@ -105,7 +105,7 @@ func suche(s: Node) -> Dictionary:
 	for grad in [0.0, -22.0, 22.0, -45.0, 45.0, -70.0, 70.0]:
 		var r := vor.rotated(Vector3.UP, deg_to_rad(grad))
 		var von := fuss + Vector3(0, 0.6, 0)
-		var q := PhysicsRayQueryParameters3D.create(von, von + r * SUCHWEITE, 1, [s.get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(von, von + r * SUCHWEITE, Spieler.FUSS_MASKE, [s.get_rid()])
 		var t := raum.intersect_ray(q)
 		if t.is_empty():
 			continue
@@ -122,17 +122,23 @@ func suche(s: Node) -> Dictionary:
 		ort.y = fuss.y
 		# Hoch genug als Deckung (mindestens Huefthoehe)? Und ist sie hoeher als der Kopf?
 		var oben := _wand(raum, ort + Vector3(0, 0.95, 0), n, s)
-		if oben.is_empty():
+		# Eine Mauer hinter einem Motorrad macht dieses noch nicht zur Deckung.
+		var parker: bool = t.collider.has_meta("parkplatz")
+		if oben.is_empty() or (parker and oben.collider != t.collider):
 			continue
 		var kopf := _wand(raum, ort + Vector3(0, HOCH, 0), n, s)
 		bester = wert
-		bestes = {"ort": ort, "normale": n, "hoch": not kopf.is_empty()}
+		var hoch_genug: bool = not kopf.is_empty() and (not parker or kopf.collider == t.collider)
+		bestes = {"ort": ort, "normale": n, "hoch": hoch_genug, "parker": parker}
 	return bestes
 
 
 func _wand(raum: PhysicsDirectSpaceState3D, von: Vector3, n: Vector3, s: Node) -> Dictionary:
-	var q := PhysicsRayQueryParameters3D.create(von, von - n * (ABSTAND + 0.5), 1, [s.get_rid()])
-	return raum.intersect_ray(q)
+	var q := PhysicsRayQueryParameters3D.create(von, von - n * (ABSTAND + 0.5), Spieler.FUSS_MASKE, [s.get_rid()])
+	var treffer := raum.intersect_ray(q)
+	if treffer.is_empty() or treffer.collider is CharacterBody3D or treffer.collider is AnimatableBody3D or treffer.collider is VehicleBody3D:
+		return {}
+	return treffer
 
 
 func verlasse() -> void:
@@ -140,6 +146,7 @@ func verlasse() -> void:
 	in_deckung = false
 	_hin = false
 	if is_instance_valid(s):
+		s.deckungshaltung(false)
 		var g = s._gang
 		g.pose = ""
 		g.pose_gehen = ""
@@ -223,6 +230,7 @@ func setze_pose() -> void:
 	if not is_instance_valid(_spieler):
 		return
 	var g = _spieler._gang
+	_spieler.deckungshaltung(not hoch and not _spieler._zielt())
 	if hoch:
 		g.pose = "Idle"
 		g.pose_gehen = "Walk"

@@ -348,3 +348,38 @@ Spielgestaltung. [Quellen der Süderweiterung](strecke/fuchstal/Quellen.md).
 Die Flachwasserzonen werden mit `python Tools/erzeuge_ufermaske.py` aus den
 konvertierten Wasserflächen erzeugt. Die beiden erweiterten Uferabschnitte
 liegen bei der Karolinenbrücke.
+
+## Flur, Uferpfade und Deckung
+
+Die Flurkarte gibt die Grundstücke und ihre Ausrichtung vor. Feldfrüchte,
+Hecken, Obstbäume und Strohrollen sind eine eigene Ausgestaltung. Jenseits
+des Geländerasters schließt eine rein sichtbare Hügelkulisse den Horizont.
+
+Für die Neuerzeugung nach Kartenänderungen werden NumPy, Pillow und für den
+Wegzuschnitt Shapely ab 2.1 mit GEOS ab 3.10 benötigt. Im Projektstamm in
+dieser Reihenfolge ausführen.
+
+```text
+python Tools/erzeuge_flurkarte.py
+python Tools/erzeuge_flurholz.py
+python Tools/erzeuge_flurweite.py
+python Tools/erzeuge_lechrand.py
+python Tools/erzeuge_weganschluss.py
+```
+
+Der letzte Schritt benötigt die konvertierten Sektoren, den Bahneinschnitt
+und die Straßenprofile. Danach die Bodenpakete mit Grafiktreiber erneuern.
+Den verdeckten Testhelfer unter Windows auch für das Backen verwenden.
+`GODOT` bezeichnet hier den Pfad zur ausführbaren Datei.
+
+```powershell
+python Tools/teste_godot_verdeckt.py $env:GODOT --audio-driver Dummy --path Godot --script ../Tools/backe_bodenpakete.gd
+python Tools/teste_godot_verdeckt.py $env:GODOT --audio-driver Dummy --path Godot --script res://pruefung/landschaft.gd -- --spielbeginn=frei --geratshof --lichtreihe --pfade "--bild=$env:TEMP/flur"
+```
+
+Der Pfadtest vergleicht den Belag mit dem tatsächlichen Laufboden per
+Höhenabfrage. `pruefung/parktest.gd` prüft die Belegung, das Anlaufen, die
+Hocke, das Aufrichten und die Übernahme eines Autos. `pruefung/alltagstest.gd`
+prüft das Fernrohr mit Maus und Gamepad sowie Treffer, Festnahme und
+Hindernisse im Nahkampf. Beide starten mit `-- --spielbeginn=frei` und
+einem eigenen Bildpräfix.

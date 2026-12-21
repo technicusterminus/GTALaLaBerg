@@ -119,6 +119,17 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
 	ok = _pruefe("vier_reifen", auto.reifen.size()==4 and auto.loch.size()==4) and ok
 	ok = _pruefe("parkfelder", verkehr.geparkt>0 and not verkehr.parkfelder.is_empty()) and ok
+	ok = _pruefe("parkhuellen", verkehr.parkhuellen_vollstaendig() and (Spieler.FUSS_MASKE & Verkehr.PARK_EBENE)!=0) and ok
+	var vorheriger_zoom := hud.zoom
+	hud.zoom=false
+	var text_vorher := hud.hinweis
+	hud.hinweis="F  einsteigen"
+	hud.zoom=true
+	var frei := hud.hinweis.is_empty()
+	hud.zoom=false
+	ok = _pruefe("fernrohr_frei",frei and hud.hinweis=="F  einsteigen") and ok
+	hud.hinweis=text_vorher
+	hud.zoom=vorheriger_zoom
 	ok = _pruefe("waffen_auswahl", Waffe.NAMEN.size()==7 and Waffe.KAPAZITAET.min()>0 and Waffe.KENNZAHLEN.size()==7) and ok
 	var probe := Waffe.new()
 	add_child(probe)
@@ -261,6 +272,19 @@ func _pruefe_kontakt() -> bool:
 	await _gehe_zu(Vector3(-10.0, 8.5, 1.0))
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
+	# Den tatsächlichen Trefferpfad vor der unveränderten Kontaktprobe ausführen.
+	var beamter:=Polizist.new()
+	beamter.polizei=polizei
+	add_child(beamter)
+	beamter.global_position=spieler.global_position+Vector3.FORWARD
+	var leben_vorher:=beamter.leben
+	var kampf=get_node("/root/Nahkampf")
+	var vorher=kampf.ziel
+	kampf.ziel=beamter
+	kampf._treffe(spieler,kampf.SCHLAEGE[0])
+	kampf.ziel=vorher
+	var getroffen:=_pruefe("polizei_nahkampf",beamter.leben<leben_vorher and beamter._griff==0.0)
+	beamter.queue_free()
 	var p := Polizist.new()
 	p.polizei = polizei
 	add_child(p)
@@ -272,7 +296,7 @@ func _pruefe_kontakt() -> bool:
 	var ok := _pruefe("kontakt_festnahme=%d" % (polizei.festnahmen - vor),
 			polizei.festnahmen == vor + 1 and polizei.hole_sterne() == 0)
 	await get_tree().create_timer(1.0).timeout
-	return ok
+	return ok and getroffen
 
 
 ## Eine echte Kugel aus der Pistole, vom Stand aus auf eine hochstehende Scheibe.
@@ -742,6 +766,18 @@ func _pruefe_flug_und_ufer() -> bool:
 	var ok := _pruefe("tor_schnell_nur_vorwaerts", durch and not vorbei and not zurueck)
 	ok = _pruefe("flugschule_3_kurse",sued.kurs.WEGE.size()==4 and sued.kurs.WEGE[2].size()==8) and ok
 	var ort:=sued.piste(0,0)
+	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and sued.weite.kronen==49624 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	ok = _pruefe("feldkarten",sued.weite.schlaege.get_size()==Vector2(2000,3600) and sued.weite.bodenlicht.get_size()==Vector2(2000,3600)) and ok
+	var wege:Dictionary=preload("res://scripts/weganschluss.gd").daten
+	var wege_ok:bool=wege.size()>=7 and wege.has("S_N1_P3") and wege["S_N1_P3"].punkte.size()>=3500
+	for id in wege:
+		var s:Dictionary=wege[id]
+		wege_ok=wege_ok and s.punkte.size()>0 and s.punkte.size()%3==0 and not s.Kollision.aus.is_empty()
+	ok = _pruefe("uferpfade_mit_boden",wege_ok) and ok
+	var rand:=Node3D.new()
+	var anzahl:=preload("res://scripts/lechrand.gd").baue(rand,Vector2i(-1,2))
+	ok = _pruefe("lechwald",anzahl>1000 and rand.get_child_count()>3 and rand.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	rand.free()
 	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
 	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
 	for typ in 2:

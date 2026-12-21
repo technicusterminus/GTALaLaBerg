@@ -9,6 +9,7 @@ signal wird_versetzt
 const GEHEN := 4.5
 const RENNEN := 8.5
 const SPRUNG := 5.2
+const FUSS_MASKE := 1 | Verkehr.PARK_EBENE
 ## Hier wacht man nach einem Zusammenbruch auf: der Spawn-Punkt am Klinikum. Der
 ## Punkt der Unreal-Version (-1590, 156) liegt unter einem Dach; der Bodenstrahl
 ## von oben traefe zuerst das Dach.
@@ -17,6 +18,7 @@ const KLINIKUM := Vector3(-1672.1, 0.0, 145.3)
 var kamera: Kamera
 var augenhoehe := 1.50
 var _spielform := CollisionShape3D.new()
+var _standhoehe := 1.8
 var waffe := Waffe.new()
 var _gang := preload("res://scripts/gangart.gd").new()   ## Gewicht, Schrittclips, Sprungpose (gangart.gd)
 var gesperrt := false   ## im Film: keine Eingabe
@@ -42,13 +44,14 @@ func kann_interagieren() -> bool:
 
 func _ready() -> void:
 	add_to_group("verletzbar")
+	collision_mask = FUSS_MASKE
 	_gang.richte_ein(self)
 	var kapsel := _spielform
 	var form := CapsuleShape3D.new()
-	form.height = 1.8
+	form.height = _standhoehe
 	form.radius = 0.35
 	kapsel.shape = form
-	kapsel.position.y = 0.9
+	kapsel.position.y = _standhoehe * 0.5
 	add_child(kapsel)
 
 	var mesh := MeshInstance3D.new()
@@ -82,13 +85,23 @@ func _ready() -> void:
 		nase.visible = false
 
 
+## In niedriger Deckung muss auch die Trefferfläche in die Hocke gehen.
+## Füße und Radius bleiben dabei unverändert.
+func deckungshaltung(geduckt: bool) -> void:
+	var form := _spielform.shape as CapsuleShape3D
+	var hoehe := _standhoehe * (0.65 if geduckt else 1.0)
+	if not is_equal_approx(form.height, hoehe):
+		form.height = hoehe
+		_spielform.position.y = hoehe * 0.5
+
+
 func aktiv(an: bool) -> void:
 	if schwimmt:
 		_schwimmende()
 	_aktiv = an
 	visible = an
 	collision_layer = 1 if an else 0
-	collision_mask = 1 if an else 0
+	collision_mask = FUSS_MASKE if an else 0
 	set_physics_process(an)
 	velocity = Vector3.ZERO
 
@@ -421,8 +434,8 @@ func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
 	neu.spiele("Idle")
 	var form := _spielform.shape as CapsuleShape3D
 	form.radius = 0.26 if nr == 10 else 0.35
-	form.height = hoehe
-	_spielform.position.y = hoehe * 0.5
+	_standhoehe = hoehe
+	deckungshaltung(false)
 	augenhoehe = hoehe * 0.85 if nr == 10 else 1.50
 	kamera.hoehe = augenhoehe
 	# Nur instanzlokale Stoffe ändern. Passanten teilen sich dieselbe Modellressource.

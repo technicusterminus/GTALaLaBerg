@@ -1,12 +1,12 @@
 class_name Polizist
 extends CharacterBody3D
 ## Ein Beamter zu Fuss: ab drei Sternen steigen zwei aus einer Streife, die in der Naehe
-## des Gesuchten steht, und laufen auf ihn zu. Wer erreicht wird, ist festgenommen. Mit dem
-## Wagen davonfahren geht (sie laufen nur 5,5 m/s), Paintball-Treffer werfen sie kurz aus
-## dem Tritt. Nach einer halben Minute geben sie auf.
+## des Gesuchten steht, und laufen auf ihn zu. Zu Fuß müssen sie kurz ungestört
+## zugreifen können. Treffer unterbrechen den Griff. Nach einer halben Minute geben sie auf.
 
 const TEMPO := 5.5
 const KONTAKT_M := 1.7
+const GRIFF_DAUER := 0.65
 const LEBENSDAUER := 30.0
 const UNIFORM := Color(0.10, 0.18, 0.42)
 
@@ -16,10 +16,12 @@ var kontakte := 0
 var _figur: Figur
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _stolpert_bis := 0.0
+var _griff := 0.0
 var _bis := 0.0
 
 
 func _ready() -> void:
+	collision_mask |= Verkehr.PARK_EBENE
 	add_to_group("verletzbar")
 	add_to_group("fusspolizei")
 	_bis = _jetzt() + LEBENSDAUER
@@ -63,6 +65,7 @@ func verletze(schaden:float,richtung:Vector3,art:Schaden.Art) -> void:
 	if art==Schaden.Art.BESCHUSS:
 		Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
 	leben=maxf(0,leben-schaden)
+	_griff=0.0
 	_stolpert_bis=_jetzt()+0.68
 	if leben>0: return
 	remove_from_group("fusspolizei")
@@ -126,6 +129,30 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-richtung.x, -richtung.z), minf(10.0 * delta, 1.0))
 	if _figur != null:
 		_figur.spiele("Run" if richtung != Vector3.ZERO else "HitRecieve")
-	if flach.length() < KONTAKT_M and absf(weg.y) < 2.5 and not strauchelt:
-		kontakte += 1
-		polizei.kontakt()
+	# Zuvor löste schon die erste Berührung in 1,70 m Entfernung die Festnahme
+	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
+	var abstand := ziel - global_position
+	var zu_fuss := polizei.fokus is Spieler
+	if strauchelt or polizei.pausiert or polizei.sterne < 3 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \
+			or abstand.x * abstand.x + abstand.z * abstand.z >= KONTAKT_M * KONTAKT_M:
+		_griff = 0.0
+		return
+	if zu_fuss:
+		if not freier_zugriff(polizei.fokus as Spieler, self):
+			_griff = 0.0
+			return
+		_griff += delta
+		if _griff < GRIFF_DAUER:
+			return
+	_griff = 0.0
+	kontakte += 1
+	polizei.kontakt()
+
+
+## Ein Hindernis unterbricht einen Griff ebenso wie einen Faustschlag.
+static func freier_zugriff(spieler: Spieler, ziel: PhysicsBody3D) -> bool:
+	var auge := spieler.global_position + Vector3.UP * spieler.augenhoehe
+	var brust := ziel.global_position + Vector3.UP * 1.12
+	var strahl := PhysicsRayQueryParameters3D.create(auge, brust, 1 | Verkehr.PARK_EBENE,
+			[spieler.get_rid(), ziel.get_rid()])
+	return spieler.get_world_3d().direct_space_state.intersect_ray(strahl).is_empty()

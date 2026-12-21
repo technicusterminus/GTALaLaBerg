@@ -5,7 +5,11 @@ extends CanvasLayer
 
 var ziel: Node3D
 var tempo_ms := 0.0
-var hinweis := ""
+# Sowohl die Textzeile als auch die Tastenbilder des Gamepads lesen diese
+# Eigenschaft. Beim Absetzen erscheint der aktuelle Hinweis unmittelbar wieder.
+var hinweis := "":
+	get:
+		return "" if zoom else hinweis
 var status := ""
 var leben := 100
 var geld := 0
@@ -279,7 +283,7 @@ func _process(delta: float) -> void:
 	_l_laden.text = laden_text
 	_l_bude.text = bude_text
 	_l_drehbuch.text = drehbuch_text
-	_l_rueck.modulate.a = clampf(_rueck_bis - Time.get_ticks_msec() / 1000.0, 0.0, 1.0)
+	_l_rueck.modulate.a = 0.0 if zoom else clampf(_rueck_bis - Time.get_ticks_msec() / 1000.0, 0.0, 1.0)
 	_takt -= delta
 	if _takt <= 0.0 and ziel != null:
 		_takt = 0.5

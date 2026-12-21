@@ -23,7 +23,9 @@ func _backe() -> void:
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ordner)) != OK:
 		quit(1)
 		return
-	var stadt := Stadt.new()
+	# Erst nach dem Laden der Autoloads auflösen. Die Stadt verwendet über
+	# die Verkehrsmodelle das Spieler-Konto auch beim vorbereitenden Backen.
+	var stadt = load("res://scripts/stadt.gd").new()
 	root.add_child(stadt)
 	stadt.baeume_als_modell = true
 	stadt.brunnen_als_modell = true
@@ -38,7 +40,7 @@ func _backe() -> void:
 		var d: Dictionary = stadt._fertig.pop_back()
 		var netz := Node3D.new()
 		netz.name = e.id
-		var auftraege := await stadt._baue_stadtnetz(netz,d,k,false)
+		var auftraege: Array = await stadt._baue_stadtnetz(netz,d,k,false)
 		for teil in netz.get_children():
 			teil.owner = netz
 		var szene := PackedScene.new()

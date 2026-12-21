@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Rückführung, Flugplatz und Lechufer geprüft | Keine Dateien reserviert | 21.12.2026 |
+| Codex | Folgearbeiten an Karte und Waffenrad | Godot/scripts/{karte,waffenrad,waffe}.gd, Godot/pruefung/{kartenziele,radanzeige}.gd, welt_rauchtest.gd, Dokumentation | 21.12.2026 |
 | Claude | 4 Fahren | `auto.gd`, `fahrtechnik.gd`, `kamera.gd`, `kamerafuehrung.gd`, neu `fahrgefuehl.gd`, `reifenspur.gd`, `pruefung/fahren.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
@@ -636,3 +636,53 @@ Der Schub folgt einem vereinfachten Flugmodell. Hindernisse neben der Piste sind
 Vorher 41,46, nachher 42,54 Bilder/s. Die Streuung ist größer als die Differenz. Das 60-FPS-Ziel ist offen. Der Windows-Ordner enthält die geprüften Skripte und ein separates Startskript für Geratshof. Die ZIP-Datei mit 4.376 Einträgen wurde vollständig rückgelesen.
 
 Rauchtest über `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` erfolgreich. 121 Prüfungen, darunter neun neue für Flug und Lech, exit=0, ok=true, keine ERROR-Zeile. Der einzelne Endwert betrug 38 FPS.
+
+## Fuchstal, weitere Lechufer und drei Spielfehler
+
+Ist vor dem Eingriff auf f4d2c5f. fuchstal.gd lädt innerhalb 990 m Kacheln mit einem 51 × 51 Netz, Abriss über 1.120 m. Der Feldshader verwendet eine einzige Richtung mit einer ab 170 m unsichtbaren Furche. Die Ufermaske färbt das Flachwasser, lechsaum.gd ergänzt nur die Karolinenbrücke. verkehr.gd stellt Parkhüllen erst in Kameranähe auf Ebene 16. nahkampf.gd sucht in der Gruppe verletzbar und ruft verletze auf. Im HUD wird der Hinweis unabhängig vom Visier gesetzt. Die gemeldeten Ausfälle sind im Spiel zu prüfen. Vorbild sind unterscheidbare landwirtschaftliche Flächen bis zum Horizont, natürliche Ufer, als Deckung nutzbare Fahrzeuge und freie Sicht durch die Optik.
+
+Abnahme vor Änderungen
+1. Gleiche feste Kameraorte und Vergleichsbilder am Flugplatz, in der Feldflur und am Stadtrand.
+2. Mindestens sechs unterscheidbare Feldtypen und vier Bearbeitungsrichtungen. An Kachelgrenzen zusammengehörige Schläge behalten die Richtung.
+3. Bewirtschaftungsspuren bis mindestens 300 m, keine Furchen auf der Piste, auf Straßen oder Wohngebieten.
+4. Über 1.120 m zusätzliche sichtbare Landschaft ohne neue Fernkollisionen. Direkte Rückkehr zum Flugplatz und alle drei Flugübungen weiterhin spielbar.
+5. Mindestens vier weitere Uferabschnitte außerhalb des Brückenumfelds. Keine Schilfinseln in Flussmitte und keine neue Sperre am Schwimmausstieg.
+6. Beide Uferausstiege und Gehen nach dem Schwimmen bestehen weiterhin, Aufnahmen bei Tag, Abend, Nacht und Regen.
+7. Alle belegten Parkplätze haben eine passende physische Hülle. Figur und Deckung erkennen sie, Übernahme entfernt die Hülle. Parkhöhen bleiben auf dem Boden.
+8. Mindestens ein echter Nahkampftreffer mindert das Leben eines aktiven Polizisten, außerhalb der Reichweite bleibt das Leben unverändert.
+9. Nahe am Fahrzeug ist der Einstiegshinweis im Fernrohr ausgeblendet und nach dem Absetzen wieder da.
+10. Verdeckter Rauchtest ohne ERROR, Bilder und FPS alt/neu/alt/neu dokumentieren, keine fremden Dateien übernehmen.
+11. Den gemeldeten Weg an der Böschung bei (-370,1880) mit exakt demselben Kameraort nachprüfen. Schmale Uferpfade ohne überbreite doppelte Bürgersteige und ohne vorstehende Fragmente, Kollision an der sichtbaren Oberfläche.
+### Prüfstand am 21.12.2026
+
+- Vergleich zu 1–4 mit `pruefung/landschaft.gd` an Piste, Dorf, Feldern, Nordrand und Wald. Die erste Runde zeigte den Kartenabriss am Horizont, vorzeitig verschwindende Furchen, einheitliche Dächer, wenig Schatten und fehlende Feldränder. Zweite Runde mit 176 Fernkacheln und 49.624 Kronen an den ursprünglichen Waldpunkten, außerhalb des Rasters eine rein optische Kulisse. An allen fünf Kameras keine doppelte oder fehlende Fläche im Wechsel. 624 Schläge, 207 Richtungen, 10 Kulturen. Shaderstaffelung nach Pixelgröße, die Graspiste ist ausgespart. 3.273 Obstbäume, 15.928 Heckengruppen und 446 Strohrollen. Eigene Fruchtfolge und Hofgestaltung, keine Erhebung aktueller Anpflanzungen.
+- Freiflug, Absprung, Schirmsteuerung, sichere Landung, Rückkehr zur Bahn und alle drei Übungen bestanden. Landung 788, weitere Kurse 955 und 884 Punkte. Die Kameraaufnahmen laufen mit festem Zeitschritt und sind keine Leistungsmessung.
+- Zu 5 und 6 entstanden 6.961 m Ufersaum in 13 Sektoren mit 26.254 Steinen, 6.503 Seggen, 3.220 Röhrichtgruppen und 824 Weiden. Ufer mit geschütztem Abstand zu Bauwerken und Wegen. Tag, Abend, Nacht und Regen aus der Nähe und Ferne am Nordbogen, Waldsaum, Kieshang und über den Feldern. `pruefung/schwimmen.gd` meldete 2 von 2 Ausstiegen, Gehen an Land, Brustschwimmen 2,02 m/s und Kraulen 3,20 m/s.
+- Zu 7 prüfte `pruefung/parktest.gd` zuvor 106 von 1.303 physischen Hüllen, anschließend 1.303 von 1.303 mit passender Lage. Beim Anlaufen 0,347 m Abstand zur Karosserie, in Deckung 0,414 m. Die Trefferfläche wechselt 1,80 → 1,17 → 1,80 m. Beim Übernehmen 1.302 verbleibende Hüllen und gelöste Deckung. Die Hüllen vereinfachen die Karosserie pro Modell zu einem Quader.
+- Zu 8 und 9 meldete `pruefung/alltagstest.gd` vorher drei Fehler, anschließend null. Ein Schlag in Reichweite senkt das Leben von 100 auf 87, auf 8 m bleibt es bei 100. Weder Schlag noch Festnahme reichen durch das Hindernis. Ungestörter Zugriff führt weiterhin zur Festnahme. Mit Maus und Pad verschwindet der Einstiegshinweis beim Zoomen und erscheint nach dem Absetzen wieder. `pruefung/kampf.gd` bestand alle 41 Einzelproben.
+- Zu 11 am Kieshang lagen die 2 m breiten Wege bis zu 33 cm unter der Wiese. Der Import hatte zu beiden Seiten jeweils 1,80 m Gehweg samt Bordstein ergänzt. Runde 1 beseitigte die Gehwegplatten, zeigte aber dreieckige Einkerbungen im Asphalt. Runde 2 vereinigte die Flächen, rundete die Knicke und schloss zwölf kleine Löcher im Ausschnitt. Runde 3 korrigierte die Profilpunkte am Nordufer und behielt die gemeinsame Kante am Sektorwechsel. Zwei weitere Bildkontrollen zeigten 16 verschnittene Pflasterdreiecke an der Insel, eine Überschneidung mit der Bucht und zwei jeweils 15 cm tiefe Geländenähte. Pflaster in den Wiesengrund integriert, die beiden Kanten in Bild und Kollision auf dieselbe Höhe gezogen. Die Bucht erfordert eine Abweichung vom Import um maximal 5,55 m Richtung Land, der kleinste Abstand zum Wasser beträgt 0,91 m.
+- Im Stand mit 30 aktualisierten Bodenpaketen liegen 3.966 neue Belagsdreiecke in sieben Sektoren. Die 3.729 Dreiecke mit mindestens 0,02 m² Grundfläche wurden im Spiel jeweils am Schwerpunkt geprüft. Null Abweichungen über 1,5 cm, größter gemessener Betrag 0,033 mm. Die 1.574 Proben im Sektor des gemeldeten Bildes sind darin enthalten. Boden und Fernansicht wurden auf verschiedenen Wegen geprüft. Beim sofortigen Kamerasprung fehlte auf dem ersten Inselfoto das Nachbarwasser, deshalb wartet die Prüfkamera auf beide Ufer. Es gibt keine Garantie für lückenloses Nachladen bei Teleportation.
+- Offene Qualitätsgrenzen gegenüber GTA V bleiben grobe Uferkonturen, teils abrupte Wechsel der Baumkronen, ebene Feldtexturen im Tiefflug, wiederkehrende Flicken auf Wegen und die vereinfachten Autohüllen. Die sieben bearbeiteten Uferbereiche sind keine Vollabnahme aller 90 Stadtsektoren.
+
+### Prüfergebnis und Leistung
+
+Der verdeckte, stumme Rauchtest mit 250 Sekunden Frist bestand auf dem integrierten Stand mit 31e1f8d. 128 erfolgreiche Prüfzeilen, Exitcode 0, ok=true, keine ERROR-Zeile. Die sieben neuen Proben heißen `ferne_ohne_kollision`, `feldkarten`, `uferpfade_mit_boden`, `lechwald`, `polizei_nahkampf`, `parkhuellen` und `fernrohr_frei`. Die bisherigen Rotor-Warnungen beim Aufbau des Rettungshubschraubers bestehen fort.
+
+Die Leistungsabnahme zu 10 bleibt offen. Der Endwert im Rauchtest war 29 FPS bei weiterer Last. Die ersten drei Vorherläufe mit `--fpsmessung` hatten je zwölf Werte, die Mittelwerte von 29,7, 21,6 und 21,3 FPS sind durch zwischenzeitlich gestartete externe Grafiktests verfälscht. Auch mit zusätzlichem Leerlauf vor dem Start und fortlaufender Prozesskontrolle kam im vierten Versuch ein weiterer Lauf hinzu. Keine gültige Folge alt/neu/alt/neu, kein belastbarer Leistungsunterschied. Die Bilder mit festem Zeitschritt sind hiervon getrennt.
+
+Der Fotolauf beendete zunächst die Welt direkt im Render-Rückruf. Zwei Durchläufe endeten nach dem letzten Bild mit 0xc0000005. Beim sofortigen Entladen liefen noch Aufträge für Höfe und Straßenmöbel. Die Prüfkamera wartet nun nach der Messung auf die Umgebung und auf 48 ruhige Bilder. Nach spätestens 900 Bildern meldet sie offene Aufträge als Testfehler. Wiederholung im Windows-Spielordner mit 3.729 Proben, Fehler=0, Exitcode 0, kein ERROR.
+
+## Parallelauftrag Karte und Waffenrad
+
+Reserviert am 21.12.2026 nach dem Ufertest. Die Gamepad-Prüfung karte_ziel meldet an der Vollkarte eine ungültige Markierung. Das Waffenrad zeigt bislang keine Munition und lässt die Hinweise des HUD durchscheinen. Vorbild sind zuverlässig gesetzte Navigationsziele und eine beim Wechsel lesbare Munitionsreserve.
+
+Abnahme vor Änderungen
+1. Die vorhandene Prüfung karte_ziel bleibt unverändert und besteht.
+2. Positionen von Stadt und südlicher Erweiterung lassen sich in beide Richtungen mit weniger als einem Pixel Fehler umrechnen.
+3. Der Zeiger setzt mit dem Gamepad bis an alle vier Ecken und nach Größenänderung ein gültiges Ziel. X löscht es. Außerhalb darf ein Klick die Markierung nicht ändern.
+4. Eine Markierung per Maus stimmt am selben Bildpunkt mit dem Gamepad überein.
+5. Bei aktivem Waffenrad ist der aktuelle Munitionsstand der ausgewählten verfügbaren Waffe sichtbar.
+6. Waffenauswahl und Magazine verwenden dieselben Werte wie das Spiel, auch nach einem Wechsel.
+7. Keine fiktive Munition an gesperrten Waffen, keine störenden überlagerten Hinweise auf den Radsegmenten.
+8. Vorhandene Kampfprüfungen einschließlich Zeitlupe, Gamepad und Pause bleiben unverändert und bestehen.
+9. Verdeckter Rauchtest und Fotos nach dem Einbau. Keine Änderung der parallel bearbeiteten Fahrphysik.

@@ -390,6 +390,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex in [Vector2i(-4,1),Vector2i.ZERO]:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-3,-1):
 			flaechen = _werkstatthof(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-1,0):
@@ -757,6 +758,8 @@ func _schneide_flaechen(e: Dictionary, k: Vector2i, abschnitte: Array) -> Dictio
 static func bodenquelle(e: Dictionary) -> String:
 	var basis := "res://daten/sektoren/%s" % e.id
 	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
+	if preload("res://scripts/weganschluss.gd").daten.has(e.id):
+		zusatz += FileAccess.get_md5(preload("res://scripts/weganschluss.gd").PFAD)
 	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
 
 
@@ -976,6 +979,7 @@ func _baue_sektor(d: Dictionary) -> void:
 			return
 		Karolinenbruecke.new().baue(wurzel, e["karolinenbruecke"])
 		preload("res://scripts/lechsaum.gd").new().baue(wurzel)
+	preload("res://scripts/lechrand.gd").baue(wurzel, k)
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
