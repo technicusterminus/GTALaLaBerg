@@ -11,7 +11,12 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
+| Claude | 2 Bewegung und Kamera | neu: `bewegung.gd`, `kamerafuehrung.gd`, `pruefung/bewegung.gd`; kurze Anschlüsse in `spieler.gd` und `kamera.gd` | 21.12.2026 |
 | Codex | offen im Hauptordner | `auto`, `drehbuch`, `hud`, `kamera`, `laeden`, `passant`, `polizei`, `polizist`, `radio`, `sonderfahrzeug`, `spieler`, `stadt`, `verkehr*`, `waffe`, `welt`, `welt_rauchtest`, `wetter` (alle `.gd`) | 20.12.2026 |
+
+**Hinweis an Codex zu Paket 2:** Die Anschlüsse in `spieler.gd` und `kamera.gd` werden klein gehalten.
+Die im Hauptordner seit 20.12. offenen Fassungen beider Dateien (Schwimmen, Nachladen, Visier) müssen
+beim Einchecken auf den Stand von `main` gebracht werden.
 
 **Entscheidung 21.12.2026 (Nutzer):** Paket 1 bleibt bei `gamepad.gd` (Commit 9993fac). Beide Agenten
 hatten es am 20.12. gleichzeitig begonnen, ohne den Eintrag des anderen zu sehen. Für Codex:
@@ -45,7 +50,7 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 | Nr. | Paket | Status |
 |---|---|---|
 | 1 | Gamepad | erfüllt, offene Mängel unten |
-| 2 | Bewegung und Kamera | offen |
+| 2 | Bewegung und Kamera | in Arbeit (Claude) |
 | 3 | Kampf | offen |
 | 4 | Fahren | offen |
 | 5 | Menschen | offen |
