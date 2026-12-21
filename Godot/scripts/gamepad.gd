@@ -12,7 +12,6 @@ const Zeile := preload("res://scripts/tastenzeile.gd")
 const KUENSTLICH := 77              ## Geraetenummer der Ereignisse, die von hier kommen
 const TOTZONE := 0.18
 const ZIEL_WEIT := 45.0
-const SCHULTER := 0.55             ## so weit rueckt die Kamera beim Zielen nach rechts
 const ZIEL_KEGEL := 12.0            ## Grad neben der Bildmitte, in denen die Zielhilfe greift
 const AKTIONEN := ["links", "rechts", "vorwaerts", "rueckwaerts", "rennen", "springen", "handbremse", "feuer",
 	"einsteigen", "ansprechen", "radio", "cockpit", "karte", "menue"]
@@ -62,7 +61,6 @@ var _ziel: Node3D                   ## eingerastetes Ziel
 var _zielt := false
 var _voll_seit := 0.0
 var _rueckblick := false
-var _fov := 70.0
 var _stick_takt := 0.0
 var _schuesse := -1
 var _leben := -1.0
@@ -77,7 +75,6 @@ var _lt_sperre := false             ## nach Tod, Festnahme, Versetzen: erst LT l
 var _hinweis := Zeile.new()
 var _meldung := Zeile.new()
 var _punkt := Control.new()
-var _schulter := 0.0
 var _muster := RegEx.create_from_string("(^|   )([FEVMR])  (?=\\S)")
 
 
@@ -477,33 +474,13 @@ func _zielen(w: Node, delta: float) -> void:
 		_ziel_aus()
 	if _zielt:
 		s._zielt_bis = maxf(s._zielt_bis, Time.get_ticks_msec() / 1000.0 + 0.15)
-	# Ueber die Schulter: sonst steht die eigene Figur genau vor dem Ziel. Der ganze Arm rueckt,
-	# damit Bildmitte und Schusslinie eins bleiben; an einer Wand nur so weit, wie Platz ist.
-	var soll := 0.0
-	if _zielt:
-		var kopf: Vector3 = w.kamera.global_position
-		var q := PhysicsRayQueryParameters3D.create(kopf, kopf + w.kamera.rechts() * (SCHULTER + 0.35), 1, [s.get_rid()])
-		var t := s.get_world_3d().direct_space_state.intersect_ray(q)
-		soll = SCHULTER if t.is_empty() else maxf(kopf.distance_to(t["position"]) - 0.35, 0.0)
-	_schulter = lerpf(_schulter, soll, 1.0 - exp(-24.0 * delta))
-	if _schulter > 0.002 or soll > 0.0:
-		w.kamera._arm.position.x = _schulter
-	elif _schulter != 0.0:
-		_schulter = 0.0
-		w.kamera._arm.position.x = 0.0
+	# Schulterblick und Bildwinkel fuehrt kamerafuehrung.gd, fuer Pad und Maus gemeinsam.
 	# Hat das HUD ein eigenes Visier, zeichnet es selbst.
-	_punkt.visible = _zielt and not "_visier" in w.hud
+	var fuehrung := get_node_or_null("/root/Kamerafuehrung")
+	var im_anschlag: bool = _zielt or (fuehrung != null and fuehrung.zielt)
+	_punkt.visible = im_anschlag and not "_visier" in w.hud
 	if _punkt.visible:
 		_punkt.queue_redraw()
-	# Beim Zielen rueckt das Bild naeher; das Praezisionsgewehr hat sein eigenes Fernrohr.
-	var fernrohr: bool = String(Waffe.NAMEN[s.waffe.art]).begins_with("Präzision")
-	_fov = lerpf(_fov, 50.0 if _zielt and not fernrohr else 70.0, 1.0 - exp(-12.0 * delta))
-	if _fov < 69.7 and not fernrohr:
-		w.kamera._kamera.fov = _fov
-	elif _fov >= 69.7 and _fov < 70.0:
-		_fov = 70.0
-		if not fernrohr:
-			w.kamera._kamera.fov = 70.0
 
 
 ## Punkt in der Bildmitte; ein eingerastetes Ziel faerbt ihn.

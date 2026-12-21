@@ -11,12 +11,25 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 2 Bewegung und Kamera | neu: `bewegung.gd`, `kamerafuehrung.gd`, `pruefung/bewegung.gd`; kurze Anschlüsse in `spieler.gd` und `kamera.gd` | 21.12.2026 |
 | Codex | offen im Hauptordner | `auto`, `drehbuch`, `hud`, `kamera`, `laeden`, `passant`, `polizei`, `polizist`, `radio`, `sonderfahrzeug`, `spieler`, `stadt`, `verkehr*`, `waffe`, `welt`, `welt_rauchtest`, `wetter` (alle `.gd`) | 20.12.2026 |
 
-**Hinweis an Codex zu Paket 2:** Die Anschlüsse in `spieler.gd` und `kamera.gd` werden klein gehalten.
-Die im Hauptordner seit 20.12. offenen Fassungen beider Dateien (Schwimmen, Nachladen, Visier) müssen
-beim Einchecken auf den Stand von `main` gebracht werden.
+**Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
+diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
+
+```gdscript
+var _gang := preload("res://scripts/gangart.gd").new()            # bei den Feldern
+_gang.richte_ein(self)                                             # erste Zeile in _ready
+velocity = _gang.beschleunige(velocity, richtung * tempo, delta, is_on_floor(), GEHEN * faktor)
+	# ersetzt die beiden move_toward-Zeilen fuer velocity.x/z
+else:                                                              # statt elif richtung...: lerp_angle
+	_gang.drehe(_koerper, velocity, richtung, delta)
+# _animiere: nach _schritte(lauf) nur noch
+var vor := Vector3(-sin(_koerper.rotation.y), 0, -cos(_koerper.rotation.y))
+_gang.animiere(_figur, is_on_floor(), velocity, vor, _zielt(), augenhoehe / 1.5, get_physics_process_delta_time())
+```
+
+Schulterblick und Bildwinkel beim Zielen schreibt nur noch das Autoload `Kamerafuehrung` (Pad und rechte
+Maustaste); `gamepad.gd` setzt dafür nur `_zielt`. Ein eigenes Fernrohr bleibt unangetastet.
 
 **Entscheidung 21.12.2026 (Nutzer):** Paket 1 bleibt bei `gamepad.gd` (Commit 9993fac). Beide Agenten
 hatten es am 20.12. gleichzeitig begonnen, ohne den Eintrag des anderen zu sehen. Für Codex:
@@ -50,7 +63,7 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 | Nr. | Paket | Status |
 |---|---|---|
 | 1 | Gamepad | erfüllt, offene Mängel unten |
-| 2 | Bewegung und Kamera | in Arbeit (Claude) |
+| 2 | Bewegung und Kamera | erfüllt, offene Mängel unten |
 | 3 | Kampf | offen |
 | 4 | Fahren | offen |
 | 5 | Menschen | offen |
@@ -107,14 +120,53 @@ Präzisionsgewehrs mit LT (braucht den Mausfang, den der Test absichtlich nicht 
 **Offene Mängel gegenüber GTA V.**
 
 - Kein Waffenrad: LB und Steuerkreuz links schalten nur der Reihe nach (Paket 3).
-- Die Kamera steckt in Baumkronen, Zweige verdecken das Bild (Paket 2).
-- Mit der Maus gibt es kein Zielen, Schulterblick und Zoom nur mit dem Pad (Paket 2).
 - Belegung nicht frei wählbar.
 - Die Prüfungen gehören in den Rauchtest; `welt_rauchtest.gd` ist zurzeit bei Codex offen.
 - Ladebild: „A zum Loslegen“ ist Text, kein gezeichnetes Symbol.
 - Kein echtes Pad zur Hand: Wie es sich anfühlt, muss ein Mensch prüfen.
 - Fadenkreuz: `gamepad.gd` zeichnet nur, solange `hud.gd` kein `_visier` hat (Codex baut eines).
 - Bilder nur am Klinikum, bei Tag sowie bei Nacht mit Regen; ein Abendbild fehlt.
+
+## 2 Bewegung und Kamera
+
+Dateien: `scripts/gangart.gd` (Gewicht, Drehen, Schrittclips, Sprungpose, Bodenhaftung),
+`scripts/kamerafuehrung.gd` (Autoload: Federarm weich, Baumkronen, Ausblenden der Figur, Zielen mit Maus
+und Pad, Sprintweite, Flussbett-Auftrag), `scripts/flussbett.gd` (Grund unter dem Wasser, im Arbeitsfaden
+gerechnet), Prüfung `pruefung/bewegung.gd`, Eichung `pruefung/schrittmass.gd`.
+
+Kriterien vor dem Code festgelegt, Nachweis mit `pruefung/bewegung.gd` (verdeckt, Maus nie gefangen).
+Vorher = Stand 540cc46.
+
+| Nr | Kriterium | vorher | nachher |
+|---|---|---|---|
+| 2.1 | Anfahren: 90 % Gehtempo nach 0,2–0,45 s, Sprint nach 0,5–0,95 s | 0,10 / 0,17 s | 0,32 / 0,68 s |
+| 2.2 | Anhalten aus dem Sprint in 0,3–0,75 s | 0,15 s | 0,38 s |
+| 2.3 | Kehrtwende im Sprint: 50 % Gegentempo nach 0,3–0,8 s, Körper höchstens 25° je Bild | 0,25 s, 36° | 0,70 s, 12° |
+| 2.4 | Schritt passt zum Boden: Abspieltempo × Eigentempo des Clips = Tempo ±15 % (langsam, Lauf, Sprint) | Gehclip bei 4,5 m/s, Jogclip im Sprint (gerechnet 0,30 / 0,33 / 0,62) | 1,00 / 1,00 / 1,00, Clips Walk / Run / Sprint |
+| 2.5 | In der Luft Sprungpose statt eingefrorenem Schritt | Walk | Jump_Start, Jump |
+| 2.6 | Steile Gasse (19 %) und Hangtreppe auf und ab: ≥98 % der Bilder am Boden, kein Sturzschaden | Treppe ab 92 % | alle 100 % |
+| 2.7 | Kamera fährt nach einem Hindernis weich aus, höchstens 8 m/s | 4,36 m in einem Bild | 6,0 m/s |
+| 2.8 | Unter einem Baum in keiner von 8 Blickrichtungen Laub über dem Bild | 4 von 8 | 0 von 8 |
+| 2.9 | Rechte Maustaste: Anschlag, Schulter 0,55 m, Bildwinkel 50°; danach zurück | nichts | erfüllt |
+| 2.10 | Im Sprint weitet sich das Bild auf 73–78°, danach wieder 70° | 70° | 74,6° / 70° |
+| 2.11 | Unter dem Wasser liegt ein Grund (kein leerer Hintergrund in den Blicken unter der Oberfläche) | leer | 8 Flussbetten, 0 leere Blicke |
+| 2.12 | Bildrate nicht schlechter, alt/neu/alt/neu | – | Median neu 55 / 55,5, alt 56 / 55 |
+
+Gamepad-Prüfung danach weiter fehler=0, Rauchtest ok=true ohne ERROR. Vorher-Nachher-Bilder in der
+Sitzung; die Kamera stand vorher in der Treppe im Kopf der Figur.
+
+Eigentempo der Clips (Fuß am Boden, `schrittmass.gd`): Walk 1,07 m/s, Jog 5,3 m/s, Sprint etwa 6,2 m/s
+(streut stark, die direkte Gleitmessung im Sprint ist zu ungenau).
+
+### Offene Mängel Paket 2
+
+- Ducken und Schleichen fehlen (Clips Crouch_Fwd/Crouch_Idle sind da); Überklettern fehlt ganz (kein Clip).
+- Unter Wasser keine Eintrübung; das Flussbett hat keine Kollision.
+- Mausempfindlichkeit im Anschlag nicht verringert (`kamera.gd`, Konstante).
+- Hängt das Laub bis auf Kopfhöhe, rückt die Kamera auf 1,3 m heran, statt das Laub auszublenden; das
+  bräuchte ein Ausblenden in `kronenlaub.gdshader` (Codex offen).
+- Kamera hebt sich bergab nicht von selbst; auf Treppen rückt sie nah heran und die Figur blendet aus.
+- Nicht in der Kopie mit Codex' offenem Stand geprüft (dort fehlen die Anschlüsse in `spieler.gd`).
 
 ## 2–9 Ausgangslage
 

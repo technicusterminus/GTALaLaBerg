@@ -18,6 +18,7 @@ var kamera: Kamera
 var augenhoehe := 1.50
 var _spielform := CollisionShape3D.new()
 var waffe := Waffe.new()
+var _gang := preload("res://scripts/gangart.gd").new()   ## Gewicht, Schrittclips, Sprungpose (gangart.gd)
 var gesperrt := false   ## im Film: keine Eingabe
 var leben := 100.0
 var krankenhausbesuche := 0
@@ -41,6 +42,7 @@ func kann_interagieren() -> bool:
 
 func _ready() -> void:
 	add_to_group("verletzbar")
+	_gang.richte_ein(self)
 	var kapsel := _spielform
 	var form := CapsuleShape3D.new()
 	form.height = 1.8
@@ -214,8 +216,7 @@ func _physics_process(delta: float) -> void:
 	if kamera != null:
 		richtung = kamera.rechts() * eingabe.x - kamera.vorwaerts() * eingabe.y
 	var tempo := (RENNEN if Input.is_action_pressed("rennen") else GEHEN) * faktor
-	velocity.x = move_toward(velocity.x, richtung.x * tempo, 40.0 * delta)
-	velocity.z = move_toward(velocity.z, richtung.z * tempo, 40.0 * delta)
+	velocity = _gang.beschleunige(velocity, richtung * tempo, delta, is_on_floor(), GEHEN * faktor)
 	var war_am_boden := is_on_floor()
 	if war_am_boden:
 		if Input.is_action_just_pressed("springen") and not gesperrt:
@@ -231,9 +232,8 @@ func _physics_process(delta: float) -> void:
 	if _zielt() and kamera != null:
 		var v := kamera.vorwaerts()
 		_koerper.rotation.y = lerp_angle(_koerper.rotation.y, atan2(-v.x, -v.z), minf(16.0 * delta, 1.0))
-	elif richtung.length_squared() > 0.01:
-		var ziel := atan2(-richtung.x, -richtung.z)
-		_koerper.rotation.y = lerp_angle(_koerper.rotation.y, ziel, minf(12.0 * delta, 1.0))
+	else:
+		_gang.drehe(_koerper, velocity, richtung, delta)
 	# Ausdauer waechst vom Laufen am Boden.
 	var lauf := Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and lauf > 1.5:
@@ -258,21 +258,8 @@ func _schritte(lauf: float) -> void:
 
 func _animiere(lauf: float) -> void:
 	_schritte(lauf)
-	if _figur == null or not is_on_floor():
-		return
-	var zielt := _zielt()
-	_figur.ziele_im_gehen(zielt and lauf >= 0.4)
-	# Rueckwaerts gehen (im Anschlag): der Gehclip laeuft rueckwaerts.
 	var vor := Vector3(-sin(_koerper.rotation.y), 0, -cos(_koerper.rotation.y))
-	var rueck := zielt and Vector3(velocity.x, 0, velocity.z).dot(vor) < -0.35 * lauf
-	if zielt and lauf < 0.4:
-		_figur.spiele("Zielen")
-	elif lauf < 0.4:
-		_figur.spiele("Idle")
-	elif lauf < 6.0:
-		_figur.spiele("Walk", clampf(lauf / GEHEN, 0.5, 1.4) * (-1.0 if rueck else 1.0))
-	else:
-		_figur.spiele("Run", clampf(lauf / RENNEN, 0.7, 1.3) * (-1.0 if rueck else 1.0))
+	_gang.animiere(_figur, is_on_floor(), velocity, vor, _zielt(), augenhoehe / 1.5, get_physics_process_delta_time())
 
 
 func _zielt() -> bool:
