@@ -20,7 +20,7 @@ WURZEL = Path(__file__).resolve().parents[2]
 ORTE = WURZEL / "Content" / "SourceData" / "Orte" / "orte.json"
 AUS_JSON = WURZEL / "Content" / "SourceData" / "Story" / "drehbuch.json"
 AUS_MD = WURZEL / "Docs" / "Drehbuch.md"
-LAEDEN = {"Lackiererei", "Paintball-Laden"}
+LAEDEN = {"Lackiererei", "Waffenladen"}
 SPEZIAL_ORTE = {"auto", "spieler"}
 AKTE = {0: "Prolog", 1: "Akt I – Gelb: Die Pünktlichen", 2: "Akt II – Blau: Die Schnellen",
         3: "Akt III – Grün: Die Stillen", 4: "Akt IV – Weiß: Die Sieger", 5: "Finale und Abspann"}

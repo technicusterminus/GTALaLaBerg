@@ -55,7 +55,44 @@ var _l_drehbuch := Label.new()
 var _rueck_bis := 0.0
 
 
+var zoom := false
+var _visier := Control.new()
+var _trefferzeit := 0.0
+
+
+func trefferzeichen() -> void:
+	_trefferzeit = 0.19
+	_visier.queue_redraw()
+
+
+func _zeichne_visier() -> void:
+	if zoom:
+		var groesse := get_viewport().get_visible_rect().size
+		var r := groesse.y*0.43
+		var dicke := groesse.length()
+		_visier.draw_arc(Vector2.ZERO,r+dicke/2,0,TAU,160,Color(0,0,0,0.98),dicke,true)
+		_visier.draw_arc(Vector2.ZERO,r,0,TAU,128,Color.BLACK,8,true)
+		for j in 4:
+			var d := Vector2.RIGHT.rotated(j*PI/2)
+			_visier.draw_line(d*3,d*r,Color.BLACK,1.5,true)
+			_visier.draw_line(d*r*0.61,d*r,Color.BLACK,5,true)
+			for k in range(1,6): _visier.draw_circle(d*k*r*0.09,2,Color.BLACK)
+		_visier.draw_circle(Vector2.ZERO,2,Color.RED)
+		if _trefferzeit<=0: return
+	var getroffen := _trefferzeit > 0.0
+	for i in 4:
+		var r := Vector2.RIGHT.rotated(i*PI*0.5 + (PI*0.25 if getroffen else 0.0))
+		_visier.draw_line(r*4, r*13, Color(0,0,0,0.82),4.0,true)
+		_visier.draw_line(r*5, r*12, Color("#ff8054") if getroffen else Color.WHITE,2.0,true)
+	_visier.draw_circle(Vector2.ZERO,2.3,Color.BLACK)
+	_visier.draw_circle(Vector2.ZERO,1.3,Color.WHITE)
+
+
 func _ready() -> void:
+	_visier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_visier)
+	_visier.position = get_viewport().get_visible_rect().size * 0.5
+	_visier.draw.connect(_zeichne_visier)
 	add_to_group("hud")
 	_lade_orte()
 	_baue_leiste()
@@ -222,6 +259,16 @@ func _aktualisiere_tafeln() -> void:
 
 
 func _process(delta: float) -> void:
+	_visier.position = get_viewport().get_visible_rect().size * 0.5
+	var neu:bool = ziel is Spieler and ziel.kann_interagieren() and not ziel.schwimmt and ziel.waffe.art==Waffe.Art.PRAEZISION and Kamerafuehrung.zielt
+	if zoom!=neu:
+		zoom=neu
+		_visier.queue_redraw()
+	_visier.visible = ziel is Spieler and not ziel.schwimmt and ziel.kann_interagieren() and laden_text.is_empty()
+	if _trefferzeit > 0.0:
+		_trefferzeit -= delta
+		if _trefferzeit <= 0.0:
+			_visier.queue_redraw()
 	_aktualisiere_tafeln()
 	_l_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	_tacho.queue_redraw()
@@ -249,7 +296,7 @@ func _process(delta: float) -> void:
 func _fahndungstext() -> String:
 	if sterne == 0:
 		return ""
-	var text := "★".repeat(sterne) + "☆".repeat(5 - sterne)
+	var text := "★".repeat(sterne) + "☆".repeat(5 - sterne) + "  " + str(["","Streife","Verfolgung","Sperren","Verstärkung","Großeinsatz"][sterne])
 	if festnahme_anteil > 0.05:
 		text += "\nFestnahme  %d %%" % roundi(festnahme_anteil * 100.0)
 	elif gesehen:

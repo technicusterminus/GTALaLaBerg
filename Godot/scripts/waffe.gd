@@ -1,35 +1,17 @@
 class_name Waffe
 extends Node3D
-## Der Paintball-Marker: ein einfaches Ansichtsmodell am Koerper der Figur und
-## das Abfeuern der Farbkugeln. Keine Munition, die zur Neige geht; die
-## Feuerrate begrenzt, wie schnell hintereinander geschossen wird.
+enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER }
 
-enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER }
-
-const NAMEN := ["Paintball-Pistole", "Paintball-MP", "Paintball-Schrotflinte", "Paintball-Werfer"]
-
-## Die kraeftigen Farben eines Paintballs, je Kugel zufaellig.
-const KUGELFARBEN := [
-	Color(0.92, 0.05, 0.35), Color(0.95, 0.75, 0.05), Color(0.10, 0.70, 0.25),
-	Color(0.10, 0.45, 0.90), Color(0.95, 0.35, 0.05), Color(0.70, 0.10, 0.85),
-]
-
-## Eine Kennzahl je Waffenart, so bleibt die Feuerlogik fuer alle vier gleich.
-## feuerrate: Sekunden zwischen zwei Schuessen; tempo: m/s; streuung: Grad;
-## kleck: halbe Kantenlaenge in Metern; muendung: Abstand vor der Wurzel.
+const NAMEN := ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver"]
 const KENNZAHLEN := [
-	{"feuerrate": 0.28, "tempo": 32.0, "g": 0.55, "kugeln": 1, "streuung": 0.6,
-			"radius": 0.014, "kleck": [0.09, 0.15], "muendung": 0.35},
-	{"feuerrate": 0.09, "tempo": 36.0, "g": 0.55, "kugeln": 1, "streuung": 2.2,
-			"radius": 0.012, "kleck": [0.07, 0.12], "muendung": 0.5},
-	{"feuerrate": 0.75, "tempo": 24.0, "g": 0.60, "kugeln": 7, "streuung": 8.5,
-			"radius": 0.009, "kleck": [0.05, 0.09], "muendung": 0.55},
-	{"feuerrate": 1.40, "tempo": 15.0, "g": 0.35, "kugeln": 1, "streuung": 0.0,
-			"radius": 0.06, "kleck": [0.42, 0.58], "muendung": 0.5},
+	{"feuerrate":0.28,"kugeln":1,"streuung":0.0,"muendung":0.35},
+	{"feuerrate":0.09,"kugeln":1,"streuung":2.2,"muendung":0.5},
+	{"feuerrate":0.75,"kugeln":7,"streuung":8.5,"muendung":0.55},
+	{"feuerrate":1.4,"kugeln":1,"streuung":0.0,"muendung":0.5},
+	{"feuerrate":1.15,"kugeln":1,"streuung":0.0,"muendung":0.96},
+	{"feuerrate":0.15,"kugeln":1,"streuung":0.95,"muendung":0.71},
+	{"feuerrate":0.54,"kugeln":1,"streuung":0.0,"muendung":0.38}
 ]
-
-## Die Modelle (Quaternius, CC0) liegen mit dem Lauf entlang X; laenge ist die Soll-Laenge in
-## Metern, drehung dreht den Lauf nach -Z (-90 Grad: Muendung bei +X, +90: bei -X).
 const MODELLE := {
 	Art.PISTOLE: {"datei": "Pistol", "laenge": 0.26, "drehung": -90.0},
 	Art.MASCHINE: {"datei": "Smg", "laenge": 0.50, "drehung": -90.0},
@@ -39,6 +21,7 @@ const MODELLE := {
 
 
 const SCHUSSKLANG := {
+	Art.PRAEZISION:"SFX_Schuss_Schrot",Art.KARABINER:"SFX_Schuss_Maschine",Art.REVOLVER:"SFX_Schuss_Pistole",
 	Art.PISTOLE: "SFX_Schuss_Pistole", Art.MASCHINE: "SFX_Schuss_Maschine",
 	Art.SCHROTFLINTE: "SFX_Schuss_Schrot", Art.RAKETENWERFER: "SFX_Schuss_Rakete",
 }
@@ -57,12 +40,17 @@ func _ready() -> void:
 
 
 func art_name() -> String:
-	return NAMEN[art]
+	return NAMEN[art]+"  "+("Lädt …" if ladeende>0 else "%d/%d"%[magazin[art],kapazitaet()])
 
+func kapazitaet() -> int:
+	if art==1 and Konto.hat_waffe(1): return 45
+	if art==2 and Konto.hat_waffe(2): return 9
+	return KAPAZITAET[art]
 
 func setze_art(neu: int) -> void:
-	if art == neu:
+	if neu < 0 or neu >= NAMEN.size() or art == neu:
 		return
+	ladeende=0.0
 	art = neu as Art
 	_baue_modell()
 
@@ -74,6 +62,11 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 	var jetzt := Time.get_ticks_msec() / 1000.0
 	if jetzt - _letzter_schuss < k["feuerrate"]:
 		return false
+	if ladeende>0: return false
+	if magazin[art]<=0:
+		nachladen()
+		return false
+	magazin[art]-=1
 	_letzter_schuss = jetzt
 	Ton.einmal(get_tree(), SCHUSSKLANG[art], ort, -3.0, randf_range(0.96, 1.04))
 	_blitz(ort, richtung.normalized())
@@ -83,14 +76,17 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 		# Zielsicherheit halbiert die Streuung, wenn sie ausgebaut ist.
 		var streuung: float = k["streuung"] * (1.0 - 0.5 * Konto.anteil(Konto.Wert.ZIELSICHERHEIT))
 		var kegel := _kegel(richtung, deg_to_rad(streuung)) if streuung > 0.0 else richtung
-		var kugel := Farbkugel.new()
-		kugel.halter = halter
-		var kleck: Array = k["kleck"]
-		kugel.einrichten(KUGELFARBEN[randi() % KUGELFARBEN.size()], k["radius"],
-				kleck[0], kleck[1], k["g"])
-		get_tree().current_scene.add_child(kugel)
-		kugel.global_position = ort
-		kugel.abschiessen(kegel, k["tempo"])
+		if art==Art.RAKETENWERFER:
+			var rakete := preload("res://scripts/geschoss.gd").new()
+			rakete.halter=halter
+			rakete.wucht=175.0
+			rakete.wucht_radius=8.0
+			get_tree().current_scene.add_child(rakete)
+			rakete.global_position=ort
+			rakete.abschiessen(richtung,52.0)
+		else:
+			_direkt(ort,richtung if i==0 and art not in [Art.MASCHINE,Art.KARABINER] else kegel,halter)
+	if magazin[art]==0: nachladen()
 	schuesse += 1
 	return true
 
@@ -190,7 +186,7 @@ func _huelle(wurzel: Node3D) -> AABB:
 func _baue_modell() -> void:
 	for c in _modell.get_children():
 		c.queue_free()
-	if _lade_glb():
+	if MODELLE.has(art) and _lade_glb():
 		return
 	var metall := StandardMaterial3D.new()
 	metall.albedo_color = Color(0.09, 0.09, 0.10)
@@ -199,6 +195,23 @@ func _baue_modell() -> void:
 	var oliv := StandardMaterial3D.new()
 	oliv.albedo_color = Color(0.20, 0.22, 0.14)
 	match art:
+		Art.PRAEZISION, Art.KARABINER:
+			var lang := art==Art.PRAEZISION
+			_kasten(Vector3(0.064,0.088,0.44),Vector3(0,0,-0.21),metall)
+			_kasten(Vector3(0.055,0.115,0.28),Vector3(0,-0.04,0.15),oliv)
+			_kasten(Vector3(0.045,0.14,0.067),Vector3(0,-0.09,-0.04),metall)
+			_kasten(Vector3(0.058,0.14,0.095),Vector3(0,-0.078,-0.22),oliv)
+			_kasten(Vector3(0.075,0.074,0.26),Vector3(0,0,-0.45),oliv)
+			_rohr(0.016,0.48 if lang else 0.21,Vector3(0,0.013,-0.72 if lang else -0.60),metall)
+			_kasten(Vector3(0.032,0.045,0.16),Vector3(0,0.06,-0.15),metall)
+			if lang:
+				_rohr(0.033,0.31,Vector3(0,0.10,-0.14),metall)
+				_rohr(0.046,0.09,Vector3(0,0.10,-0.29),oliv)
+		Art.REVOLVER:
+			_rohr(0.049,0.083,Vector3(0,0,-0.077),metall)
+			_rohr(0.019,0.24,Vector3(0,0.028,-0.23),metall)
+			_kasten(Vector3(0.046,0.13,0.072),Vector3(0,-0.064,0.0),oliv)
+			_kasten(Vector3(0.032,0.021,0.20),Vector3(0,0.0,-0.212),metall)
 		Art.PISTOLE:
 			_kasten(Vector3(0.05, 0.07, 0.22), Vector3(0, 0, -0.08), metall)
 			_kasten(Vector3(0.04, 0.10, 0.05), Vector3(0, -0.08, 0.0), metall)
@@ -222,4 +235,71 @@ func _kasten(groesse: Vector3, ort: Vector3, material: Material) -> void:
 	m.position = ort
 	m.material_override = material
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_modell.add_child(m)
+
+const KAPAZITAET := [12,30,6,1,5,24,6]
+var magazin := [12,30,6,1,5,24,6]
+var ladeende := 0.0
+
+func nachladen() -> void:
+	if ladeende>0 or magazin[art]>=kapazitaet(): return
+	ladeende = Time.get_ticks_msec()*0.001+[1.1,1.55,1.9,2.4,2.2,1.8,1.7][art]
+	Schaden.rueckmeldung(get_tree(),"Nachladen …")
+
+func _process(_delta: float) -> void:
+	if ladeende>0 and Time.get_ticks_msec()*0.001>=ladeende:
+		magazin[art]=kapazitaet()
+		ladeende=0.0
+
+func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
+	var brust := halter.global_position+Vector3.UP*1.35
+	var q := PhysicsRayQueryParameters3D.create(brust,ort,17,[halter.get_rid()])
+	var raum := get_world_3d().direct_space_state
+	var hit := raum.intersect_ray(q)
+	if hit.is_empty():
+		q.from=ort
+		q.to=ort+dir*(520.0 if art==Art.PRAEZISION else 165.0)
+		hit=raum.intersect_ray(q)
+	if hit.is_empty(): return
+	var ziel: Node3D=hit.collider
+	if ziel.has_meta("parkplatz"):
+		var platz: Dictionary=ziel.get_meta("parkplatz")
+		if platz.frei:
+			ziel=platz.wagen
+		else:
+			ziel=ziel.get_parent().uebernehme_parker(platz,false)
+	get_tree().call_group("welt","zaehle_farbtreffer")
+	get_tree().call_group("revier","markiere",ziel,Color.ORANGE)
+	get_tree().call_group("schiessbude","treffer",ziel)
+	if ziel is Auto or ziel is Verkehrsauto:
+		if ziel is Verkehrsauto and ziel.polizei: Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
+		else: get_tree().call_group("polizei","schussmeldung",halter.global_position)
+	if (ziel is Auto or ziel is Verkehrsauto) and ziel.reifentreffer(hit.position,dir):
+		get_tree().call_group("hud","trefferzeichen")
+		return
+	if ziel is Passant:
+		Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
+	if ziel is Auto or ziel is Verkehrsauto or ziel is Sonderfahrzeug:
+		Einschuss.setze(ziel,hit.position,hit.normal)
+	elif not ziel is Passant:
+		Einschuss._funken(ziel,hit.position,hit.normal)
+	if ziel.has_method("verletze") and (not ziel.has_method("ist_ausgeschaltet") or not ziel.ist_ausgeschaltet()):
+		var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0][art]
+		if ziel is Auto or ziel is Verkehrsauto:
+			Auto.Technik.beschuss(ziel,hit.position,schaden,dir)
+		else:
+			ziel.verletze(schaden,dir,Schaden.Art.BESCHUSS)
+		get_tree().call_group("hud","trefferzeichen")
+		Konto.uebe(Konto.Wert.ZIELSICHERHEIT,1.0)
+
+func _rohr(radius:float,laenge:float,ort:Vector3,mat:Material) -> void:
+	var m := MeshInstance3D.new()
+	var z := CylinderMesh.new()
+	z.top_radius=radius
+	z.bottom_radius=radius
+	z.height=laenge
+	z.material=mat
+	m.mesh=z
+	m.rotation.x=PI*0.5
+	m.position=ort
 	_modell.add_child(m)

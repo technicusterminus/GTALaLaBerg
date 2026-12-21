@@ -274,7 +274,7 @@ func _stelle_marken(start: Vector3) -> void:
 	var mitte := (start + auto.global_position) * 0.5
 	auftraege.setze_start_ort(polizei.naechster_punkt(mitte))
 	laeden.stelle(Laeden.Ladenart.LACKIEREREI, polizei.naechster_punkt(Vector3(-1500.0, 0, 120.0)))
-	laeden.stelle(Laeden.Ladenart.PAINTBALL, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
+	laeden.stelle(Laeden.Ladenart.WAFFEN, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
 	# Die Schiessbude steht an der Strasse hinter dem Paintball-Laden, die Scheiben stehen
 	# quer ueber der Strasse.
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
@@ -881,7 +881,7 @@ func _eingaben() -> void:
 		"links": [KEY_A, KEY_LEFT], "rechts": [KEY_D, KEY_RIGHT],
 		"rennen": [KEY_SHIFT], "springen": [KEY_SPACE], "handbremse": [KEY_SPACE],
 		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R], "cockpit": [KEY_V],
-		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4],
+		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4], "waffe5": [KEY_5], "waffe6": [KEY_6], "waffe7": [KEY_7],
 	}
 	for aktion: String in tasten:
 		if not InputMap.has_action(aktion):

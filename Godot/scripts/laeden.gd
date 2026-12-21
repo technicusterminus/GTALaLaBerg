@@ -6,7 +6,7 @@ extends Node
 ## Marken. Im Laden waehlen Pfeil hoch und runter, Enter kauft, hinausgehen
 ## schliesst.
 
-enum Ladenart { PAINTBALL, LACKIEREREI }
+enum Ladenart { WAFFEN, LACKIEREREI }
 
 const RADIUS := 7.0
 const HOEHE_SPIEL := 5.0
@@ -22,13 +22,14 @@ var _erst_hinaus := false
 
 func _ready() -> void:
 	add_to_group("laeden")
-	# Die Waffen sind Paintball-Waffen: der Laden also ein Paintball-Laden, kein
-	# Waffengeschaeft.
-	_laeden.append({"name": "Paintball-Laden", "im_wagen": false, "ort": Vector3.ZERO,
+	_laeden.append({"name": "Waffenladen", "im_wagen": false, "ort": Vector3.ZERO,
 			"aufgestellt": false, "marke": null, "waren": [
-		{"name": "Paintball-MP", "preis": 300, "art": "waffe", "waffe": 1},
-		{"name": "Paintball-Schrotflinte", "preis": 600, "art": "waffe", "waffe": 2},
-		{"name": "Paintball-Werfer", "preis": 1500, "art": "waffe", "waffe": 3},
+		{"name": "Maschinenpistole", "preis": 300, "art": "waffe", "waffe": 1},
+		{"name": "Schrotflinte", "preis": 600, "art": "waffe", "waffe": 2},
+		{"name": "Raketenwerfer", "preis": 1500, "art": "waffe", "waffe": 3},
+		{"name": "Präzisionsgewehr", "preis": 950, "art": "waffe", "waffe": 4},
+		{"name": "Karabiner", "preis": 800, "art": "waffe", "waffe": 5},
+		{"name": "Revolver", "preis": 450, "art": "waffe", "waffe": 6}
 	]})
 	var lacke := [
 		["Tiefschwarz", Color(0.02, 0.02, 0.025)], ["Alpinweiss", Color(0.85, 0.86, 0.86)],
@@ -164,7 +165,7 @@ func _physics_process(_delta: float) -> void:
 		# Die Lackiererei nur mit dem Wagen, den Laden nur zu Fuss.
 		if _laeden[drin]["im_wagen"] != (fokus is Auto):
 			_melde("In die Lackiererei mit dem Wagen hineinfahren"
-					if _laeden[drin]["im_wagen"] else "Den Paintball-Laden zu Fuß betreten")
+					if _laeden[drin]["im_wagen"] else "Den Waffenladen zu Fuß betreten")
 			_erst_hinaus = true
 			return
 		offen = drin

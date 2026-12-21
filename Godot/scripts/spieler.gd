@@ -178,7 +178,11 @@ func _boden_unter(ziel: Vector3) -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _aktiv or schwimmt:
 		return
-	for art in 4:
+	if gesperrt:
+		return
+	if event.is_action_pressed("radio"):
+		waffe.nachladen()
+	for art in Waffe.NAMEN.size():
 		if event.is_action_pressed("waffe%d" % (art + 1)):
 			waehle_waffe(art)
 
@@ -292,10 +296,10 @@ func _ziele_und_feuere() -> void:
 	var strahl := kamera.blick_strahl()
 	var von: Vector3 = strahl["von"]
 	var r: Vector3 = strahl["richtung"]
-	var abfrage := PhysicsRayQueryParameters3D.create(von + r * 1.0, von + r * 200.0)
+	var abfrage := PhysicsRayQueryParameters3D.create(von + r * 1.0, von + r * 520.0,17)
 	abfrage.exclude = [get_rid()]
 	var treffer := get_world_3d().direct_space_state.intersect_ray(abfrage)
-	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 200.0
+	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 520.0
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	# In Ruhestellung zeigt die Mündung neben dem Bein zum Boden.

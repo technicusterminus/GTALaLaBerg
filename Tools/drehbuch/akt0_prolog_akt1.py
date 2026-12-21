@@ -14,7 +14,7 @@ PROLOG = [
                 zeile("lale", "Welche vier?"),
                 zeile("marta", "Gelb, Blau, Grün, Weiß. Alle. Das schafft sonst keiner, ohne dass es wehtut."),
                 zeile("lale", "Und die Pistole?"),
-                zeile("marta", "Steckte in Ihrer Hand. Paintball. Geliehen von jemandem, der sie zurückhaben will."),
+                zeile("marta", "Steckte in Ihrer Hand. Eine Pistole. Geliehen von jemandem, der sie zurückhaben will."),
                 zeile("lale", "Von wem?"),
                 zeile("marta", "Das steht auf dem Zettel in Ihrer Tasche."),
                 zeile("lale_off", "Der Waffenstillstand endet am Samstag. Komm zum Bahnhof. – S."),
@@ -94,7 +94,7 @@ AKT1 = [
         szene(schnitt([
             zeile("korbi", "Halt. Stopp. Polizei. Bitte steigen Sie nicht aus. Oder doch. Ich muss kurz im Handbuch nachsehen."),
             zeile("lale", "Wachtmeister, wir stehen vor Ihrer Wache."),
-            zeile("korbi", "Eben. Das macht es einfacher. Korbinian Brandl, Polizeiinspektion Landsberg. Sie haben einen Paintball-Wagen."),
+            zeile("korbi", "Eben. Das macht es einfacher. Korbinian Brandl, Polizeiinspektion Landsberg. Sie haben einen Waffenwagen."),
             zeile("lale", "Ich habe auch ein Recht auf eine Meinung dazu."),
             zeile("korbi", "Haben Sie nicht. Stillhalten bitte. Ich nehme Ihre Personalien auf. Das dauert."),
         ], ort="Polizeiinspektion", art="statisch", hoehe=1.7, abstand=5, winkel=200, figuren=["korbi", "lale"])),

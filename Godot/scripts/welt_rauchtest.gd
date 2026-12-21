@@ -118,6 +118,15 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
 	ok = _pruefe("vier_reifen", auto.reifen.size()==4 and auto.loch.size()==4) and ok
 	ok = _pruefe("parkfelder", verkehr.geparkt>0 and not verkehr.parkfelder.is_empty()) and ok
+	ok = _pruefe("waffen_auswahl", Waffe.NAMEN.size()==7 and Waffe.KAPAZITAET.min()>0 and Waffe.KENNZAHLEN.size()==7) and ok
+	var probe := Waffe.new()
+	add_child(probe)
+	probe.magazin[0] = 0
+	probe.nachladen()
+	var blockiert := probe.ladeende > 0 and not probe.feuern(spieler.global_position, Vector3.FORWARD, spieler)
+	await get_tree().create_timer(1.3).timeout
+	ok = _pruefe("nachladen", blockiert and probe.magazin[0] == probe.kapazitaet()) and ok
+	probe.queue_free()
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()
@@ -226,7 +235,6 @@ func _pruefe_kontakt() -> bool:
 func _pruefe_bude_schuss() -> bool:
 	var vorige: int = spieler.waffe.art
 	spieler.waehle_waffe(Waffe.Art.PISTOLE)
-	var kennzahl: Dictionary = Waffe.KENNZAHLEN[Waffe.Art.PISTOLE]
 	spieler.global_position = _boden(schiessbude.stand()) + Vector3(0, 0.3, 0)
 	schiessbude.test_oben = true
 	schiessbude.starte()
@@ -238,11 +246,7 @@ func _pruefe_bude_schuss() -> bool:
 	while schiessbude.treffer_runde == 0 and versuche < 8 and schiessbude.laeuft:
 		var oben := schiessbude.hochstehende()
 		if not oben.is_empty():
-			# Vorhalt: auf 16 m faellt die Farbkugel tiefer, als die Scheibe Radius hat.
-			var scheibe: Vector3 = oben[0].global_position
-			var flugzeit: float = spieler.global_position.distance_to(scheibe) / float(kennzahl["tempo"])
-			var fall: float = 0.5 * Farbkugel.SCHWERKRAFT * float(kennzahl["g"]) * flugzeit * flugzeit
-			spieler.feuere_auf(scheibe + Vector3(0, fall, 0))
+			spieler.feuere_auf(oben[0].global_position)
 			versuche += 1
 		# Physikschritte statt Zeit: im Render-Lauf mit Schatten laeuft das Spiel mit 1 bis 2
 		# Bildern je Sekunde, die Kugel braucht aber ihre Schritte, um anzukommen.
@@ -467,9 +471,9 @@ func _pruefe_wirtschaft() -> bool:
 			auftraege.erledigt == 1 and Konto.geld() == geld_vor + lohn) and ok
 	ok = _pruefe("naechste_saeule", auftraege.angebot) and ok
 
-	# --- Paintball-Laden: zu Fuss hinein, MP kaufen und waehlen
-	await _gehe_zu(laeden.ort_von(Laeden.Ladenart.PAINTBALL))
-	ok = _pruefe("laden_offen", laeden.offen == Laeden.Ladenart.PAINTBALL) and ok
+	# --- Waffenladen: zu Fuss hinein, MP kaufen und waehlen
+	await _gehe_zu(laeden.ort_von(Laeden.Ladenart.WAFFEN))
+	ok = _pruefe("laden_offen", laeden.offen == Laeden.Ladenart.WAFFEN) and ok
 	Konto.gutschrift(2000)
 	var vor := Konto.geld()
 	var gekauft := laeden.kaufe(0)

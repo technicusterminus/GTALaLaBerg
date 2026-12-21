@@ -59,6 +59,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if ziel == null:
 		return
+	# Die Kameraführung übernimmt sofort wieder, sobald der Anschlag endet.
+	if ziel is Spieler and Kamerafuehrung.zielt and ziel.waffe.art == Waffe.Art.PRAEZISION:
+		_kamera.fov = lerpf(_kamera.fov, 13.0, 1.0-exp(-16.0*delta))
 	_ruhe += delta
 	if not is_nan(folge_yaw) and _ruhe > 1.0:
 		yaw = lerp_angle(yaw, folge_yaw, minf(2.0 * delta, 1.0))

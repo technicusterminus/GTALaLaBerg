@@ -95,7 +95,7 @@ func _lade() -> void:
 
 
 func _kenne_ort(name: String) -> bool:
-	return Orte.gibt_es(name) or name in ["Lackiererei", "Paintball-Laden"]
+	return Orte.gibt_es(name) or name in ["Lackiererei", "Waffenladen", "Paintball-Laden"]
 
 
 func _alle_stufen(stufen: Array) -> Array:
@@ -141,8 +141,8 @@ func ort_von(name: String) -> Vector3:
 	var ort: Vector3
 	if name == "Lackiererei":
 		ort = laeden.ort_von(Laeden.Ladenart.LACKIEREREI)
-	elif name == "Paintball-Laden":
-		ort = laeden.ort_von(Laeden.Ladenart.PAINTBALL)
+	elif name in ["Waffenladen", "Paintball-Laden"]:
+		ort = laeden.ort_von(Laeden.Ladenart.WAFFEN)
 	else:
 		ort = Orte.strasse(name, polizei)
 	_strassen[name] = ort

@@ -186,7 +186,7 @@ FINALE = [
         titel("FARBKRIEG", "Mitwirkende: Lale · Schwester Marta · Konrad Weidinger · Anneliese Lechner · Ottmar Wald · Xaver Gruber · Wachtmeister Brandl · Schorsch · Pfarrer Alois", 6.0),
         titel("Kein echter Ball wurde bei diesem Film verletzt.", "Alle Namen und Handlungen sind frei erfunden. Nur Landsberg ist echt.", 5.0),
         szene(schnitt([
-            zeile("korbi", "Frau Lale. Hier. Ein Strafzettel. Wegen falsch geparktem Paintball-Wagen. Hauptplatz. Sonntag, elf Uhr."),
+            zeile("korbi", "Frau Lale. Hier. Ein Strafzettel. Wegen falsch geparktem Waffenwagen. Hauptplatz. Sonntag, elf Uhr."),
             zeile("lale", "Das war mitten im Farbfest."),
             zeile("korbi", "Eben. Falsch ist falsch, auch wenn alle lachen."),
         ], ort="Hauptplatz", art="statisch", hoehe=1.7, abstand=5, winkel=20, figuren=["korbi", "lale"])),
