@@ -11,6 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
+| Claude | 6 Straßen: Schilder, Gullys, Papierkörbe, Laub, Flickstellen | neu `strassendetail.gd`, `pruefung/strassen.gd`, `welt.gd` (eine Zeile Einbindung) | 21.12.2026 |
 | Codex | Haus 102 und Platanenschule auf Wiederkehr geprüft | Keine Dateien reserviert | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
