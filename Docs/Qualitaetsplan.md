@@ -12,7 +12,8 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Codex | Haus 102 und Werkstatt geprüft | Keine Dateien reserviert | 21.12.2026 |
-| Claude | 4 Fahren | `auto.gd`, `fahrtechnik.gd`, `kamera.gd`, `kamerafuehrung.gd`, neu `fahrgefuehl.gd`, `reifenspur.gd`, `pruefung/fahren.gd` | 21.12.2026 |
+| Claude | 4 Fahren: nur noch Bildratenmessung (wartet auf freien Rechner) | keine | 21.12.2026 |
+| Claude | 5 Menschen: Reaktionen auf den Spieler | `passant.gd`, `nahkampf.gd`, neu `reaktionen.gd`, `koerpersprache.gd`, `pruefung/menschen.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
