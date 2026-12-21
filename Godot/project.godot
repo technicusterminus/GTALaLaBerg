@@ -16,6 +16,8 @@ Konto="*res://scripts/konto.gd"
 Gamepad="*res://scripts/gamepad.gd"
 Kamerafuehrung="*res://scripts/kamerafuehrung.gd"
 Waffenrad="*res://scripts/waffenrad.gd"
+Nahkampf="*res://scripts/nahkampf.gd"
+Deckung="*res://scripts/deckung.gd"
 
 [display]
 

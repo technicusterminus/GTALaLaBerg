@@ -68,6 +68,14 @@ func _process(delta: float) -> void:
 	_ziele(w, s, pad, zu_fuss, delta)
 	_arm(k, delta)
 	_bild(k, s, zu_fuss, delta)
+	if _im_fernrohr(k, s, zu_fuss):
+		# Durchs Fernrohr: das Auge sitzt am Kopf, die eigene Figur verschwindet ganz.
+		# Sonst steht der Hinterkopf mitten im engen Bild.
+		k._arm.position.x = 0.0
+		(k._kamera as Camera3D).position = Vector3.ZERO
+		_ausgeblendet = 1.0
+		_setze_alpha(s.get("_figur"), 1.0)
+		return
 	_figur_blenden(k, s, zu_fuss, delta)
 
 
@@ -133,6 +141,20 @@ func _bild(k: Node, s: Node, zu_fuss: bool, delta: float) -> void:
 	# Nur schreiben, wenn wir den Winkel fuehren; Fernrohr und Filme setzen ihren eigenen.
 	if absf(_fov - FOV) > 0.01 or absf(cam.fov - FOV) < 6.0:
 		cam.fov = _fov
+
+
+## Fernrohr im Anschlag: Waffe mit Zielfernrohr und enger Bildwinkel (kamera.gd zoomt).
+func im_fernrohr() -> bool:
+	return _fernrohr
+
+
+var _fernrohr := false
+
+func _im_fernrohr(k: Node, s: Node, zu_fuss: bool) -> bool:
+	var art: int = s.waffe.art
+	var name := String(Waffe.NAMEN[art]) if art >= 0 and art < Waffe.NAMEN.size() else ""
+	_fernrohr = zu_fuss and zielt and name.begins_with("Präzision") and (k._kamera as Camera3D).fov < 45.0
+	return _fernrohr
 
 
 ## Steht die Kamera im Kopf der Figur, sieht man sie von innen: dann ausblenden.

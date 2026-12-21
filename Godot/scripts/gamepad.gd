@@ -38,7 +38,7 @@ const TASTEN := {"einsteigen": "F", "ansprechen": "E", "cockpit": "V", "karte": 
 	"rennen": "Shift", "springen": "Leertaste", "handbremse": "Leertaste", "feuer": "Maus links", "zielen": "Maus rechts",
 	"bewegen": "WASD", "schauen": "Maus", "waffe": "1–7", "gas": "W", "bremse": "S", "lenken": "A D",
 	"waehlen": "↑ ↓", "ok": "Enter", "zurueck": "Esc", "loeschen": "Maus rechts", "setzen": "Maus links",
-	"fuss_radio": "R", "wagen_radio": "R"}
+	"fuss_radio": "R", "wagen_radio": "R", "nahkampf": "C", "deckung": "Q", "waffenrad": "Tab halten"}
 ## Vibration je Waffe: schwacher und starker Motor, Dauer.
 const RUECKSTOSS := [[0.35, 0.15, 0.09], [0.25, 0.12, 0.07], [0.6, 0.85, 0.17], [0.8, 1.0, 0.30], [0.5, 0.9, 0.2],
 	[0.35, 0.25, 0.08], [0.5, 0.55, 0.13]]
@@ -57,6 +57,7 @@ var letzte_vibration := [0.0, 0.0, 0.0]
 
 var pfad := "user://steuerung_test.cfg" if "--testkonto" in OS.get_cmdline_user_args() else "user://steuerung.cfg"
 var _geraet := 0
+var _b_schlag := false             ## B hat geschlagen statt nachzuladen
 var _lb_rad := false               ## LB wurde fuers Waffenrad gehalten
 var _ziel: Node3D                   ## eingerastetes Ziel
 var _zielt := false
@@ -176,6 +177,7 @@ func _belegung(l: Lage) -> Dictionary:
 		Lage.FUSS:
 			b.merge(GEHEN)
 			b.merge(ZU_FUSS)
+			b.erase("radio")   # B zu Fuss: Schlag, wenn jemand nah ist, sonst nachladen (_knopf)
 		Lage.WAGEN:
 			b.merge(FAHREN)
 			b.merge(IM_WAGEN)
@@ -294,6 +296,28 @@ func _knopf(e: InputEventJoypadButton) -> void:
 			_lb_rad = false
 		elif rad == null or not (_lb_rad or rad.pad_hielt()):
 			_wechsle_waffe(1)
+		return
+	# B zu Fuss: steht jemand in Schlagweite, schlaegt die Figur zu, sonst laedt sie nach.
+	if lage == Lage.FUSS and e.button_index == JOY_BUTTON_B and not get_tree().paused:
+		var nk := get_node_or_null("/root/Nahkampf")
+		if e.pressed:
+			_b_schlag = nk != null and (nk.schlag >= 0 or nk.ziel_in_reichweite())
+			if _b_schlag:
+				nk.schlage()
+				return
+		elif _b_schlag:
+			_b_schlag = false
+			return
+		var a := InputEventAction.new()
+		a.action = "radio"
+		a.pressed = e.pressed
+		Input.parse_input_event(a)
+		return
+	# RB zu Fuss: in Deckung und wieder heraus (deckung.gd).
+	if lage == Lage.FUSS and e.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+		var deckung := get_node_or_null("/root/Deckung")
+		if e.pressed and deckung != null:
+			deckung.umschalten()
 		return
 	if not e.pressed:
 		return
@@ -605,7 +629,9 @@ func zeichen(aktion: String) -> String:
 		"loeschen": return KNOPF[JOY_BUTTON_X][art]
 		"rueckblick": return "R3"
 		"waffe_zurueck": return "kreuz_links"
-		"fuss_radio": return KNOPF[JOY_BUTTON_B][art]
+		"fuss_radio", "nahkampf": return KNOPF[JOY_BUTTON_B][art]
+		"deckung": return KNOPF[JOY_BUTTON_RIGHT_SHOULDER][art]
+		"waffenrad": return KNOPF[JOY_BUTTON_LEFT_SHOULDER][art] + " halten"
 		"wagen_radio": return "kreuz_links_rechts"
 	for quelle: Dictionary in [_belegung(lage), ZU_FUSS, FAHREN, IM_WAGEN]:
 		if quelle.has(aktion):

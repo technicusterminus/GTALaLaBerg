@@ -64,7 +64,7 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 |---|---|---|
 | 1 | Gamepad | erfüllt, offene Mängel unten |
 | 2 | Bewegung und Kamera | erfüllt, offene Mängel unten |
-| 3 | Kampf | Teil A in Arbeit (Claude): Waffenrad erfüllt; Nahkampf, Deckung offen. Teil B (Waffengefühl, Polizei) bei Codex |
+| 3 | Kampf | Teil A (Claude): Waffenrad, Nahkampf, Deckung erfüllt. Teil B (Waffengefühl, Polizei) bei Codex |
 | 4 | Fahren | offen |
 | 5 | Menschen | offen |
 | 6 | Belebte Straßen | offen |
@@ -197,8 +197,59 @@ Gamepad-Prüfung danach: alle Punkte ok außer `zielsuche_kosten` (1053–1253 �
 ohne Waffenrad ergab 2773 µs: Codex lief mit zwei Godot-Prozessen parallel, die Zeitmessung war gestört.
 Nachmessen, wenn der Rechner frei ist.
 
-Offen in Teil A: Nahkampf (Clips Punch_Jab/Punch_Cross vorhanden), Deckung (Crouch-Clips vorhanden),
-Meldungen des HUD scheinen unter dem Rad durch, Rad ohne Munitionsanzeige (Paintball ohne Munition).
+### Nahkampf (`scripts/nahkampf.gd`, Autoload)
+
+C schlägt, am Pad B, wenn jemand in Schlagweite steht (sonst lädt B wie bisher nach). Bis zu drei Schläge in
+Folge: Gerade, Haken, harter Schlag, der umwirft. Die Figur sucht das nächste Gegenüber im Blick (2,4 m, ±75°),
+dreht sich sofort hin und macht einen halben Schritt heran; getroffen wird im Moment des Schlags.
+Dumpfer Schlagton, selbst erzeugt. In Deckung und bei offenem Waffenrad gesperrt.
+
+| Nr | Kriterium | vorher | nachher |
+|---|---|---|---|
+| 3.9 | Taste startet den Schlag im nächsten Bild, Ziel erkannt | kein Nahkampf | Punch_Jab, Passant |
+| 3.10 | Körper dreht zum Ziel, auch wenn er wegschaut | – | 0° Abweichung |
+| 3.11 | Dreierfolge mit Nachdrücken, 3 Treffer, ≥ 40 Schaden | – | Jab, Cross, Cross; 100 → 56 |
+| 3.12 | Der dritte Schlag wirft um | – | Ragdoll liegt |
+| 3.13 | Heranschritt: aus 1,6 m beim Treffen unter 1,35 m | – | 1,61 → 0,94 m |
+| 3.14 | Ohne Ziel: Schlag in die Luft, kein Treffer, danach normale Gangart | – | erfüllt |
+| 3.15 | Pad B: mit Ziel Schlag, ohne Ziel Nachladen | B nur Nachladen | erfüllt |
+
+### Deckung (`scripts/deckung.gd`, Autoload)
+
+Q (am Pad RB) sucht die nächste Wand im Blick (4,5 m, sieben Richtungen), die Figur läuft hin. Ist die Wand
+höher als 1,45 m, bleibt sie stehen, sonst geht sie in die Hocke (Crouch_Idle/Crouch_Fwd). Bewegung nur an der
+Wand entlang, Abstand 0,42 m gehalten, an der Ecke ist Schluss. Zielen richtet auf, danach zurück in die Pose.
+Q, Springen, Wasser, Einsteigen, Umsetzen (Laden, Krankenhaus) oder eine verschwundene Wand beenden die Deckung.
+Die Eingriffe laufen über `gangart.gd` (pose, bremse, wand, kante, druck, zug, blick), `spieler.gd` bleibt
+unverändert.
+
+| Nr | Kriterium | hoch | niedrig |
+|---|---|---|---|
+| 3.16 | In Deckung unter 1,5 s | 0,75 s | 0,69 s |
+| 3.17 | Abstand zur Wand 0,2–0,65 m | 0,41 m | 0,41 m |
+| 3.18 | Pose passt zur Wandhöhe | Idle | Crouch_Idle |
+| 3.19 | Seitlich ≥ 0,5 m, Abstand schwankt nicht | 1,24 m, 0,41–0,42 | 1,20 m, 0,41–0,42, Crouch_Fwd |
+| 3.20 | 4 s weiter gegen die Ecke: bleibt an der Wand | erfüllt | erfüllt |
+| 3.21 | Zielen richtet auf, danach zurück | erfüllt | erfüllt |
+| 3.22 | Q verlässt, Umsetzen verlässt | erfüllt | erfüllt |
+
+### Fernrohr
+
+`kamerafuehrung.gd`: Im Anschlag mit dem Präzisionsgewehr (Bildwinkel unter 45°) sitzt die Kamera im Kopf und
+die eigene Figur ist ganz ausgeblendet. Vorher stand der Hinterkopf mitten im Fernrohrbild. Noch nicht im Spiel
+geprüft: Das Präzisionsgewehr gibt es erst, wenn Codex `waffe.gd` und `kamera.gd` auf main bringt.
+
+### Offene Mängel Paket 3 Teil A
+
+- **Für Codex (`verkehr.gd`):** Die 1303 geparkten Autos haben keine Kollision. Man läuft durch sie hindurch, und
+  sie taugen nicht als Deckung, obwohl sie in GTA V die häufigste Deckung sind. Vorschlag: je Parkgruppe ein
+  StaticBody3D mit einer BoxShape3D je Wagen (aus `einzelbox`), nur im Umkreis der Nahsicht.
+- **Für Codex (`passant.gd`, `polizist.gd`):** Getroffene Passanten zeigen keine Trefferanimation (Hit_Chest),
+  sie stolpern nur. Polizisten nehmen im Nahkampf keinen Schaden (`verletze` setzt nur das Stolpern).
+- Keine Wandanimation mit dem Rücken zur Mauer (fehlt in der Bibliothek); in hoher Deckung steht die Figur seitlich.
+- Kein Wechsel um die Ecke und kein Sprung von Deckung zu Deckung.
+- Kein Ausweichen oder Blocken im Nahkampf, kein schwerer Schlag beim Halten.
+- Meldungen des HUD scheinen unter dem Rad durch; das Rad zeigt keine Munition.
 
 ## 2–9 Ausgangslage
 

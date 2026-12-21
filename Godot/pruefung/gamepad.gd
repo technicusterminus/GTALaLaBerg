@@ -29,6 +29,13 @@ func _check(name: String, ok: bool, wert = "") -> void:
 		fehler += 1
 
 
+class Aktionszaehler extends Node:
+	var zahl := 0
+	func _input(e: InputEvent) -> void:
+		if e.is_action_pressed("radio"):
+			zahl += 1
+
+
 func _knopf(nr: int, an: bool) -> void:
 	var e := InputEventJoypadButton.new()
 	e.button_index = nr as JoyButton
@@ -197,11 +204,21 @@ func _zu_fuss() -> void:
 	pad.ruettle(1, 1, 1)
 	_check("vibration_aus", pad.letzte_vibration[2] == 0.0)
 	pad.vibration = true
-	for aktion: String in ["ansprechen", "radio", "einsteigen", "karte", "menue"]:
+	for aktion: String in ["ansprechen", "einsteigen", "karte", "menue"]:
 		var da := false
 		for e in InputMap.action_get_events(aktion):
 			da = da or e is InputEventJoypadButton
 		_check("belegt_" + aktion, da)
+	# Nachladen (radio) zu Fuss: B reicht es weiter, wenn niemand in Schlagweite steht.
+	var zaehler := Aktionszaehler.new()
+	root.add_child(zaehler)
+	_knopf(JOY_BUTTON_B, true)
+	await process_frame
+	_knopf(JOY_BUTTON_B, false)
+	for i in 3:
+		await process_frame
+	_check("belegt_radio", zaehler.zahl == 1, "B -> radio %d mal" % zaehler.zahl)
+	zaehler.queue_free()
 
 
 func _kamera() -> void:

@@ -22,6 +22,18 @@ var _luft := 0.0
 var _lande_bis := 0.0
 var _gang := "Idle"
 
+## Eingriffe von aussen (nahkampf.gd, deckung.gd), ohne spieler.gd zu aendern:
+var pose := ""                  ## dieser Clip statt der Gangart, solange gesetzt (am Boden)
+var pose_tempo := 1.0
+var pose_gehen := ""            ## Clip, wenn man sich in der Pose bewegt (z. B. Crouch_Fwd)
+var pose_eigen := 1.0           ## Eigentempo von pose_gehen in m/s
+var bremse := 1.0               ## Anteil des Wunschtempos (Schlag: 0,2; Deckung: 0,4)
+var wand := Vector3.ZERO        ## Deckung: Wandnormale, man gleitet nur an der Wand entlang
+var zug := Vector3.INF          ## Sollgeschwindigkeit von aussen statt der Eingabe (in Deckung laufen)
+var kante := Vector3.ZERO       ## in Deckung: dorthin endet die Wand, nicht weiter
+var druck := Vector3.ZERO       ## in Deckung: haelt den Abstand zur Wand
+var blick := Vector3.ZERO       ## feste Blickrichtung des Koerpers (Schlag aufs Ziel)
+
 
 func richte_ein(s: CharacterBody3D) -> void:
 	# Treppab und bergab nicht abheben: der Boden haelt bis 45 cm unter den Fuessen.
@@ -36,6 +48,16 @@ func beschleunige(v: Vector3, soll: Vector3, delta: float, am_boden: bool, gehen
 	if not am_boden:
 		h = h.move_toward(Vector3(soll.x, 0, soll.z), LUFT * delta)
 		return Vector3(h.x, v.y, h.z)
+	if zug != Vector3.INF:
+		soll = Vector3(zug.x, 0, zug.z)
+	else:
+		soll *= bremse
+	if wand != Vector3.ZERO:
+		# An der Wand: nur seitlich, ein leichter Zug haelt den Ruecken an der Wand.
+		soll -= wand * soll.dot(wand)
+		if kante != Vector3.ZERO:
+			soll -= kante * maxf(soll.dot(kante), 0.0)   # an der Ecke der Deckung endet der Weg
+		soll += druck
 	var tempo := h.length()
 	if tempo > 0.05:
 		_richtung = h / tempo
@@ -67,10 +89,12 @@ func beschleunige(v: Vector3, soll: Vector3, delta: float, am_boden: bool, gehen
 ## Der Koerper dreht in die Laufrichtung, nie schneller als KOERPER_DREHUNG.
 func drehe(koerper: Node3D, v: Vector3, eingabe: Vector3, delta: float) -> void:
 	var h := Vector3(v.x, 0, v.z)
-	var blick := h if h.length() > 0.6 else eingabe
-	if blick.length_squared() < 0.01:
+	var sicht := h if h.length() > 0.6 else eingabe
+	if blick != Vector3.ZERO:
+		sicht = blick
+	if sicht.length_squared() < 0.01:
 		return
-	var ziel := atan2(-blick.x, -blick.z)
+	var ziel := atan2(-sicht.x, -sicht.z)
 	var rest := angle_difference(koerper.rotation.y, ziel)
 	var weich := rest * minf(14.0 * delta, 1.0)
 	var grenze := deg_to_rad(KOERPER_DREHUNG) * delta
@@ -107,6 +131,14 @@ func animiere(f: Figur, am_boden: bool, v: Vector3, vor: Vector3, zielt: bool, g
 			f.spiele("Jump_Land", 2.6)
 			f._anim.seek(0.35, true)
 	var lauf := Vector2(v.x, v.z).length()
+	if pose != "" and not zielt:
+		f.ziele_im_gehen(false)
+		if pose_gehen != "" and lauf > 0.4:
+			f.spiele(pose_gehen, lauf / maxf(pose_eigen * maxf(groesse, 0.4), 0.1))
+		else:
+			f.spiele(pose, pose_tempo)
+		_gang = "Idle"
+		return
 	f.ziele_im_gehen(zielt and lauf >= 0.4)
 	if jetzt < _lande_bis and lauf < 3.0:
 		return

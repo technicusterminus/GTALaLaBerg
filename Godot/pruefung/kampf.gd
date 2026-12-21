@@ -112,6 +112,8 @@ func _lauf() -> void:
 	await _rad_pad(s)
 	await _sperren(s)
 	await _bilder()
+	await _nahkampf(s)
+	await _deckung(s)
 	print("KAMPF_ENDE fehler=%d" % fehler)
 	quit(0 if fehler == 0 else 1)
 
@@ -235,3 +237,244 @@ func _bilder() -> void:
 		if float(voll) / n > 0.04:
 			gut += 1
 	_check("rad_bilder", gut == welt.spieler.waffe.NAMEN.size(), "%d von %d Waffenbildern zeigen ein Modell" % [gut, welt.spieler.waffe.NAMEN.size()])
+
+
+# --- Nahkampf ---------------------------------------------------------------------------
+
+func _taste(code: Key, an: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = an
+	Input.parse_input_event(e)
+
+
+func _tippe(code: Key) -> void:
+	_taste(code, true)
+	await process_frame
+	_taste(code, false)
+
+
+func _blicke(ziel: Vector3) -> void:
+	var d: Vector3 = ziel - welt.spieler.global_position
+	welt.kamera.yaw = atan2(-d.x, -d.z)
+
+
+class Radiozaehler extends Node:
+	var zahl := 0
+	func _unhandled_input(e: InputEvent) -> void:
+		if e.is_action_pressed("radio"):
+			zahl += 1
+
+
+func _nahkampf(s) -> void:
+	await _tastatur()
+	var nk = root.get_node("Nahkampf")
+	var f = s._figur
+	# Ein Passant in der Naehe, angehalten, damit er fuer die Messung stehen bleibt.
+	var p = null
+	var nah := INF
+	for n in welt.get_tree().get_nodes_in_group("verletzbar"):
+		if n is Passant and not n.ist_ausgeschaltet() and n._figur != null:
+			var l: float = n.global_position.distance_to(s.global_position)
+			if l < nah:
+				nah = l
+				p = n
+	if p == null:
+		_check("nahkampf_passant", false, "kein Passant gefunden")
+		return
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	var vorn: Vector3 = p.global_position + Vector3(1.4, 0, 0.9)
+	s.setze_auf_boden(Vector3(vorn.x, p.global_position.y + 1.0, vorn.z))
+	await _sek(0.8)
+	s._koerper.rotation.y = 1.5   # schaut vom Passanten weg
+	_blicke(p.global_position)
+	var leben_vorher: float = p.leben
+	await _tippe(KEY_C)
+	await physics_frame
+	await physics_frame
+	var r: Vector3 = p.global_position - s.global_position
+	var dreh: float = rad_to_deg(absf(angle_difference(s._koerper.rotation.y, atan2(-r.x, -r.z))))
+	_check("schlag_startet", f._aktuell == "Punch_Jab" and nk.ziel == p, "Clip %s, Ziel %s" % [f._aktuell, "Passant" if nk.ziel == p else str(nk.ziel)])
+	_check("schlag_dreht_hin", dreh < 20.0, "Abweichung %.0f Grad" % dreh)
+	# Zweimal nachdruecken: Haken, dann der harte Schlag.
+	await _sek(0.2)
+	await _tippe(KEY_C)
+	var clips := {}
+	var ende := Time.get_ticks_msec() + 2600
+	var gedrueckt := false
+	var abstand := INF
+	var zahl: int = nk.treffer
+	while Time.get_ticks_msec() < ende:
+		clips[f._aktuell] = true
+		if nk.treffer != zahl:
+			zahl = nk.treffer
+			var jetzt: Vector3 = p.global_position - s.global_position
+			abstand = minf(abstand, Vector2(jetzt.x, jetzt.z).length()) if abstand < INF else Vector2(jetzt.x, jetzt.z).length()
+		if nk.schlag == 1 and not gedrueckt:
+			await _sek(0.15)
+			await _tippe(KEY_C)
+			gedrueckt = true
+		if nk.schlag < 0 and gedrueckt:
+			break
+		await process_frame
+	await _foto("schlag")
+	_check("schlag_folge", clips.has("Punch_Jab") and clips.has("Punch_Cross") and nk.treffer >= 3,
+			"Clips %s, Treffer %d" % [str(clips.keys()), nk.treffer])
+	_check("schlag_schaden", leben_vorher - p.leben >= 40.0, "Leben %.0f -> %.0f" % [leben_vorher, p.leben])
+	var liegt: bool = p._figur.liegt() or p._stolpert_bis > Time.get_ticks_msec() / 1000.0 + 1.0
+	_check("schlag_wirft_um", liegt, "liegt=%s" % p._figur.liegt())
+	_check("schlag_heran", abstand < 1.35 and Vector2(r.x, r.z).length() > 1.5, "Start %.2f m, beim ersten Treffer %.2f m" % [Vector2(r.x, r.z).length(), abstand])
+	_check("schlag_ende", nk.schlag < 0 and s._gang.pose == "" and s._gang.bremse == 1.0, "schlag=%d pose=%s" % [nk.schlag, s._gang.pose])
+	# Pad: B schlaegt nur, wenn jemand nah ist, sonst laedt es nach (Aktion radio).
+	var zaehler := Radiozaehler.new()
+	welt.add_child(zaehler)
+	var t_vor: int = nk.treffer
+	_knopf(JOY_BUTTON_B, true)
+	await _sek(0.05)
+	_knopf(JOY_BUTTON_B, false)
+	await _sek(1.0)
+	var mit_ziel: int = zaehler.zahl
+	s.setze_auf_boden(s.global_position + Vector3(25, 1, 0))
+	await _sek(0.8)
+	_knopf(JOY_BUTTON_B, true)
+	await _sek(0.05)
+	_knopf(JOY_BUTTON_B, false)
+	await _sek(0.3)
+	_check("pad_b", nk.treffer > t_vor and mit_ziel == 0 and zaehler.zahl == 1,
+			"Treffer %d->%d, Nachladen mit Ziel %d, ohne Ziel %d" % [t_vor, nk.treffer, mit_ziel, zaehler.zahl])
+	zaehler.queue_free()
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	# Ohne Gegenueber: Schlag in die Luft, kein Treffer.
+	await _tastatur()
+	await _sek(0.8)
+	var t0: int = nk.treffer
+	await _tippe(KEY_C)
+	await _sek(0.1)
+	var luft: String = f._aktuell
+	await _sek(0.8)
+	_check("schlag_luft", luft == "Punch_Jab" and nk.treffer == t0 and s._gang.pose == "", "Clip %s, Treffer %d" % [luft, nk.treffer - t0])
+
+
+# --- Deckung ----------------------------------------------------------------------------
+
+func _deckung(s) -> void:
+	var start: Vector3 = s.global_position
+	await _deckung_art(s, start, true)
+	await _deckung_art(s, start, false)
+
+
+func _deckung_art(s, start: Vector3, will_hoch: bool) -> void:
+	var d = root.get_node("Deckung")
+	var f = s._figur
+	var art := "hoch" if will_hoch else "niedrig"
+	# Eine Wand in der Naehe suchen, vor der man 2 bis 4 m entfernt steht.
+	var gefunden := false
+	var raum: PhysicsDirectSpaceState3D = s.get_world_3d().direct_space_state
+	for ring in [8.0, 16.0, 26.0, 40.0, 60.0, 90.0, 130.0, 180.0, 240.0, 320.0]:
+		var zahl := int(ring * 1.2)
+		for i in zahl:
+			var ort: Vector3 = start + Vector3(cos(TAU * i / zahl), 0, sin(TAU * i / zahl)) * ring
+			var q := PhysicsRayQueryParameters3D.create(ort + Vector3(0, 40, 0), ort + Vector3(0, -40, 0))
+			var b := raum.intersect_ray(q)
+			if b.is_empty() or absf(b["position"].y - start.y) > 12.0 or b["normal"].y < 0.9:
+				continue
+			for k in 8:
+				var r := Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0))
+				var von: Vector3 = b["position"] + Vector3(0, 0.6, 0)
+				var w := raum.intersect_ray(PhysicsRayQueryParameters3D.create(von, von + r * 3.5, 1, [s.get_rid()]))
+				if w.is_empty() or absf(w["normal"].y) > 0.3 or von.distance_to(w["position"]) < 2.0:
+					continue
+				# Vorab nur mit Strahlen: hat die Wand die gesuchte Hoehe?
+				var dort: Vector3 = w["position"] - r * 0.0
+				var oben := raum.intersect_ray(PhysicsRayQueryParameters3D.create(von + Vector3(0, 0.35, 0), von + Vector3(0, 0.35, 0) + r * 4.0, 1, [s.get_rid()]))
+				var kopf := raum.intersect_ray(PhysicsRayQueryParameters3D.create(von + Vector3(0, 0.85, 0), von + Vector3(0, 0.85, 0) + r * 4.0, 1, [s.get_rid()]))
+				if oben.is_empty() or (oben["position"] as Vector3).distance_to(dort) > 0.6 + 0.35:
+					continue
+				var ist_hoch: bool = not kopf.is_empty() and (kopf["position"] as Vector3).distance_to(dort) < 1.2
+				if ist_hoch != will_hoch:
+					continue
+				s.setze_auf_boden(b["position"] + Vector3(0, 0.5, 0))
+				await _sek(0.6)
+				_blicke(w["position"])
+				var fund: Dictionary = d.suche(s)
+				if not fund.is_empty() and fund["ort"].distance_to(s.global_position) > 1.5 and fund["hoch"] == will_hoch:
+					gefunden = true
+					break
+			if gefunden:
+				break
+		if gefunden:
+			break
+	if not gefunden:
+		_check("deckung_%s_wand" % art, false, "keine Wand gefunden")
+		return
+	await _tippe(KEY_Q)
+	var t0 := Time.get_ticks_msec()
+	while not d.in_deckung and Time.get_ticks_msec() - t0 < 2000:
+		await process_frame
+	var dauer := (Time.get_ticks_msec() - t0) / 1000.0
+	await _sek(0.3)
+	var abstand := _wandabstand(s, d)
+	var pose: String = f._aktuell
+	var soll := "Idle" if d.hoch else "Crouch_Idle"
+	await _foto("deckung_" + art)
+	_check("deckung_hin_" + art, d.in_deckung and dauer < 1.5, "%.2f s bis in Deckung (%s)" % [dauer, "hoch" if d.hoch else "niedrig"])
+	_check("deckung_an_wand_" + art, abstand > 0.2 and abstand < 0.65, "Abstand zur Wand %.2f m" % abstand)
+	_check("deckung_pose_" + art, pose == soll, "Clip %s (soll %s)" % [pose, soll])
+	# An der Wand entlang: seitlich bewegen, Abstand bleibt, nie in die Wand.
+	var vorher: Vector3 = s.global_position
+	var tang: Vector3 = d.normale.cross(Vector3.UP).normalized()
+	# Zur Seite, auf der die Wand weitergeht (die andere Ecke prueft deckung_kante).
+	var mitte: Vector3 = s.global_position + Vector3(0, 0.6, 0)
+	var weiter := 0.0
+	for meter in [0.6, 1.0, 1.5, 2.0]:
+		var a := raum.intersect_ray(PhysicsRayQueryParameters3D.create(mitte + tang * meter, mitte + tang * meter - d.normale * 1.2, 1, [s.get_rid()]))
+		var b := raum.intersect_ray(PhysicsRayQueryParameters3D.create(mitte - tang * meter, mitte - tang * meter - d.normale * 1.2, 1, [s.get_rid()]))
+		weiter += (1.0 if not a.is_empty() else 0.0) - (1.0 if not b.is_empty() else 0.0)
+	if weiter < 0.0:
+		tang = -tang
+	var taste := "rechts" if tang.dot(welt.kamera.rechts()) > 0.0 else "links"
+	Input.action_press(taste)
+	var kleinster := INF
+	var groesster := 0.0
+	var gehclip := ""
+	for i in 50:
+		await physics_frame
+		var a := _wandabstand(s, d)
+		if a < INF:
+			kleinster = minf(kleinster, a)
+			groesster = maxf(groesster, a)
+		if i == 30:
+			gehclip = f._aktuell
+	var weg: float = (s.global_position - vorher).dot(tang)
+	_check("deckung_seitlich_" + art, absf(weg) > 0.5 and kleinster > 0.15 and groesster < 0.75 and d.in_deckung,
+			"Weg %.2f m, Abstand %.2f–%.2f m, Clip %s" % [weg, kleinster, groesster, gehclip])
+	# Lange weiter: am Ende der Wand bleibt die Figur stehen, statt ins Leere zu laufen.
+	for i in 240:
+		await physics_frame
+	Input.action_release(taste)
+	await _sek(0.2)
+	var hinten := _wandabstand(s, d)
+	_check("deckung_kante_" + art, d.in_deckung and hinten < 0.75, "nach 4 s noch in Deckung=%s, Wand hinter der Figur %.2f m" % [d.in_deckung, hinten])
+	# Zielen richtet auf, loslassen bringt zurueck in die Hocke.
+	s._zielt_bis = Time.get_ticks_msec() / 1000.0 + 0.5
+	await _sek(0.2)
+	var zielclip: String = f._aktuell
+	await _sek(0.6)
+	_check("deckung_zielen_" + art, zielclip != soll and f._aktuell == soll, "im Anschlag %s, danach %s" % [zielclip, f._aktuell])
+	await _tippe(KEY_Q)
+	await _sek(0.3)
+	_check("deckung_verlassen_" + art, not d.aktiv() and s._gang.wand == Vector3.ZERO and s._gang.pose == "", "aktiv=%s" % d.aktiv())
+	# Q, waehrend man umgesetzt wird (Laden eines Spielstands): raus aus der Deckung.
+	await _tippe(KEY_Q)
+	await _sek(0.1)
+	s.setze_auf_boden(s.global_position + Vector3(30, 1, 0))
+	await _sek(0.3)
+	_check("deckung_versetzt_" + art, not d.aktiv() and s._gang.zug == Vector3.INF, "aktiv=%s" % d.aktiv())
+
+
+func _wandabstand(s, d) -> float:
+	var raum: PhysicsDirectSpaceState3D = s.get_world_3d().direct_space_state
+	var von: Vector3 = s.global_position + Vector3(0, 0.6, 0)
+	var t := raum.intersect_ray(PhysicsRayQueryParameters3D.create(von, von - d.normale * 1.5, 1, [s.get_rid()]))
+	return INF if t.is_empty() else von.distance_to(t["position"])
