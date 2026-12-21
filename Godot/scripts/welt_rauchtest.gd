@@ -220,6 +220,7 @@ func _rauchtest_ablauf() -> void:
 	pose.free()
 	ok = _pruefe_annahme() and ok
 	ok = (await _pruefe_haus()) and ok
+	ok = (await _pruefe_schule()) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -845,4 +846,16 @@ func _pruefe_annahme() -> bool:
 	var service:String=laden.repariere(wagen)
 	ok=_pruefe("werkstatt_reifen",service.contains("gewechselt") and not wagen.loch.has(true) and is_equal_approx(wagen.reifen[0],1.0) and is_equal_approx(wagen._raeder[0].wheel_radius,wagen._radius) and wagen.motorzustand==57 and wagen.leben==83) and ok
 	wagen.queue_free()
+	return ok
+
+func _pruefe_schule() -> bool:
+	var schule=innen.schule
+	if not _pruefe("schule_geladen",is_instance_valid(schule) and stadt.ist_geladen("S_N3_N1") and stadt.ist_geladen("S_N3_N2")):return false
+	var ok:=_pruefe("schule_klassen",schule._raeume.size()==4)
+	var hof:=preload("res://scripts/schulhof.gd")
+	ok=_pruefe("schule_weg_frei",hof.befestigt(schule.to_global(Vector3(5,0,-8))) and hof.befestigt(schule.to_global(Vector3(7,0,8))) and not hof.befestigt(schule.to_global(Vector3(14,0,5)))) and ok
+	var weg=load("res://pruefung/schullauf.gd").new()
+	var probe:Dictionary=await weg.besuch(self,schule)
+	for eintrag in probe:
+		ok=_pruefe("schule_"+eintrag,probe[eintrag]) and ok
 	return ok

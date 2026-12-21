@@ -435,3 +435,20 @@ Entwurf für das Spiel. Nach einem neuen Wandschnitt in `stadt.gd` die
 Bodenpakete samt Wänden und Verzeichnis neu erstellen. Die Gehprüfung
 `pruefung/werkstatt.gd` braucht das Testkonto und einen Schreibpfad mit
 `--bild=`. Die Werkstatttore führen weiterhin in einen getrennten Bereich.
+
+## Platanenschule am Sportplatz
+
+Vom Rundbau führt der gepflasterte Hofweg zur grünen Eingangsblende.
+Die zweiflügelige Tür öffnet und schließt selbsttätig. Rechts liegen die
+Klassenräume, geradeaus die Bücherei und links die zweiläufige Treppe
+zum Obergeschoss. Alle Wege liegen in der Stadt, ohne Raumwechsel und
+ohne Aktionstaste. Der Grundriss und die Ausstattung sind ein Spielentwurf.
+Rundbau und überdachter Gang bleiben Teil der Außenanlage.
+
+`schulwand.gd` ersetzt Hof- und Sportplatzwand im Sektor S_N3_N2. Nach
+Änderungen daran die Bodenpakete samt Wänden und Verzeichnis neu backen.
+`pruefung/schulweg.gd` läuft über den verdeckten Testhelfer mit Testkonto
+und dem Argument `--bild=` samt Ausgabepfad und Dateipräfix. Der vollständige
+Lauf fotografiert vier Licht- und Wetterlagen und geht ab dem Nachbarsektor
+durch beide Stockwerke. `--nur-gehen` überspringt die festen Kameras,
+`--nur-bilder` den Gehtest und `--vorher` fotografiert die Außenansichten.

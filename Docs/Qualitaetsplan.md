@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Haus 102 und Werkstatt geprüft | Keine Dateien reserviert | 21.12.2026 |
+| Codex | Klassentrakt am Sportfeld der Platanenschule geprüft | Keine Dateien reserviert | 21.12.2026 |
 | Claude | 4 Fahren: nur noch Bildratenmessung (wartet auf freien Rechner) | keine | 21.12.2026 |
 | Claude | 5 Menschen: Reaktionen auf den Spieler | `passant.gd`, `nahkampf.gd`, neu `reaktionen.gd`, `koerpersprache.gd`, `pruefung/menschen.gd` | 21.12.2026 |
 
@@ -788,3 +788,34 @@ Zusatz nach der Regenprobe am Tresen. Die bisher kamerazentrierten Tropfen falle
 Im Vergleich zu GTA V bleiben der eintönige Fliesenboden, einfache Sitzmöbel, fehlende Handgriffe, das kurze Verhaltensmuster der Beratung und der sofortige Reifenwechsel ohne Montageanimation sichtbar. Der Kundenraum ist frei gestaltet, die dahinterliegende Halle geschlossen. Kein Nachweis zu Tod oder Festnahme am Tresen. Die Dienstleistung ist spielbar, die umfassende Abnahme bleibt offen.
 
 Als Nächstes den Zugang der Platanenschule am gedeckten Gang in S_N3_N2 und den Wechsel über die benachbarte Sektorgrenze prüfen. Bisher erzeugt platanenschule.gd Dach, Gang und Freianlagen. Danach weitere Schulen, Kirchen und Klinikum, anschließend Begegnungen, Deckungswechsel sowie Materialien und Vegetation.
+
+## Platanenschule vom Schulhof aus
+
+Ausgangslage am 21.12.2026 auf 7d17555. In platanenschule.gd entstehen Runddach, Lichtaufsatz, überdachter Gang und Freianlagen. Der Gebäudekörper in den Sektordaten ist geschlossen, innenraeume.gd kennt keinen Schulflur. Ziel wie bei einem durchgehend zugänglichen Spielort in GTA V ist ein nahtloser Lauf mit Sichtbezug zum Hof. Der äußere Baukörper folgt den Spieldaten. Der Grundriss ist ein eigener Spielentwurf.
+
+Vor dem Umbau festgelegte Abnahme
+1. Gleiche Hofansicht im Bestand und nach dem Einbau, Runddach, Verbindungsgang und Nachbarn erhalten.
+2. Tatsächlicher Wanddurchbruch, mindestens 1,50 m lichte Eingangsbreite, Tür öffnet und schließt bei Annäherung bzw. Weggehen.
+3. Spielfigur gelangt vom Hof ins Erdgeschoss und wieder hinaus ohne E, Sprung, Ortswechsel oder Versatz über 25 cm pro Physikschritt. Rückkehr innerhalb 20 cm.
+4. Zwei unterscheidbare Klassenräume mit mindestens 12 Sitzplätzen, Tafel, Lehrerplatz, Licht und Lernmaterial. Von jedem Flur durch eine echte Tür bis zu einem Platz gehen.
+5. Mindestens 2 m freier Hauptflur mit Orientierungsschildern, Garderobe oder Schließfächern und benutzbaren Durchgängen.
+6. Treppe mit Podest, Geländern und 15 bis 19 cm Steigung über mindestens 3 m Höhe. Aufstieg und Abstieg mit den normalen Bewegungsaktionen.
+7. Keine Restwand im Eingang und keine ungesicherten Absturzkanten an der Treppe. Wand, Brüstung, Tisch und beide Geschosse mit Strahltests prüfen.
+8. Innenkamera schaltet beim Eintritt um und beim Verlassen zurück. Beleuchtung bei Tag, Abend, Nacht und Regen prüfen. Tropfen bleiben draußen.
+9. Spielwelt und Sektorwechsel prüfen, neue Proben im vollständigen Rauchtest. Vorher und nachher in derselben Umgebung auf Leistung prüfen, Fremdläufe nicht überlagern.
+10. Vorher-Nachher-Bilder mit gleichen Blickwinkeln und echte Aufnahmen aus der Verfolgungskamera. Nutzbare und noch nicht begehbare Teile benennen.
+
+### Nachweise zum Schulflügel am 21.12.2026
+
+1. Im Sektor S_N3_N2 sind die 15,98 m lange Hofseite und die 27,96 m lange Seite zum Sportfeld neu aufgebaut. Sechzehn sichtbare und sechzehn kollidierende Dreiecke aus Wand und Sockel ersetzt. Der Rundbau, sein Dach, die Sportfläche und das Verbindungsstück bleiben unverändert. Drei Blickwinkel im Bestand und nachher in vier Wetter- und Lichtlagen.
+2. Automatisch öffnende zweiflügelige Schiebetür, rund 2,39 m zwischen den Rahmen. Der gepflasterte Weg ist 2,55 m breit. Er umgeht die vorhandene Stammmitte und schließt am alten seitlichen Weg an. Im Test sind beide Sperren offen und bei Rückkehr wieder geschlossen.
+3. Gehtest ab der anderen Seite der Sektorgrenze durch alle vier Klassenräume zur Leseecke und wieder zurück. 5874 Physikschritte mit maximal 6,82 cm Versatz, 2,31 cm vom Ausgangspunkt entfernt. Der Test betätigt nur Bewegungsaktionen. Zwei Bewegungsrichtungen über die Grenze z = −500 m, beide Sektoren bleiben im Speicher.
+4. Je 8,80 × 8,40 m, 18 Plätze in 1a und 1b, 12 Plätze in 2a und 2b. Eigene Tafelbilder und Materialien für den Lech, Flächen, Farbkreis und Stadtgeschichte. Vier tatsächliche Laufziele und vier Tischplatten auf 0,74 m geprüft. Die einzelnen Sitzplätze sind keine interaktiven Stühle.
+5. Breite im Flur zwischen Schließfächern und Fußleiste mindestens 2,36 m, Garderobenbank, Aushänge, Ausstellung und Schilder zur Bücherei. Der erste Lauf zeigte Bewuchs im Flur und auf dem Weg sowie hohe Schränke vor den Hofscheiben. Flächen aus der Bewuchsverteilung genommen und an der Fensterfront halbhohe Regale gesetzt.
+6. Zwei Läufe mit je zehn Tritten, 17,1 cm Steigung und 30 cm Auftritt. Tatsächlich erreichte Höhen 1,71 m am Podest und 3,42 m oben. Dritte Runde mit überarbeiteter Treppenbeleuchtung und Hinweisschildern. Die doppelte Bank am oberen Austritt versperrte den Weg. Bank nur noch unten, eigener Prüfstrahl am oberen Austritt und vierter vollständiger Bild- und Wegtest bestanden.
+7. Wand, Fenster, Brüstung, Treppenende, Podest und Geschossplatten geprüft. Kollision auf geneigten Laufplatten unter den modellierten Stufen. Schulmöbel mit zusammengefassten Körpern. Für den veränderten Grasfilter nochmals alle 30 Bodenpakete gebacken. Kaltstart mit 30 Boden- und 30 Wandpaketen geprüft.
+8. Innere Kameralänge 1,47 m, nach Rückkehr 4,50 m, Regenschutz nur für Partikel. Spielbilder bei Tageslicht, Abend, Nacht und Regen, davon fünf Perspektiven direkt im Gehtest. Die Beleuchtung auf dem Podest ist nach der Korrektur auch bei Nacht sichtbar.
+9. Spielprüfung plRund mit 32 bestandenen Proben einschließlich Aufnahmen. Abschließender Rauchtest plAbnahme mit 250 s Frist, Exitcode 0, 176 bestandene Prüfungen, davon 26 schulbezogen, ok=true, kein ERROR. Letzter Bildwert 32 FPS. Die bekannten Warnungen am Rettungshubschrauber bleiben. Bildrate mit --fpsmessung im Stand am Stadtstart, nicht als Messung im Gebäude. Beim ersten neuen Lauf begann ein weiterer Godot-Prozess 1,483 s nach dem letzten Messwert und noch vor der Abschlusskontrolle. alt1 43,83 FPS · neu1 33,67 FPS · alt2 offen · neu2 offen. Bei Belegung des Rechners wurde gewartet. Die zweite Paarung bleibt offen. Nach Startkontrolle, Wiederholung im 20-Sekunden-Takt und abschließendem Warten auf ein freies Zeitfenster begannen bei den erneuten Läufen des Altstands jeweils andere Godot-Tests vor dem letzten Messwert. Diese Messungen sind verworfen. Ein Rückgang um 10,16 FPS im ersten Vergleich ist ein Warnsignal. Ob er durch den Umbau verursacht wird, ist mit einem Paar nicht belegt. Keine Abnahme der Leistung.
+10. Lokale Galerie mit 52 Spielbildern einschließlich zwölf Vergleichspaaren. Windows-Archiv mit 4.410 geprüften Einträgen. Der Grundriss hinter den vermessenen Fassaden ist für das Spiel entworfen. Zugänglich ist der zweigeschossige Flügel zum Sportplatz. Die Rundhalle und der geschlossene Verbindungsgang bleiben außen.
+
+Gegenüber dem angestrebten Detailgrad sind vor allem die einheitliche Beleuchtung, kantige Sitzmöbel und Kleidung in der Garderobe, statische Unterrichtsräume, fehlende Sitzanimationen und fehlender Pausenbetrieb offen. Die Bank am Treppenaustritt, durchwachsende Halme, Zustellung der Fenster und das dunkle Podest wurden im Verlauf der Prüfung korrigiert. Wiederkehr nach Entladung, Speichern im Treppenlauf, Tod und Festnahme in den Klassen sind nicht eigens geprüft. Für die gesamte Stadt bleibt die Abnahme von 60 FPS offen. Nächste Schritte betreffen weitere öffentliche Eingänge und Alltagssituationen.

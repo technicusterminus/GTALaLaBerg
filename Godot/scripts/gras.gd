@@ -460,6 +460,8 @@ static func _lege(lagen: Dictionary, sorte: String, t: Transform3D, c: Color) ->
 	if t.origin.x > -1744 and t.origin.x < -1613 and t.origin.z > -44 and t.origin.z < -4:
 		if preload("res://scripts/wohnweg.gd").befestigt(Vector2(t.origin.x,t.origin.z)):
 			return
+	if t.origin.x> -1147 and t.origin.x< -1118 and t.origin.z> -564 and t.origin.z< -494:
+		if preload("res://scripts/schulhof.gd").befestigt(t.origin):return
 	if not lagen.has(sorte):
 		lagen[sorte] = [[], []]
 	(lagen[sorte][0] as Array).append(t)

@@ -6,10 +6,16 @@ var laden:Laeden
 const HAUS:=Vector2(-1598.45,-49.48)
 var zuhause
 var werkstatt
+var schule
 var letzter_wagen:Auto
 var _nah:=false
 
 func sektor_bereit(id:String) -> void:
+	if id=="S_N3_N2":
+		schule=preload("res://scripts/schulhaus.gd").new()
+		get_parent().stadt.wurzel_von(id).add_child(schule)
+		schule.baue()
+		return
 	if id!="S_N4_N1":return
 	var sektor:Node3D=get_parent().stadt._geladen[id]
 	zuhause=preload("res://scripts/reihenhaus.gd").new()
@@ -31,6 +37,13 @@ func _process(dt:float) -> void:
 	if is_instance_valid(werkstatt) and w.kamera.ziel==w.spieler and ort==0:
 		aktiv=true
 		nah=nah or werkstatt.innen(p)
+	if is_instance_valid(schule):
+		var blick:=get_viewport().get_camera_3d()
+		var zu_fuss:bool=w.kamera.ziel==w.spieler and ort==0
+		schule.aktualisieren(p if zu_fuss else Vector3.ZERO,blick.global_position if blick!=null else p,dt)
+		if zu_fuss:
+			aktiv=true
+			nah=nah or schule.innen(p)
 	if nah!=_nah:
 		_nah=nah
 		w.kamera._kamera.near=0.075 if nah else 0.5
