@@ -20,6 +20,7 @@ var sperren:Array[CollisionShape3D]=[]
 var geheim:=false
 var tiere:Array=[]
 var aktiv:=false
+var hauslicht:=SpotLight3D.new()
 
 func bau(h) -> void:
 	name="Reiheneckhaus102"
@@ -52,6 +53,7 @@ func bau(h) -> void:
 	for seite in [1,-1]:
 		_fassade(seite)
 		h.raum=self
+	_serien(self)
 	# Abschluss über dem Bad und dem Schlafzimmer, unter dem Bestandsdach.
 	box(0,5.63,0,5.35,0.22,11.38,"eee6d9",true)
 	h.raum=nah
@@ -70,11 +72,44 @@ func bau(h) -> void:
 			oben()
 		else:
 			_keller()
+		_serien(stock)
 	var katze:=get_parent().get_node_or_null("FriedaWeberWohnhof/Hauskatze102")
 	if katze!=null:tiere.append(katze)
 	h.raum=vorher
 	nah.hide()
 	nah.process_mode=Node.PROCESS_MODE_DISABLED
+
+# Gleiche Beschläge, Geländerstäbe, Stufen und Pflanzen pro Geschoss als
+# Instanzen zeichnen. Türen, bewegliche Teile und alle Kollisionen bleiben einzeln.
+func _serien(ebene:Node3D) -> void:
+	var gruppen:Dictionary={}
+	for teil in ebene.get_children():
+		if not teil is MeshInstance3D or teil.get_child_count()!=0:continue
+		var m:=teil as MeshInstance3D
+		if m.material_override!=null or not (m.mesh is BoxMesh or m.mesh is SphereMesh):continue
+		var stoff:Material=(m.mesh as PrimitiveMesh).material
+		if stoff==null:continue
+		var schluessel:=str(stoff.get_instance_id())+m.mesh.get_class()
+		if not gruppen.has(schluessel):gruppen[schluessel]=[]
+		gruppen[schluessel].append(m)
+	for teile:Array in gruppen.values():
+		if teile.size()<3:continue
+		var kugel:bool=teile[0].mesh is SphereMesh
+		var material:Material=teile[0].mesh.material
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=teile[0].mesh if kugel else BoxMesh.new()
+		mm.instance_count=teile.size()
+		for i in teile.size():
+			var m:MeshInstance3D=teile[i]
+			var ort:=m.transform
+			if not kugel:ort=ort.scaled_local((m.mesh as BoxMesh).size)
+			mm.set_instance_transform(i,ort)
+			m.free()
+		var gruppe:=MultiMeshInstance3D.new()
+		gruppe.multimesh=mm
+		gruppe.material_override=material
+		ebene.add_child(gruppe)
 
 func _geschoss(ebene:int) -> void:
 	if ebene<0:
@@ -249,6 +284,21 @@ func _fassade(s:int) -> void:
 	haus.raum=alt
 	if vorn:
 		box(x,2.41,6.12,1.85,0.10,1.11,"57473e")
+		# Das Vordach schirmt die Straßenlaterne ab. Die Leuchte sitzt
+		# über der Stufe, damit auch die Klinke und die Hausnummer Licht bekommen.
+		box(x,2.337,6.31,0.36,0.048,0.19,"423e35")
+		box(x,2.303,6.31,0.30,0.025,0.15,"ffeed0")
+		hauslicht.position=Vector3(x,2.26,6.31)
+		hauslicht.rotation_degrees.x=-78
+		hauslicht.spot_range=3.62
+		hauslicht.spot_angle=53.0
+		hauslicht.spot_attenuation=0.81
+		hauslicht.light_color=Color("ffcd91")
+		hauslicht.distance_fade_enabled=true
+		hauslicht.distance_fade_begin=16.0
+		hauslicht.distance_fade_length=6.0
+		hauslicht.hide()
+		nah.add_child(hauslicht)
 		for r in [-1,1]:box(x+r*0.72,2.29,5.97,0.044,0.08,0.54,"3c4b50").rotation.x=0.33
 		box(1.99,1.12,5.83,0.32,0.30,0.15,"394847")
 		box(1.99,1.17,5.915,0.25,0.03,0.02,"181f21")
@@ -398,6 +448,9 @@ func aktualisieren(ort:Vector3, kamera:Vector3, dt:float) -> void:
 				fluegel[2].position.x=SCHRANK_AUF
 				sperren[2].set_deferred("disabled",true)
 	if not aktiv:return
+	var hell:=smoothstep(0.06,0.72,Wetter.nachtwert)
+	hauslicht.visible=hell>0.001
+	if hauslicht.visible:hauslicht.light_energy=3.4*hell
 	for i in fluegel.size():
 		var tor:=fluegel[i]
 		var s:=1 if i==0 else -1

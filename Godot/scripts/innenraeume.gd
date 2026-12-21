@@ -12,8 +12,11 @@ var _nah:=false
 
 func sektor_bereit(id:String) -> void:
 	if id=="S_N3_N2":
+		var hof:Node3D=get_parent().stadt.wurzel_von(id)
+		if is_instance_valid(schule) and schule.get_parent()==hof and not schule.is_queued_for_deletion():
+			return
 		schule=preload("res://scripts/schulhaus.gd").new()
-		get_parent().stadt.wurzel_von(id).add_child(schule)
+		hof.add_child(schule)
 		schule.baue()
 		return
 	if id!="S_N4_N1":return

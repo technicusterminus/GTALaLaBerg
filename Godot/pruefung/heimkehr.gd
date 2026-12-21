@@ -36,11 +36,20 @@ func _lauf():
 		await physics_frame
 		if i>200 and welt.stadt.umgebung_geladen() and welt.stadt._in_arbeit.is_empty():break
 	h=welt.innen.zuhause
+	var serien:=0
+	var teile:=0
+	for m in h.find_children("*","MultiMeshInstance3D",true,false):
+		if m.material_override is StandardMaterial3D:
+			serien+=1
+			teile+=m.multimesh.instance_count
+	if not "--vorher" in args:pruefen("Serien",teile-serien>=50,[teile,serien])
 	if not bild.is_empty():
 		for lage in [["",15.5,0.0],["Abend",19.3,0.0],["Nacht",23.0,0.0],["Regen",12.0,1.0]]:
 			wetter(lage[1],lage[2])
 			await warte(16)
 			await foto(BLICKE[0],lage[0])
+			if not "--vorher" in args and lage[0] in ["","Nacht"]:
+				pruefen("Eingangslicht"+lage[0],h.hauslicht.is_visible_in_tree()==(lage[0]=="Nacht"),h.hauslicht.light_energy)
 			await foto(BLICKE[9],lage[0])
 			await foto(["Schrank",Vector3(0.82,-1.34,1.28),Vector3(1.09,-1.83,-2.1)],lage[0])
 	wetter(15.5,0)

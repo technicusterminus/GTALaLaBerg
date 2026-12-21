@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Heimkehr 102 geprüft, Darstellung im Haus wird nachgemessen | reihenhaus.gd, pruefung/heimkehr.gd, welt_rauchtest.gd, Qualitätsplan | 21.12.2026 |
+| Codex | Haus 102 und Platanenschule auf Wiederkehr geprüft | Keine Dateien reserviert | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -888,3 +888,26 @@ Gegenüber dem Vergleichsziel bleiben einfache Materialoberflächen, kaum Kontak
 10. Vollständiger verdeckter Rauchtest auf 005f7b1. Exit 0, 183 erfolgreiche Prüfungen einschließlich sieben neuer Hausproben, ok=true, keine ERROR-Meldung, 45 FPS im letzten Messpunkt. Drei bestehende Warnungen zu den Bauteilen des Rettungshubschraubers in der Bildprobe.
 
 Die ersten Messfenster waren durch Fremdläufe blockiert. Nach Abschluss dieser Läufe vier störungsfreie, abwechselnde Messungen mit --fpsmessung gegen die gleichen Spieldaten von aba5aa0 (005f7b1 änderte ausschließlich den Plan). Je 12 Werte ab Sekunde 25. Alt 33,25 / neu 32,50 / alt 34,50 / neu 33,50 FPS. Das Mittel sank von 33,88 auf 33,00, die Bereiche überlappen sich (26–37 und 29–37 FPS). Die zwei Paare klären nicht, ob die kleine Differenz reproduzierbar ist. Kein Nachweis stabiler 60 FPS. Deswegen werden anschließend die wiederholten Teile der 102 gebündelt und erneut verglichen.
+
+## Sicht und Kollision bei der Wiederkehr in Haus 102 und Platanenschule
+
+Vor dem Einbau auf 5cacc07. Die 102 stellt viele gleiche Einzelteile als separate Knoten dar. Der gesamte Hofstreifen bis 1,3 m vor der Platanenschule löst die Innenkamera aus. Der Schulbau wird bei jeder Sektormeldung erneut erzeugt, die Klassenmöbel wechseln mit der Entfernung der aktiven Kamera ihre Kollision. Ziel sind durchgehend betretbare Innenräume mit gleichbleibender Einrichtung und freier Sicht.
+
+1. Mindestens 50 Einzelinstanzen in der 102 einsparen, gleiche Maße, Materialien und Anordnung. Eingang und Kraftraum bei vier Wetter- und Lichtlagen vergleichen.
+2. Alle 18 Wiederkehrproben der 102 einschließlich Strahlen, Kameratest und vergrößerten Magazinen weiterhin erfolgreich.
+3. Identische Schule nach wiederholter Sektormeldung, genau eine direkte Instanz im Sektor.
+4. Bei (11, 0, 0,9) vor dem Fenster Außenkamera, auf gleicher Höhe am Eingang Innenkamera. Außenarm 4,5 m, innen 1,47 m.
+5. Tiefer im Schulhaus auf beiden Etagen Innenkamera, an der Außenwand und oberhalb der Dachgrenze kein falscher Wechsel.
+6. Bei ruhender Figur im Klassenzimmer und über 90 m entfernter Kamera bleibt der Schultisch mit 0,74 m Höhe kollidierbar. In der Ferne bei Abwesenheit ruhen die Möbel.
+7. Vom Hof über die Sektorgrenze durch den Eingang und vier Klassen, beide Treppenläufe und zurück unter 25 cm pro Schritt. Tür danach geschlossen und gesperrt.
+8. Neue Proben im vollständigen Rauchtest. Bilder innen und außen bei Tag, Abend, Nacht und Regen. Erneute abwechselnde FPS-Messung mit dem unveränderten Ausgangsstand des Hauspakets.
+
+Abnahme am 21.12.2026
+
+- 1 bis 2. Die Spielfigur durchlief die 102 im fünften und sechsten Prüflauf mit 19/19 und 21/21 erfolgreichen Proben. 366 gleichartige, unbewegliche Teile werden als 44 Gruppen gezeichnet. Das sind 322 separate Netzinstanzen weniger, keine Aussage über die Zahl sichtbarer Objekte in einem konkreten Bild. Kollisionskörper, Flügel, Schrank und Tiere bleiben eigenständig. Am Kraftraum vor und nach der Bündelung je 22.600 Bildpunkte je Lichtlage geprüft. Mittlere absolute Abweichung je Farbkanal zwischen 0,227 und 0,261 von 255. Am Eingang fiel nachts ein großer Helligkeitsunterschied auf. Deshalb hat das Vordach eine eigene warme Leuchte erhalten. Sichtbar bei Nacht, tagsüber aus, eigener Test.
+- 3 bis 5. Im langen Schullauf 37 erfolgreiche Proben einschließlich Aufnahmen. Nach zweiter Sektormeldung weiterhin exakt ein Schulhaus. Abfrage vor dem Fenster außen, am Tor innen, im Obergeschoss innen, über dem Dach außen. Federarm am Tor und beim Eintritt 1,47 m, nach Rückweg 4,50 m. Die Fensterprobe prüft die Bereichsgrenze direkt, der Kameratest im Lauf gilt dem Tor und dem Hof.
+- 6. Abwesenheit schaltet die Einrichtung aus. Bei aktiver Figur in der Klasse und Kamerastand 94 m vor der Gebäudemitte ist die Tischplatte weiter auf 0,740002 m physisch vorhanden.
+- 7. Vom Hof durch die Schiebetür in vier Klassen, die Leseecke, über das Zwischenpodest auf 1,711 m ins Obergeschoss auf 3,421 m, dann zurück. Über 5.874 Physikschritte maximal 6,82 cm je Schritt und 2,31 cm Abweichung bei der Rückkehr. Beide Schiebetüren geschlossen und gesperrt. 40 neue Aufnahmen, darunter feste Perspektiven bei Tag, Abend, Nacht und Regen.
+- 8. Neue Messreihe am Spielstart beim Klinikum, gleiche Quelle für alt wie im ersten Vergleich. Je zwölf Sekundenwerte pro Lauf, abwechselnd alt 32,83, neu 43,25, alt 44,42, neu 45,83 FPS. Alt im Mittel 38,63 und neu 44,54 FPS. Erhebliche Streuung schon zwischen den alten Läufen bei unterschiedlicher Verkehrsszene und Dreieckszahl. Daraus lässt sich kein sicherer Gewinn ableiten. Neu 28–50 FPS, einer von 24 Werten unter 30. Das ist keine Messfahrt durch die Stadt. Stabile 60 FPS bleiben offen. Vollständiger verdeckter Rauchtest mit 190 erfolgreichen Prüfungen, Exit 0, ok=true, keine ERROR-Meldung, 47 FPS am Schluss. Unter anderem haus_kamera_haut, haus_serien, haus_vordach, schule_eindeutig, schule_hofkamera und schule_fernkamera bestanden.
+
+Noch offen bleiben die gesonderte Rückkehr nach Klinik und Festnahme aus der Schule, die Ausgestaltung des Schultags und weitere Gebäude. Die Aufnahmen zeigen weiterhin starre Garderoben, wiederholte Bodenplatten, unbesetzte Klassen, fehlende Sitzanimationen und eine gleichmäßige Beleuchtung. Für den nächsten Durchgang die übrigen Schulzugänge auf durchgehende Wege prüfen, dann Kirchen und Klinikum. Die Kundenannahme bei Euromaster ist bereits begehbar.

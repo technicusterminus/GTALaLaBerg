@@ -40,21 +40,27 @@ func baue() -> void:
 		_stock(i)
 	_buendeln(_nah,"Garderoben und Leseinseln")
 	_nah.hide()
+	_nah.process_mode=Node.PROCESS_MODE_DISABLED
 
 func innen(p:Vector3) -> bool:
 	var a:=to_local(p)
-	return a.x>=0 and a.x<=16 and a.y> -0.5 and a.y<6.85 and a.z> -28 and a.z<1.3
+	if a.x<0 or a.x>16 or a.y<= -0.5 or a.y>=6.85 or a.z<= -28:return false
+	# Nur vor den beiden Schiebetüren die Kamera früh heranholen.
+	return a.z<0 or (a.z<1.3 and absf(a.x-5.10)<1.42 and a.y<2.47)
 
 func aktualisieren(ort:Vector3,blick:Vector3,dt:float) -> void:
 	var p:=to_local(ort)
 	var b:=to_local(blick)
-	var sichtbar:=b.distance_squared_to(Vector3(8,3,-14))<90.0*90.0
+	# Die Möbel tragen auch die Tischkollisionen. Eine Filmkamera außerhalb
+	# des Hofs darf sie einer Figur im Klassenzimmer nicht entziehen.
+	const MITTE:=Vector3(8,3,-14)
+	var sichtbar:=b.distance_squared_to(MITTE)<90.0*90.0 or p.distance_squared_to(MITTE)<26.0*26.0
 	if _nah.visible!=sichtbar:
 		_nah.visible=sichtbar
 		_nah.process_mode=Node.PROCESS_MODE_INHERIT if sichtbar else Node.PROCESS_MODE_DISABLED
 	if sichtbar:
 		for raum in _raeume:
-			raum.visible=b.distance_squared_to(raum.position)<42.0*42.0
+			raum.visible=b.distance_squared_to(raum.position)<42.0*42.0 or p.distance_squared_to(raum.position)<12.0*12.0
 		# Auf der Treppe überblenden. Bei der Außenansicht gelten beide
 		# Fensterreihen als sichtbar, unabhängig von der Höhe der Kamera.
 		var aussen:=b.z>0 or b.x>16.0

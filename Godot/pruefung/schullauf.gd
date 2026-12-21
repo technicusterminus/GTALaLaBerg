@@ -35,6 +35,22 @@ func _feste_teile() -> void:
 		var y:float=klasse.to_local(hit.position).y if not hit.is_empty() else INF
 		_probe("tisch_"+String(klasse.name),absf(y-0.74)<0.012,y)
 
+func _fernkamera() -> void:
+	var blick:=Camera3D.new()
+	w.add_child(blick)
+	blick.global_position=h.to_global(Vector3(8,3,80))
+	blick.make_current()
+	for i in 4:await w.get_tree().process_frame
+	await w.get_tree().physics_frame
+	var tisch:Vector3=h.to_global(Vector3(13.31,1.30,-4.55))
+	var strahl:=PhysicsRayQueryParameters3D.create(tisch,tisch-Vector3.UP,1)
+	var hit:Dictionary=figur.get_world_3d().direct_space_state.intersect_ray(strahl)
+	var y:float=h.to_local(hit.position).y if not hit.is_empty() else INF
+	_probe("fernkamera",blick.current and h._nah.visible and h._raeume[0].visible and absf(y-0.74)<0.012,y)
+	w.kamera.aktivieren()
+	blick.queue_free()
+	for i in 3:await w.get_tree().process_frame
+
 func _klasse(index:int) -> bool:
 	var z:float=-1.70-8.62*index
 	var weg:=[Vector2(5.1,z),Vector2(7.55,z),Vector2(11.19,z),Vector2(11.19,z-2.85)]
@@ -43,6 +59,7 @@ func _klasse(index:int) -> bool:
 	_probe("zimmer_%d%d" % [geschoss,index+1],ok and absf(_ort().x-11.19)<0.15,_ort())
 	if not ok:return false
 	if index==0:await _aufnahme("Unterricht"+str(geschoss))
+	if index==0 and geschoss==0:await _fernkamera()
 	weg.pop_back()
 	weg.reverse()
 	return await _folge(weg)
@@ -50,6 +67,16 @@ func _klasse(index:int) -> bool:
 func _durchgang() -> void:
 	var start:=_ort()
 	_feste_teile()
+	w.innen.sektor_bereit("S_N3_N2")
+	var anzahl:=0
+	for kind in h.get_parent().get_children():
+		if kind.get_script()==h.get_script():anzahl+=1
+	_probe("eindeutig",anzahl==1 and h==w.innen.schule,anzahl)
+	var fenster:bool=h.innen(h.to_global(Vector3(11,0,0.9)))
+	var tor:bool=h.innen(h.to_global(Vector3(5.1,0,0.9)))
+	var klasse:bool=h.innen(h.to_global(Vector3(11,3.42,-4)))
+	var dach:bool=h.innen(h.to_global(Vector3(11,7,-4)))
+	_probe("hofkamera",not fenster and tor and klasse and not dach,[fenster,tor,klasse,dach])
 	var grenze:bool=w.stadt.sektor_an(figur.global_position)==Vector2i(-3,-1)
 	if ausfuehrlich:
 		var hofweg:=[Vector2(24,33),Vector2(23.62,27.1),Vector2(23,24),Vector2(21,19),Vector2(18,15),Vector2(14,12),Vector2(10,10),Vector2(7,8),Vector2(5.73,6),Vector2(5.27,4)]
@@ -59,6 +86,7 @@ func _durchgang() -> void:
 	if not await _weg(Vector2(5.10,1.02)):
 		_probe("hofweg",false,_ort())
 		return
+	_probe("torkamera",w.kamera._kamera.near<0.1 and is_equal_approx(w.kamera._arm.spring_length,1.47),w.kamera._arm.spring_length)
 	await _aufnahme("Ankunft")
 	var eingang:=await _weg(Vector2(5.10,-0.85))
 	_probe("durchgang",eingang and h.spalt>1.17 and h._sperren[0].disabled and h._sperren[1].disabled,_ort())
@@ -114,6 +142,9 @@ func besuch(welt,schule,pfad:="",lang:=false) -> Dictionary:
 	w.kamera.yaw=h.global_rotation.y
 	w.kamera.folge_yaw=NAN
 	w.kamera.pitch=-0.14
+	var fern:Vector3=h.to_global(Vector3(8,3,80))
+	h.aktualisieren(fern,fern,0.0)
+	_probe("moebel_fern",not h._nah.visible and h._nah.process_mode==Node.PROCESS_MODE_DISABLED,h._nah.visible)
 	figur.global_position=h.to_global(Vector3(24,-0.37,37) if lang else Vector3(5.27,0.07,4.32))
 	figur.velocity=Vector3.ZERO
 	for i in 33:await w.get_tree().physics_frame

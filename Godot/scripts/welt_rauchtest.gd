@@ -836,6 +836,20 @@ func _pruefe_haus() -> bool:
 	cam.global_position=ort_vorher
 	Kamerafuehrung._figur_blenden(kamera,spieler,true)
 	ok=_pruefe("haus_kamera_haut",verdeckt and sichtbar) and ok
+	var instanzen:=0
+	for m in haus.find_children("*","MultiMeshInstance3D",true,false):
+		if m.material_override is StandardMaterial3D:
+			instanzen+=m.multimesh.instance_count-1
+	ok=_pruefe("haus_serien",instanzen>=50) and ok
+	var nacht:=Wetter.nachtwert
+	Wetter.nachtwert=1.0
+	haus.aktualisieren(spieler.global_position,cam.global_position,0.0)
+	var beleuchtet:bool=haus.hauslicht.is_visible_in_tree() and haus.hauslicht.light_energy>0.0
+	Wetter.nachtwert=0.0
+	haus.aktualisieren(spieler.global_position,cam.global_position,0.0)
+	ok=_pruefe("haus_vordach",beleuchtet and not haus.hauslicht.visible) and ok
+	Wetter.nachtwert=nacht
+	haus.aktualisieren(spieler.global_position,cam.global_position,0.0)
 	var gang:bool=await pfad._folge([Vector2(0.63,-1.10),Vector2(1.43,-1.28)])
 	ok=_pruefe("haus_kellergang",gang and not pfad.sprung and pfad.groesster_schritt<0.25) and ok
 	var q:=PhysicsRayQueryParameters3D.create(haus.to_global(Vector3(1.43,-1.55,-1.53)),haus.to_global(Vector3(1.43,-1.55,-2.61)),1,[spieler.get_rid()])
