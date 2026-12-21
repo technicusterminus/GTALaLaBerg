@@ -57,6 +57,7 @@ var letzte_vibration := [0.0, 0.0, 0.0]
 
 var pfad := "user://steuerung_test.cfg" if "--testkonto" in OS.get_cmdline_user_args() else "user://steuerung.cfg"
 var _geraet := 0
+var _lb_rad := false               ## LB wurde fuers Waffenrad gehalten
 var _ziel: Node3D                   ## eingerastetes Ziel
 var _zielt := false
 var _voll_seit := 0.0
@@ -286,11 +287,17 @@ func _knopf(e: InputEventJoypadButton) -> void:
 			_welt().kamera.yaw += PI
 		elif not e.pressed:
 			_rueckblick_aus()
+	# LB kurz tippen: naechste Waffe. Gehalten oeffnet es das Waffenrad (waffenrad.gd).
+	if lage == Lage.FUSS and e.button_index == JOY_BUTTON_LEFT_SHOULDER:
+		var rad := get_node_or_null("/root/Waffenrad")
+		if e.pressed:
+			_lb_rad = false
+		elif rad == null or not (_lb_rad or rad.pad_hielt()):
+			_wechsle_waffe(1)
+		return
 	if not e.pressed:
 		return
-	if lage == Lage.FUSS and e.button_index == JOY_BUTTON_LEFT_SHOULDER:
-		_wechsle_waffe(1)
-	elif lage == Lage.FUSS and e.button_index == JOY_BUTTON_DPAD_LEFT:
+	if lage == Lage.FUSS and e.button_index == JOY_BUTTON_DPAD_LEFT:
 		_wechsle_waffe(-1)
 	elif lage == Lage.WAGEN and e.button_index == JOY_BUTTON_DPAD_LEFT:
 		var radio := get_tree().get_first_node_in_group("radio")
@@ -348,6 +355,10 @@ func blicke(delta: float) -> void:
 	if w == null or not aktiv or get_tree().paused:
 		return
 	if lage not in [Lage.FUSS, Lage.LADEN, Lage.WAGEN, Lage.WAGEN_LADEN, Lage.PANZER, Lage.HELI, Lage.ZUG]:
+		return
+	var rad := get_node_or_null("/root/Waffenrad")
+	if rad != null and rad.offen:
+		_lb_rad = true      # der rechte Stick zeigt jetzt auf eine Waffe
 		return
 	var kamera: Kamera = w.kamera
 	var s := stick(true)

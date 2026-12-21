@@ -64,7 +64,7 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 |---|---|---|
 | 1 | Gamepad | erfüllt, offene Mängel unten |
 | 2 | Bewegung und Kamera | erfüllt, offene Mängel unten |
-| 3 | Kampf | offen |
+| 3 | Kampf | Teil A in Arbeit (Claude): Waffenrad erfüllt; Nahkampf, Deckung offen. Teil B (Waffengefühl, Polizei) bei Codex |
 | 4 | Fahren | offen |
 | 5 | Menschen | offen |
 | 6 | Belebte Straßen | offen |
@@ -167,6 +167,38 @@ Eigentempo der Clips (Fuß am Boden, `schrittmass.gd`): Walk 1,07 m/s, Jog 5,3 m
   bräuchte ein Ausblenden in `kronenlaub.gdshader` (Codex offen).
 - Kamera hebt sich bergab nicht von selbst; auf Treppen rückt sie nah heran und die Figur blendet aus.
 - Nicht in der Kopie mit Codex' offenem Stand geprüft (dort fehlen die Anschlüsse in `spieler.gd`).
+
+## 3 Kampf, Teil A (Claude)
+
+Teil B (Waffengefühl, Treffer, Ballistik, Polizei) liegt bei Codex: `waffe.gd`, `polizei.gd`, `polizist.gd`,
+`hud.gd` und seine offenen `geschoss.gd`/`einsatz.gd` sind dort in Arbeit. Teil A baut nur in neuen Dateien.
+
+### Waffenrad (`scripts/waffenrad.gd`, Autoload; Prüfung `pruefung/kampf.gd`)
+
+Tab oder LB halten (0,22 s) öffnet das Rad, die Zeit läuft mit 0,3. Maus oder rechter Stick zeigt,
+Loslassen nimmt. Tab kurz tippen holt die vorige Waffe, LB kurz tippen schaltet weiter. Die Bilder
+sind die echten Waffenmodelle als weiße Silhouetten, einmal nach dem Laden gerendert.
+
+| Nr | Kriterium | vorher | nachher |
+|---|---|---|---|
+| 3.1 | Kurz tippen öffnet nicht; Halten öffnet mit Zeitlupe 0,3 | kein Rad | erfüllt |
+| 3.2 | Maus wählt die Waffe in Zeigerichtung, die Kamera bekommt keine Mausbewegung | – | Platz 1, 0 Bewegungen bei der Kamera (ohne Rad 1) |
+| 3.3 | Loslassen nimmt die Waffe, Zeit wieder 1,0 | – | erfüllt |
+| 3.4 | Tab tippen: vorige Waffe | – | erfüllt |
+| 3.5 | Nicht gekaufte Waffe: gezeigt mit „im Laden erhältlich“, nicht genommen | – | erfüllt |
+| 3.6 | Pad: LB tippen schaltet weiter, LB halten plus Stick wählt, Kamera steht | nur Weiterschalten | erfüllt |
+| 3.7 | Pause schließt das Rad, Zeit 1,0; im Wagen öffnet es nicht | – | erfüllt |
+| 3.8 | Alle Waffen mit Bild aus dem Modell | – | 4 von 4 |
+
+Fehler beim Bau gefunden: Das Rendern der Waffenmodelle während des Ladens hängte zweimal den Ladevorgang
+auf. Jetzt entstehen die Bilder erst 2 s nach dem fertigen Laden.
+
+Gamepad-Prüfung danach: alle Punkte ok außer `zielsuche_kosten` (1053–1253 µs, Grenze 1000). Die Gegenprobe
+ohne Waffenrad ergab 2773 µs: Codex lief mit zwei Godot-Prozessen parallel, die Zeitmessung war gestört.
+Nachmessen, wenn der Rechner frei ist.
+
+Offen in Teil A: Nahkampf (Clips Punch_Jab/Punch_Cross vorhanden), Deckung (Crouch-Clips vorhanden),
+Meldungen des HUD scheinen unter dem Rad durch, Rad ohne Munitionsanzeige (Paintball ohne Munition).
 
 ## 2–9 Ausgangslage
 
