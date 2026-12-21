@@ -11,6 +11,9 @@ const MOTOR := 1500.0   ## je Antriebsrad; 0 auf 100 in rund 7 s (vorher 72 km/h
 const RUECKWAERTS := 900.0
 const BREMSE := 45.0
 const HOECHST_MS := 48.0
+const SCHWERPUNKT := 0.12      ## ueber der Radmitte (Radmitte rund 0,32 m ueber der Strasse)
+const HAFTUNG := 1.5            ## rund 1 g quer wie ein Strassenreifen (vorher 3,2: 2 g, kippte mit echtem Schwerpunkt)
+const HANDBREMSE_HAFTUNG := 0.45   ## Anteil der Haftung hinten bei gezogener Handbremse
 ## Fahrwerk je Modell: Federhaerte, Druck- und Zugstufe, Federweg, Rollneigung. Sportler hart
 ## und tief, Bus weich mit viel Weg; der Kleinwagen behaelt die erprobten Werte.
 const FAHRWERK := {
@@ -70,8 +73,13 @@ func _ready() -> void:
 	if modell != "fahrrad":
 		_motor = Ton.schleife(self, "SFX_Motor", -4.0)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, -0.15, 0)
-	linear_damp = 0.05
+	# Schwerpunkt gut einen halben Meter ueber der Strasse wie beim echten Wagen: erst so nickt
+	# der Aufbau beim Bremsen und neigt sich in der Kurve (vorher 15 cm, fast starr).
+	center_of_mass = Vector3(0, SCHWERPUNKT, 0)
+	# Keine pauschale Daempfung (sie addierte sich zur Projektvorgabe und hielt den Kleinwagen
+	# bei 72 km/h fest): Luft- und Rollwiderstand rechnet _widerstaende() wie beim echten Auto.
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
 	angular_damp = 1.0
 
 	var form := CollisionShape3D.new()
@@ -130,7 +138,7 @@ func _ready() -> void:
 		rad.wheel_rest_length = 0.12
 		rad.damping_compression = fw[1]
 		rad.damping_relaxation = fw[2]
-		rad.wheel_friction_slip = 3.2
+		rad.wheel_friction_slip = HAFTUNG
 		rad.wheel_roll_influence = fw[4]
 		rad.use_as_steering = vorne
 		rad.use_as_traction = true
@@ -218,6 +226,7 @@ func _physics_process(delta: float) -> void:
 	if fahrer!=null and not freeze: _kartenrand()
 	_pruefe_wand()
 	_luft(delta)
+	_widerstaende()
 	tempo_ms = linear_velocity.length()
 	# Auch beim schnellen Kamerawechsel ist die Stoßstange jeden Takt aktiv.
 	if fahrer != null and tempo_ms >= 3.0:
@@ -250,7 +259,8 @@ func _physics_process(delta: float) -> void:
 			kraft = gas * minf(RUECKWAERTS,_antrieb[0]*0.64)
 	if tempo_ms > _antrieb[1]:
 		kraft = 0.0
-	if Input.is_action_pressed("handbremse") or gesperrt:
+	var hand := Input.is_action_pressed("handbremse") and not gesperrt
+	if gesperrt:
 		bremse = BREMSE * 1.5
 	if ist_ausgeschaltet():
 		kraft = 0.0
@@ -259,14 +269,50 @@ func _physics_process(delta: float) -> void:
 	# rueckwaerts, und damit wirkte auch die Lenkung verkehrt herum.
 	engine_force = -kraft * clampf(leben/48.0,0.0,1.0)*(1.0-_widerstand*0.14)*(0.66+0.0034*leben)*(0.18+0.0082*motorzustand)
 	brake = bremse+_widerstand*0.65
+	_handbremse(hand)
 	_bremslicht(1.0 if bremse > 0.0 else 0.0)
-	var maximal := lerpf(0.5, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
+	var maximal := lerpf(0.6, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
 	steering = _lenkung+(_zug+_spur)*smoothstep(0.0,5.0,tempo_ms)
 
 
 ## Zweirad: Fahrer zeigen, solange jemand faehrt, treten lassen und den Aufbau in die Kurve
 ## legen (tan Neigung = v * Gierrate / g; die Physik faehrt auf vier eng stehenden Raedern).
+## Handbremse wie im echten Wagen: nur die Hinterraeder blockieren, sie verlieren Seitenhalt,
+## das Heck kommt. Die Vorderraeder lenken und rollen weiter.
+var _hand_an := false
+func _handbremse(an: bool) -> void:
+	if not an and not _hand_an:
+		return
+	_hand_an = an
+	for k in _raeder.size():
+		if k < 2:
+			continue
+		var rad := _raeder[k]
+		var i := k / 2 if Wagenmesh.ist_einspurig(modell) else k
+		var grund := HAFTUNG * (1.0 - 0.725 * (1.0 - float(reifen[i])))
+		rad.wheel_friction_slip = grund * (HANDBREMSE_HAFTUNG if an else 1.0)
+		rad.brake = BREMSE * 2.2 if an else brake
+
+
+## Luftwiderstand 1/2 rho cw A v² und Rollwiderstand, nur waagerecht und mit Bodenkontakt.
+const CW_A := {"klein": 0.62, "limousine": 0.66, "kombi": 0.70, "bus": 1.6, "sport": 0.58, "super": 0.55,
+		"renn": 0.5, "motorrad": 0.35, "fahrrad": 0.45}
+func _widerstaende() -> void:
+	var v := linear_velocity
+	v.y = 0.0
+	var tempo := v.length()
+	if tempo < 0.05:
+		return
+	var luft := 0.6125 * float(CW_A.get(modell, 0.7)) * tempo * tempo
+	var rollen := 0.0
+	for r in _raeder:
+		if r.is_in_contact():
+			rollen = 0.012 * mass * 9.81
+			break
+	apply_central_force(-v / tempo * (luft + rollen * minf(tempo, 1.0)))
+
+
 func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 	if _zweirad_fahrer == null:
 		return
@@ -363,7 +409,7 @@ func _luft(dt:float) -> void:
 		var defekt:float=1.0-reifen[i]
 		var rad := _raeder[k]
 		rad.wheel_radius=_radius*(1.0-0.31*defekt)
-		rad.wheel_friction_slip=3.2-2.32*defekt
+		rad.wheel_friction_slip=(HAFTUNG-2.32*defekt*HAFTUNG/3.2)*(HANDBREMSE_HAFTUNG if _hand_an and k>=2 else 1.0)
 		if rad.get_child_count()>0:
 			rad.get_child(0).scale=Vector3(1.0-0.27*defekt,1.0-0.27*defekt,1.0+0.12*defekt)
 		_widerstand+=defekt
