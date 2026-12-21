@@ -77,6 +77,7 @@ func _ready() -> void:
 		_figur = Figur.mensch(0)
 		_koerper.add_child(_figur)
 		_figur.passe_an()
+		umziehen(int(Konto._stand.get("outfit",0)))
 		mesh.visible = false
 		nase.visible = false
 
@@ -529,3 +530,10 @@ func _schwimmende() -> void:
 	if _figur!=null:
 		_figur.rotation = Vector3.ZERO
 		_figur.position = Vector3.ZERO
+
+
+const STOFFE := [["Original","ffffff"],["Bordeaux","db655e"],["Waldgrün","62bd80"],["Ocker","f5ba52"],["Graphit","797e88"],["Eisblau","86c5ff"]]
+func umziehen(nr:int) -> void:
+	if _figur==null or nr<0 or nr>=STOFFE.size(): return
+	var farbe := Color(STOFFE[nr][1])
+	_figur.faerbe({"Human.male_casualsuit01":farbe,"LightBrown":farbe,"LightBlue":farbe.darkened(0.35)})

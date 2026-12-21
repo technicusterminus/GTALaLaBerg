@@ -1,0 +1,354 @@
+extends Node3D
+const MARKT := Vector3(-1493.3,21.0,2.1)
+const KIRCHE := Vector3(-17.0,6.61,-144.0)
+const TURM := Vector3(9.4,49,-154.8)
+var laden:Laeden
+const HAUS:=Vector2(-1598.45,-49.48)
+var tiere: Array=[]
+var training_bis:=0.0
+var ort := 0
+var rueckweg := Vector3.ZERO
+var raum:Node3D
+var kunden := []
+var materialien := {}
+
+func angebot(p:Vector3) -> String:
+	if ort==0:
+		var xz:=Vector2(p.x,p.z)
+		if xz.distance_to(HAUS)<3.15:return "E  Zuhause · Bgm.-Dr.-Hartmann-Str. 102"
+		for j in [1,4,7]:
+			var tor:=Vector2(-1645.58,-36.98).lerp(Vector2(-1619.48,-43.73),(j+0.5)/9.0)
+			if xz.distance_to(tor)<2.6:return "E  Garage betreten"
+		if laden!=null:
+			if p.distance_to(laden.ort_von(Laeden.Ladenart.WAFFEN))<5: return "E  Waffenladen betreten"
+			if p.distance_to(laden.ort_von(Laeden.Ladenart.MODE))<6: return "E  Lech & Leinen betreten"
+		if p.distance_to(MARKT)<6: return "E  REWE Lischka betreten"
+		if Vector2(p.x,p.z).distance_to(Vector2(KIRCHE.x,KIRCHE.z))<12 and p.y<17: return "E  Mariä Himmelfahrt betreten"
+	if ort==3: return "E  Zurück ins Kirchenschiff"
+	if ort in [1,2,4,5,6,7,8,9,10]:
+		var lokal := p-raum.position
+		if ort in [6,8,9,10]:
+			if lokal.x>0.86 and lokal.z>3.02 and lokal.z<4.13:
+				return "E  Ins Obergeschoss" if ort==6 else "E  Ins Erdgeschoss"
+			if ort==6:
+				if lokal.z>4.36 and absf(lokal.x-1.13)<0.98:return "E  Nach draußen"
+				if lokal.x>0.91 and lokal.z> -0.85 and lokal.z<0.37:return "E  Zum Kraftraum"
+				if lokal.z< -1.0:return "E  Tiere begrüßen und ausruhen"
+			if ort==8:
+				if lokal.x>0.83 and lokal.z< -0.74:return "E  Schrank untersuchen"
+				if absf(lokal.x)<1.5 and lokal.z<2.8:return "E  Krafttraining"
+			if ort==9:
+				if lokal.z> -3.44:return "E  Zum Kraftraum"
+				return "E  Magazine auffüllen"
+			return ""
+		if ort==1 and lokal.distance_to(Vector3(-3.4,0,5.2))<2.0:return "E  Brot und Obst kaufen · 5 €"
+		if ort==6 and lokal.z<3.0:return "E  Tiere begrüßen und ausruhen"
+		if lokal.z>5.4: return "E  Nach draußen"
+		if ort==2 and lokal.z< -4.7: return "E  Auf den Kirchturm"
+	return ""
+
+func wechsle(spieler:Spieler) -> void:
+	var p := spieler.global_position
+	var aktion:=angebot(p)
+	if aktion=="": return
+	if aktion.contains("Krafttraining"):
+		var t:=Time.get_ticks_msec()*0.001
+		if t<training_bis: return
+		training_bis=t+12
+		Konto.uebe(Konto.Wert.AUSDAUER,15)
+		if spieler._figur!=null:spieler._figur.spiele("Punch")
+		Schaden.rueckmeldung(get_tree(),"Training abgeschlossen · Ausdauer verbessert")
+		return
+	if aktion.contains("Magazine"):
+		for i in 7:
+			spieler.waffe.magazin[i]=Waffe.KAPAZITAET[i]
+		spieler.waffe.magazin[spieler.waffe.art]=spieler.waffe.kapazitaet()
+		Schaden.rueckmeldung(get_tree(),"Magazine aufgefüllt")
+		return
+	if aktion.contains("Obst"):
+		if spieler.leben>=100:Schaden.rueckmeldung(get_tree(),"Du bist schon fit.")
+		elif Konto.bezahle(5):
+			spieler.leben=minf(100,spieler.leben+32)
+			Schaden.rueckmeldung(get_tree(),"Brot und Obst · gestärkt")
+		else:Schaden.rueckmeldung(get_tree(),"Dafür brauchst du 5 €.")
+		return
+	if aktion.contains("begrüßen"):
+		spieler.leben=100
+		for i in mini(3,tiere.size()):
+			var tier=tiere[i]
+			tier.gerufen=4
+			var d:Vector3=p-tier.global_position
+			tier.rotation.y=atan2(d.x,d.z)
+		if tiere.size()>3:tiere[3].zeit=0
+		Schaden.rueckmeldung(get_tree(),"Willkommen daheim · Gesundheit aufgefüllt")
+		return
+	var ziel := 0
+	if ort==0:
+		rueckweg=p
+		ziel=1 if p.distance_to(MARKT)<6 else 2
+		if laden!=null:
+			if p.distance_to(laden.ort_von(Laeden.Ladenart.WAFFEN))<5: ziel=4
+			if p.distance_to(laden.ort_von(Laeden.Ladenart.MODE))<6: ziel=5
+		if aktion.contains("Zuhause"):ziel=6
+		if aktion.contains("Garage"):ziel=7
+	elif aktion.contains("Obergeschoss"):ziel=10
+	elif aktion.contains("Erdgeschoss"):ziel=6
+	elif aktion.contains("Kraftraum"):ziel=8
+	elif aktion.contains("Schrank"):ziel=9
+	elif ort==3: ziel=2
+	elif ort==2 and p.z-raum.position.z<0: ziel=3
+	var vorher:=ort
+	var oben := ort==3
+	leeren()
+	ort=ziel
+	spieler.kamera.abstand_setzen(0.0 if ort==3 else (3.0 if ort!=0 else 4.5))
+	spieler.kamera.hoehe=1.92 if ort==3 else 1.5
+	spieler.velocity=Vector3.ZERO
+	if ort==0:
+		spieler.global_position=rueckweg+Vector3.UP*0.1
+		return
+	raum=Node3D.new()
+	add_child(raum)
+	if ort==3:
+		raum.position=TURM
+		_box(Vector3(0,-0.16,0),Vector3(7,0.32,3.3),"897664")
+		for s in [-1,1]:
+			_box(Vector3(0,0.44,1.56*s),Vector3(7,0.88,0.15),"b5ac98")
+			_box(Vector3(3.43*s,0.6,0),Vector3(0.14,1.2,3.2),"b5ac98")
+			for z in [-1.52,1.52]:
+				_box(Vector3(3.3*s,1.9,z),Vector3(0.4,3.8,0.4),"e6d6ba")
+		_box(Vector3(0,3.85,0),Vector3(7.4,0.25,3.7),"604534")
+		spieler.global_position=TURM+Vector3.UP*0.1
+		spieler.kamera.yaw=PI
+		spieler.kamera.pitch=-0.11
+		return
+	raum.position=Vector3(rueckweg.x,155,rueckweg.z)
+	if ort in [6,8,9,10]:
+		preload("res://scripts/reihenhaus.gd").new().bau(self,ort)
+		var start:=Vector3(1.13,0.12,4.21)
+		if ort==6:
+			_zuhause()
+			if vorher==8:start=Vector3(1.7,0.12,-0.43)
+			if vorher==10:start=Vector3(1.67,0.12,3.8)
+		if ort==8:
+			_fitness()
+			start=Vector3(1.63,0.12,-1.03) if vorher==9 else Vector3(0.54,0.12,3.78)
+		if ort==9:
+			_kammer()
+			start=Vector3(1.63,0.12,-3.04)
+		if ort==10:start=Vector3(0.54,0.12,3.78)
+		spieler.global_position=raum.position+start
+		spieler.kamera.abstand_setzen(1.86)
+		spieler.kamera.yaw=PI if vorher==9 else 0.0
+		spieler.kamera.pitch=-0.14
+		return
+	var h := 4.3 if ort!=2 else 9.0
+	_box(Vector3(0,-0.1,0),Vector3(14,0.2,18),"bfae98")
+	_box(Vector3(0,h,0),Vector3(14,0.3,18),"dfd6bf")
+	for s in [-1,1]:
+		_box(Vector3(7*s,h/2,0),Vector3(0.25,h,18),"ede1c8")
+		_box(Vector3(0,h/2,9*s),Vector3(14,h,0.25),"efe3cc")
+		for z in [-5,0,5]:
+			var licht := OmniLight3D.new()
+			licht.position=Vector3(3*s,3.6,z)
+			licht.omni_range=8
+			licht.light_color=Color("fff1d2") if ort==2 else Color("fffffa")
+			licht.light_energy=2.1
+			raum.add_child(licht)
+			if ort==2:
+				_box(Vector3(5*s,4.5,z),Vector3(0.65,9,0.65),"fff1cf")
+				for j in 4:
+					_box(Vector3(6.82*s,4.4,z+j*0.45),Vector3(0.1,5,0.41),["497396","b05638","daa841","38628d"][j],false)
+			else: _box(licht.position+Vector3.UP*0.3,Vector3(0.32,0.08,3.2),"ffffff",false)
+	_box(Vector3(0,1.45,8.81),Vector3(3,2.9,0.13),"654533")
+	_text("AUSGANG",Vector3(0,3.13,8.65),PI)
+	if ort==1: _markt()
+	elif ort==2: _kirche()
+	elif ort==7:_garage()
+	else: _geschaeft()
+	spieler.global_position=raum.position+Vector3(0,0.12,-4.4 if oben else 5.15)
+	spieler.kamera.yaw=PI if oben else 0.0
+
+func leeren() -> void:
+	if is_instance_valid(raum): raum.queue_free()
+	kunden.clear()
+	tiere.clear()
+	ort=0
+
+func _markt() -> void:
+	_box(Vector3(0,2.8,-8.71),Vector3(13.6,1.28,0.15),"b3202e")
+	_text("REWE    Lischka",Vector3(0,2.8,-8.55),0)
+	var farben := ["e1ac35","c85331","779952","ebe7d6","587fa4"]
+	for x in [-5,-2,2,5]:
+		_box(Vector3(x,0.91,-1),Vector3(0.82,1.82,8),"454b4d")
+		for j in 4:
+			_box(Vector3(x,0.22+0.43*j,-1),Vector3(1.05,0.06,8),"dfddd4",false)
+			for k in 13:
+				_box(Vector3(x,0.4+0.43*j,-4.68+k*0.61),Vector3(0.97,0.31,0.54),farben[posmod(k*7+j+x,5)],false)
+	_box(Vector3(-3.4,0.47,5.2),Vector3(3.7,0.94,1),"aa2331")
+	_box(Vector3(-3.4,1,5.2),Vector3(3.8,0.12,1.1),"35393a")
+	_box(Vector3(-2.2,1.29,5.2),Vector3(0.43,0.5,0.26),"464952")
+	for i in 3:
+		var gast := Passant.new()
+		gast.modellwunsch=[5,2,7][i]
+		gast.farbe=i+78
+		gast.tempo_ms=0.76+i*0.12
+		gast.halt_am_ziel=Vector2(3,5)
+		var x:float = [-3.5,3.5,0.65][i]
+		gast.weg.setze(PackedVector3Array([raum.position+Vector3(x,0,2),raum.position+Vector3(x,0,-6)]),false)
+		get_parent().add_child(gast)
+		raum.tree_exiting.connect(gast.queue_free)
+		kunden.append(gast)
+
+func _kirche() -> void:
+	_box(Vector3(0,0.012,0),Vector3(2.2,0.018,16),"8b2830",false)
+	for s in [-1,1]:
+		for i in 7:
+			_box(Vector3(3*s,0.43,-3.6+1.33*i),Vector3(3.25,0.14,0.58),"865232")
+			_box(Vector3(3*s,0.51,-3.32+1.33*i),Vector3(3.25,1.02,0.12),"5b3524")
+	_box(Vector3(0,0.58,-7),Vector3(3.8,1.16,1.2),"efe0bc")
+	_box(Vector3(0,3.7,-8.4),Vector3(0.23,4.8,0.2),"a97525")
+	_box(Vector3(0,4.9,-8.4),Vector3(2.8,0.24,0.2),"a97525")
+	_text("Zum Kirchturm",Vector3(3.2,2.1,-8.5),0)
+
+func _text(t:String,p:Vector3,w:float) -> void:
+	var schild := Label3D.new()
+	schild.text=t
+	schild.position=p
+	schild.rotation.y=w
+	schild.font_size=76
+	schild.pixel_size=0.008
+	raum.add_child(schild)
+
+func _box(p:Vector3,d:Vector3,c:String,fest:=true) -> void:
+	var m := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size=d
+	if not materialien.has(c):
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color=Color(c)
+		materialien[c]=mat
+	box.material=materialien[c]
+	m.mesh=box
+	m.position=p
+	raum.add_child(m)
+	if fest:
+		var koerper := StaticBody3D.new()
+		var form := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size=d
+		form.shape=shape
+		koerper.add_child(form)
+		m.add_child(koerper)
+
+func _geschaeft() -> void:
+	var mode := ort==5
+	var ton := "254c50" if mode else "393c3f"
+	_box(Vector3(0,2.1,-8.72),Vector3(13.5,4.2,0.18),ton)
+	_text("LECH   &   LEINEN" if mode else "WAFFENHANDEL",Vector3(0,3.38,-8.56),0)
+	_box(Vector3(0,0.53,-5.45),Vector3(6,1.06,0.83),"854b31")
+	_box(Vector3(0,1.09,-5.45),Vector3(6.14,0.08,0.96),"d7c7a6")
+	_box(Vector3(2.4,1.32,-5.48),Vector3(0.48,0.38,0.26),"2d3135")
+	_text("Zur Kasse",Vector3(0,0.67,-4.99),0)
+	var verkauf := Figur.mensch(3 if mode else 2)
+	if verkauf!=null:
+		raum.add_child(verkauf)
+		verkauf.position=Vector3(0,0,-6.6)
+		verkauf.rotation.y=PI
+		verkauf.passe_an()
+		verkauf.spiele("Idle")
+	for s in [-1,1]:
+		for i in 3:
+			var z:float=3.3-i*2.9
+			_box(Vector3(4.5*s,0.1,z),Vector3(1.2,0.2,2.6),ton)
+			if mode:
+				for k in [-1,1]:
+					_box(Vector3(4.5*s,1.05,z+1.18*k),Vector3(0.04,2,0.04),"665141",false)
+				_box(Vector3(4.5*s,2.03,z),Vector3(0.06,0.06,2.43),"aa9161",false)
+				for k in 6:
+					var f:String=Spieler.STOFFE[(i+k)%6][1]
+					_box(Vector3(4.5*s,1.86,z-0.98+k*0.39),Vector3(0.05,0.3,0.04),"bc9657",false)
+					_box(Vector3(4.5*s,1.31,z-0.98+k*0.39),Vector3(0.49,0.89,0.13),f,false)
+					_box(Vector3(4.5*s,1.58,z-0.98+k*0.39),Vector3(0.77,0.3,0.13),f,false)
+			else:
+				_box(Vector3(4.5*s,0.67,z),Vector3(1.1,1.13,2.54),"604b36")
+				_box(Vector3(4.5*s,1.26,z),Vector3(1.18,0.08,2.58),"b6a883")
+				var muster := Waffe.new()
+				muster.art=(i+(3 if s>0 else 0)) as Waffe.Art
+				raum.add_child(muster)
+				muster.position=Vector3(4.5*s,1.55,z+0.27)
+				muster.rotation.z=PI/2
+
+func _zuhause() -> void:
+	for j in 3:
+		var tier:=preload("res://scripts/haustier.gd").new()
+		raum.add_child(tier)
+		tier.position=[Vector3(-1.59,0.54,-3.48),Vector3(-0.8,0.032,-2.36),Vector3(1.28,0.035,-3.91)][j]
+		tier.baue(j)
+		tiere.append(tier)
+	var katze:=preload("res://scripts/hauskatze.gd").new()
+	raum.add_child(katze)
+	katze.set_physics_process(false)
+	for i in 7:katze.pfad.append(Vector3(0,0.04,i*0.41))
+	katze.position=Vector3(-0.36,0,-4.16)
+	katze.set_process(true)
+	tiere.append(katze)
+
+func _garage() -> void:
+	_text("GARAGE   ·   102",Vector3(0,2.52,-8.6),0)
+	_box(Vector3(0,0.04,0),Vector3(13.6,0.08,17.7),"686b69")
+	for s in [-1,1]:
+		_box(Vector3(3.65*s,1.62,0),Vector3(0.22,3.3,17.8),"97968e")
+		_box(Vector3(1.52*s,0.09,0),Vector3(0.11,0.013,10.6),"e9dec4",false)
+		_box(Vector3(2.68*s,0.55,-4.82),Vector3(1.48,1.1,3.1),"a23023")
+		for j in 5:
+			_box(Vector3(1.92*s,0.2+0.19*j,-4.82),Vector3(0.065,0.04,2.72),"d0cfc3",false)
+		for j in 4:
+			var m:=MeshInstance3D.new()
+			var rad:=TorusMesh.new()
+			rad.outer_radius=0.36
+			rad.inner_radius=0.19
+			m.mesh=rad
+			m.material_override=materialien["393c3f"] if materialien.has("393c3f") else materialien["686b69"]
+			m.position=Vector3(2.91*s,0.19+j*0.22,1.9)
+			raum.add_child(m)
+
+func _fitness() -> void:
+	_box(Vector3(-0.43,0.008,0.74),Vector3(3.21,0.016,3.89),"343941",false)
+	_box(Vector3(-0.42,0.52,0.58),Vector3(0.55,0.13,2.05),"814038")
+	for s in [-1,1]:
+		_box(Vector3(-0.42,0.24,0.58+s*0.77),Vector3(0.42,0.46,0.15),"222831")
+		_box(Vector3(-0.42+s*0.73,0.77,-0.09),Vector3(0.09,1.54,0.09),"797e85")
+	_box(Vector3(-2.04,0.45,1.1),Vector3(0.66,0.9,3.9),"292d32")
+	for i in 5:_hantel(Vector3(-2.04,1.06,2.63-i*0.77),0.58,0.135)
+	_hantel(Vector3(-0.42,1.53,-0.09),2.37,0.31)
+
+func _hantel(p:Vector3,l:float,r:float) -> void:
+	for s in [-1,0,1]:
+		var m:=MeshInstance3D.new()
+		var z:=CylinderMesh.new()
+		z.height=l if s==0 else r*0.62
+		z.top_radius=0.024 if s==0 else r
+		z.bottom_radius=z.top_radius
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_color=Color("b8bcc1") if s==0 else Color("1f2329")
+		z.material=mat
+		m.mesh=z
+		m.rotation.z=PI/2
+		m.position=p+Vector3.RIGHT*s*(l/2-r*0.55)
+		raum.add_child(m)
+
+func _kammer() -> void:
+
+	_box(Vector3(0,1.0,-5),Vector3(4.55,0.14,0.77),"314539")
+	for i in 7:
+		var w:=Waffe.new()
+		w.art=i as Waffe.Art
+		raum.add_child(w)
+		w.rotation.y=-PI/2
+		w.position=Vector3(-1.6+i%4*1.02,1.31+floori(i/4.0)*0.63,-5)
+		var label:=Label3D.new()
+		label.text=Waffe.NAMEN[i]
+		label.pixel_size=0.0015
+		label.position=w.position+Vector3(0.25,0.25,0)
+		raum.add_child(label)

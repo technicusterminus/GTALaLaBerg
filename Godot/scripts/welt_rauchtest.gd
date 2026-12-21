@@ -127,6 +127,8 @@ func _rauchtest_ablauf() -> void:
 	await get_tree().create_timer(1.3).timeout
 	ok = _pruefe("nachladen", blockiert and probe.magazin[0] == probe.kapazitaet()) and ok
 	probe.queue_free()
+	ok = _pruefe("haus_102_eingang", innen.angebot(Vector3(-1598.45,22,-49.48)).contains("102")) and ok
+	ok = _pruefe("kirche_eingang", innen.angebot(innen.KIRCHE).contains("Himmelfahrt")) and ok
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()
@@ -170,6 +172,16 @@ func _rauchtest_ablauf() -> void:
 		pose.aktualisiere(1.0/60.0,2.0+j/60.0,mensch,"Walk",false)
 	ok = _pruefe("standgewicht",last>0.01 and last<0.045 and absf(pose.standgewicht)<0.05*last) and ok
 	pose.free()
+	var rueckpunkt := spieler.global_position
+	var haustuer := Vector3(-1598.45,22,-49.48)
+	spieler.global_position = haustuer
+	innen.wechsle(spieler)
+	ok = _pruefe("haus_tiere", innen.ort==6 and innen.tiere.size()==4) and ok
+	if innen.ort==6:
+		spieler.global_position = innen.raum.position + Vector3(1.13,0.12,4.6)
+		innen.wechsle(spieler)
+	ok = _pruefe("haus_rueckweg", innen.ort==0 and spieler.global_position.distance_to(haustuer)<0.2) and ok
+	spieler.global_position = rueckpunkt
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])

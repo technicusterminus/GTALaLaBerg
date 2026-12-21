@@ -57,7 +57,7 @@ func _physics_process(_delta: float) -> void:
 
 # Ellipsoide mit durchgehenden Normalen. Pro beweglichem Teil nur ein Netz.
 func _form(p: Vector3, r: Vector3, ton: Color, dreh := Basis.IDENTITY, ohr := false) -> void:
-	var ringe := 10 if r.length()>0.045 else 6
+	var ringe := 16 if r.length()>0.045 else 9
 	var n := ringe*2
 	var start := _index
 	_index += (ringe+1)*n
@@ -71,7 +71,13 @@ func _form(p: Vector3, r: Vector3, ton: Color, dreh := Basis.IDENTITY, ohr := fa
 				v.x *= 0.56-0.52*u.y
 				v.z *= 0.74-0.38*u.y
 			_dreiecke.set_normal(dreh*(u/r).normalized())
-			_dreiecke.set_color(ton.darkened(0.08*(1.0-u.y)).srgb_to_linear())
+			var fell:=ton
+			if ton==FELL:
+				var ort:=p+dreh*(v*r)
+				var streifen:=smoothstep(0.72,0.94,sin(ort.z*119+sin(ort.x*47)+u.y*2.7))
+				fell=ton.lerp(ZIMT,streifen*0.52*smoothstep(-0.2,0.5,u.y))
+				fell=fell.lerp(MILCH,smoothstep(0.61,1.0,-u.y)*0.45)
+			_dreiecke.set_color(fell.darkened(0.08*(1.0-u.y)).srgb_to_linear())
 			_dreiecke.add_vertex(p+dreh*(v*r))
 	for j in ringe:
 		for i in n:
@@ -118,9 +124,9 @@ func _baue() -> void:
 	augen.position.y = 0.010
 	for s: float in [-1,1]:
 		var p := Vector3(s*0.032,0,0.060)
-		_form(p,Vector3(0.016,0.015,0.009),DUNKEL)
-		_form(p+Vector3(0,0,0.003),Vector3(0.014,0.013,0.008),Color("#9abe78"))
-		_form(p+Vector3(0,0,0.010),Vector3(0.006,0.012,0.004),DUNKEL)
+		_form(p,Vector3(0.013,0.012,0.008),DUNKEL)
+		_form(p+Vector3(0,0,0.003),Vector3(0.011,0.010,0.007),Color("#9abe78"))
+		_form(p+Vector3(0,0,0.010),Vector3(0.003,0.009,0.003),DUNKEL)
 		_form(p+Vector3(-0.003,0.005,0.014),Vector3.ONE*0.003,MILCH)
 	_netz(augen)
 	for i in 4:

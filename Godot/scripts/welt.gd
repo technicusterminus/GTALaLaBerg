@@ -12,6 +12,7 @@ const EINSTEIGEN_M := 4.0
 const STEHLEN_M := 8.0
 const SONDER_M := 9.0
 
+var innen := preload("res://scripts/innenraeume.gd").new()
 var stadt := Stadt.new()
 var spieler := Spieler.new()
 var kamera := Kamera.new()
@@ -66,6 +67,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	add_to_group("welt")
+	add_child(innen)
 	_eingaben()
 	_umgebung()
 	if DisplayServer.get_name() != "headless":
@@ -277,6 +279,8 @@ func _stelle_marken(start: Vector3) -> void:
 	laeden.stelle(Laeden.Ladenart.WAFFEN, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
 	# Die Schiessbude steht an der Strasse hinter dem Paintball-Laden, die Scheiben stehen
 	# quer ueber der Strasse.
+	laeden.stelle(Laeden.Ladenart.MODE,Vector3(-6,0.5,-12))
+	innen.laden=laeden
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
 	drehbuch.bereit = true
 	_stelle_sonderfahrzeuge()
@@ -315,6 +319,11 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ansprechen") and spieler.kann_interagieren() and not karte.voll and not karte.menue_offen and innen.angebot(spieler.global_position)!="":
+		innen.wechsle(spieler)
+		kamera.global_position=spieler.global_position+Vector3.UP*1.5
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("cockpit") and aktuelles_auto != null and not karte.voll and not karte.menue_offen and not spieler.gesperrt:
 		if is_instance_valid(cockpit):
 			_cockpit_aus()
@@ -456,6 +465,10 @@ func _bahnsteig_ausgang() -> Vector3:
 
 
 func _vor_versetzung() -> void:
+	if innen.ort!=0:
+		kamera.abstand_setzen(4.5)
+		kamera.hoehe=1.5
+		innen.leeren()
 	if not zugtuer.is_empty():
 		_zug_verlassen(spieler.global_position)
 
@@ -565,6 +578,9 @@ func _process(delta: float) -> void:
 		hud.hinweis = "F  einsteigen"
 	else:
 		hud.hinweis = ""
+	if not fahrt and spieler.kann_interagieren():
+		var angebot := innen.angebot(spieler.global_position)
+		if angebot!="": hud.hinweis=angebot
 	hud.sterne = polizei.hole_sterne()
 	hud.gesehen = polizei.wird_gesehen()
 	hud.such_anteil = polizei.such_anteil()

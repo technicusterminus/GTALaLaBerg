@@ -1,12 +1,12 @@
 class_name Laeden
 extends Node
-## Wofuer das Geld aus den Auftraegen gut ist: ein Paintball-Laden (zu Fuss
+## Wofuer das Geld aus den Auftraegen gut ist: ein Waffenladen (zu Fuss
 ## hineingehen, Waffen kaufen) und eine Lackiererei (mit dem Wagen hineinfahren,
 ## neu lackieren; wer dabei ungesehen ist, ist auch die Fahndung los). Gruene
 ## Marken. Im Laden waehlen Pfeil hoch und runter, Enter kauft, hinausgehen
 ## schliesst.
 
-enum Ladenart { WAFFEN, LACKIEREREI }
+enum Ladenart { WAFFEN, LACKIEREREI, MODE }
 
 const RADIUS := 7.0
 const HOEHE_SPIEL := 5.0
@@ -41,6 +41,10 @@ func _ready() -> void:
 		waren.append({"name": l[0], "preis": 150, "art": "lack", "farbe": l[1]})
 	_laeden.append({"name": "Lackiererei", "im_wagen": true, "ort": Vector3.ZERO,
 			"aufgestellt": false, "marke": null, "waren": waren})
+	var outfits := []
+	for i in Spieler.STOFFE.size():
+		outfits.append({"name":Spieler.STOFFE[i][0],"preis":0 if i==0 else 35+i*10,"art":"mode","nr":i})
+	_laeden.append({"name":"Lech & Leinen","im_wagen":false,"ort":Vector3.ZERO,"aufgestellt":false,"marke":null,"waren":outfits})
 
 
 ## Von der Welt gerufen, sobald die Stadt steht.
@@ -64,6 +68,7 @@ func ort_von(laden: int) -> Vector3:
 
 ## Schon gekauft (Waffe) bzw. gerade der eigene Lack.
 func hat_schon(ware: Dictionary) -> bool:
+	if ware.art=="mode": return int(ware.nr) in Konto._stand.get("garderobe",[0])
 	if ware["art"] == "waffe":
 		return Konto.hat_waffe(ware["waffe"])
 	var f: Color = ware["farbe"]
@@ -77,6 +82,18 @@ func kaufe(index: int) -> bool:
 	var ware: Dictionary = _laeden[offen]["waren"][index]
 	# Werkstattschluessel: die Lackiererei arbeitet umsonst.
 	var umsonst: bool = ware["art"] == "lack" and Konto.hat_fund(Konto.Fund.WERKSTATT)
+	if ware.art=="mode" and fokus is Spieler:
+		if not hat_schon(ware):
+			if not Konto.bezahle(ware.preis):
+				_melde("Dafür reicht das Geld noch nicht.")
+				return false
+			if not Konto._stand.has("garderobe"): Konto._stand.garderobe=[0]
+			Konto._stand.garderobe.append(ware.nr)
+		Konto._stand.outfit=ware.nr
+		Konto.speichere()
+		fokus.umziehen(ware.nr)
+		_melde(ware.name+" angezogen")
+		return true
 	if ware["art"] == "waffe" and hat_schon(ware):
 		_melde("%s hast du schon" % ware["name"])
 		return false
@@ -148,9 +165,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(_delta: float) -> void:
 	if fokus == null:
 		return
+	var innen = get_tree().current_scene.get("innen")
+	if innen!=null and innen.ort in [4,5]:
+		var bei_kasse:bool=fokus.global_position.distance_to(innen.raum.position+Vector3(0,0,-3.9))<3.6
+		var art := Ladenart.MODE if innen.ort==5 else Ladenart.WAFFEN
+		if offen!=art: auswahl=0
+		offen=art if bei_kasse else -1
+		return
 	var wo := fokus.global_position
 	var drin := -1
 	for i in _laeden.size():
+		if i==Ladenart.MODE: continue
 		var l := _laeden[i]
 		var d := Vector2(wo.x - l["ort"].x, wo.z - l["ort"].z).length()
 		if l["aufgestellt"] and d < RADIUS and absf(wo.y - l["ort"].y) < HOEHE_SPIEL:
