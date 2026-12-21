@@ -46,6 +46,9 @@ const AUSWEICHRADIUS := 9.0
 static var _fahrbare_wagen: Array = []
 static var _autos_schritt := -1
 var _versatz_ziel := Vector3.ZERO
+var _reaktion: Tween
+var _sturz := false
+var _aufprall_bis := 0.0
 var _stolpert_bis := 0.0
 var _liegt_bis := 0.0
 var _instanz := MeshInstance3D.new()
@@ -308,6 +311,15 @@ func _process(_delta: float) -> void:
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	if _figur.liegt():
+		return
+	if ist_ausgeschaltet() or (_sturz and jetzt < _aufprall_bis):
+		_figur.augen_zu(true)
+		_figur.spiele("Death",1.58 if _sturz else 1.14)
+		return
+	if jetzt < _aufprall_bis:
+		_figur.spiele("HitRecieve",1.35)
+		return
 	if _figur.haltung!=null:
 		var h := _figur.haltung
 		h.partner = _gespraechspartner if im_gespraech() else null
@@ -436,12 +448,12 @@ func lebensanteil() -> float:
 	return clampf(leben / 100.0, 0.0, 1.0)
 
 
-## Paintball-Treffer: kurz stolpern, die Polizei erfaehrt davon. Ein Paintball
-## tut weh, mehr nicht; erst der zehnte legt jemanden um.
 func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
-	_stolpert_bis = _jetzt() + 1.6
+	if ist_ausgeschaltet():
+		return
+	get_tree().call_group("hud","trefferzeichen")
 	Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BESCHOSSEN)
-	verletze(11.0, richtung, Schaden.Art.BESCHUSS)
+	verletze(50.0, richtung, Schaden.Art.BESCHUSS)
 
 
 func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
@@ -450,33 +462,93 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	gespraech_beenden()
 	_platz_abbrechen()
 	leben -= schaden
-	var dauer := 2.5 if art == Schaden.Art.ANPRALL else 1.6
-	# Angefahren oder umgeworfen: mit echtem Koerper fliegt, faellt und rollt die Figur.
-	var wucht := art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG or leben <= 0.0
-	if wucht and _figur != null and _figur.echt:
-		var r := Vector3(richtung.x, 0.0, richtung.z)
-		r = r.normalized() if r.length_squared() > 0.0001 else Vector3.FORWARD
-		var tempo := remap(clampf(schaden, 10.0, 110.0), 10.0, 110.0, 2.5, 11.0)
-		_figur.ragdoll(r * tempo + Vector3.UP * tempo * 0.35)
-		dauer = maxf(dauer, 4.0)
-	_stolpert_bis = maxf(_stolpert_bis, _jetzt() + dauer)
-	if leben > 0.0:
+	if leben<=0: get_tree().call_group("welt","alarm",false,global_position)
+	var stoss := richtung.slide(Vector3.UP).normalized()
+	if stoss.is_zero_approx():
+		stoss = Vector3.FORWARD
+	var anprall := art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG
+	_sturz = anprall
+	_tempo_jetzt = 0.0
+	var jetzt := _jetzt()
+	_aufprall_bis = jetzt + (0.18 if anprall else 0.46)
+	_stolpert_bis = jetzt + (4.0 if anprall else 0.6)
+	if leben <= 0.0:
+		leben = 0.0
+		_liegt_bis = jetzt + 14.0
+		set_deferred("collision_layer",0)
+	if _reaktion != null:
+		_reaktion.kill()
+	if _figur == null:
+		_reaktion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		_silhouettensturz(stoss,anprall)
 		return
-	# Umfallen: zur Seite legen, in Stossrichtung ein Stueck rutschen und eine
-	# Weile liegen bleiben. Kein Ragdoll, die Figur haengt an einer Route.
-	leben = 0.0
-	_liegt_bis = _jetzt() + 14.0
-	if _figur != null and _figur.liegt():
-		print("LALABERG_PASSANT ragdoll art=%d" % art)
+	if _figur.liegt():
 		return
-	var stoss := Vector3(richtung.x, 0.0, richtung.z)
-	stoss = stoss.normalized() if stoss.length_squared() > 0.0001 else Vector3.FORWARD
-	_gier = atan2(-stoss.x, -stoss.z)
-	_instanz.rotation = Vector3(0, 0, deg_to_rad(86.0))
-	_instanz.position.y = 0.3
-	weg.ort += stoss * 0.7
-	_setze_lage(weg.ort)
-	print("LALABERG_PASSANT umgefallen art=%d" % art)
+	_figur.augen_zu(ist_ausgeschaltet())
+	_figur.setze_gefuehl("Wut",0.9)
+	if not anprall:
+		# Der Trefferclip nimmt die Schultern zurück, der Fallclip führt
+		# Becken und Knie bis zum Boden. Keine laufende Route darunter.
+		_figur.spiele("Death" if ist_ausgeschaltet() else "HitRecieve",1.14 if ist_ausgeschaltet() else 1.35)
+		return
+	# Das Skelett behält seine festen Knochenlängen. Die Fallpose bewegt
+	# Arme und Beine, die Flugbahn versetzt den ganzen Körper.
+	var seitlich := Vector3.UP.cross(stoss)
+	if is_instance_valid(_kontaktwagen):
+		if seitlich.dot(global_position-_kontaktwagen.global_position)<0.0:
+			seitlich = -seitlich
+	var wucht := clampf(schaden/110.0,0.12,1.0)
+	var versatz := stoss*(0.43+1.85*wucht)+seitlich*(0.36+1.44*wucht)
+	var ende := global_position+versatz
+	var probe := PhysicsRayQueryParameters3D.create(ende+Vector3.UP*1.1,ende-Vector3.UP*1.8,1,[get_rid()])
+	if is_instance_valid(_kontaktwagen):
+		probe.exclude = [get_rid(),_kontaktwagen.get_rid()]
+	var boden := get_world_3d().direct_space_state.intersect_ray(probe)
+	if not boden.is_empty() and boden.normal.y>0.67 and boden.collider is StaticBody3D:
+		versatz.y = boden.position.y-global_position.y
+	var flugzeit := 0.48+0.46*wucht
+	_aufprall_bis = jetzt+flugzeit+0.45
+	_figur.spiele("Death",1.58)
+	_reaktion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	_reaktion.tween_method(_flug.bind(versatz,0.12+wucht*0.68),0.0,1.0,flugzeit)
+	if not ist_ausgeschaltet():
+		_reaktion.tween_interval(0.32)
+		_reaktion.tween_callback(_wieder_aufstehen)
+
+
+func _flug(t: float, versatz: Vector3, hub: float) -> void:
+	if _figur != null:
+		_figur.position = global_basis.inverse()*(versatz*t*(2.0-t)+Vector3.UP*4.0*hub*t*(1.0-t))
+
+
+func _wieder_aufstehen() -> void:
+	if _figur == null:
+		return
+	var ort := _figur.global_position
+	_figur.position = Vector3.ZERO
+	weg.ort = ort
+	_versatz = Vector3.ZERO
+	_setze_lage(ort)
+	_figur.spiele("Idle")
+
+
+func _silhouettensturz(stoss: Vector3, anprall: bool) -> void:
+	var lokal := global_basis.inverse()*stoss
+	var achse := Vector3.UP.cross(lokal).normalized()
+	var mitte := Vector3.UP*0.875
+	var ende := ist_ausgeschaltet() or anprall
+	if anprall: _aufprall_bis = _jetzt()+1.8
+	var dauer := 0.29 if anprall else 0.51
+	_reaktion.tween_property(_instanz,"position",mitte+lokal*0.14+Vector3.UP*(0.21 if anprall else -0.035),0.12)
+	_reaktion.parallel().tween_property(_instanz,"quaternion",Quaternion(achse,0.29),0.12)
+	if ende:
+		_reaktion.tween_property(_instanz,"quaternion",Quaternion(achse,PI*0.5),dauer).set_trans(Tween.TRANS_SINE)
+		_reaktion.parallel().tween_property(_instanz,"position",lokal*(1.55 if anprall else 0.78)+Vector3.UP*0.22,dauer).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if ist_ausgeschaltet():
+			return
+		_reaktion.tween_interval(1.0)
+	_reaktion.tween_property(_instanz,"position",mitte,0.36)
+	_reaktion.parallel().tween_property(_instanz,"quaternion",Quaternion.IDENTITY,0.36)
 
 
 ## Bei einem AnimatableBody3D mit sync_to_physics die ganze Transformation auf
@@ -511,8 +583,9 @@ func _physics_process(delta_ein: float) -> void:
 	var delta := _fern_rest
 	_fern_rest = 0.0
 	var jetzt := _jetzt()
-	_pruefe_figur(delta)
-	_pruefe_anprall(jetzt)
+	if not ist_ausgeschaltet() and jetzt >= _aufprall_bis and (_reaktion == null or not _reaktion.is_running()):
+		_pruefe_figur(delta)
+	_loese_kontakt()
 	if _figur != null and _figur.liegt() and jetzt >= _stolpert_bis and (not ist_ausgeschaltet() or jetzt >= _liegt_bis):
 		var wo := _figur.aufstehen()
 		if not is_nan(wo.x):
@@ -520,9 +593,16 @@ func _physics_process(delta_ein: float) -> void:
 	if ist_ausgeschaltet():
 		if jetzt < _liegt_bis:
 			return
+		set_deferred("collision_layer",1)
 		leben = 100.0
 		_instanz.rotation = Vector3.ZERO
-		_instanz.position.y = 0.875
+		_instanz.position = Vector3.UP*0.875
+		if _figur != null:
+			_figur.position = Vector3.ZERO
+			_figur.augen_zu(false)
+			_figur.spiele("Idle")
+	if jetzt < _aufprall_bis or (_figur != null and _figur.liegt()):
+		return
 	if not weg.gueltig():
 		return
 	if _fern_takt <= 4:
@@ -590,11 +670,8 @@ func _physics_process(delta_ein: float) -> void:
 	_setze_lage(weg.ort + _versatz)
 
 
-## Angefahren: der Spieler sitzt in einem Wagen und ist schneller als Schritttempo
-## bis auf Stossstangenbreite heran. Schaden nach Tempo: ab 30 km/h wird es
-## ernst, ab 70 legt es jeden um.
-static var _spieler_tick := -1
-static var _spielerwagen: Array[Node] = []
+## Fahrzeugkontakt vor dem Physikschritt, auch im Rückwärtsgang.
+var _kontaktwagen: VehicleBody3D
 static var _kam_ort := Vector3.ZERO
 static var _kam_schritt := -1
 
@@ -608,25 +685,35 @@ func _kameraabstand_quadrat() -> float:
 	return global_position.distance_squared_to(_kam_ort)
 
 
-func _pruefe_anprall(jetzt: float) -> void:
-	if jetzt < _stolpert_bis:
+func _loese_kontakt() -> void:
+	if is_instance_valid(_kontaktwagen):
+		if global_position.distance_squared_to(_kontaktwagen.global_position) < 81.0:
+			return
+		remove_collision_exception_with(_kontaktwagen)
+		_kontaktwagen = null
+
+
+func pruefe_anprall(a: VehicleBody3D) -> void:
+	if ist_ausgeschaltet() or is_instance_valid(_kontaktwagen):
 		return
-	if _spieler_tick != Engine.get_physics_frames():
-		_spieler_tick = Engine.get_physics_frames()
-		_spielerwagen = get_tree().get_nodes_in_group("spielerauto")
-	for a: Node3D in _spielerwagen:
-		if not is_instance_valid(a) or global_position.distance_squared_to(a.global_position)>14.0:
-			continue
-		var v: Vector3 = a.geschwindigkeit_ms()
-		var weg_zum := global_position - a.global_position
-		if v.length() <= 4.0 or Vector2(weg_zum.x, weg_zum.z).length() >= 2.6 \
-				or absf(weg_zum.y) >= 2.5:
-			continue
-		Schaden.melde(get_tree(), Schaden.Tat.PASSANT_ANGEFAHREN)
-		var kmh := v.length() * 3.6
-		verletze(remap(clampf(kmh, 15.0, 70.0), 15.0, 70.0, 12.0, 110.0),
-				Vector3(weg_zum.x, 0, weg_zum.z).normalized(), Schaden.Art.ANPRALL)
+	var v := a.linear_velocity.slide(Vector3.UP)
+	if v.length_squared() < 9.0:
 		return
+	var lokal := a.to_local(global_position)
+	var h: Vector3 = a.halbe_huelle
+	if lokal.y > h.y*2 or lokal.y < -1.65:
+		return
+	# Kapselradius plus der Weg bis zum nächsten Physiktakt.
+	var schritt := a.global_basis.inverse()*v/Engine.physics_ticks_per_second
+	var rand := Vector2(h.x,h.z) + Vector2.ONE*0.34
+	var pos := Vector2(lokal.x,lokal.z)
+	var d := Vector2(schritt.x,schritt.z)
+	if pos.dot(d) <= 0.0 or not Rect2(-rand,2.0*rand).has_point(pos-d):
+		return
+	_kontaktwagen = a
+	add_collision_exception_with(a)
+	Schaden.melde(get_tree(), Schaden.Tat.PASSANT_ANGEFAHREN)
+	verletze(clampf(v.length_squared()*1.35,15.0,110.0),v.normalized(),Schaden.Art.ANPRALL)
 
 
 func tempo_jetzt() -> float:

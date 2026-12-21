@@ -7,6 +7,27 @@ extends Node3D
 const PARKRASTER := 48.0
 const PARKNAH := 60.0
 const PARKSICHT := 380.0
+# Drei Gehwege am Danziger Platz. Höhen an der Gehwegoberfläche,
+# vor den Einmündungen wenden, keine Abkürzung über die Fahrspuren.
+const DANZIGER_WEGE := [
+	[
+		Vector3(-1048.6, 24.932, 752), Vector3(-1045.4, 24.957, 758),
+		Vector3(-1042.1, 24.984, 764), Vector3(-1038.7, 25.012, 770),
+		Vector3(-1037.1, 25.026, 773), Vector3(-1035.80, 25.033, 776.46),
+		Vector3(-1033.8, 25.051, 779),
+	],
+	[
+		Vector3(-994, 25.042, 795.8), Vector3(-991, 25.016, 797.7),
+		Vector3(-988, 24.988, 799.3), Vector3(-985, 24.96, 800.6),
+		Vector3(-979, 24.898, 803.4), Vector3(-976, 24.865, 804.8),
+	],
+	[
+		Vector3(-1015.5, 25.051, 822), Vector3(-1014.2, 25.021, 830),
+		Vector3(-1012.9, 24.989, 838), Vector3(-1011.6, 24.957, 846),
+		Vector3(-1010.3, 24.925, 854),
+	],
+]
+
 const PLATZWEGE := [
 	[Vector3(-25, 7.685, 31), Vector3(-24, 7.658, 20), Vector3(-15, 8.201, 11),
 		Vector3(-9, 8.601, 3), Vector3(-8, 8.709, -10)],
@@ -120,6 +141,14 @@ func _ready() -> void:
 			continue
 		passanten.append(gast)
 		add_child(gast)
+		const Nachbar=preload("res://scripts/nachbarn.gd")
+		if nr<Nachbar.LEUTE.size():
+			var person := Nachbar.new()
+			person.starte(nr,gast.weg.route)
+			for i in 8+nr: person.weg.bewege(1.0)
+			passanten.append(person)
+			add_child(person)
+	_danziger_spaziergang()
 	for a: Dictionary in d["ampeln"]:
 		var ampel := Ampel.new()
 		ampel.gruppe = int(a["gruppe"])
@@ -185,7 +214,7 @@ func _belebe_gehwege(wege: Array) -> void:
 			while meter+laenge>=ziel and laenge>0.0:
 				var p := route[i-1].lerp(route[i],(ziel-meter)/laenge)
 				var feld := Vector2i(floori(p.x/30.0),floori(p.z/30.0))
-				var zentral := p.x> -1650 and p.x<400 and p.z> -80 and p.z<880
+				var zentral := p.x> -1950 and p.x<680 and p.z> -550 and p.z<980
 				if zentral and not belegt.has(feld) and absf(route[i].y-route[i-1].y)<laenge*0.26:
 					_stelle_passant(route,ziel)
 					# Zu zweit hintereinander bleiben beide auf dem erfassten Gehweg.
@@ -202,8 +231,29 @@ func _belebe_gehwege(wege: Array) -> void:
 						vorne.begleitung = hinten
 						hinten.begleitung = vorne
 					belegt[feld] = true
-				ziel+=122.0 if zentral else 240.0
+				ziel+=84.0 if zentral else 240.0
 			meter+=laenge
+
+
+func _danziger_spaziergang() -> void:
+	# Versetzte Starts und Aufenthalte, ein Paar geht gemeinsam zur Ecke.
+	for i in DANZIGER_WEGE.size():
+		var weg := PackedVector3Array(DANZIGER_WEGE[i])
+		_stelle_passant(weg, 6.0 + 4.0*i)
+		var hin: Passant = passanten.back()
+		hin.halt_am_ziel = Vector2(1.5+i, 3.5+i)
+		if i == 1:
+			_stelle_passant(weg, 8.5)
+			var partner: Passant = passanten.back()
+			partner.tempo_ms = hin.tempo_ms
+			partner.begleitung = hin
+			hin.begleitung = partner
+			partner.halt_am_ziel = hin.halt_am_ziel
+		else:
+			weg.reverse()
+			_stelle_passant(weg, 3.0 + 2.5*i)
+			var zurueck: Passant = passanten.back()
+			zurueck.halt_am_ziel = Vector2(4.0, 1.5+i)
 
 
 func _stelle_passant(route: PackedVector3Array, start_m := 0.0) -> void:
@@ -365,6 +415,9 @@ func _stelle_geparkte(liste: Array) -> void:
 			var c: Array = g["lack"]
 			var lack := Color(c[0], c[1], c[2])
 			mm.set_instance_color(i, lack)
+			var feld := Vector2i((Vector2(ort.x,ort.z)/PARKRASTER).floor())
+			if not parkfelder.has(feld): parkfelder[feld]=[]
+			parkfelder[feld].append({"nah":mm,"fern":fern,"id":i,"lage":lage,"modell":schluessel[1],"lack":lack,"frei":false})
 			if fern != null:
 				fern.set_instance_transform(i, lage)
 				fern.set_instance_color(i, lack)
@@ -387,3 +440,117 @@ func _parkgruppe(mm: MultiMesh, beginn: float, ende: float) -> void:
 	instanz.visibility_range_end = ende
 	instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if beginn == 0.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instanz)
+
+
+var parkfelder := {}
+
+func parkplatz(pos: Vector3, reichweite: float) -> Dictionary:
+	var kandidat := {}
+	var k := Vector2i((Vector2(pos.x,pos.z)/PARKRASTER).floor())
+	for x in range(k.x-1,k.x+2):
+		for z in range(k.y-1,k.y+2):
+			for p in parkfelder.get(Vector2i(x,z),[]):
+				if p.frei: continue
+				var d := pos.distance_to(p.lage.origin)
+				if d<reichweite:
+					reichweite=d
+					kandidat=p
+	return kandidat
+
+func uebernehme_parker(p: Dictionary,diebstahl := true) -> Auto:
+	var a := Auto.new()
+	a.modell=p.modell
+	a.lack=p.lack
+	a.uebernommen=true
+	add_child(a)
+	a.global_transform=Transform3D(p.lage.basis*Basis(Vector3.UP,-PI/2),p.lage.origin+Vector3.UP*0.28)
+	p.frei=true
+	p.wagen=a
+	if p.has("ziel"):
+		p.ziel.set_deferred("collision_layer",0)
+		p.ziel.queue_free()
+		p.erase("ziel")
+	for mm in [p.nah,p.fern]:
+		if mm!=null: mm.set_instance_transform(p.id,Transform3D(Basis.IDENTITY,Vector3(0,-500,0)))
+	geparkt-=1
+	if diebstahl: Schaden.melde(get_tree(),Schaden.Tat.AUTO_GESTOHLEN)
+	return a
+
+var _park_takt := 0
+var ausgerichtet := 0
+var korrigiert := 0
+
+func _physics_process(_dt: float) -> void:
+	_park_takt+=1
+	if _park_takt%4!=0: return
+	var kamera := get_viewport().get_camera_3d()
+	if kamera==null: return
+	var k := Vector2i((Vector2(kamera.global_position.x,kamera.global_position.z)/PARKRASTER).floor())
+	var rest := 6
+	for x in range(k.x-3,k.x+4):
+		for z in range(k.y-3,k.y+4):
+			for p in parkfelder.get(Vector2i(x,z),[]):
+				if p.frei or p.get("geprueft",false) or p.get("spaeter",0)>_park_takt: continue
+				_parkhuelle(p)
+				if not _parker_erden(p): p.spaeter=_park_takt+90
+				rest-=1
+				if rest==0: return
+
+
+func _parker_erden(p: Dictionary) -> bool:
+	var t: Transform3D=p.lage
+	var raum := get_world_3d().direct_space_state
+	var radh := PackedFloat32Array()
+	var raeder := Wagenmesh.radlagen(p.modell)
+	if raeder.is_empty():
+		raeder=[Vector4(1,0,0,0),Vector4(-1,0,0,0)]
+	for rad: Vector4 in raeder:
+		var pos := t*Vector3(rad.x,0,rad.z)
+		var q := PhysicsRayQueryParameters3D.create(pos+Vector3.UP*0.85,pos-Vector3.UP*9.0,1)
+		var hit := raum.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7: return false
+		radh.append(hit.position.y)
+	var vorne: Vector4=raeder[0]
+	var hinten: Vector4=raeder[-1]
+	var laengs := (radh[0]-radh[-1])/maxf(0.4,vorne.x-hinten.x)
+	var quer := 0.0
+	if radh.size()==4:
+		laengs=(radh[0]+radh[1]-radh[2]-radh[3])*0.5/maxf(0.4,vorne.x-hinten.x)
+		quer=(radh[1]+radh[3]-radh[0]-radh[2])*0.5/maxf(0.4,hinten.z-vorne.z)
+	if absf(laengs)>0.32 or absf(quer)>0.32: return false
+	var vor := t.basis.x.slide(Vector3.UP).normalized()
+	var rechts := vor.cross(Vector3.UP)
+	vor=(vor+Vector3.UP*laengs).normalized()
+	var oben := (rechts+Vector3.UP*quer).cross(vor).normalized()
+	t.basis=Basis(vor,oben,vor.cross(oben))
+	var y := 0.0
+	for i in raeder.size():
+		y+=radh[i]-(t.basis*Vector3(raeder[i].x,0,raeder[i].z)).y
+	y/=raeder.size()
+	if absf(t.origin.y-y)>0.12: korrigiert+=1
+	t.origin.y=y+0.008
+	p.lage=t
+	p.geprueft=true
+	_parkhuelle(p)
+	p.ziel.transform=t
+	ausgerichtet+=1
+	for mm in [p.nah,p.fern]:
+		if mm!=null: mm.set_instance_transform(p.id,t)
+	return true
+
+func _parkhuelle(p:Dictionary) -> void:
+	if p.has("ziel"): return
+	var ziel := StaticBody3D.new()
+	ziel.collision_layer=16
+	ziel.collision_mask=0
+	var form := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	var masse := Wagenmesh.masse(p.modell)
+	box.size=Vector3(masse.x,1.22,maxf(0.4,masse.y))
+	form.shape=box
+	form.position.y=0.66
+	ziel.add_child(form)
+	ziel.transform=p.lage
+	ziel.set_meta("parkplatz",p)
+	add_child(ziel)
+	p.ziel=ziel

@@ -37,7 +37,7 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 		beste = minf(beste, dist-zusatz)
 	if beste >= ABSTAND_AUTO:
 		return 1.0
-	return clampf((beste - 2.6) / 6.4, 0.05, 1.0)
+	return clampf((beste - 4.9) / 4.1, 0.0, 1.0)
 
 
 ## Vor einer roten oder gelben Ampel bis zum Stillstand abbremsen. Keine
@@ -97,15 +97,25 @@ static func in_kurve(weg: Wegfolger) -> float:
 ## Bremst vor dem Spieler wie vor einem anderen Verkehrswagen, zu Fuss wie im Wagen.
 static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 	var fokus := Verkehrsauto.fokus
-	if fokus == null or fokus == ausser:
-		return 1.0
-	var diff := fokus.global_position - auto.position_jetzt()
-	var dist := diff.length()
-	if dist > ABSTAND_AUTO or dist < 0.01:
-		return 1.0
-	if diff.dot(auto.vorwaerts()) / dist < 0.5:
-		return 1.0
-	return clampf((dist - 2.6) / 6.4, 0.05, 1.0)
+	if not is_instance_valid(fokus):return 1.0
+	var diff := fokus.global_position-auto.position_jetzt()
+	if diff.length_squared()>1600 or absf(diff.y)>2.4: return 1.0
+	var vor := auto.vorwaerts().slide(Vector3.UP).normalized()
+	var rechts := Vector3(-vor.z,0,vor.x)
+	var abstand := diff.dot(vor)
+	var quer := absf(diff.dot(rechts))
+	var masse := Wagenmesh.masse(auto.modell)
+	var breite := masse.y*0.5+0.36
+	var laenge := masse.x*0.5+0.38
+	if fokus is Auto:
+		var karosse:Vector3=fokus.halbe_huelle
+		var b := fokus.global_basis
+		breite+=absf(b.x.dot(rechts))*karosse.x+absf(b.z.dot(rechts))*karosse.z
+		laenge+=absf(b.x.dot(vor))*karosse.x+absf(b.z.dot(vor))*karosse.z
+	if abstand<=0.0 or quer>breite: return 1.0
+	var frei := abstand-laenge-0.95
+	if frei<0.08: return 0.0
+	return clampf(frei/maxf(5,auto.tempo_ms*0.9),0.0,1.0)
 
 
 ## Vorfahrt an den Kreuzungen der eigenen Route: ein Auto bremst bis zum

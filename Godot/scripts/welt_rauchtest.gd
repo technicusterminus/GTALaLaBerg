@@ -115,6 +115,9 @@ func _rauchtest_ablauf() -> void:
 	await _bild_am_ort()
 	ok = _pruefe("lech_pegel", is_finite(spieler.wasser.pegel(Vector3(-232,0,88)))) and ok
 	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
+	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
+	ok = _pruefe("vier_reifen", auto.reifen.size()==4 and auto.loch.size()==4) and ok
+	ok = _pruefe("parkfelder", verkehr.geparkt>0 and not verkehr.parkfelder.is_empty()) and ok
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()

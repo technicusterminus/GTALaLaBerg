@@ -38,8 +38,8 @@ func fahrt(an: bool) -> void:
 	_aktualisiere()
 
 
-func weiter() -> void:
-	nummer = FOLGE[(FOLGE.find(nummer) + 1) % FOLGE.size()]
+func weiter(schritt := 1) -> void:
+	nummer = FOLGE[(FOLGE.find(nummer) + schritt + FOLGE.size()) % FOLGE.size()]
 	Konto.setze_sender(nummer)
 	_aktualisiere()
 	if im_wagen:
@@ -47,6 +47,10 @@ func weiter() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if im_wagen and event is InputEventMouseButton and event.pressed and not get_tree().paused:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			weiter(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+			get_viewport().set_input_as_handled()
 	if im_wagen and event.is_action_pressed("radio"):
 		weiter()
 

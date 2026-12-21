@@ -297,11 +297,11 @@ func feuern() -> bool:
 	schuesse += 1
 	var richtung := _dreher.global_basis.x
 	var muendung := _dreher.global_position + richtung * KANONE_MUENDUNG
-	var kugel := Farbkugel.new()
+	var kugel := preload("res://scripts/geschoss.gd").new()
 	kugel.halter = self
 	# Grosses Kaliber: 20 cm Kugel, Klecks zwischen 12 und 22 m, flache Bahn, Wirkung
 	# im Umkreis von 14 m: wer in der Mitte steht, ist erledigt, am Rand gibt es eine Beule.
-	kugel.einrichten(Color(0.95, 0.55, 0.05), 0.2, 12.0, 22.0, 0.25)
+	kugel.radius=0.2
 	kugel.wucht = 130.0
 	kugel.wucht_radius = 14.0
 	get_tree().current_scene.add_child(kugel)

@@ -14,7 +14,7 @@ const SICHT_NAH := 40.0     ## so nah sieht eine Streife auch ohne freie Sichtli
 const SICHT_WEIT := 150.0   ## weiter weg sieht sie den Spieler gar nicht
 const DIREKT := 35.0        ## ab hier geradewegs auf den Spieler zu, nicht ueber Knoten
 const VERLOREN := 900.0     ## weiter weg: die Streife hat verloren und wird abgezogen
-const FESTNAHME_ABSTAND := 8.0
+const FESTNAHME_ABSTAND := 5.0
 const FESTNAHME_DAUER := 2.5
 ## Polizeiinspektion (orte.json "marken"): dort kommt man nach einer Festnahme frei.
 const INSPEKTION := Vector3(-425.9, 0.0, 461.5)
@@ -298,13 +298,12 @@ func _sieht(auto: Verkehrsauto) -> bool:
 	var von := auto.position_jetzt() + Vector3(0, 1.8, 0)
 	var nach := fokus.global_position
 	var d := von.distance_to(nach)
-	if d < SICHT_NAH:
-		return true
+	if auto.ist_ausgeschaltet(): return false
 	if d > SICHT_WEIT:
 		return false
 	var abfrage := PhysicsRayQueryParameters3D.create(von, nach + Vector3(0, 1.0, 0))
 	abfrage.exclude = _ausnahmen(auto)
-	abfrage.collision_mask = 1
+	abfrage.collision_mask = 25
 	return fokus.get_world_3d().direct_space_state.intersect_ray(abfrage).is_empty()
 
 
@@ -345,6 +344,7 @@ func _entsende(s: Dictionary, ziel: Vector3) -> bool:
 		blick = _knoten[nachbarn[0]] - ort
 	if not is_instance_valid(auto):
 		auto = Verkehrsauto.new()
+		auto.modell="kombi" if sterne>=4 else "limousine"
 		auto.polizei = true
 		auto.lack = STREIFE_LACK
 		get_tree().current_scene.add_child(auto)
@@ -406,7 +406,7 @@ func _haltepunkt(von: Vector3, ziel: Vector3, auto: Verkehrsauto) -> Vector3:
 	var abfrage := PhysicsRayQueryParameters3D.create(
 			halt + Vector3(0, 3, 0), halt - Vector3(0, 15, 0))
 	abfrage.exclude = _ausnahmen(auto)
-	abfrage.collision_mask = 1
+	abfrage.collision_mask = 25
 	var treffer := auto.get_world_3d().direct_space_state.intersect_ray(abfrage)
 	halt.y = treffer["position"].y if not treffer.is_empty() else von.y
 	return halt
@@ -609,7 +609,7 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float) -> void:
 	if sterne < 3:
 		_raeume_fuss()
 		return
-	if jetzt < _fuss_bis or get_tree().get_nodes_in_group("fusspolizei").size() >= 4:
+	if jetzt < _fuss_bis or get_tree().get_nodes_in_group("fusspolizei").size() >= 2*(sterne-2):
 		return
 	for s in _streifen:
 		var a: Verkehrsauto = s["auto"]
@@ -617,7 +617,7 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float) -> void:
 			continue
 		if _abstand2(a.position_jetzt(), wo) > 60.0 or a.geschwindigkeit_ms().length() > 4.0:
 			continue
-		_fuss_bis = jetzt + 25.0
+		_fuss_bis = jetzt + (25.0 if sterne==3 else (16.0 if sterne==4 else 10.0))
 		var seite := a.vorwaerts().cross(Vector3.UP).normalized()
 		for i in 2:
 			var p := Polizist.new()
@@ -656,7 +656,7 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			frei = _neue_streife()
 			_streifen.append(frei)
 		_entsende(frei, wo if _gesehen else _letzter_ort)
-		_naechster_einsatz = jetzt + 3.0
+		_naechster_einsatz = jetzt + maxf(1.6,5.4-0.8*sterne)
 	for s in _streifen:
 		if not s["im_einsatz"]:
 			continue
@@ -701,7 +701,7 @@ func _suche(s: Dictionary, a: Verkehrsauto) -> void:
 func _pruefe_festnahme(wo: Vector3, dt: float) -> void:
 	var naechste := INF
 	for s in _streifen:
-		if s["im_einsatz"]:
+		if s["im_einsatz"] and _sieht(s["auto"]):
 			naechste = minf(naechste, _abstand2(s["auto"].position_jetzt(), wo))
 	var grenze := 2.5 if fokus is Spieler else 3.0
 	if naechste < FESTNAHME_ABSTAND and fokus.geschwindigkeit_ms().length() < grenze:
@@ -710,3 +710,24 @@ func _pruefe_festnahme(wo: Vector3, dt: float) -> void:
 			_festnahme()
 	else:
 		_festnahme_uhr = maxf(0.0, _festnahme_uhr - dt * 2.0)
+
+var _funk := -10.0
+func schussmeldung(ort:Vector3) -> void:
+	if _jetzt()-_funk<3 or pausiert: return
+	if _gesehen and sterne>0:
+		_funk=_jetzt()
+		_erhoehe(0.65)
+		return
+	for p:Passant in get_tree().get_nodes_in_group("passanten"):
+		if p.ist_ausgeschaltet() or p.global_position.distance_squared_to(ort)>52*52: continue
+		_funk=_jetzt()
+		var meldung := get_tree().create_timer(2.2)
+		meldung.timeout.connect(_funkruf.bind(ort))
+		break
+
+func _funkruf(ort:Vector3) -> void:
+	if pausiert or _gesehen: return
+	_erhoehe(0.8)
+	_letzter_ort=ort
+	_gesehen=false
+	Schaden.rueckmeldung(get_tree(),"Notruf · Schüsse gemeldet, Streife unterwegs")

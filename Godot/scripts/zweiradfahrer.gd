@@ -27,7 +27,11 @@ func richte_ein(neues_modell: String, samen: int) -> bool:
 	var sitz: Dictionary = p.get("sitz", {"u": 0.6, "hoehe": 0.8})
 	add_child(f)
 	f.passe_an()
-	f.einkleiden(samen % 100003)
+	if modell=="motorrad":
+		var leder:=Color("232a31")
+		f.faerbe({"LightBrown":leder,"Worker_Yellow":leder,"Worker_Vest":Color("762d25"),"LightBlue":Color("343c4d"),"Brown":leder,"Brown2":leder})
+	else:
+		f.einkleiden(samen % 100003)
 	# Die Figur schaut nach -Z, das Fahrzeug nach +X.
 	f.rotation.y = -PI / 2.0
 	f.position = Vector3((0.5 - float(sitz["u"])) * float(p["laenge"]) - 0.05,
@@ -40,6 +44,8 @@ func richte_ein(neues_modell: String, samen: int) -> bool:
 	if lagen.size() >= 2:
 		_rad_radius = (lagen[1] as Vector4).w
 	if modell == "motorrad":
+		f.position+=Vector3(-0.06,0.115,0)
+		f.rotation.z=-0.14
 		_helm_offen = true
 	elif modell == "fahrrad" and lagen.size() >= 2:
 		_lager = Vector3((lagen[1] as Vector4).x + 0.42, 0.30, 0.0)
@@ -63,8 +69,8 @@ func _setze_helm() -> void:
 	var mitte := to_local(kopf + oben * 0.11 + vor * 0.07)
 	var schale := MeshInstance3D.new()
 	var kugel := SphereMesh.new()
-	kugel.radius = 0.14
-	kugel.height = 0.29
+	kugel.radius = 0.156
+	kugel.height = 0.326
 	schale.mesh = kugel
 	var farben := [Color(0.05, 0.05, 0.06), Color(0.85, 0.85, 0.86), Color(0.7, 0.05, 0.04),
 			Color(0.08, 0.2, 0.55)]
@@ -74,18 +80,21 @@ func _setze_helm() -> void:
 	lack.metallic = 0.3
 	schale.material_override = lack
 	schale.position = mitte
+	schale.scale.x=1.11
 	schale.visibility_range_end = 140.0
 	add_child(schale)
 	var visier := MeshInstance3D.new()
-	var platte := BoxMesh.new()
-	platte.size = Vector3(0.06, 0.07, 0.19)
+	var platte := SphereMesh.new()
+	platte.radius=0.15
+	platte.height=0.30
+	visier.scale=Vector3(0.76,0.39,0.94)
 	visier.mesh = platte
 	var glas := StandardMaterial3D.new()
 	glas.albedo_color = Color(0.02, 0.02, 0.03)
 	glas.roughness = 0.05
 	glas.metallic = 0.6
 	visier.material_override = glas
-	visier.position = mitte + global_transform.basis.inverse() * (vor * 0.105) + Vector3(0, -0.01, 0)
+	visier.position = mitte + global_transform.basis.inverse() * (vor * 0.076) + Vector3(0, -0.01, 0)
 	visier.visibility_range_end = 140.0
 	add_child(visier)
 

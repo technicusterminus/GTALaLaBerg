@@ -192,6 +192,18 @@ func _ready() -> void:
 	if polizei:
 		add_to_group("streifenwagen")
 		_baue_blaulicht()
+		for seite in [-1,1]:
+			var z:float=seite*Wagenmesh.masse(modell).y*0.505
+			const B=preload("res://scripts/besorgungen.gd")
+			B._box(_aufbau,Vector3(0,0.69,z),Vector3(1.92,0.29,0.036),Color("13498e"))
+			B._box(_aufbau,Vector3(0,0.86,z),Vector3(1.95,0.052,0.038),Color("d2ee42"))
+			var label:=Label3D.new()
+			label.text="POLIZEI"
+			label.position=Vector3(0,0.69,z+0.025*seite)
+			label.rotation.y=PI if seite<0 else 0
+			label.font_size=60
+			label.pixel_size=0.0037
+			_aufbau.add_child(label)
 
 
 ## Zweirad: ein Fahrer in Fahrhaltung auf dem Sitz (Kleidung nach der Instanz).
@@ -643,7 +655,7 @@ func _pruefe_ueberholen() -> void:
 			_ueberholt = null
 		return
 	var hindernis := Verkehrsbremse.hindernis_voraus(self)
-	if hindernis == null:
+	if hindernis == null or hindernis is Auto:
 		_blockiert = 0.0
 		return
 	_blockiert += 0.12
@@ -796,7 +808,11 @@ func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
 func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	if ist_ausgeschaltet():
 		return
+	if art==Schaden.Art.ANPRALL and schaden>=3:
+		Technik.delle(_netz,_richtung,clampf(schaden*0.008,0.04,0.55))
 	leben -= schaden
+	if leben>0 and leben<=55:
+		Einschuss.rauch(self,Vector3.RIGHT)
 	if leben > 0.0:
 		return
 	# Stehenbleiben und russig werden: die Route endet hier, der Wagen bleibt als
@@ -804,13 +820,16 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	leben = 0.0
 	weg.route = PackedVector3Array()
 	_geschwindigkeit = Vector3.ZERO
-	# Motor qualmt, Lack verrusst leicht - der Wagen behaelt seine Farbe.
-	setze_lack(lack.lerp(RUSS, 0.35))
-	Einschuss.rauch(self, Vector3(1, 0, 0))
+	if art!=Schaden.Art.SPRENGUNG and motorzustand>0 and schaden<85:
+		if not has_node("Qualm"): Einschuss.rauch(self,Vector3.RIGHT)
+		return
+	preload("res://scripts/wrack.gd").aktualisiere(self,_netz,Vector3.RIGHT,leben)
 	print("LALABERG_AUTO ausgeschaltet art=%d bei %s" % [art, global_position])
 
 
 func _physics_process(delta_ein: float) -> void:
+	_luft(delta_ein)
+	if gestuerzt: return
 	if polizei:
 		_blinke()
 	if geparkt:
@@ -862,9 +881,15 @@ func _physics_process(delta_ein: float) -> void:
 	if _bremse_in <= 0.0:
 		_bremse_in = 0.12
 		_berechne_bremse()
+	var sicher := Verkehrsbremse.vor_spieler(self)
+	_bremse=minf(_bremse,sicher)
+	if sicher<=0.0:
+		_geschwindigkeit=Vector3.ZERO
+		_bewege_teile(delta,distanz<165.0*165.0)
+		return
 	var vorher := _lage
 	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
-	weg.bewege(tempo_ms * _faktor * _bremse * flucht * (1.25 if _ueberholt != null else 1.0) * delta)
+	weg.bewege(tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * _bremse * flucht * (1.25 if _ueberholt != null else 1.0) * delta)
 	if weg.blick != Vector3.ZERO:
 		_blick = _blick.lerp(weg.blick, minf(8.0 * delta, 1.0)).normalized()
 	var rechts_soll := Vector3(-_blick.z, 0.0, _blick.x)
@@ -899,3 +924,64 @@ func _physics_process(delta_ein: float) -> void:
 	_geschwindigkeit = (_lage - vorher) / delta
 	_gierrate = lerpf(_gierrate, wrapf(_gier - gier_vorher, -PI, PI) / delta, minf(5.0 * delta, 1.0))
 	_bewege_teile(delta, distanz < 165.0*165.0)
+
+
+var gestuerzt := false
+
+func radsturz(wagen: Auto) -> void:
+	if gestuerzt or not _einspurig or geparkt or ist_ausgeschaltet(): return
+	var v := (wagen.linear_velocity-_geschwindigkeit).slide(Vector3.UP)
+	var lokal := wagen.to_local(global_position)
+	var h := wagen.halbe_huelle
+	if absf(lokal.y)>1.65 or v.length()<3.0 or v.dot(global_position-wagen.global_position)<=0.0: return
+	var winkel := absf(global_basis.x.dot(wagen.global_basis.z))
+	if absf(lokal.x)>h.x+0.38+0.55*(1.0-winkel) or absf(lokal.z)>h.z+0.42+0.55*winkel+v.length()/60.0: return
+	gestuerzt=true
+	leben=0
+	weg.route=PackedVector3Array()
+	_geschwindigkeit=Vector3.ZERO
+	set_deferred("collision_layer",0)
+	add_collision_exception_with(wagen)
+	Schaden.melde(get_tree(),Schaden.Tat.PASSANT_ANGEFAHREN)
+	var seite := 1.0 if lokal.x>=0 else -1.0
+	if _fahrer!=null:
+		var person := _fahrer
+		_fahrer=null
+		person.reparent(get_parent(),true)
+		person._anim.active=true
+		person.spiele("Death",1.3)
+		var start := person.global_position
+		var ziel := global_position+v.normalized()*clampf(v.length()*0.22,0.65,3.8)+wagen.global_basis.x*seite*1.6
+		var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*1.2,ziel-Vector3.UP*2,1,[get_rid(),wagen.get_rid()])
+		var boden := get_world_3d().direct_space_state.intersect_ray(q)
+		if not boden.is_empty(): ziel.y=boden.position.y
+		var flug := person.create_tween()
+		flug.tween_property(person,"global_position",start.lerp(ziel,0.55)+Vector3.UP*0.68,0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		flug.tween_property(person,"global_position",ziel,0.50).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		flug.tween_interval(14.0)
+		flug.tween_callback(person.queue_free)
+	var kippen := create_tween().set_parallel()
+	kippen.tween_property(_schraeg,"rotation:x",seite*1.48,0.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	kippen.tween_property(_schraeg,"position",global_basis.inverse()*(v.normalized()*1.25-wagen.global_basis.x*seite*0.58)+Vector3.UP*0.15,0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+const Technik := preload("res://scripts/fahrtechnik.gd")
+var motorzustand := 100.0
+var reifen := [1.0,1.0,1.0,1.0]
+var loch := [false,false,false,false]
+var _rollfaktor := 1.0
+
+func reifentreffer(ort:Vector3,dir:Vector3) -> bool:
+	var i := Technik.rad(_lagen,_traeger.to_local(ort),_traeger.global_basis.inverse()*dir)
+	if i<0: return false
+	loch[i]=true
+	return true
+
+func _luft(dt:float) -> void:
+	if not loch.has(true): return
+	_rollfaktor=1.0
+	for i in _raeder.size():
+		if not loch[i]: continue
+		reifen[i]=maxf(0,reifen[i]-dt*0.32)
+		var d:float=1.0-reifen[i]
+		_raeder[i].scale=Vector3(1-0.27*d,1-0.27*d,1+0.12*d)
+		_rollfaktor*=1.0-0.41*d

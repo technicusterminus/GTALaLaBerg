@@ -35,6 +35,7 @@ func _ready() -> void:
 		add_child(_figur)
 		_figur.passe_an()
 		_figur.uniformiere()
+		_uniform()
 	else:
 		var m := MeshInstance3D.new()
 		var k := CapsuleMesh.new()
@@ -52,14 +53,60 @@ func _jetzt() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
-func erhalte_farbe(_farbe: Color, _richtung: Vector3) -> void:
-	_stolpert_bis = _jetzt() + 1.6
-	Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
+var leben := 100.0
 
+func ist_ausgeschaltet() -> bool:
+	return leben<=0
 
-func verletze(_schaden: float, _richtung: Vector3, _art: Schaden.Art) -> void:
-	_stolpert_bis = _jetzt() + 1.6
+func verletze(schaden:float,richtung:Vector3,art:Schaden.Art) -> void:
+	if ist_ausgeschaltet(): return
+	if art==Schaden.Art.BESCHUSS:
+		Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
+	leben=maxf(0,leben-schaden)
+	_stolpert_bis=_jetzt()+0.68
+	if leben>0: return
+	remove_from_group("fusspolizei")
+	remove_from_group("verletzbar")
+	set_deferred("collision_layer",0)
+	set_deferred("collision_mask",0)
+	set_physics_process(false)
+	if _figur!=null:
+		_figur.spiele("Death")
+		if _figur.echt: _figur.ragdoll(richtung*3.0)
+	get_tree().create_timer(19).timeout.connect(queue_free)
 
+func _uniform() -> void:
+	var schwer := polizei!=null and polizei.sterne>=4
+	if schwer: leben=140
+	var dunkel := Color("162235") if not schwer else Color("202729")
+	_figur.faerbe({"Worker_Vest":dunkel,"Worker_Yellow":Color("274267"),"Brown2":Color("151f30")})
+	var weste:=Node3D.new()
+	weste.position.y=1.27
+	var skelette:=_figur.find_children("*","Skeleton3D",true,false)
+	if skelette.is_empty(): return
+	var sk:Skeleton3D=skelette[0]
+	var brust:=sk.find_bone("Chest")
+	if brust<0: return
+	var lokal:=sk.global_transform.affine_inverse()*_figur.global_transform
+	var halter:=_figur._halter(sk,"Chest",brust)
+	halter.add_child(weste)
+	weste.transform=lokal*weste.transform
+	const B=preload("res://scripts/besorgungen.gd")
+	B._box(weste,Vector3.ZERO,Vector3(0.425,0.44,0.275),dunkel)
+	B._box(weste,Vector3(0,-0.25,0),Vector3(0.46,0.088,0.30),Color("0d111a"))
+	for s in [-1,1]:
+		B._box(weste,Vector3(0,0.12,s*0.14),Vector3(0.385,0.027,0.012),Color("dbef89") if not schwer else Color("acbfc8"))
+		B._box(weste,Vector3(0.21*s,-0.28,0),Vector3(0.091,0.155,0.12),Color("121823"))
+		var schrift:=Label3D.new()
+		schrift.text="POLIZEI"
+		schrift.font_size=42
+		schrift.pixel_size=0.00185
+		schrift.position=Vector3(0,0.044,0.149*s)
+		schrift.rotation.y=PI if s<0 else 0
+		weste.add_child(schrift)
+	B._box(weste,Vector3(-0.129,-0.092,-0.162),Vector3(0.08,0.13,0.05),Color("111821"))
+	B._box(weste,Vector3(-0.145,0.016,-0.169),Vector3(0.009,0.12,0.009),Color.BLACK)
+	B._box(weste,Vector3(0.127,-0.064,-0.151),Vector3(0.046,0.065,0.015),Color("e1bf62"))
 
 func _physics_process(delta: float) -> void:
 	var jetzt := _jetzt()

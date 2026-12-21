@@ -40,6 +40,7 @@ var fahrer: Node3D:
 			add_to_group("spielerauto")
 		else:
 			remove_from_group("spielerauto")
+var halbe_huelle := Vector3.ZERO
 var tempo_ms := 0.0
 var gesperrt := false   ## im Film: keine Eingabe, der Wagen bremst
 var leben := 100.0
@@ -62,6 +63,10 @@ func _ready() -> void:
 	if Konto.hat_lack() and not uebernommen:
 		lack = Konto.lack()
 	mass = 1300.0
+	collision_mask |= 24
+	max_contacts_reported=6
+	contact_monitor=true
+	_antrieb=Technik.profil(modell)
 	if modell != "fahrrad":
 		_motor = Ton.schleife(self, "SFX_Motor", -4.0)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -76,6 +81,7 @@ func _ready() -> void:
 	box.size = Vector3(maxf(masse.y, 0.5), 0.9, masse.x) if modell != "klein" else Vector3(1.8, 0.9, 4.3)
 	if Wagenmesh.Flotte.TYPEN.has(modell):
 		box.size.y = Wagenmesh.Flotte.TYPEN[modell][2]-0.18
+	halbe_huelle = box.size * 0.5
 	form.shape = box
 	form.position = Vector3(0, box.size.y*0.5, 0)
 	add_child(form)
@@ -84,6 +90,7 @@ func _ready() -> void:
 	# und +Z wird +X (rechts). Die Radmitten liegen auf y = 0 des Wagens.
 	var lagen := Wagenmesh.radlagen(modell)
 	var radius := 0.315 if lagen.is_empty() else (lagen[0] as Vector4).w
+	_radius=radius
 	var huelle := Node3D.new()
 	huelle.rotation.y = PI / 2.0
 	huelle.position.y = -radius
@@ -128,6 +135,7 @@ func _ready() -> void:
 		rad.use_as_steering = vorne
 		rad.use_as_traction = true
 		add_child(rad)
+		_raeder.append(rad)
 		# Das Radnetz (Achse entlang Z) dreht sich mit dem Rad; Godot dreht und lenkt
 		# den Radknoten selbst.
 		if sichtbar:
@@ -159,7 +167,14 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	if Konto.hat_fund(Konto.Fund.WERKSTATT):
 		schaden *= 0.66
+	if art==Schaden.Art.ANPRALL and schaden>=3:
+		Technik.delle(_karosserie,_richtung,clampf(schaden*0.008,0.04,0.55))
+		var lokal := global_basis.inverse()*_richtung
+		_spur=clampf(_spur+lokal.x*schaden*0.0015,-0.085,0.085)
+		linear_damp=minf(0.35,linear_damp+schaden*0.002)
 	leben -= schaden
+	if leben>0 and leben<=55:
+		Einschuss.rauch(self,Vector3.FORWARD)
 	if fahrer != null:
 		Schaden.rueckmeldung(get_tree(), "Wagen beschädigt – %d %%" % ceili(leben)
 				if leben > 0.0 else "Motor hin – aussteigen mit F")
@@ -167,9 +182,10 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	leben = 0.0
 	engine_force = 0.0
-	# Der Motor qualmt, der Lack verrusst nur leicht (nicht schwarz umgefaerbt).
-	setze_lack(lack.lerp(Color(0.06, 0.055, 0.05), 0.35))
-	Einschuss.rauch(self, Vector3(0, 0, -1))
+	if art!=Schaden.Art.SPRENGUNG and motorzustand>0 and schaden<85:
+		if not has_node("Qualm"): Einschuss.rauch(self,Vector3.FORWARD)
+		return
+	preload("res://scripts/wrack.gd").aktualisiere(self,_karosserie,Vector3.FORWARD,leben)
 	print("LALABERG_WAGEN ausgeschaltet art=%d" % art)
 
 
@@ -177,53 +193,19 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 ## geschwindigkeit, nicht das eigene Tempo. Beide nehmen denselben Schaden.
 ## Gemessen ueber Abstand und Richtung statt ueber Kollisionsereignisse: die
 ## KI-Autos bewegen sich kinematisch und melden keinen physikalischen Stoss.
-func _pruefe_zusammenstoss() -> void:
-	var jetzt := Time.get_ticks_msec() / 1000.0
-	if ist_ausgeschaltet() or jetzt - _letzter_stoss < 1.0:
-		return
-	var fahrt := linear_velocity
-	# Dieselbe Zellsuche wie beim Ausweichen. Die Reserve ueberbrueckt
-	# den Versatz zwischen Routenposition und Physikkoerper (sync_to_physics).
-	var kandidaten := Verkehrsauto.umgebung(global_position, 4.2 + 12.0)
-	kandidaten.append_array(get_tree().get_nodes_in_group("auto"))
-	for a: Node3D in kandidaten:
-		if a == self:
-			continue
-		var weg := a.global_position - global_position
-		# Zwei Wagen sind je rund 4,5 m lang: naeher als 4,2 m zwischen den
-		# Mittelpunkten stehen sie nur, wenn es gekracht hat.
-		if Vector2(weg.x, weg.z).length_squared() > 4.2 * 4.2 or absf(weg.y) > 3.0:
-			continue
-		var richtung := Vector3(weg.x, 0, weg.z).normalized()
-		var andere_fahrt: Vector3 = a.geschwindigkeit_ms()
-		var annaeherung: float = (fahrt - andere_fahrt).dot(richtung) * 3.6
-		if annaeherung < 15.0:
-			continue
-		_letzter_stoss = jetzt
-		# 15 km/h kosten ein paar Prozent, ab 90 km/h ist der Wagen hin.
-		var schaden := remap(clampf(annaeherung, 15.0, 90.0), 15.0, 90.0, 5.0, 100.0)
-		verletze(schaden, -richtung, Schaden.Art.ANPRALL)
-		a.verletze(schaden, richtung, Schaden.Art.ANPRALL)
-		print("LALABERG_STOSS tempo=%.0f schaden=%.0f gegen=%s" % [annaeherung, schaden, a.name])
-		return
-
-
-## Der Motor laeuft mit Fahrer; Tonhoehe und Lautstaerke folgen dem Tempo.
 func _motorklang() -> void:
 	if _motor == null:
 		return
-	if fahrer == null:
+	if fahrer == null or ist_ausgeschaltet():
 		if _motor.playing:
 			_motor.stop()
 		return
 	if not _motor.playing:
 		_motor.play()
-	_motor.pitch_scale = 0.75 + clampf(tempo_ms / 28.0, 0.0, 1.0) * 1.1
-	_motor.volume_db = -9.0 + clampf(tempo_ms / 28.0, 0.0, 1.0) * 7.0
+	var last := absf(Input.get_axis("rueckwaerts","vorwaerts"))
+	_motor.pitch_scale=lerpf(_motor.pitch_scale,Technik.ton(_antrieb,tempo_ms,last),0.14)
+	_motor.volume_db=_antrieb[4]-6.0+last*5+minf(4.0,tempo_ms*0.17)
 
-
-## Der Radknoten dreht sich um seine Achse; Scheibe und Sattel sollen nur lenken. Ihre Lage
-## im Radknoten ist deshalb dessen Drehung rueckgaengig gemacht und nur die Lenkung behalten.
 func _process(_delta: float) -> void:
 	for paar: Array in _bremsen:
 		var rad: VehicleWheel3D = paar[0]
@@ -233,9 +215,19 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if fahrer!=null and not freeze: _kartenrand()
+	_pruefe_wand()
+	_luft(delta)
 	tempo_ms = linear_velocity.length()
+	# Auch beim schnellen Kamerawechsel ist die Stoßstange jeden Takt aktiv.
+	if fahrer != null and tempo_ms >= 3.0:
+		for rad in get_tree().get_nodes_in_group("verkehrsauto"):
+			if rad is Verkehrsauto and rad.modell=="fahrrad" and rad.global_position.distance_squared_to(global_position)<64:
+				rad.radsturz(self)
+		for mensch in get_tree().get_nodes_in_group("passanten"):
+			if mensch is Passant and global_position.distance_squared_to(mensch.global_position)<81.0:
+				mensch.pruefe_anprall(self)
 	_motorklang()
-	_pruefe_zusammenstoss()
 	var vorwaerts_ms := -global_basis.z.dot(linear_velocity)
 	_zweirad(delta, vorwaerts_ms)
 	_licht()
@@ -250,13 +242,13 @@ func _physics_process(delta: float) -> void:
 	var bremse := 0.0
 	var kraft := 0.0
 	if gas > 0.0:
-		kraft = gas * MOTOR
+		kraft = gas * _antrieb[0]*(1.0-0.42*smoothstep(0.25,1.0,tempo_ms/_antrieb[1]))
 	elif gas < 0.0:
 		if vorwaerts_ms > 1.0:
 			bremse = BREMSE * -gas
 		else:
-			kraft = gas * RUECKWAERTS
-	if tempo_ms > HOECHST_MS:
+			kraft = gas * minf(RUECKWAERTS,_antrieb[0]*0.64)
+	if tempo_ms > _antrieb[1]:
 		kraft = 0.0
 	if Input.is_action_pressed("handbremse") or gesperrt:
 		bremse = BREMSE * 1.5
@@ -265,12 +257,12 @@ func _physics_process(delta: float) -> void:
 	# Godot schiebt einen VehicleBody3D bei positiver Motorkraft nach +Z; die Nase dieses Wagens
 	# (und die gelenkten Vorderraeder) zeigt nach -Z. Ohne Vorzeichenwechsel fuhr "vorwaerts"
 	# rueckwaerts, und damit wirkte auch die Lenkung verkehrt herum.
-	engine_force = -kraft
-	brake = bremse
+	engine_force = -kraft * clampf(leben/48.0,0.0,1.0)*(1.0-_widerstand*0.14)*(0.66+0.0034*leben)*(0.18+0.0082*motorzustand)
+	brake = bremse+_widerstand*0.65
 	_bremslicht(1.0 if bremse > 0.0 else 0.0)
 	var maximal := lerpf(0.5, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
-	steering = _lenkung
+	steering = _lenkung+(_zug+_spur)*smoothstep(0.0,5.0,tempo_ms)
 
 
 ## Zweirad: Fahrer zeigen, solange jemand faehrt, treten lassen und den Aufbau in die Kurve
@@ -287,7 +279,7 @@ func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 
 ## Abblendlicht wie im Verkehr; mit Fahrer werfen zwei Scheinwerfer echtes Licht nach vorn.
 func _licht() -> void:
-	var an := Wetter.nachtwert > 0.3 and fahrer != null and modell != "fahrrad"
+	var an := leben>0 and Wetter.nachtwert > 0.3 and fahrer != null and modell != "fahrrad"
 	if _karosserie == null or _licht_an == int(an):
 		return
 	_licht_an = int(an)
@@ -341,3 +333,80 @@ func _baue_karosserie() -> MeshInstance3D:
 	_karosserie.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_karosserie.mesh = Wagenmesh.netz(lack, false, modell, false)
 	return _karosserie
+
+const Technik := preload("res://scripts/fahrtechnik.gd")
+var motorzustand := 100.0
+var reifen := [1.0,1.0,1.0,1.0]
+var loch := [false,false,false,false]
+var _raeder: Array[VehicleWheel3D]=[]
+var _radius := 0.315
+var _zug := 0.0
+var _widerstand := 0.0
+var _spur := 0.0
+var _vorher := Vector3.ZERO
+var _antrieb: Array
+
+func reifentreffer(ort:Vector3,dir:Vector3) -> bool:
+	var i := Technik.rad(Wagenmesh.radlagen(modell),_huelle.to_local(ort),_huelle.global_basis.inverse()*dir)
+	if i<0: return false
+	loch[i]=true
+	return true
+
+func _luft(dt:float) -> void:
+	if not loch.has(true): return
+	_zug=0
+	_widerstand=0
+	for k in _raeder.size():
+		var i := k/2 if Wagenmesh.ist_einspurig(modell) else k
+		if not loch[i]: continue
+		reifen[i]=maxf(0,reifen[i]-dt*0.32/(2 if Wagenmesh.ist_einspurig(modell) else 1))
+		var defekt:float=1.0-reifen[i]
+		var rad := _raeder[k]
+		rad.wheel_radius=_radius*(1.0-0.31*defekt)
+		rad.wheel_friction_slip=3.2-2.32*defekt
+		if rad.get_child_count()>0:
+			rad.get_child(0).scale=Vector3(1.0-0.27*defekt,1.0-0.27*defekt,1.0+0.12*defekt)
+		_widerstand+=defekt
+		_zug+=defekt*(1.0 if k%2==0 else -1.0)*(0.082 if k<2 else 0.034)
+
+func maststoss(ort:Vector3) -> void:
+	var v := linear_velocity.slide(Vector3.UP)
+	linear_velocity-=v*clampf(0.48-0.006*v.length(),0.20,0.46)
+	angular_velocity.y+=clampf(to_local(ort).x*0.32,-0.4,0.4)
+	_letzter_stoss=Time.get_ticks_msec()*0.001
+	verletze(minf(18,maxf(0,v.length()-5.0)*0.45),-v.normalized(),Schaden.Art.ANPRALL)
+
+func _pruefe_wand() -> void:
+	var delta_v := (linear_velocity-_vorher).slide(Vector3.UP)
+	var jetzt := Time.get_ticks_msec()*0.001
+	var stoss := minf(_vorher.slide(Vector3.UP).length(),delta_v.length())
+	if get_contact_count()>0 and stoss>5.0 and jetzt-_letzter_stoss>0.85 and not ist_ausgeschaltet():
+		_letzter_stoss=jetzt
+		var schaden := minf(110.0,pow(stoss-5.0,1.85)*0.24)
+		verletze(schaden,delta_v.normalized(),Schaden.Art.ANPRALL)
+		for a in get_colliding_bodies():
+			if a is Verkehrsauto:
+				a.verletze(schaden*0.8,-delta_v.normalized(),Schaden.Art.ANPRALL)
+				break
+	_vorher=linear_velocity
+
+var _sicher := Transform3D.IDENTITY
+var _standort := false
+func _kartenrand() -> void:
+	var v := linear_velocity.slide(Vector3.UP)
+	var raum := get_world_3d().direct_space_state
+	if v.length_squared()<0.20 and linear_velocity.y> -1: return
+	var dir := v.normalized()
+	var p := global_position+dir*(halbe_huelle.z+0.6+v.length()*0.04)
+	var q := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.3,p-Vector3.UP*26,1,[get_rid()])
+	if not raum.intersect_ray(q).is_empty():
+		if absf(linear_velocity.y)<2 and global_basis.y.y>0.8:
+			_sicher=global_transform
+			_standort=true
+		return
+	if _standort and global_position.y<_sicher.origin.y-1.6:
+		global_transform=_sicher.translated(Vector3.UP*0.15)
+		linear_velocity=Vector3.ZERO
+		angular_velocity=Vector3.ZERO
+	elif v.length_squared()>0.25:
+		linear_velocity-=v*1.06

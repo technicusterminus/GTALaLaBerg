@@ -353,6 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _einsteigen() -> void:
+	if _tuer_fahrt: return
 	# Panzer und Hubschrauber zuerst: wer vor dem Panzer steht, will in den Panzer, auch
 	# wenn daneben ein Auto parkt.
 	var sonder: Sonderfahrzeug = null
@@ -374,16 +375,17 @@ func _einsteigen() -> void:
 	var nah: Auto = null
 	var bester := EINSTEIGEN_M
 	for a: Auto in get_tree().get_nodes_in_group("auto"):
-		if a.fahrer != null:
+		if a.fahrer != null or a.ist_ausgeschaltet():
 			continue
 		var d := a.global_position.distance_to(spieler.global_position)
 		if d < bester:
 			bester = d
 			nah = a
 	# ... sonst ein fahrendes oder parkendes KI-Auto: wer es uebernimmt, stiehlt es.
-	if nah == null:
+	var park := verkehr.parkplatz(spieler.global_position,bester)
+	if not park.is_empty() or nah == null:
 		var ki: Verkehrsauto = null
-		var beste := STEHLEN_M
+		var beste: float = STEHLEN_M if park.is_empty() else spieler.global_position.distance_to(park.lage.origin)
 		for v: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
 			if v.ist_ausgeschaltet():
 				continue
@@ -391,11 +393,14 @@ func _einsteigen() -> void:
 			if d < beste:
 				beste = d
 				ki = v
+		if ki==null and not park.is_empty():
+			_an_tuer(verkehr.uebernehme_parker(park))
+			return
 		if ki == null:
 			Schaden.rueckmeldung(get_tree(), "Kein freies Fahrzeug in Reichweite – näher herangehen")
 			return
 		nah = _uebernimm(ki)
-	_steige_ein(nah)
+	_an_tuer(nah)
 
 
 ## Ein KI-Auto wird zum fahrbaren Wagen; das KI-Auto verschwindet. Das ist
@@ -406,6 +411,10 @@ func _uebernimm(ki: Verkehrsauto) -> Auto:
 	neu.modell = ki.modell
 	neu.uebernommen = true
 	add_child(neu)
+	neu.loch=ki.loch.duplicate()
+	neu.reifen=ki.reifen.duplicate()
+	neu.leben=ki.leben
+	neu.motorzustand=ki.motorzustand
 	neu.global_position = ki.position_jetzt() + Vector3(0, 0.4, 0)
 	# Das Netz der KI schaut nach +X, der fahrbare Wagen nach -Z.
 	neu.rotation.y = ki.gier() - PI / 2.0
@@ -552,7 +561,7 @@ func _process(delta: float) -> void:
 			hud.hinweis += "   V  Ansicht   M  Navi"
 	elif bahn and spieler.kann_interagieren() and not bahn.einstieg(spieler.global_position).is_empty():
 		hud.hinweis = "F  einsteigen · RB 69 nach "+bahn.fahrtziel()
-	elif auto != null and spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M:
+	elif auto != null and (spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M or not verkehr.parkplatz(spieler.global_position,EINSTEIGEN_M).is_empty()):
 		hud.hinweis = "F  einsteigen"
 	else:
 		hud.hinweis = ""
@@ -941,3 +950,73 @@ func _fps_messung() -> void:
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 	get_tree().quit(0)
+
+
+var _tuer_fahrt := false
+func _an_tuer(a:Auto) -> void:
+	if _tuer_fahrt: return
+	if Wagenmesh.ist_einspurig(a.modell):
+		_steige_ein(a)
+		return
+	_tuer_fahrt=true
+	var seite := -1.0 if a.to_local(spieler.global_position).x<0 else 1.0
+	var massen := Wagenmesh.masse(a.modell)
+	var x := float({"transporter":1.02,"stadtbus":3.55,"lkw":2.21,"bus":1.6}.get(a.modell,0.12))
+	var scharnier := Vector3(x+0.59,0,seite*massen.y*0.49)
+	var teil := a._karosserie
+	var original := teil.mesh
+	var fluegel := Auto.Technik.tuer(teil,scharnier,seite)
+	var start := spieler.global_position
+	var vor := Vector3(seite*(massen.y*0.5+0.58),-a._radius,-x+0.35)
+	var sitz := Vector3(seite*massen.y*0.22,-a._radius+0.14,-x)
+	spieler.aktiv(false)
+	spieler.visible=true
+	spieler.waffe.hide()
+	var figur := spieler._figur
+	if figur!=null:
+		figur.ziele_im_gehen(false)
+		figur.spiele("Walk")
+	var zeit := 0.0
+	var sitzt := false
+	while zeit<1.38 and is_instance_valid(a) and not a.ist_ausgeschaltet():
+		await get_tree().physics_frame
+		if not is_instance_valid(a) or not is_instance_valid(fluegel): break
+		zeit+=get_physics_process_delta_time()
+		var winkel := smoothstep(0.30,0.67,zeit)-smoothstep(1.02,1.37,zeit)
+		fluegel.rotation.y=seite*winkel*1.12
+		var schritt := start.lerp(a.to_global(vor),smoothstep(0.0,0.43,zeit))
+		spieler.global_position=schritt.lerp(a.to_global(sitz),smoothstep(0.64,1.15,zeit))
+		spieler._koerper.global_rotation.y=a.global_rotation.y+seite*1.57*(1.0-smoothstep(0.55,0.96,zeit))
+		if zeit>=0.49 and not sitzt:
+			sitzt=true
+			if figur!=null: figur.spiele("Sitting_Enter",1.4)
+	if is_instance_valid(fluegel): fluegel.queue_free()
+	if is_instance_valid(teil) and not a.ist_ausgeschaltet(): teil.mesh=original
+	spieler.waffe.show()
+	_tuer_fahrt=false
+	if not is_instance_valid(a) or a.ist_ausgeschaltet():
+		spieler.global_position=start
+		spieler.aktiv(true)
+		return
+	_steige_ein(a)
+
+var _alarmzeit := [-90.0,-90.0]
+func alarm(brand:bool,ort:Vector3) -> void:
+	var nr:=int(brand)
+	var jetzt:=Time.get_ticks_msec()*0.001
+	if jetzt-_alarmzeit[nr]<55 or not is_instance_valid(polizei) or ort.y>100: return
+	var ziel:=polizei.naechster_punkt(ort)
+	var pfad:=PackedVector3Array()
+	for i in 8:
+		var richtung:=Vector3.RIGHT.rotated(Vector3.UP,i*PI/4+nr*0.73)
+		var start:=polizei.naechster_punkt(ziel+richtung*175)
+		if start.distance_to(ziel)<90: continue
+		pfad=polizei.route(start,ziel)
+		if pfad.size()>3:break
+	if pfad.size()<4:return
+	_alarmzeit[nr]=jetzt
+	pfad.remove_at(pfad.size()-1)
+	pfad.remove_at(0)
+	var einsatz:=preload("res://scripts/einsatz.gd").new()
+	add_child(einsatz)
+	einsatz.los(brand,pfad)
