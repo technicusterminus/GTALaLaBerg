@@ -12,8 +12,6 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Codex | Klassentrakt am Sportfeld der Platanenschule geprüft | Keine Dateien reserviert | 21.12.2026 |
-| Claude | 4 Fahren: nur noch Bildratenmessung (wartet auf freien Rechner) | keine | 21.12.2026 |
-| Claude | 5 Menschen: Reaktionen auf den Spieler | `passant.gd`, `nahkampf.gd`, `schaden.gd`, `polizei.gd`, neu `reaktionen.gd`, `koerpersprache.gd`, `pruefung/menschen.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -311,9 +309,9 @@ Ursachen und Umbau:
 - **Haltebremse:** Ohne Gas und unter 1,2 m/s hält der Wagen am Hang, wie mit der Berganfahrhilfe.
 - **Kamera:** `kamerafuehrung.gd` weitet im Wagen den Bildwinkel bis +12° und verlängert den Arm um bis zu 18 %.
 
-**Bildrate:** Noch offen. Am 21.12. liefen während der Messung bis zu 22 fremde Godot-Prozesse (Werte 10–43 fps
-auf beiden Seiten, ohne Richtung). Der neue Code rechnet je Takt nur für die wenigen Wagen der Klasse Auto
-(Spielerwagen und übernommene Parker). Die Messung wird nachgeholt, sobald der Rechner frei ist.
+**Bildrate:** Gemessen am 21.12. abends zusammen mit Paket 5, ohne fremde Godot-Prozesse. Verglichen wurde der Stand vor
+Paket 4 (f4d2c5fb, Passanten von 87a70f4f) mit dem neuen Stand, abwechselnd: neu 32 / alt 35 / neu 33 / alt 27 fps
+(Mediane). Ein Verlust ist nicht messbar.
 
 ## 5 Menschen, Teil A: Reaktionen auf den Spieler (Claude)
 
@@ -344,6 +342,9 @@ Umbau:
   und Mund laufen mit. Jede Verletzung meldet Gewalt an die Zeugen. Führt der Fluchtweg zurück zur Gefahr, kauert
   die Figur, statt ihr entgegenzulaufen.
 - **Polizei:** Die neue Tat „Passant bedroht“ hat das Gewicht 1.
+
+Bildrate: siehe Paket 4. Die Messung umfasst beide Pakete (neu 32/33, alt 35/27 fps), ein Verlust ist nicht messbar.
+Im Rauchtest scheiterte nach dem Rebase auf 87a70f4f einmal die Festnahme. Die Wiederholung lief mit ok=true durch.
 
 Offene Mängel gegenüber GTA V:
 - Spieler und Passanten durchdringen sich beim Rempeln (keine Körperkollision).
