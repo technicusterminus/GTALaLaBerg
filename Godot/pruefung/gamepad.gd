@@ -107,8 +107,17 @@ func _lauf() -> void:
 		quit(1)
 		return
 	var frist := Time.get_ticks_msec() + 70000
+	var ladetext := ""
 	while welt.auto == null and Time.get_ticks_msec() < frist:
 		await process_frame
+		# Im Ladebild ein Knopf ohne Belegung: danach muss der Hinweis das Pad nennen.
+		if ladetext == "" and pad.lage == pad.Lage.START:
+			for l in welt.hud.get_children():
+				if l is Label and l.text.contains("zum Loslegen"):
+					await _druecke(JOY_BUTTON_LEFT_STICK, 1)
+					ladetext = l.text if is_instance_valid(l) else "-"
+					await _foto("laden")
+					break
 	if welt.auto == null:
 		_check("welt", false, "nicht geladen")
 		quit(1)
@@ -120,11 +129,13 @@ func _lauf() -> void:
 	# wirklich, geprueft wird, dass RT die Aktion "feuer" ausloest.
 	await process_frame
 
+	_check("ladebild", ladetext.contains("A zum Loslegen"), ladetext)
 	print("GAMEPAD_GELADEN nach %.0f s" % (Time.get_ticks_msec() / 1000.0))
 	if teil != 2:
 		await _zu_fuss()
 		await _kamera()
 		await _zielhilfe()
+		await _grenzfaelle()
 	if teil != 1:
 		await _im_wagen()
 		await _menues()
@@ -231,8 +242,106 @@ func _kamera() -> void:
 	_check("rueckblick", gedreht > 3.0 and absf(angle_difference(y0, welt.kamera.yaw)) < 0.05)
 
 
+## Mit allen Passanten: was kostet die Suche, und rastet es in der Menge ein?
+func _menge() -> void:
+	var zahl := get_nodes_in_group("passanten").size()
+	var t0 := Time.get_ticks_usec()
+	for i in 20:
+		pad._naechstes(welt, pad.ZIEL_KEGEL)
+	var us := (Time.get_ticks_usec() - t0) / 20.0
+	_check("zielsuche_kosten", us < 1000.0, "%.0f us bei %d Passanten" % [us, zahl])
+	# Den naechsten sichtbaren Passanten 6 Grad neben die Bildmitte drehen.
+	var s: Node3D = welt.spieler
+	var bester: Node3D = null
+	var weite: float = pad.ZIEL_WEIT
+	for p: Node3D in get_nodes_in_group("passanten"):
+		var d := p.global_position.distance_to(s.global_position)
+		if d > 6.0 and d < weite and pad._frei(p, welt):
+			bester = p
+			weite = d
+	if bester == null:
+		_check("zielhilfe_menge", false, "kein freier Passant in 45 m")
+		return
+	var v := bester.global_position - s.global_position
+	welt.kamera.yaw = atan2(-v.x, -v.z) + deg_to_rad(6.0)
+	welt.kamera.pitch = -0.12
+	for i in 6:
+		await process_frame
+	_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	var start := Time.get_ticks_msec()
+	var ms := -1
+	while Time.get_ticks_msec() - start < 900:
+		await process_frame
+		if is_instance_valid(pad._ziel) and rad_to_deg(pad._abweichung(welt.kamera, pad._zielpunkt(pad._ziel)).length()) < 1.0:
+			ms = Time.get_ticks_msec() - start
+			break
+	await _foto("menge")
+	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check("zielhilfe_menge", ms >= 0 and ms <= 350, "%d ms, %d Passanten, Ziel in %.0f m" % [ms, zahl, weite])
+	await _sek(0.3)
+
+
+## Tod, Festnahme, Schwimmen und Pause mit gehaltenem LT.
+func _grenzfaelle() -> void:
+	var s = welt.spieler
+	var kamera = welt.kamera
+	for fall: String in ["tod", "festnahme"]:
+		_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		_achse(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+		await _sek(0.3)
+		var zielte: bool = pad._zielt
+		if fall == "tod":
+			s.verletze(500.0, Vector3.RIGHT, load("res://scripts/schaden.gd").Art.BESCHUSS)
+		else:
+			welt.polizei._festnahme()
+		await _sek(0.6)
+		_check(fall + "_zielen_endet", zielte and not pad._zielt and absf(kamera._arm.position.x) < 0.01
+				and absf(kamera._kamera.fov - 70.0) < 0.5 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+				"arm=%.2f fov=%.1f" % [kamera._arm.position.x, kamera._kamera.fov])
+		_achse(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+		_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		await _sek(0.1)
+		_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+		await _sek(0.2)
+		_check(fall + "_wieder_zielen", pad._zielt)
+		_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+		await _sek(0.3)
+	s.leben = 100.0
+	# Schwimmen kennt die Figur erst mit dem Wasser-Stand; ohne es gibt es nichts zu pruefen.
+	var kann_schwimmen: bool = s.get("schwimmt") != null
+	_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await process_frame
+	# Die Figur setzt "schwimmt" an Land in jedem Physikschritt zurueck: deshalb im selben
+	# Schritt pruefen, in dem sie als schwimmend gilt.
+	var schwimmend := false
+	if kann_schwimmen:
+		pad._ziel_aus()
+		s.set("schwimmt", true)
+		pad._zielen(welt, 1.0 / 60.0)
+		schwimmend = pad._zielt
+	if kann_schwimmen:
+		s.set("schwimmt", false)
+	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check("schwimmen_kein_zielen", not kann_schwimmen or not schwimmend, "schwimmen=%s" % kann_schwimmen)
+	await _sek(0.2)
+	_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _sek(0.2)
+	var vorher: bool = pad._zielt
+	welt.karte.oeffne_menue()
+	await process_frame
+	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await process_frame
+	welt.karte.schliesse_menue()
+	for i in 3:
+		await process_frame
+	_check("pause_nichts_haengt", vorher and not pad._zielt and not Input.is_action_pressed("feuer")
+			and absf(kamera._arm.position.x) < 0.3)
+	await _sek(0.4)
+
+
 ## Ein Passant steht neben der Bildmitte; dann dasselbe mit einer Wand davor.
 func _zielhilfe() -> void:
+	await _menge()
 	for p: Node3D in get_nodes_in_group("passanten"):
 		p.remove_from_group("passanten")
 	welt.kamera.pitch = -0.12
@@ -289,7 +398,16 @@ func _zielhilfe() -> void:
 	_check("zielhilfe_aus", pad._zielt and pad._ziel == null)
 	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	pad.zielhilfe = true
+	# Das eingerastete Ziel verschwindet (Sektorwechsel, Tod): kein Fehler, Zielen bleibt.
+	await _sek(0.3)
+	_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _sek(0.3)
+	var hatte := is_instance_valid(pad._ziel)
 	mensch.queue_free()
+	for i in 6:
+		await process_frame
+	_check("ziel_verschwindet", hatte and pad._zielt and not is_instance_valid(pad._ziel))
+	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	await _sek(0.4)
 
 
@@ -338,6 +456,20 @@ func _im_wagen() -> void:
 	await physics_frame
 	await physics_frame
 	_check("vibration_aufprall", pad.letzte_vibration[2] > 0.0, str(pad.letzte_vibration))
+	# Versetzt (Bergung, Mission): kein Aufprall.
+	var ort: Vector3 = a.global_position
+	a.linear_velocity = Vector3(8, 0, 0)
+	await physics_frame
+	await physics_frame
+	pad.letzte_vibration = [0.0, 0.0, 0.0]
+	a.global_position = ort + Vector3(0, 0.3, 40)
+	a.linear_velocity = Vector3.ZERO
+	await physics_frame
+	await physics_frame
+	_check("versetzen_ruhig", pad.letzte_vibration[2] == 0.0, str(pad.letzte_vibration))
+	a.global_position = ort + Vector3(0, 0.3, 0)
+	a.linear_velocity = Vector3.ZERO
+	await _sek(0.5)
 	var sender: int = welt.radio.nummer
 	await _druecke(JOY_BUTTON_DPAD_RIGHT)
 	_check("radio", welt.radio.nummer != sender)
@@ -380,6 +512,16 @@ func _menues() -> void:
 	pad.speichere()
 	await _druecke(JOY_BUTTON_B)
 	_check("menue_zu", not karte.menue_offen and not paused)
+	# Speichern ueber das Menue, nur mit dem Pad.
+	await _druecke(JOY_BUTTON_START)
+	for i in 5:
+		var f := root.gui_get_focus_owner()
+		if f is Button and f.text == "Speichern":
+			break
+		await _druecke(JOY_BUTTON_DPAD_DOWN)
+	await _druecke(JOY_BUTTON_A)
+	_check("speichern", not karte.menue_offen and not paused and welt.hud._l_rueck.text.contains("gespeichert"),
+			welt.hud._l_rueck.text)
 
 	await _druecke(JOY_BUTTON_BACK)
 	_check("karte_auf", karte.voll)
@@ -464,6 +606,7 @@ func _symbole() -> void:
 	await process_frame
 	await process_frame
 	var mit_taste: String = pad.zeichen("einsteigen")
+	await _foto("tastatur")
 	_knopf(JOY_BUTTON_LEFT_STICK, true)
 	await process_frame
 	await process_frame

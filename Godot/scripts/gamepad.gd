@@ -68,6 +68,12 @@ var _schuesse := -1
 var _leben := -1.0
 var _wagentempo := Vector3.INF
 var _wagen: Node
+var _wagenort := Vector3.INF
+var _figurort := Vector3.INF
+var _besuche := -1
+var _reibung := false
+var _reibung_takt := 0.0
+var _lt_sperre := false             ## nach Tod, Festnahme, Versetzen: erst LT loslassen
 var _hinweis := Zeile.new()
 var _meldung := Zeile.new()
 var _punkt := Control.new()
@@ -368,7 +374,12 @@ func blicke(delta: float) -> void:
 	tempo *= 1.0 + 0.35 * smoothstep(0.15, 0.5, _voll_seit)
 	if _zielt:
 		tempo *= 0.5
-		if zielhilfe and _naechstes(w, 3.0) != null:
+		# Die Suche kostet in der Menge eine halbe Millisekunde: zehnmal je Sekunde genuegt.
+		_reibung_takt -= delta
+		if _reibung_takt <= 0.0:
+			_reibung_takt = 0.1
+			_reibung = zielhilfe and _naechstes(w, 3.0) != null
+		if _reibung:
 			tempo *= 0.55        # ueber einem Ziel wird der Stick zaeher
 	var d := s / kraft * tempo * delta
 	kamera.yaw -= d.x
@@ -441,8 +452,22 @@ func _maus_rechts(an: bool) -> void:
 
 func _zielen(w: Node, delta: float) -> void:
 	var s: Spieler = w.spieler
-	var will := aktiv and lage == Lage.FUSS and not s.gesperrt \
-			and Input.get_joy_axis(_geraet, JOY_AXIS_TRIGGER_LEFT) > (0.25 if _zielt else 0.4)
+	var lt := Input.get_joy_axis(_geraet, JOY_AXIS_TRIGGER_LEFT)
+	# Wird die Figur versetzt (Klinikum, Inspektion, Mission), endet das Zielen; wer LT weiter
+	# haelt, zielt erst nach erneutem Druecken. Sonst stuende man am neuen Ort im Anschlag.
+	var ort: Vector3 = s.global_position
+	if _figurort != Vector3.INF and ort.distance_to(_figurort) > 12.0:
+		_lt_sperre = true
+	# Umgehauen: das Klinikum kann gleich nebenan liegen, also auch am Zaehler erkennen.
+	var besuche: int = s.get("krankenhausbesuche") if s.get("krankenhausbesuche") != null else 0
+	if _besuche >= 0 and besuche != _besuche:
+		_lt_sperre = true
+	_besuche = besuche
+	_figurort = ort
+	if lt < 0.25:
+		_lt_sperre = false
+	var will: bool = aktiv and lage == Lage.FUSS and s.kann_interagieren() and s.get("schwimmt") != true and not _lt_sperre \
+			and lt > (0.25 if _zielt else 0.4)
 	if will and not _zielt:
 		_zielt = true
 		_maus_rechts(true)
@@ -483,10 +508,11 @@ func _zielen(w: Node, delta: float) -> void:
 
 ## Punkt in der Bildmitte; ein eingerastetes Ziel faerbt ihn.
 func _zeichne_punkt() -> void:
-	var farbe := Color("ff6a4d") if _ziel != null else Color.WHITE
+	var fest := is_instance_valid(_ziel)
+	var farbe := Color("ff6a4d") if fest else Color.WHITE
 	_punkt.draw_circle(Vector2.ZERO, 4.0, Color(0, 0, 0, 0.6), true, -1, true)
 	_punkt.draw_circle(Vector2.ZERO, 2.5, farbe, true, -1, true)
-	if _ziel != null:
+	if fest:
 		_punkt.draw_arc(Vector2.ZERO, 13.0, 0, TAU, 40, Color(0, 0, 0, 0.6), 4.0, true)
 		_punkt.draw_arc(Vector2.ZERO, 13.0, 0, TAU, 40, farbe, 2.0, true)
 
@@ -519,9 +545,15 @@ func _physics_process(_delta: float) -> void:
 	if wagen == null or wagen != _wagen:
 		_wagen = wagen
 		_wagentempo = wagen.linear_velocity if wagen != null else Vector3.INF
+		_wagenort = wagen.global_position if wagen != null else Vector3.INF
 		return
 	var stoss: float = (wagen.linear_velocity - _wagentempo).length()
 	_wagentempo = wagen.linear_velocity
+	# Versetzt (Mission, Bergung): der Sprung im Tempo ist kein Aufprall.
+	var sprung: float = wagen.global_position.distance_to(_wagenort)
+	_wagenort = wagen.global_position
+	if sprung > maxf(_wagentempo.length() * _delta * 3.0, 2.0):
+		return
 	if stoss > 1.6:
 		var h := clampf(stoss / 9.0, 0.2, 1.0)
 		ruettle(h * 0.6, h, 0.12 + 0.3 * h)
