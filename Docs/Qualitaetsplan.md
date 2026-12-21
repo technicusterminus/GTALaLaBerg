@@ -5,7 +5,7 @@ Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder B
 
 ## Wer arbeitet woran
 
-Codex prüft im eigenen Arbeitsbaum Gelände und Gleise in Stadt, Rückweg und den Bodenshadern. Die Figurenwahl entsteht getrennt im Windows-Paket.
+Codex hat Gelände und Gleise in 5e3fb19 abgeschlossen. Die visuelle Vollabnahme der Stadt bleibt offen.
 
 Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des anderen nicht anfassen.
 
@@ -162,3 +162,31 @@ Abnahme vor Änderungen
 - In der Windows-Spielkopie im Blick (-399, 24, 905) sind die beiden hellen Dreiecke verschwunden. Zweite Runde gegen den doppelten Gehweg und versunkene Schienen, dritte gegen facettierte Hangbeleuchtung. Tag, Abend, Nacht und Regen aus zwei Positionen aufgenommen. Der Steg, exponierte Ränder und die Höhenübergänge am Trassenende brauchen weitere Sichtkontrollen.
 - 318.276 Geländedreiecke nach dem Umbau. Bei der Suche nach T-Stößen mit Höhenabweichung ab 4 mm kein Treffer. 6.050 einzeln gezählte Randsegmente einschließlich Außengrenzen, Gewässer und Einschnitte noch nicht einzeln beurteilt. Im Fuchstal der Windows-Version kein Höhenunterschied an den 324 Kachelgrenzen.
 - Bodenpakete neu erzeugt. Rauchtest im getrennten Arbeitsbaum mit 82 Prüfzeilen und 36 FPS am Testende erfolgreich, einschließlich gleisprofil und gleisboeschung. Kein ERROR. Leistungsabnahme offen. Die erste Messung hatte fehlende Texturimporte, die nächste einen Ladefehler, die isolierte Wechselmessung wurde wegen Überschneidung mit einem anderen Godot-Prozess verworfen.
+
+## Startauswahl für das Windows-Paket und den Hauptzweig
+
+Vor dem Umbau bot die Windows-Version zwölf Profile an. Im Hauptzweig startete der Spieler als Mann. Das Spiel soll wie bei der Figurenwahl in GTA V die gewählte Figur tatsächlich spielbar machen.
+
+Vor dem Umbau festgelegte Abnahme
+1. Genau vier Namen in der Reihenfolge Susn, Tobi, Bini, Basti.
+2. Neuer Spielstand startet mit Susn in der Vorschau.
+3. Links von Susn folgt Basti, rechts von Basti folgt Susn.
+4. Weibliches und männliches Erwachsenenmodell sowie zwei Kinderprofile sind verfügbar.
+5. Die Kinder unterscheiden sich in Kleidung und Größe.
+6. Höhe der Kollisionsform und Kamerahöhe folgen der Auswahl.
+7. Eingabetaste beendet die Pause und übernimmt die Figur.
+8. Die zuletzt bestätigte Figur ist beim nächsten Aufruf wieder vorausgewählt.
+9. Spieltests ohne Figurenwahl bleiben automatisierbar.
+10. Die Vorschau funktioniert mit Steuerkreuz und Bestätigungstaste des Gamepads.
+
+### Prüfergebnis der Startauswahl
+
+- 1 bis 4. In der Startszene und im Rauchtest sind Susn (Frau_jung), Tobi (Mann_jung), Bini und Basti (Kind) in dieser Reihenfolge erreichbar. Mit leerem Testkonto wird Susn angezeigt. Links führt zu Basti, rechts zurück zu Susn.
+- 5 und 6. Eigene Farbvarianten am gemeinsamen Kindermodell. Die Kollisionshöhen betragen in der Reihenfolge des Menüs 1,71 / 1,80 / 1,19 / 1,33 m, die Kamerahöhen 1,50 / 1,50 / 1,0115 / 1,1305 m. Die Beckenbewegung wurde an die Skelettgrößen angepasst.
+- 7 und 8. Basti mit A bestätigt, Bewegung der Spielwelt wieder aktiv, Modell Kind. Beim zweiten Öffnen war Basti vorausgewählt. Bini mit Enter bestätigt. Die Testkonten schreiben keine dauerhafte Datei. Ein Neustart mit echtem Spielstand wurde nicht geprüft.
+- 9 und 10. Die Startprüfung mit --figurentest und simulierten Tasten meldete für Paket und Hauptzweig AUSWAHL OK true. Steuerkreuz und Taste A wurden als Eingabeereignisse geprüft. Kein physischer Controller angeschlossen. Der Rauchtest ohne Auswahl beim Start meldete 89 positive Prüfungen, exit=0 und ok=true ohne ERROR. Davon prüfen sieben die Auswahl.
+- Sichtkontrolle über drei Stände. Das Menü wurde zentriert, schwebende Kinder und die überlagernde Missionsmarke wurden korrigiert. Ausrüstung und HUD bleiben während der Auswahl unsichtbar. Zwei eigenständige Kindergesichter und die Prüfung aller Fahrzeuganimationen fehlen noch.
+
+### Wechselmessung am Startpunkt nach beiden Schritten
+
+Jeweils zwölf Sekundenwerte mit --fpsmessung. Alt 1 bei 52,83 FPS (47–59), neu 1 bei 55,50 (53–58), alt 2 bei 56,08 (54–59), neu 2 bei 53,92 (49–56). Mittelwerte über beide Läufe 54,46 vor und 54,71 nach dem Umbau. Alt 1 meldete beim Laden vor der Messung einmal Invalid Task ID, die drei übrigen Protokolle enthalten keine Fehler. Die Schwankungen übersteigen den Unterschied der Mittelwerte. Die 60-FPS-Abnahme bleibt offen. Der Test umfasst weder die Auswahl selbst noch die komplette Fahrt.

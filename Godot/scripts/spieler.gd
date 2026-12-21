@@ -15,6 +15,8 @@ const SPRUNG := 5.2
 const KLINIKUM := Vector3(-1672.1, 0.0, 145.3)
 
 var kamera: Kamera
+var augenhoehe := 1.50
+var _spielform := CollisionShape3D.new()
 var waffe := Waffe.new()
 var gesperrt := false   ## im Film: keine Eingabe
 var leben := 100.0
@@ -39,7 +41,7 @@ func kann_interagieren() -> bool:
 
 func _ready() -> void:
 	add_to_group("verletzbar")
-	var kapsel := CollisionShape3D.new()
+	var kapsel := _spielform
 	var form := CapsuleShape3D.new()
 	form.height = 1.8
 	form.radius = 0.35
@@ -367,4 +369,60 @@ func _pruefe_anprall() -> void:
 func _anschlag(dir: Vector3) -> Vector3:
 	var rechts := dir.cross(Vector3.UP)
 	rechts = rechts.normalized() if rechts.length_squared() > 0.001 else Vector3.RIGHT
-	return global_position + Vector3(0, 1.42, 0) + rechts * 0.16 + dir * 0.62
+	return global_position + Vector3(0, augenhoehe - 0.08, 0) + rechts * 0.16 + dir * 0.62
+
+
+func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
+	var neu := Figur.mensch(nr)
+	if neu == null:
+		return
+	if _figur != null:
+		_figur.hide()
+		_figur.queue_free()
+	_figur = neu
+	_koerper.add_child(neu)
+	if nr == 10:
+		neu.statur = Vector3.ONE * (hoehe / 1.2)
+	# Die gemeinsame Animation ist auf eine Beckenhöhe von 87,4 cm normiert.
+	# Eigene Positionsspuren verhindern schwebende Füße, auch bei den Kindern.
+	if neu.echt and neu._anim != null:
+		var faktor := 0.647 if nr == 10 else (0.905 if nr == 1 else 1.066)
+		var bibliothek := AnimationLibrary.new()
+		for name in neu._anim.get_animation_list():
+			var clip := neu._anim.get_animation(name).duplicate() as Animation
+			for i in clip.get_track_count():
+				if clip.track_get_type(i) != Animation.TYPE_POSITION_3D or not String(clip.track_get_path(i)).ends_with(":pelvis"):
+					continue
+				for key in clip.track_get_key_count(i):
+					var wert: Vector3 = clip.track_get_key_value(i,key)
+					clip.track_set_key_value(i,key,wert*faktor)
+			bibliothek.add_animation(name,clip)
+		neu._anim.remove_animation_library("")
+		neu._anim.add_animation_library("",bibliothek)
+	neu.passe_an()
+	neu.spiele("Idle")
+	var form := _spielform.shape as CapsuleShape3D
+	form.radius = 0.26 if nr == 10 else 0.35
+	form.height = hoehe
+	_spielform.position.y = hoehe * 0.5
+	augenhoehe = hoehe * 0.85 if nr == 10 else 1.50
+	kamera.hoehe = augenhoehe
+	# Nur instanzlokale Stoffe ändern. Passanten teilen sich dieselbe Modellressource.
+	if nr == 10:
+		for teil: MeshInstance3D in neu._innen.find_children("*","MeshInstance3D",true,false):
+			if teil.mesh == null:
+				continue
+			for i in teil.mesh.get_surface_count():
+				var stoff := teil.mesh.surface_get_material(i) as BaseMaterial3D
+				if stoff == null:
+					continue
+				var ton: Color
+				if "suit" in stoff.resource_name:
+					ton = Color("ff899a") if profil == 2 else Color("60dab7")
+				elif "short02" in stoff.resource_name:
+					ton = Color("e6ad89") if profil == 2 else Color("714330")
+				else:
+					continue
+				var eigen := stoff.duplicate() as BaseMaterial3D
+				eigen.albedo_color = ton
+				teil.set_surface_override_material(i,eigen)

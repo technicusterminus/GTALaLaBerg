@@ -113,6 +113,28 @@ func _rauchtest_ablauf() -> void:
 	var knoten := verkehr.bewegung_knoten()
 	ok = _pruefe("verkehr_knoten_bewegt=%.1f" % knoten, knoten > 1.0) and ok
 	await _bild_am_ort()
+	var auswahl := preload("res://scripts/figurenwahl.gd").new()
+	add_child(auswahl)
+	auswahl.zeigen(spieler)
+	ok = _pruefe("vier_namen",auswahl.NAMEN == ["Susn","Tobi","Bini","Basti"] and auswahl.index == 0) and ok
+	var rechts := InputEventKey.new()
+	rechts.keycode = KEY_RIGHT
+	rechts.pressed = true
+	for i in 4:
+		if i > 0:
+			auswahl._input(rechts)
+		await get_tree().process_frame
+		var art_ok: bool = spieler._figur.mensch_name == ["Frau_jung","Mann_jung","Kind","Kind"][i]
+		var form := spieler._spielform.shape as CapsuleShape3D
+		ok = _pruefe("startfigur_"+auswahl.NAMEN[i],art_ok and is_equal_approx(form.height,auswahl.HOEHEN[i]) and is_equal_approx(kamera.hoehe,spieler.augenhoehe)) and ok
+	auswahl._input(rechts)
+	ok = _pruefe("figuren_umlauf",auswahl.index == 0) and ok
+	var start := InputEventJoypadButton.new()
+	start.button_index = JOY_BUTTON_A
+	start.pressed = true
+	auswahl._input(start)
+	ok = _pruefe("figur_bestaetigt",not get_tree().paused and Konto._stand.get("startfigur")=="Susn") and ok
+	await get_tree().process_frame
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])

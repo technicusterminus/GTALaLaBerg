@@ -258,6 +258,11 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	auto.global_position = _boden(boden + voraus) + Vector3(0, 0.9, 0)
 	auto.rotation.y = kamera.yaw
 	_stelle_marken(start)
+	var args := OS.get_cmdline_user_args()
+	if not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
+		var wahl := preload("res://scripts/figurenwahl.gd").new()
+		add_child(wahl)
+		wahl.zeigen(spieler)
 	print("LALABERG_START boden=%s auto=%s" % [boden, auto.global_position])
 
 
@@ -450,7 +455,7 @@ func _zug_verlassen(ort: Vector3) -> void:
 	spieler.global_transform = Transform3D(Basis.IDENTITY,ort)
 	zugtuer = {}
 	spieler.aktiv(true)
-	kamera.hoehe = 1.5
+	kamera.hoehe = spieler.augenhoehe
 	kamera.abstand_setzen(4.5)
 	kamera.ausnehmen(spieler)
 	hud.tempo_ms = 0.0
@@ -503,7 +508,7 @@ func _aussteigen() -> void:
 		spieler.global_position = s.position_jetzt() + seite + Vector3(0, 0.8, 0)
 		spieler.aktiv(true)
 		kamera.ziel = spieler
-		kamera.hoehe = 1.5
+		kamera.hoehe = spieler.augenhoehe
 		kamera.abstand_setzen(4.5)
 		kamera.ausnehmen(spieler)
 		kamera.folge_yaw = NAN
@@ -516,7 +521,7 @@ func _aussteigen() -> void:
 	spieler.global_position = a.global_position - a.global_basis.x * 2.2 + Vector3(0, 0.6, 0)
 	spieler.aktiv(true)
 	kamera.ziel = spieler
-	kamera.hoehe = 1.5
+	kamera.hoehe = spieler.augenhoehe
 	kamera.abstand_setzen(4.5)
 	kamera.ausnehmen(spieler)
 	kamera.folge_yaw = NAN
