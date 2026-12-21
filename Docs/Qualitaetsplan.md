@@ -314,10 +314,6 @@ Ursachen und Umbau:
 auf beiden Seiten, ohne Richtung). Der neue Code rechnet je Takt nur für die wenigen Wagen der Klasse Auto
 (Spielerwagen und übernommene Parker). Die Messung wird nachgeholt, sobald der Rechner frei ist.
 
-**Für Codex (`karte.gd`, seit fe30d5ed):** Die Gamepad-Prüfung `karte_ziel` schlägt fehl. Nach A auf der
-Vollkarte ist `markierung` unendlich: `_setze_marke` rechnet den Zeiger vermutlich noch mit `bild_punkt` (Stadtkarte)
-statt mit `atlaspunkt` zurück.
-
 ## 2–9 Ausgangslage
 
 Aus einer Durchsicht des Codes; genaue Kriterien folgen jeweils zu Beginn des Pakets.
