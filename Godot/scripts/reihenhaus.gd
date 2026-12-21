@@ -3,6 +3,9 @@ extends Node3D
 ## benutzen dasselbe Koordinatensystem und dieselbe Physikwelt.
 const LAGE := preload("res://scripts/hausschnitt.gd").LAGE
 const HOEHE := 2.88
+const FUND := "haus102_kammer"
+const SCHRANK_ZU := 1.43
+const SCHRANK_AUF := 0.01
 const ANTRITT := 3.58
 const AUFTRITT := 0.26
 const STUFEN := 16
@@ -90,14 +93,18 @@ func _geschoss(ebene:int) -> void:
 		box(s*2.436,0.054,0,0.03,0.108,11,"68513f")
 		var licht:=OmniLight3D.new()
 		licht.position=Vector3(-0.54,2.31,s*2.87)
+		if ebene<0:
+			licht.position=Vector3(0.15,2.29,-4.18 if s<0 else 0.62)
+			box(0.15,2.59,licht.position.z,1.58,0.11,0.35,"6e7879")
+			box(0.15,2.524,licht.position.z,1.48,0.038,0.29,"fff6df")
 		licht.light_color=Color("ffdfb8" if ebene>=0 else "e5efff")
-		licht.light_energy=1.42
+		licht.light_energy=2.1 if ebene<0 else 1.42
 		licht.omni_range=4.75
 		licht.distance_fade_enabled=true
 		licht.distance_fade_begin=12
 		licht.distance_fade_length=6
 		haus.raum.add_child(licht)
-		rund(Vector3(-0.54,2.61,s*2.87),Vector3(0.19,0.04,0.19),"fff7dd")
+		if ebene>=0:rund(Vector3(-0.54,2.61,s*2.87),Vector3(0.19,0.04,0.19),"fff7dd")
 	# Die offene Brüstung sichert den gesamten Deckenausschnitt.
 	if ebene>=0:
 		box(1.14,0.46,1.50,0.09,0.92,4.16,"f1eadb",true)
@@ -134,14 +141,43 @@ func _keller() -> void:
 	box(-0.84,1.33,-2.14,3.22,2.66,0.16,"b5b2a5",true)
 	box(2.27,1.33,-2.14,0.36,2.66,0.16,"b5b2a5",true)
 	box(1.43,2.45,-2.14,1.32,0.42,0.16,"b5b2a5",true)
-	box(-0.76,1.37,-2.02,2.68,1.71,0.04,"4b565f")
-	for i in 5:box(-0.76,0.79+i*0.26,-1.96,2.52,0.052,0.12,"be9058")
-	var schrank:=_blatt(1.43,-2.11,1.32,2.24,"77543e")
+	# Das Regal endet neben der Schiebetasche. Die Front läuft vor dem Putz.
+	box(-1.53,1.16,-2.015,1.61,2.27,0.08,"384344")
+	for j in [-1,1]:box(-1.53+j*0.78,1.15,-1.89,0.064,2.30,0.34,"805c42",true)
+	for i in 6:
+		var y:=0.08+i*0.437
+		box(-1.53,y,-1.89,1.54,0.048,0.34,"b3845c")
+		if i>=5:continue
+		for j in 3:
+			if (i+j*2)%4==0:continue
+			var x:=-2.01+0.48*j
+			var hoch:=0.23+0.04*((i+j)%3)
+			box(x,y+0.024+hoch/2,-1.87,0.425,hoch,0.256,["646f63","977154","9eaaac"][(i+j)%3])
+			box(x,y+0.024+hoch,-1.87,0.442,0.032,0.271,"c1af92")
+			box(x,y+0.15,-1.737,0.14,0.054,0.016,"e9dfcf")
+	box(0.72,2.31,-1.96,2.91,0.112,0.17,"414647")
+	box(0.72,0.009,-1.96,2.91,0.018,0.067,"908779")
+	var schrank:=_blatt(SCHRANK_ZU,-1.97,1.32,2.24,"63442e")
 	var alt:Node3D=haus.raum
 	haus.raum=schrank
-	for j in 9:box((j-4)*0.14,0,0.08,0.123,2.19,0.09,"80613f" if j%2 else "926b4f")
-	box(-0.47,0,0.16,0.038,0.38,0.06,"ceac69")
+	for j in [-1,1]:
+		var x:float=j*0.326
+		box(x,0,0.059,0.64,2.18,0.048,"92623f")
+		for r in [-1,1]:
+			box(x,r*0.49,0.086,0.51,0.86,0.025,"785037")
+			box(x,r*0.49,0.10,0.457,0.81,0.022,"a8744c")
+		box(j*0.078,0,0.15,0.025,0.31,0.032,"d1b073")
+		for r in [-1,1]:box(j*0.078,0.135*r,0.12,0.046,0.036,0.064,"997142")
 	haus.raum=alt
+	geheim=Konto.hole_flag(FUND,false)==true
+	if geheim:
+		schrank.position.x=SCHRANK_AUF
+		sperren[2].disabled=true
+
+func entdecke_kammer() -> void:
+	if geheim:return
+	geheim=true
+	Konto.setze_flag(FUND,true)
 
 func _blatt(x:float,z:float,b:float,h:float,ton:String) -> Node3D:
 	var blatt:=box(x,h*0.5,z,b,h,0.078,ton,true)
@@ -352,18 +388,27 @@ func aktualisieren(ort:Vector3, kamera:Vector3, dt:float) -> void:
 		aktiv=zeigen
 		nah.visible=aktiv
 		nah.process_mode=Node.PROCESS_MODE_INHERIT if aktiv else Node.PROCESS_MODE_DISABLED
+		# Bei Versetzung ins Klinikum oder zur Inspektion endet die Animation
+		# sofort. Die äußeren Flügel bleiben auch ohne Einrichtung sichtbar.
+		if not aktiv:
+			for i in 2:
+				fluegel[i].rotation.y=0.0
+				sperren[i].set_deferred("disabled",false)
+			if geheim:
+				fluegel[2].position.x=SCHRANK_AUF
+				sperren[2].set_deferred("disabled",true)
 	if not aktiv:return
 	for i in fluegel.size():
 		var tor:=fluegel[i]
 		var s:=1 if i==0 else -1
-		var grund:=1.43 if i==2 else s*1.13
+		var grund:=SCHRANK_ZU if i==2 else s*1.13
 		var offen:=geheim if i==2 else absf(p.y)<2.0 and absf(p.z-tor.position.z)<2.35 and absf(p.x-grund)<1.72
 		if i==2:
-			tor.position.x=move_toward(tor.position.x,grund-1.42 if offen else grund,2.4*dt)
+			tor.position.x=move_toward(tor.position.x,SCHRANK_AUF if offen else grund,2.4*dt)
 		else:
 			tor.rotation.y=move_toward(tor.rotation.y,PI*0.52 if offen else 0.0,5.1*dt)
 		# Beim Schließen erst im Rahmen sperren, damit das Blatt die Figur nicht versetzt.
-		var frei:=offen or (i<2 and tor.rotation.y>0.02)
+		var frei:=tor.position.x<=SCHRANK_AUF+0.001 if i==2 else offen or tor.rotation.y>0.02
 		if sperren[i].disabled!=frei:sperren[i].set_deferred("disabled",frei)
 
 func angebot(p:Vector3) -> String:

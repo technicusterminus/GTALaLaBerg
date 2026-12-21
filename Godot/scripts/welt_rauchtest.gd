@@ -817,6 +817,46 @@ func _pruefe_haus() -> bool:
 	var resultat:Dictionary=await pfad.pruefe(self,haus)
 	for name_pruefung in resultat:
 		ok=_pruefe(name_pruefung,resultat[name_pruefung]) and ok
+	# Beide Durchgänge im Keller mit der Spielfigur und dem realen Schrank überprüfen.
+	spieler.global_position=haus.to_global(Vector3(0.63,-2.81,1.05))
+	spieler.velocity=Vector3.ZERO
+	for i in 12:await get_tree().physics_frame
+	var cam:=kamera._kamera
+	var ort_vorher:=cam.global_position
+	var kopf:=spieler.global_position+Vector3.UP*spieler.augenhoehe
+	cam.global_position=kopf
+	Kamerafuehrung._figur_blenden(kamera,spieler,true)
+	var verdeckt:=Kamerafuehrung._figur_alpha==1.0
+	cam.global_position=kopf+Vector3.BACK*1.1
+	Kamerafuehrung._figur_blenden(kamera,spieler,true)
+	var teile:=spieler._figur.find_children("*","GeometryInstance3D",true,false)
+	var sichtbar:=not teile.is_empty()
+	for m in teile:
+		sichtbar=sichtbar and m.transparency==0.0
+	cam.global_position=ort_vorher
+	Kamerafuehrung._figur_blenden(kamera,spieler,true)
+	ok=_pruefe("haus_kamera_haut",verdeckt and sichtbar) and ok
+	var gang:bool=await pfad._folge([Vector2(0.63,-1.10),Vector2(1.43,-1.28)])
+	ok=_pruefe("haus_kellergang",gang and not pfad.sprung and pfad.groesster_schritt<0.25) and ok
+	var q:=PhysicsRayQueryParameters3D.create(haus.to_global(Vector3(1.43,-1.55,-1.53)),haus.to_global(Vector3(1.43,-1.55,-2.61)),1,[spieler.get_rid()])
+	var raum:=spieler.get_world_3d().direct_space_state
+	ok=_pruefe("haus_schrank_zu",not haus.geheim and not raum.intersect_ray(q).is_empty()) and ok
+	innen.wechsle(spieler)
+	ok=_pruefe("haus_schrank_fund",haus.geheim and Konto.hole_flag(haus.FUND,false)==true and not haus.sperren[2].disabled) and ok
+	await get_tree().create_timer(0.75).timeout
+	await get_tree().physics_frame
+	ok=_pruefe("haus_schrank_offen",haus.sperren[2].disabled and raum.intersect_ray(q).is_empty()) and ok
+	var kammer:bool=await pfad._weg(Vector2(1.43,-3.65))
+	var vorher:=spieler.waffe.magazin.duplicate()
+	spieler.waffe.magazin.fill(0)
+	innen.wechsle(spieler)
+	var voll:=not spieler.waffe.magazin.has(0)
+	for i in spieler.waffe.magazin.size():
+		voll=voll and spieler.waffe.magazin[i]==spieler.waffe.kapazitaet(i)
+	ok=_pruefe("haus_vorrat",kammer and voll) and ok
+	spieler.waffe.magazin=vorher
+	innen.sektor_bereit("S_N4_N1")
+	ok=_pruefe("haus_eindeutig",haus==innen.zuhause and haus.tiere.size()==4) and ok
 	spieler.global_transform=rueckpunkt
 	spieler.velocity=Vector3.ZERO
 	spieler.gesperrt=halte

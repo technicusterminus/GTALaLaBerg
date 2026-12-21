@@ -24,13 +24,18 @@ func _ready() -> void:
 	elif "--testkonto" in args:
 		_pruefung = true
 		_pfad = ""  # Verdeckte Fahrten laufen mit einem flüchtigen Konto.
-	_stand = _leer()
-	if not _pruefung and FileAccess.file_exists(_pfad):
-		var gelesen = JSON.parse_string(FileAccess.get_file_as_string(_pfad))
-		if gelesen is Dictionary:
-			for k in gelesen:
-				_stand[k] = gelesen[k]
+	_lade("" if _pruefung else _pfad)
 	print("LALABERG_KONTO datei=%s geld=%d waffen=%d" % [_pfad, geld(), _stand["waffen"]])
+
+
+func _lade(pfad: String) -> void:
+	_stand = _leer()
+	if pfad.is_empty() or not FileAccess.file_exists(pfad):
+		return
+	var gelesen = JSON.parse_string(FileAccess.get_file_as_string(pfad))
+	if gelesen is Dictionary:
+		for k in gelesen:
+			_stand[k] = gelesen[k]
 
 
 func _leer() -> Dictionary:

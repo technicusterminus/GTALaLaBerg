@@ -414,7 +414,11 @@ Die Haustür auf der REWE-Seite und die Glastür unter der Markise öffnen sich
 beim Herangehen. Vom Eingang geht es rechts die Treppe hinauf. Für Küche,
 Essplatz und Wohnzimmer links am Treppengeländer vorbeigehen. Vom Wohnzimmer
 aus führt der rückwärtige Treppenlauf nach unten zum Training. E bleibt für
-die Tiere, das Training und das Untersuchen des Schranks belegt.
+die Tiere, das Training und das Untersuchen des Schranks belegt. Am Fuß
+der Kellertreppe links an der Hantelbank vorbei und hinter der Trennwand
+rechts zum Schrank gehen. Sobald der Durchgang frei ist, lässt sich an der
+Werkbank mit E der Vorrat auffüllen. Das Konto merkt sich die entdeckte
+Kammer. Beim nächsten Spielstart gilt weiterhin der gewählte Startort.
 
 Das Reiheneckhaus liegt direkt im Stadtsektor S_N4_N1. Der Außenumriss stammt
 aus dem Spielgelände. Raumaufteilung und Möblierung sind frei gestaltet.
@@ -422,6 +426,11 @@ aus dem Spielgelände. Raumaufteilung und Möblierung sind frei gestaltet.
 Nach einer Änderung des Schnitts muss das Bodenpaket neu gebacken werden.
 Der Prüflauf in `pruefung/hausweg.gd` nutzt das Testkonto und die üblichen
 Bewegungsaktionen. Mit `--nur-gehen` entfallen die festen Fotomotive.
+Der zusätzliche Lauf `pruefung/heimkehr.gd` prüft Keller, Speicherstand,
+Sektorwechsel und Rückkehr nach Klinik und Festnahme. Über den verdeckten
+Teststarter mit `--fixed-fps 30` und `--spielbeginn=frei` ausführen. Für Bilder
+einen Ausgabepräfix mit `--bild=` angeben. Die Zeitvorgabe dient nur der
+Wiederholbarkeit der Laufprobe. Leistung separat mit `--fpsmessung` prüfen.
 
 ## Reifenservice in der Holzhauser Straße 12
 

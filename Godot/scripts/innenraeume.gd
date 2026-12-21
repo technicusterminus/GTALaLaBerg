@@ -18,6 +18,8 @@ func sektor_bereit(id:String) -> void:
 		return
 	if id!="S_N4_N1":return
 	var sektor:Node3D=get_parent().stadt._geladen[id]
+	if is_instance_valid(zuhause) and zuhause.get_parent()==sektor and not zuhause.is_queued_for_deletion():
+		return
 	zuhause=preload("res://scripts/reihenhaus.gd").new()
 	sektor.add_child(zuhause)
 	zuhause.bau(self)
@@ -91,7 +93,7 @@ func wechsle(spieler:Spieler) -> void:
 		Schaden.rueckmeldung(get_tree(),werkstatt.repariere(letzter_wagen))
 		return
 	if aktion.contains("Schrank"):
-		zuhause.geheim=true
+		zuhause.entdecke_kammer()
 		Schaden.rueckmeldung(get_tree(),"Eine Führungsschiene im Boden · der Schrank gleitet zur Seite")
 		return
 	if aktion.contains("Krafttraining"):
@@ -103,9 +105,9 @@ func wechsle(spieler:Spieler) -> void:
 		Schaden.rueckmeldung(get_tree(),"Training abgeschlossen · Ausdauer verbessert")
 		return
 	if aktion.contains("Magazine"):
-		for i in 7:
-			spieler.waffe.magazin[i]=Waffe.KAPAZITAET[i]
-		spieler.waffe.magazin[spieler.waffe.art]=spieler.waffe.kapazitaet()
+		if not is_instance_valid(zuhause) or not zuhause.geheim:return
+		for i in spieler.waffe.magazin.size():
+			spieler.waffe.magazin[i]=spieler.waffe.kapazitaet(i)
 		Schaden.rueckmeldung(get_tree(),"Magazine aufgefüllt")
 		return
 	if aktion.contains("Obst"):
@@ -325,13 +327,32 @@ func _garage() -> void:
 
 func _fitness() -> void:
 	_box(Vector3(-0.43,0.008,0.74),Vector3(3.21,0.016,3.89),"343941",false)
-	_box(Vector3(-0.42,0.52,0.58),Vector3(0.55,0.13,2.05),"814038")
+	# Die rechte Scheibe und das Stangenende bleiben aus dem Laufweg am Treppenfuß.
+	const MITTE := -0.72
+	_box(Vector3(MITTE,0.52,0.58),Vector3(0.55,0.13,2.05),"814038")
 	for s in [-1,1]:
-		_box(Vector3(-0.42,0.24,0.58+s*0.77),Vector3(0.42,0.46,0.15),"222831")
-		_box(Vector3(-0.42+s*0.73,0.77,-0.09),Vector3(0.09,1.54,0.09),"797e85")
-	_box(Vector3(-2.04,0.45,1.1),Vector3(0.66,0.9,3.9),"292d32")
-	for i in 5:_hantel(Vector3(-2.04,1.06,2.63-i*0.77),0.58,0.135)
-	_hantel(Vector3(-0.42,1.53,-0.09),2.37,0.31)
+		_box(Vector3(MITTE,0.24,0.58+s*0.77),Vector3(0.42,0.46,0.15),"222831")
+		var x:float=MITTE+s*0.53
+		_box(Vector3(x,0.77,-0.09),Vector3(0.09,1.54,0.09),"797e85")
+		_box(Vector3(x,0.05,-0.09),Vector3(0.14,0.07,0.76),"363e44",false)
+		_box(Vector3(x,1.48,-0.07),Vector3(0.115,0.05,0.18),"303942",false)
+		for j in 6:_box(Vector3(x,0.90+j*0.085,-0.043),Vector3(0.02,0.023,0.005),"23272c",false)
+	# Wandpaneel, Messingkante und Grifffächer hinter dem Kurzhantelständer.
+	_box(Vector3(-2.428,1.13,1.10),Vector3(0.03,1.94,3.95),"466562",false)
+	_box(Vector3(-2.39,2.088,1.10),Vector3(0.06,0.044,3.95),"d19f68",false)
+	_box(Vector3(-2.04,0.45,1.10),Vector3(0.66,0.9,3.9),"343b42")
+	_box(Vector3(-2.04,0.905,1.10),Vector3(0.71,0.05,3.96),"926944",false)
+	for i in 5:
+		var z:=2.63-i*0.77
+		var r:=0.137-0.01*i
+		_box(Vector3(-1.69,0.48,z),Vector3(0.037,0.73,0.735),"52615f",false)
+		_box(Vector3(-1.66,0.74,z),Vector3(0.042,0.022,0.18),"cfb188",false)
+		_hantel(Vector3(-2.04,0.93+r,z),0.58,r)
+	for i in 4:
+		_box(Vector3(-0.43,0.017,-0.43+i*0.78),Vector3(3.21,0.002,0.009),"21252b",false)
+	for i in [-1,1]:
+		_box(Vector3(-0.43+1.49*i,0.017,0.74),Vector3(0.02,0.002,3.85),"b99163",false)
+	_hantel(Vector3(MITTE,1.55,-0.09),1.72,0.245)
 
 func _hantel(p:Vector3,l:float,r:float) -> void:
 	for s in [-1,0,1]:
@@ -347,16 +368,40 @@ func _hantel(p:Vector3,l:float,r:float) -> void:
 		m.rotation.z=PI/2
 		m.position=p+Vector3.RIGHT*s*(l/2-r*0.55)
 		raum.add_child(m)
+		if s==0:continue
+		var nabe:=MeshInstance3D.new()
+		var ring:=CylinderMesh.new()
+		ring.top_radius=r*0.51
+		ring.bottom_radius=ring.top_radius
+		ring.height=0.01
+		nabe.mesh=ring
+		nabe.position=m.position+Vector3.RIGHT*s*(0.31*r+0.006)
+		nabe.rotation.z=PI/2
+		nabe.material_override=materialien["cfb188"]
+		raum.add_child(nabe)
 
 func _kammer() -> void:
 
-	_box(Vector3(0,1.0,-5),Vector3(4.55,0.14,0.77),"314539")
+	_box(Vector3(0,0.49,-5.08),Vector3(4.42,0.98,0.62),"314539")
+	_box(Vector3(0,1.0,-5),Vector3(4.55,0.14,0.77),"826246")
+	_box(Vector3(0,1.80,-5.39),Vector3(4.42,1.46,0.10),"526663",false)
+	_box(Vector3(0,2.50,-5.19),Vector3(4.46,0.069,0.54),"866344",false)
+	for s in [-1,1]:
+		_box(Vector3(2.23*s,1.80,-5.21),Vector3(0.054,1.46,0.49),"89674b",false)
+	_box(Vector3(0,2.45,-5.00),Vector3(4.27,0.044,0.07),"fff1cf",false)
+	for j in 6:
+		var x:float=(j-2.5)*0.73
+		_box(Vector3(x,0.51,-4.75),Vector3(0.712,0.86,0.043),"4b6058",false)
+		_box(Vector3(x,0.84,-4.71),Vector3(0.23,0.029,0.042),"b29c71",false)
 	for i in 7:
 		var w:=Waffe.new()
 		w.art=i as Waffe.Art
 		raum.add_child(w)
 		w.rotation.y=-PI/2
 		w.position=Vector3(-1.6+i%4*1.02,1.31+floori(i/4.0)*0.63,-5)
+		for j in [-1,1]:
+			var pos:=Vector3(0.12+j*0.14,-0.054,-0.14)
+			_box(w.position+pos,Vector3(0.026,0.029,0.4),"a99e8c",false)
 		var label:=Label3D.new()
 		label.text=Waffe.NAMEN[i]
 		label.pixel_size=0.0015

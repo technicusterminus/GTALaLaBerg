@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Klassentrakt am Sportfeld der Platanenschule geprüft | Keine Dateien reserviert | 21.12.2026 |
+| Codex | Heimkehr 102 geprüft, Darstellung im Haus wird nachgemessen | reihenhaus.gd, pruefung/heimkehr.gd, welt_rauchtest.gd, Qualitätsplan | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -856,3 +856,35 @@ Vor dem Umbau festgelegte Abnahme
 10. Lokale Galerie mit 52 Spielbildern einschließlich zwölf Vergleichspaaren. Windows-Archiv mit 4.410 geprüften Einträgen. Der Grundriss hinter den vermessenen Fassaden ist für das Spiel entworfen. Zugänglich ist der zweigeschossige Flügel zum Sportplatz. Die Rundhalle und der geschlossene Verbindungsgang bleiben außen.
 
 Gegenüber dem angestrebten Detailgrad sind vor allem die einheitliche Beleuchtung, kantige Sitzmöbel und Kleidung in der Garderobe, statische Unterrichtsräume, fehlende Sitzanimationen und fehlender Pausenbetrieb offen. Die Bank am Treppenaustritt, durchwachsende Halme, Zustellung der Fenster und das dunkle Podest wurden im Verlauf der Prüfung korrigiert. Wiederkehr nach Entladung, Speichern im Treppenlauf, Tod und Festnahme in den Klassen sind nicht eigens geprüft. Für die gesamte Stadt bleibt die Abnahme von 60 FPS offen. Nächste Schritte betreffen weitere öffentliche Eingänge und Alltagssituationen.
+
+## Haus 102 – Rückkehr und Keller (21.12.2026)
+
+Maßstab ist die verlässlich nutzbare eigene Wohnung mit dauerhaft freigeschalteter Ausstattung. Im Stand 87a70f4 hält der letzte Winkel beim Verlassen des 26-m-Bereichs, der Schrank gibt den Durchgang vor dem Verschieben frei, die Hantelscheibe ragt in den Laufweg, die Entdeckung ist flüchtig und eine zweite Sektormeldung kann die Einrichtung verdoppeln. Für die Abnahme gelten vor Baubeginn folgende Kriterien.
+
+1. Vom Kellerpodest zur Schrankfront mit normalen Laufaktionen, ohne Sprung, Schrittweite unter 25 cm.
+2. Geschlossener Schrank und erster Teil der Öffnung sperren den Durchgang, spätestens nach 0,75 s ist er passierbar.
+3. In die Kammer laufen und über die normale Interaktion tatsächlich Magazine auffüllen.
+4. Über 1,75 km entfernt sind Möbel und Sektor unsichtbar und beide Haustüren geschlossen und gesperrt. Bei Wiederkehr ist genau eine 102 aktiv.
+5. Speichern auf der Treppe bei 1,1–1,9 m Höhe und Laden im isolierten Konto erhält die Entdeckung. Regulärer Spielstart bleibt unverändert.
+6. Auch bei wiederholter Sektormeldung genau eine Einrichtung mit vier Tieren und offener entdeckter Kammer.
+7. Tod im Haus führt mit 100 Leben und ohne Sterne zum Klinikum, Besuche +1 und korrekte Kosten.
+8. Festnahme im Haus durch einen Beamten führt ohne Sterne zur Inspektion, Festnahmen +1 und korrekte Kosten.
+9. Nach beiden Ereignissen auf normalem Weg wieder durch die Haustür, Kamera außen über 0,4 m und innen unter 0,1 m Nahgrenze.
+10. Vollständiger Rauchtest mit zusätzlichen Hausprüfungen, keine Fehler. Getrennte Bildratenmessung alt/neu/alt/neu.
+11. Bei der seitlichen Nahaufnahme am Schrank darf die Spielfigur keine durchscheinende Haut haben. Alle sichtbaren Körperteile haben Transparenz 0, bei der Kamera im Kopf 1. Eine zweite aktive Kamera darf die Ausblendung der inaktiven Schulterkamera nicht übernehmen.
+
+Ergebnisse der Laufprobe mit echtem Testkonto, verdecktem Fenster, stummer Ausgabe und freier Maus. Stand nach Übernahme von aba5aa0. Die 30 vorgegebenen Zeitschritte je Sekunde bei der Laufprobe sind kein Leistungswert.
+
+- 1 bis 3. HEIM Kellertreppe, Hantel, Zu, Führung, Offen und Vorrat bestanden. Der größte gemessene Schritt bis zum Schrank betrug 0,0676 m. In der 7. Physikrunde sperrt das Blatt bei x=1,19 m, nach 45 Runden ist der Strahl bei x=0,01 m Blattposition frei. Durchgelaufen und alle sieben Magazine aus leerem Zustand bis zur jeweiligen Ausbaustufe gefüllt (12, 45, 9, 1, 5, 24, 6).
+- 4 und 6. Vor dem Ortswechsel war die Haustür tatsächlich offen. 2.005,85 m entfernt waren Sektor und Möbel ausgeblendet, Außenflügel im Rahmen und beide Sperren aktiv. Nach Rückkehr selbe Sektorinstanz. Der Sektor bleibt mit gültigem Bodenpaket im Speicher. Zusätzlich nur das Haus entfernt, wieder aufgebaut und die Meldung wiederholt. Ein Haus, vier Tiere, Kammer offen und Strahl frei.
+- 5. JSON bei 1,504 m Treppenhöhe geschrieben, leeres Konto geprüft, danach über den Ladepfad wieder eingelesen. Fund und 800 € erhalten. Es wird keine neue Startposition gespeichert. Kein Kaltstart mit dem echten Benutzerkonto.
+- 7 bis 9. Schaden in der Diele führte zum Klinikum (100 Leben, 800 auf 600 €). Tatsächlicher Polizeigriff in der Diele führte zur Inspektion (600 auf 440 €). Beide Male keine Fahndung, Bodenkontakt, Kamera 0,5/4,5 m außen und 0,075/1,47 m innen. Für den Rückweg jeweils vor das Haus gesetzt, den Eingang selbst mit Laufaktionen durchquert.
+- 11. Der erste seitliche Blick am Schrank zeigte das Kopfinnere durch die Haare. Das Modell war korrekt, die inaktive Kamera schaltete die Figur auf Teiltransparenz. Nach der Korrektur neun deckende Geometrieteile am identischen Fotopunkt. Im engsten Abstand wird die Figur vollständig ausgeblendet, an der Schwelle verhindern 15 cm Abstand zwischen beiden Umschaltpunkten ein Flackern.
+
+Vier vollständige Durchgänge der Heimkehrprobe mit 17, 17, 18 und 18 erfolgreichen Prüfungen. Die festen Blicke auf Eingang, Keller und Schrank wurden bei Tag, Abend, Nacht und Regen wiederholt. Runde eins korrigierte die Hantel über dem gangbaren Bereich, die vorzeitig deaktivierte Kollision und den eingefrorenen Türzustand. Runde zwei ersetzte die frei schwebende Ablage, die einförmige Hantelreihe und die dunkle Rückwand. Runde drei korrigierte die Kameradarstellung. Die Schlussrunde prüfte zusätzlich die erweiterten Magazine.
+
+Gegenüber dem Vergleichsziel bleiben einfache Materialoberflächen, kaum Kontaktschatten unter Möbeln, das abrupte Verschwinden der Figur bei extremer Nähe, fehlende Handanimation am Schrank und der unbelebte Keller sichtbar. Der Grundriss bleibt ein Spielentwurf.
+
+10. Vollständiger verdeckter Rauchtest auf 005f7b1. Exit 0, 183 erfolgreiche Prüfungen einschließlich sieben neuer Hausproben, ok=true, keine ERROR-Meldung, 45 FPS im letzten Messpunkt. Drei bestehende Warnungen zu den Bauteilen des Rettungshubschraubers in der Bildprobe.
+
+Die ersten Messfenster waren durch Fremdläufe blockiert. Nach Abschluss dieser Läufe vier störungsfreie, abwechselnde Messungen mit --fpsmessung gegen die gleichen Spieldaten von aba5aa0 (005f7b1 änderte ausschließlich den Plan). Je 12 Werte ab Sekunde 25. Alt 33,25 / neu 32,50 / alt 34,50 / neu 33,50 FPS. Das Mittel sank von 33,88 auf 33,00, die Bereiche überlappen sich (26–37 und 29–37 FPS). Die zwei Paare klären nicht, ob die kleine Differenz reproduzierbar ist. Kein Nachweis stabiler 60 FPS. Deswegen werden anschließend die wiederholten Teile der 102 gebündelt und erneut verglichen.

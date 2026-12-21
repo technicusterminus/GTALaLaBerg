@@ -26,7 +26,7 @@ var _fov := FOV
 var _alt_ort := Vector3.INF
 var _takt := 0
 var _kronen_ort := Vector3.INF
-var _ausgeblendet := 0.0
+var _letzte_figur: Node
 var _figur_alpha := -1.0
 var _kamera_alt: Object
 # Kronen: alle MultiMesh-Instanzen mit Laubmaterial, je Instanz Mitte und Halbachsen.
@@ -70,15 +70,18 @@ func _process(delta: float) -> void:
 	_ziele(w, s, pad, zu_fuss, delta)
 	_arm(k, delta)
 	_bild(k, s, zu_fuss, delta)
+	if not (k._kamera as Camera3D).current:
+		_fernrohr = false
+		_setze_alpha(s.get("_figur"), 0.0)
+		return
 	if _im_fernrohr(k, s, zu_fuss):
 		# Durchs Fernrohr: das Auge sitzt am Kopf, die eigene Figur verschwindet ganz.
 		# Sonst steht der Hinterkopf mitten im engen Bild.
 		k._arm.position.x = 0.0
 		(k._kamera as Camera3D).position = Vector3.ZERO
-		_ausgeblendet = 1.0
 		_setze_alpha(s.get("_figur"), 1.0)
 		return
-	_figur_blenden(k, s, zu_fuss, delta)
+	_figur_blenden(k, s, zu_fuss)
 
 
 ## Zielen: LT (Gamepad) oder die rechte Maustaste. Die Figur geht in den Anschlag.
@@ -191,21 +194,26 @@ func _im_fernrohr(k: Node, s: Node, zu_fuss: bool) -> bool:
 
 
 ## Steht die Kamera im Kopf der Figur, sieht man sie von innen: dann ausblenden.
-func _figur_blenden(k: Node, s: Node, zu_fuss: bool, delta: float) -> void:
+func _figur_blenden(k: Node, s: Node, zu_fuss: bool) -> void:
 	var f = s.get("_figur")
 	if f == null or not zu_fuss:
 		_setze_alpha(f, 0.0)
 		return
 	var kopf: Vector3 = (s as Node3D).global_position + Vector3(0, float(s.get("augenhoehe")) if s.get("augenhoehe") != null else 1.5, 0)
-	var abstand: float = (k._kamera as Camera3D).global_position.distance_to(kopf)
-	var soll := clampf((1.25 - abstand) / 0.5, 0.0, 1.0)
-	_ausgeblendet = move_toward(_ausgeblendet, soll, delta * 6.0)
-	_setze_alpha(f, _ausgeblendet)
+	# Schon ein kleiner Zwischenwert zwingt Haut und Kleidung in den
+	# Transparenzpass. An engen Stellen sähe man dann das Innere des Kopfes.
+	# Unterschiedliche Schwellen vermeiden Flackern an einer Wand.
+	var cam: Camera3D = k._kamera
+	var grenze := maxf(0.58, cam.near + 0.25)
+	if _figur_alpha == 1.0:
+		grenze += 0.15
+	_setze_alpha(f, 1.0 if cam.global_position.distance_squared_to(kopf) < grenze * grenze else 0.0)
 
 
 func _setze_alpha(f: Node, a: float) -> void:
-	if f == null or absf(a - _figur_alpha) < 0.01:
+	if f == null or (f == _letzte_figur and a == _figur_alpha):
 		return
+	_letzte_figur = f
 	_figur_alpha = a
 	for mi in f.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).transparency = a
