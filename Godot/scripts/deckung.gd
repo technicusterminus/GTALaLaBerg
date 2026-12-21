@@ -78,7 +78,7 @@ func umschalten() -> void:
 	hoch = fund["hoch"]
 	_hin_ziel = fund["ort"]
 	_hin = true
-	_hin_bis = _jetzt() + 1.5
+	_hin_bis = _jetzt() + (_hin_ziel - (s as Node3D).global_position).length() / HINLAUF + 0.9
 	var k = s.get("kamera")
 	var rechts: Vector3 = k.rechts() if k != null else Vector3.RIGHT
 	var t := normale.cross(Vector3.UP).normalized()
@@ -171,6 +171,10 @@ func _physics_process(_delta: float) -> void:
 		var r: Vector3 = _hin_ziel - s.global_position
 		r.y = 0.0
 		if r.length() < 0.12 or _jetzt() > _hin_bis:
+			# Nicht angekommen (Hindernis im Weg): keine Deckung, statt mitten im Raum zu hocken.
+			if r.length() > 0.45:
+				verlasse()
+				return
 			_hin = false
 			in_deckung = true
 			_ohne_wand = 0

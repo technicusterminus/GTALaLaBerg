@@ -106,6 +106,12 @@ func _lauf() -> void:
 	for art in [1, 2]:
 		konto.gib_waffe(art)
 	var s = welt.spieler
+	var pad0 = root.get_node("Gamepad")
+	print("KAMPF_START interagiert=%s gesperrt=%s lage=%d schwimmt=%s pause=%s" % [s.kann_interagieren(), s.gesperrt, pad0.lage, s.schwimmt, paused])
+	# Laeuft noch ein Film oder Ladebild, warten, bis man spielen kann.
+	frist = Time.get_ticks_msec() + 30000
+	while (not s.kann_interagieren() or pad0.lage != pad0.Lage.FUSS) and Time.get_ticks_msec() < frist:
+		await process_frame
 	s.waehle_waffe(0)
 	await _sek(0.3)
 	await _rad_tastatur(s)
@@ -275,16 +281,22 @@ func _nahkampf(s) -> void:
 	var p = null
 	var nah := INF
 	for n in welt.get_tree().get_nodes_in_group("verletzbar"):
-		if n is Passant and not n.ist_ausgeschaltet() and n._figur != null:
+		if String(n.get_script().resource_path).ends_with("/passant.gd") and not n.ist_ausgeschaltet() and n._figur != null and n._figur.echt:
 			var l: float = n.global_position.distance_to(s.global_position)
-			if l < nah:
+			# Allein stehend: sonst peilt der Schlag zu Recht den naeheren Nachbarn an.
+			var allein := true
+			for m in welt.get_tree().get_nodes_in_group("verletzbar"):
+				if m != n and m != s and m is Node3D and (m as Node3D).global_position.distance_to(n.global_position) < 4.0:
+					allein = false
+					break
+			if allein and l < nah:
 				nah = l
 				p = n
 	if p == null:
 		_check("nahkampf_passant", false, "kein Passant gefunden")
 		return
 	p.process_mode = Node.PROCESS_MODE_DISABLED
-	var vorn: Vector3 = p.global_position + Vector3(1.4, 0, 0.9)
+	var vorn: Vector3 = p.global_position + Vector3(1.5, 0, 1.0)
 	s.setze_auf_boden(Vector3(vorn.x, p.global_position.y + 1.0, vorn.z))
 	await _sek(0.8)
 	s._koerper.rotation.y = 1.5   # schaut vom Passanten weg
@@ -297,16 +309,21 @@ func _nahkampf(s) -> void:
 	var dreh: float = rad_to_deg(absf(angle_difference(s._koerper.rotation.y, atan2(-r.x, -r.z))))
 	_check("schlag_startet", f._aktuell == "Punch_Jab" and nk.ziel == p, "Clip %s, Ziel %s" % [f._aktuell, "Passant" if nk.ziel == p else str(nk.ziel)])
 	_check("schlag_dreht_hin", dreh < 20.0, "Abweichung %.0f Grad" % dreh)
+	# Ab jetzt lebt der Passant wieder: Treffer lassen ihn stolpern, der Sturz laeuft als Animation.
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	var sturz := false
 	# Zweimal nachdruecken: Haken, dann der harte Schlag.
 	await _sek(0.2)
 	await _tippe(KEY_C)
 	var clips := {}
-	var ende := Time.get_ticks_msec() + 2600
+	var ende := Time.get_ticks_msec() + 3800
 	var gedrueckt := false
 	var abstand := INF
 	var zahl: int = nk.treffer
 	while Time.get_ticks_msec() < ende:
 		clips[f._aktuell] = true
+		if p._figur.liegt() or (p._sturz and p._figur._aktuell == "Death"):
+			sturz = true
 		if nk.treffer != zahl:
 			zahl = nk.treffer
 			var jetzt: Vector3 = p.global_position - s.global_position
@@ -315,20 +332,24 @@ func _nahkampf(s) -> void:
 			await _sek(0.15)
 			await _tippe(KEY_C)
 			gedrueckt = true
-		if nk.schlag < 0 and gedrueckt:
+		if nk.schlag < 0 and gedrueckt and (sturz or Time.get_ticks_msec() > ende - 1200):
 			break
 		await process_frame
 	await _foto("schlag")
 	_check("schlag_folge", clips.has("Punch_Jab") and clips.has("Punch_Cross") and nk.treffer >= 3,
 			"Clips %s, Treffer %d" % [str(clips.keys()), nk.treffer])
 	_check("schlag_schaden", leben_vorher - p.leben >= 40.0, "Leben %.0f -> %.0f" % [leben_vorher, p.leben])
-	var liegt: bool = p._figur.liegt() or p._stolpert_bis > Time.get_ticks_msec() / 1000.0 + 1.0
-	_check("schlag_wirft_um", liegt, "liegt=%s" % p._figur.liegt())
+	_check("schlag_wirft_um", sturz, "Sturz=%s Clip %s" % [sturz, p._figur._aktuell])
 	_check("schlag_heran", abstand < 1.35 and Vector2(r.x, r.z).length() > 1.5, "Start %.2f m, beim ersten Treffer %.2f m" % [Vector2(r.x, r.z).length(), abstand])
 	_check("schlag_ende", nk.schlag < 0 and s._gang.pose == "" and s._gang.bremse == 1.0, "schlag=%d pose=%s" % [nk.schlag, s._gang.pose])
 	# Pad: B schlaegt nur, wenn jemand nah ist, sonst laedt es nach (Aktion radio).
 	var zaehler := Radiozaehler.new()
 	welt.add_child(zaehler)
+	await _sek(1.5)
+	var neben: Vector3 = p.global_position + Vector3(1.0, 0, 0.6)
+	s.setze_auf_boden(Vector3(neben.x, p.global_position.y + 1.0, neben.z))
+	await _sek(0.6)
+	_blicke(p.global_position)
 	var t_vor: int = nk.treffer
 	_knopf(JOY_BUTTON_B, true)
 	await _sek(0.05)
@@ -344,7 +365,6 @@ func _nahkampf(s) -> void:
 	_check("pad_b", nk.treffer > t_vor and mit_ziel == 0 and zaehler.zahl == 1,
 			"Treffer %d->%d, Nachladen mit Ziel %d, ohne Ziel %d" % [t_vor, nk.treffer, mit_ziel, zaehler.zahl])
 	zaehler.queue_free()
-	p.process_mode = Node.PROCESS_MODE_INHERIT
 	# Ohne Gegenueber: Schlag in die Luft, kein Treffer.
 	await _tastatur()
 	await _sek(0.8)
@@ -359,7 +379,11 @@ func _nahkampf(s) -> void:
 # --- Deckung ----------------------------------------------------------------------------
 
 func _deckung(s) -> void:
-	var start: Vector3 = s.global_position
+	# Fester Suchmittelpunkt am Klinikum: dort gibt es hohe und niedrige Mauern auf Strassenhoehe.
+	var start := Vector3(-1527.9, 25.4, 103.8)
+	s.setze_auf_boden(start + Vector3(0, 2, 0))
+	await _sek(1.0)
+	start = s.global_position
 	await _deckung_art(s, start, true)
 	await _deckung_art(s, start, false)
 
@@ -371,13 +395,13 @@ func _deckung_art(s, start: Vector3, will_hoch: bool) -> void:
 	# Eine Wand in der Naehe suchen, vor der man 2 bis 4 m entfernt steht.
 	var gefunden := false
 	var raum: PhysicsDirectSpaceState3D = s.get_world_3d().direct_space_state
-	for ring in [8.0, 16.0, 26.0, 40.0, 60.0, 90.0, 130.0, 180.0, 240.0, 320.0]:
+	for ring in [8.0, 16.0, 26.0, 40.0, 60.0, 90.0, 130.0, 180.0, 240.0, 320.0, 420.0]:
 		var zahl := int(ring * 1.2)
 		for i in zahl:
 			var ort: Vector3 = start + Vector3(cos(TAU * i / zahl), 0, sin(TAU * i / zahl)) * ring
 			var q := PhysicsRayQueryParameters3D.create(ort + Vector3(0, 40, 0), ort + Vector3(0, -40, 0))
 			var b := raum.intersect_ray(q)
-			if b.is_empty() or absf(b["position"].y - start.y) > 12.0 or b["normal"].y < 0.9:
+			if b.is_empty() or absf(b["position"].y - start.y) > 2.5 or b["normal"].y < 0.9:
 				continue
 			for k in 8:
 				var r := Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0))
@@ -465,6 +489,19 @@ func _deckung_art(s, start: Vector3, will_hoch: bool) -> void:
 	await _tippe(KEY_Q)
 	await _sek(0.3)
 	_check("deckung_verlassen_" + art, not d.aktiv() and s._gang.wand == Vector3.ZERO and s._gang.pose == "", "aktiv=%s" % d.aktiv())
+	# Hindernis auf dem Weg zur Wand: kein Hocken mitten im Raum. Die Figur wird festgehalten.
+	s.setze_auf_boden(s.global_position + d.normale * 2.2 + Vector3(0, 1, 0))
+	await _sek(0.6)
+	_blicke(s.global_position - d.normale * 3.0)
+	var fund: Dictionary = d.suche(s)
+	await _tippe(KEY_Q)
+	await _sek(0.1)
+	var halt: Vector3 = s.global_position
+	for i in 120:
+		s.global_position = halt
+		s.velocity = Vector3.ZERO
+		await physics_frame
+	_check("deckung_blockiert_" + art, not fund.is_empty() and not d.aktiv() and s._gang.pose == "", "Wand gefunden=%s aktiv=%s pose=%s" % [not fund.is_empty(), d.aktiv(), s._gang.pose])
 	# Q, waehrend man umgesetzt wird (Laden eines Spielstands): raus aus der Deckung.
 	await _tippe(KEY_Q)
 	await _sek(0.1)

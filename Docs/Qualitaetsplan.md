@@ -209,8 +209,8 @@ Dumpfer Schlagton, selbst erzeugt. In Deckung und bei offenem Waffenrad gesperrt
 | 3.9 | Taste startet den Schlag im nächsten Bild, Ziel erkannt | kein Nahkampf | Punch_Jab, Passant |
 | 3.10 | Körper dreht zum Ziel, auch wenn er wegschaut | – | 0° Abweichung |
 | 3.11 | Dreierfolge mit Nachdrücken, 3 Treffer, ≥ 40 Schaden | – | Jab, Cross, Cross; 100 → 56 |
-| 3.12 | Der dritte Schlag wirft um | – | Ragdoll liegt |
-| 3.13 | Heranschritt: aus 1,6 m beim Treffen unter 1,35 m | – | 1,61 → 0,94 m |
+| 3.12 | Der dritte Schlag wirft um | – | Sturz (Death-Clip, Flugbahn) |
+| 3.13 | Heranschritt: aus über 1,5 m beim Treffen unter 1,35 m | – | 1,65 → 0,95 m |
 | 3.14 | Ohne Ziel: Schlag in die Luft, kein Treffer, danach normale Gangart | – | erfüllt |
 | 3.15 | Pad B: mit Ziel Schlag, ohne Ziel Nachladen | B nur Nachladen | erfüllt |
 
@@ -232,6 +232,7 @@ unverändert.
 | 3.20 | 4 s weiter gegen die Ecke: bleibt an der Wand | erfüllt | erfüllt |
 | 3.21 | Zielen richtet auf, danach zurück | erfüllt | erfüllt |
 | 3.22 | Q verlässt, Umsetzen verlässt | erfüllt | erfüllt |
+| 3.23 | Weg zur Wand blockiert: keine Deckung mitten im Raum | erfüllt | erfüllt |
 
 ### Fernrohr
 
@@ -244,8 +245,10 @@ geprüft: Das Präzisionsgewehr gibt es erst, wenn Codex `waffe.gd` und `kamera.
 - **Für Codex (`verkehr.gd`):** Die 1303 geparkten Autos haben keine Kollision. Man läuft durch sie hindurch, und
   sie taugen nicht als Deckung, obwohl sie in GTA V die häufigste Deckung sind. Vorschlag: je Parkgruppe ein
   StaticBody3D mit einer BoxShape3D je Wagen (aus `einzelbox`), nur im Umkreis der Nahsicht.
-- **Für Codex (`passant.gd`, `polizist.gd`):** Getroffene Passanten zeigen keine Trefferanimation (Hit_Chest),
-  sie stolpern nur. Polizisten nehmen im Nahkampf keinen Schaden (`verletze` setzt nur das Stolpern).
+- **Für Codex (`polizist.gd`):** Polizisten nehmen im Nahkampf keinen Schaden (`verletze` setzt nur das Stolpern).
+  Passanten zeigen seit 3303e16 Trefferclip und Sturz; der dritte Schlag löst den Sturz aus (geprüft).
+- Gamepad-Zielsuche mit 737 statt 444 Passanten: 1029 µs, nach Umbau (billiger Abstand zuerst, Blickstrahl einmal
+  je Suche) 754 µs.
 - Keine Wandanimation mit dem Rücken zur Mauer (fehlt in der Bibliothek); in hoher Deckung steht die Figur seitlich.
 - Kein Wechsel um die Ecke und kein Sprung von Deckung zu Deckung.
 - Kein Ausweichen oder Blocken im Nahkampf, kein schwerer Schlag beim Halten.

@@ -450,15 +450,32 @@ func _frei(z: Node3D, w: Node) -> bool:
 ## Das naechste freie Ziel im Kegel um die Bildmitte. Wer mich verfolgt, geht vor.
 func _naechstes(w: Node, kegel: float) -> Node3D:
 	var liste: Array = []
+	# Einmal je Suche: Blickstrahl und Reichweite. Erst der billige Abstand, dann der Rest;
+	# in der Menge (700 Passanten) bleibt die Suche so unter einer Millisekunde.
+	var strahl: Dictionary = w.kamera.blick_strahl()
+	var von: Vector3 = strahl["von"]
+	var r: Vector3 = strahl["richtung"]
+	var gier := atan2(-r.x, -r.z)
+	var nick := asin(clampf(r.y, -1, 1))
+	var mitte: Vector3 = w.spieler.global_position
+	var weit2 := (ZIEL_WEIT * 1.15) * (ZIEL_WEIT * 1.15)
+	var kegel_rad := deg_to_rad(kegel)
 	for gruppe: String in ["fusspolizei", "streifenwagen", "passanten"]:
 		if gruppe == "streifenwagen" and w.polizei.hole_sterne() == 0:
 			continue
+		var auto := gruppe == "streifenwagen"
 		for z: Node3D in get_tree().get_nodes_in_group(gruppe):
-			if not _ziel_gut(z, w):
+			var ort := z.global_position
+			if ort.distance_squared_to(mitte) >= weit2:
 				continue
-			var grad := rad_to_deg(_abweichung(w.kamera, _zielpunkt(z)).length())
-			if grad < kegel:
-				liste.append([grad + (6.0 if gruppe == "passanten" else 0.0), z])
+			var p := ort + Vector3.UP * (0.9 if auto or z is Verkehrsauto else 1.25)
+			var d := (p - von).normalized()
+			if d.dot(r) < 0.0:
+				continue
+			var ab := Vector2(angle_difference(gier, atan2(-d.x, -d.z)), asin(clampf(d.y, -1, 1)) - nick).length()
+			if ab >= kegel_rad or not _ziel_gut(z, w):
+				continue
+			liste.append([rad_to_deg(ab) + (6.0 if gruppe == "passanten" else 0.0), z])
 	liste.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for e: Array in liste.slice(0, 5):
 		if _frei(e[1], w):

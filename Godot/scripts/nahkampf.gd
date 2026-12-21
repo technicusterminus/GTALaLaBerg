@@ -112,8 +112,12 @@ func _beginne(s: Node, i: int) -> void:
 		var r: Vector3 = ziel.global_position - s.global_position
 		r.y = 0.0
 		g.blick = r.normalized()
-		# Wendung sofort, sonst geht der erste Schlag ins Leere.
+		# Wendung sofort, sonst geht der erste Schlag ins Leere. Steht das Ziel weiter weg,
+		# springt die Figur gleich mit Schwung an, statt erst langsam anzulaufen.
 		s._koerper.rotation.y = atan2(-r.x, -r.z)
+		if r.length() > 0.95 and s.is_on_floor():
+			var h: Vector3 = r.normalized() * minf(4.5, (r.length() - 0.8) * 7.0)
+			s.velocity = Vector3(h.x, s.velocity.y, h.z)
 	else:
 		g.blick = _vorne(s)
 
@@ -135,7 +139,7 @@ func _physics_process(delta: float) -> void:
 		r.y = 0.0
 		g.blick = r.normalized()
 		if r.length() > 0.95:
-			g.zug = r.normalized() * 3.2
+			g.zug = r.normalized() * minf(4.5, (r.length() - 0.8) * 7.0)
 	if not _getroffen and t >= _dauer * float(d[2]):
 		_getroffen = true
 		_treffe(s, d)
@@ -170,7 +174,7 @@ func _treffe(s: Node, d: Array) -> void:
 	treffer += 1
 	var art := Schaden.Art.ANPRALL if d[4] else Schaden.Art.BESCHUSS
 	ziel.verletze(float(d[3]), richtung + Vector3.UP * 0.2, art)
-	if d[4] and ziel is Polizist:
+	if d[4] and String(ziel.get_script().resource_path).ends_with("/polizist.gd"):
 		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
 	elif d[4]:
 		Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BESCHOSSEN)
