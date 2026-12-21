@@ -195,3 +195,27 @@ Vor dem Umbau festgelegte Abnahme
 ### Wechselmessung am Startpunkt nach beiden Schritten
 
 Jeweils zwölf Sekundenwerte mit --fpsmessung. Alt 1 bei 52,83 FPS (47–59), neu 1 bei 55,50 (53–58), alt 2 bei 56,08 (54–59), neu 2 bei 53,92 (49–56). Mittelwerte über beide Läufe 54,46 vor und 54,71 nach dem Umbau. Alt 1 meldete beim Laden vor der Messung einmal Invalid Task ID, die drei übrigen Protokolle enthalten keine Fehler. Die Schwankungen übersteigen den Unterschied der Mittelwerte. Die 60-FPS-Abnahme bleibt offen. Der Test umfasst weder die Auswahl selbst noch die komplette Fahrt.
+
+## Stadtmaterial und Susn
+
+Änderungen von Codex im eigenen Arbeitsbaum. Die Bewegungsdateien blieben unangetastet.
+
+Vorher zeigen die Fotos eine schwebende Häuserzeile in der Johann-Arnold-Straße, kahle Sockel und fast einfarbige Bordkanten. Das Ziel sind örtlich passende Gebrauchsspuren, abgestufte Grünflächen und eine unverwechselbare Spielfigur.
+
+1. Dieselben fünf Blickpunkte vor und nach dem Eingriff fotografieren.
+2. Je zwei Entfernungen bei Tag, Abend, Nacht und Regen prüfen.
+3. Auf einen Meter an die Fassade heran, Putz und Abflussstreifen ohne Übermalen der Fenster.
+4. Unterschiedliche Körnung und Gebrauchsspuren an Asphalt und hellen Gehwegen in beiden Materialsystemen.
+5. Unterschiedliche Laubtöne und lichteres Unterholz bei gleicher Pflanzendichte.
+6. Sichtbare Lücke unter der Häuserzeile schließen und Kollisionsfläche erzeugen.
+7. Susn in beiden Spielständen zierlicher mit eigener Mimik, Körperhöhe unter 1,65 m.
+8. Auswahl, Bestätigung und Wechsel zu den drei anderen Figuren weiterhin funktionsfähig.
+9. Rauchtest ohne Fehler und Messung alt, neu, alt, neu.
+
+### Erster Stand der Materialüberarbeitung
+
+- Bilder an fünf identischen Standorten, darunter Johann-Arnold-Straße und Bahneinschnitt, zwei davon mit vier Wetter- und Lichtständen. Ein Blick ist teilweise von Blättern verdeckt. Die Vegetation an der Schiene, der Zickzackrand am Gehweg, leere Fundamentflächen, fehlende Verschmutzung bei der Ferndarstellung und die grobe Blattsilhouette halten dem Vergleich mit GTA V noch nicht stand.
+- Asphalt mit vereinzelten Haarrissen und Abrieb, helles Pflaster und Kalksteinfugen aus der Weltposition. Der bestehende Wandputz bekommt vor den Fenstern zusätzliche Fließspuren. Die Zahl der Pflanzpunkte bleibt unverändert. Mehr Variation bei Büschen, Streublumen und Kronen. 813 Abschnitte mit sichtbarem Sockel und Dreieckskollision in der Johann-Arnold-Straße.
+- Susn nutzt eine eigene Kopie des Gesichts mit weicherer Kinnlinie und Wangenfarbe. Modellmaß etwa 1,62 m, Kamerahöhe 1,41 m. Auswahl und Wechsel der vier Profile per Tastatur und simuliertem Steuerkreuz geprüft.
+- Rauchtest mit 91 positiven Prüfungen einschließlich bordstein_kalk und susn_statur, exit=0, ok=true, null ERROR. Warnungen am Rettungshubschrauber bleiben. Die letzten 2 FPS im Rauchtest fielen mit dem mehrfachen Modellwechsel zusammen und sind keine Messung der Fahrt.
+- Erste Wechselmessung am Startpunkt mit jeweils zwölf Werten. Alt 54,83, neu 42,00, alt 50,75, neu 41,67 FPS. Nach der Änderung fehlten alle vorbereiteten Pakete. Boden und Wände für 30 Sektoren neu erzeugt. Die nachfolgende Vergleichsmessung überschnitt sich mit einem fremden Godot-Prozess und wurde verworfen. Die Leistungsabnahme ist offen.

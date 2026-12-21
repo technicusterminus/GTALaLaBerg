@@ -113,10 +113,13 @@ func _rauchtest_ablauf() -> void:
 	var knoten := verkehr.bewegung_knoten()
 	ok = _pruefe("verkehr_knoten_bewegt=%.1f" % knoten, knoten > 1.0) and ok
 	await _bild_am_ort()
+	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
+	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()
 	add_child(auswahl)
 	auswahl.zeigen(spieler)
 	ok = _pruefe("vier_namen",auswahl.NAMEN == ["Susn","Tobi","Bini","Basti"] and auswahl.index == 0) and ok
+	ok = _pruefe("susn_statur",spieler._figur.statur.x < 1.0 and spieler._figur.statur.y > 1.0 and is_equal_approx(spieler.augenhoehe,1.41)) and ok
 	var rechts := InputEventKey.new()
 	rechts.keycode = KEY_RIGHT
 	rechts.pressed = true

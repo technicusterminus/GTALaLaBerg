@@ -13,7 +13,9 @@ vec3 rasen(vec3 c, vec2 p, float abstand) {
 	float gross = rasen_flecken(p, 38.0);
 	vec3 satt = c * vec3(0.86, 1.02, 0.92);
 	vec3 trocken = mix(c, vec3(0.33, 0.285, 0.145), 0.58);
-	c = mix(satt, trocken, smoothstep(0.42, 0.76, gross));
+	// Trockene Kuppen und feuchtere Senken laufen über die Materialgrenzen hinweg.
+	float mosaik = wert(p*0.68+gross);
+	c = mix(satt*vec3(0.79,1.04,0.93), trocken, smoothstep(0.39,0.77,gross+0.19*(mosaik-0.5)));
 	c *= 0.84 + 0.30 * rasen_flecken(p + vec2(11.0, 5.0), 9.0);
 
 	// Maehstreifen: je 60-m-Feld gemaeht oder nicht, Richtung zufaellig.
@@ -81,4 +83,35 @@ vec3 boeschungsboden(vec2 p, float abstand) {
 	vec3 gras = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruen),p,abstand);
 	float tritt = (1.0-smoothstep(0.02,0.72,gruen)) * (0.32+0.44*wert(p*0.68));
 	return mix(gras,vec3(0.146,0.123,0.079)*(0.81+0.36*wert(p*4.6)),tritt);
+}
+
+// Abgeriebene Zuschläge und offene Fugen in Weltmetern. Nur im Nahbereich.
+void nutzung(inout vec3 c, inout float rau, vec3 p, vec3 wn, float d, bool strasse) {
+	if (d>47.0) {return;}
+	float nah = 1.0-smoothstep(18.0,47.0,d);
+	bool senkrecht = abs(wn.y)<0.48;
+	vec2 uv = senkrecht ? vec2(dot(p.xz,normalize(vec2(-wn.z,wn.x))),p.y) : p.xz;
+	float korn = hash21(floor(uv*94.0))-0.5;
+	float grob = wert(uv*1.72);
+	float staub = wert(uv*0.36+grob);
+	float fein = 1.0-smoothstep(0.007,0.032,length(fwidth(uv)));
+	if (strasse) {
+		// Unterbrochene, feine Ausbrüche im Übergang von alt zu neu.
+		float naht = staub+0.032*(wert(uv*18.0)-0.5);
+		float breite = max(0.002,fwidth(naht));
+		float riss = (1.0-smoothstep(0.001,0.003+breite,abs(naht-0.49)))
+				*smoothstep(0.53,0.73,grob)*min(1.0,0.006/breite);
+		c *= 1.0+nah*(0.16*(staub-0.5)+0.31*fein*korn-0.46*riss);
+		c += vec3(0.034,0.026,0.018)*nah*smoothstep(0.71,0.93,staub);
+		rau -= 0.11*nah*smoothstep(0.2,0.78,grob);
+	} else {
+		float kalk = 0.18*(grob-0.5)+0.19*(staub-0.5)+0.21*korn*fein;
+		if (senkrecht) {
+			float f = abs(fract(uv.x*0.94)-0.5);
+			float fuge = 1.0-smoothstep(0.004,0.012+fwidth(uv.x),f);
+			kalk -= 0.12+0.38*fuge*min(1.0,0.025/max(0.001,fwidth(uv.x)));
+		}
+		c *= 1.0+nah*kalk;
+		c = mix(c,vec3(0.18,0.146,0.105),nah*0.32*smoothstep(0.60,0.91,staub));
+	}
 }

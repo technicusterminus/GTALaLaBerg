@@ -422,13 +422,13 @@ static func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, 
 		if rng.randf() < 0.12:
 			_lege(lagen, "laub", Transform3D(drehung.scaled(Vector3.ONE * rng.randf_range(0.7, 1.3)), Vector3(p.x, y + 0.006, p.y)), farbe)
 		elif rng.randf() < 0.55:
-			var h := rng.randf_range(0.7, 1.3)
+			var h := rng.randf_range(0.78, 1.53)
 			_lege(lagen, "decker", Transform3D(drehung.scaled(Vector3(h, h * rng.randf_range(0.8, 1.2), h)), Vector3(p.x, y - 0.01, p.y)),
 					Color(rng.randf(), 0, 0, 0))
 		return
 	# Bluehflecken: in manchen Flaechen dicht, sonst vereinzelt.
 	var bluehen := smoothstep(0.35, 0.8, _gruppe(p / 14.0 + Vector2(2.0, 8.0)))
-	if rng.randf() < 0.012 + 0.14 * bluehen:
+	if rng.randf() < 0.009 + 0.23 * bluehen * bluehen:
 		var wahl := rng.randf()
 		var summe := 0.0
 		for bl: Array in BLUMEN:
@@ -440,7 +440,7 @@ static func _bewuchs(lagen: Dictionary, rng: RandomNumberGenerator, p: Vector2, 
 				_lege(lagen, bl[0], Transform3D(drehung.scaled(Vector3(g, h * g, g)), Vector3(p.x, y - 0.01, p.y)), c)
 				return
 	var gemaeht := _gemaeht(p)
-	var hoch := rng.randf_range(0.6, 1.2) * (0.6 if gemaeht else 1.25)
+	var hoch := rng.randf_range(0.60, 1.27) * (0.56 if gemaeht else 1.04 + 0.82 * bluehen)
 	var breit := rng.randf_range(0.85, 1.25)
 	_lege(lagen, "gras", Transform3D(drehung.scaled(Vector3(breit, hoch, breit)), Vector3(p.x, y - 0.02, p.y)), farbe)
 

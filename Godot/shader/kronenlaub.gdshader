@@ -95,6 +95,10 @@ void fragment() {
 		float trieb = fract(sin(dot(floor(UV*2.0)+floor(vec2(hoehe*9.0,lichtung*5.0)),vec2(12.7,78.2))+individueller_ton*40.0)*4375.5);
 		farbe = mix(farbe,farbe*vec3(1.55,1.16,0.62),0.60*smoothstep(0.66,0.98,trieb)*spitze);
 	}
+	// Unterschiedliche Lichtdurchlässigkeit von frischem und altem Laub.
+	float jung = smoothstep(0.21,0.87,lichtung+0.28*spitze);
+	vec3 akzent = mix(vec3(0.76,0.97,1.14),vec3(1.15,1.06,0.81),individueller_ton);
+	farbe *= mix(akzent,vec3(1.18,1.12,0.85),jung*0.44)*mix(1.22,1.0,spitze);
 	ALBEDO = farbe*(0.13+1.43*blatt.r)*(1.0-0.22*naesse);
 	float gegenlicht = smoothstep(0.38,0.97,dot(-VIEW,mat3(VIEW_MATRIX)*sonnenwind.xyz));
 	BACKLIGHT = ALBEDO*vec3(1.12,1.0,0.58)*blatt.g*(0.36+2.1*gegenlicht);

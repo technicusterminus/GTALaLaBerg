@@ -854,6 +854,9 @@ void fragment() {
 			c = mix(vec3(0.061,0.112,0.039),vec3(0.19,0.213,0.073),fleck)*(0.57+0.75*korn);
 		}
 	}
+	if (wohnweg_belag==1 || wohnweg_belag==2) {
+		nutzung(c,rau,welt,wn,length(blickposition),wohnweg_belag==2);
+	}
 	if (stil != 2) {
 		nass(c, rau, glanz, welt, wn);
 	}

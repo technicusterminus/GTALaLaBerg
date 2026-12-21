@@ -3,7 +3,7 @@ extends CanvasLayer
 const NAMEN := ["Susn", "Tobi", "Bini", "Basti"]
 const ROLLEN := ["Frau", "Mann", "Kind 1", "Kind 2"]
 const PROFILE := [1, 0, 10, 10]
-const HOEHEN := [1.71, 1.80, 1.19, 1.33]
+const HOEHEN := [1.62, 1.80, 1.19, 1.33]
 const FARBEN := ["ffca82", "90d4ec", "ff98a7", "80e6bc"]
 
 var spieler: Spieler
@@ -31,7 +31,8 @@ func zeigen(p: Spieler) -> void:
 	kamera.add_child(licht)
 	licht.light_color = Color("fff3dc")
 	licht.omni_range = 5.0
-	licht.light_energy = 4.0
+	licht.light_energy = 2.45
+	licht.position = Vector3(-0.56,0.42,0.0)
 	spieler._koerper.rotation.y = -1.25
 	spieler.waffe.hide()
 	var rahmen := PanelContainer.new()
@@ -86,7 +87,12 @@ func _zeige(pad: bool) -> void:
 		zeile.add_theme_color_override("font_color", Color("112131") if aktiv else Color("c8d7e5"))
 		zeile.text = ("  ›  " if aktiv else "     ") + NAMEN[i] + "    ·    " + ROLLEN[i]
 	hilfe.text = "Steuerkreuz   Wechseln     A   Start" if pad else "←  →   Wechseln    Enter   Start"
+	spieler._koerper.rotation.y = -1.08 if index==0 else -1.25
 	spieler.waehle_modell(PROFILE[index], HOEHEN[index], index)
+	if index == 0:
+		preload("res://scripts/susn.gd").gestalten(spieler._figur)
+		spieler.kamera.hoehe = 1.41
+		spieler.augenhoehe = 1.41
 	var h: float = maxf(1.45,HOEHEN[index])
 	kamera.global_position = spieler.global_position + Vector3(1.66*h, 0.75*h, -0.53*h)
 	kamera.look_at(spieler.global_position + Vector3.UP*HOEHEN[index]*0.55)

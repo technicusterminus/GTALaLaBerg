@@ -71,6 +71,7 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		add_child(Himmelsverkehr.new())
 	_maler()
+	add_child(preload("res://scripts/hangsockel.gd").new())
 	_rauchtest = "--rauchtest" in OS.get_cmdline_user_args()
 	_filmtest = "--filmtest" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():

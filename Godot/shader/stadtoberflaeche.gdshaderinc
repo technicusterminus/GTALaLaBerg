@@ -614,6 +614,11 @@ void fragment() {
 		float lasur = (kalkwolke-0.5)*0.28 + (putz-0.5)*0.16;
 		c *= 1.0 + handwerk*lasur*alter - mix(0.045,0.17,alter)*smoothstep(0.55,0.85,laeufe);
 		// Gezogener Fugenschnitt im Kalkputz vor den Fensterlaibungen.
+		// Feuchte Fließspuren im Putz vor dem Einsetzen der Fenster.
+		float kalkspur = smoothstep(0.55,0.84,laeufe+0.19*(kalkwolke-0.5));
+		float kreide = handwerk*(0.14+0.20*alter);
+		c *= 1.0+kreide*(0.63*(putz-0.5)-kalkspur*0.65);
+		c = mix(c,c*vec3(1.12,1.035,0.88),kreide*kalkspur);
 		float lage = welt.y / 0.405;
 		float breite = max(0.001,fwidth(lage));
 		float schnitt = abs(fract(lage+0.5)-0.5);
@@ -1349,6 +1354,9 @@ void fragment() {
 	c=rueckwegbelag(c,welt.xz);
 	if (abs(wn.y)>0.88) {
 		c=viertelbelag(c,welt,art==1,platzraster || art==5 || streckenfahrbahn,length(VERTEX));
+	}
+	if (art==5 || (art==6 && streckenfahrbahn)) {
+		nutzung(c,rau,welt,wn,abstand,art==6);
 	}
 	if (art != 2) {
 		nass(c, rau, spek, welt, wn);

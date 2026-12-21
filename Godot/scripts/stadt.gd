@@ -1214,6 +1214,13 @@ func _schotter() -> ShaderMaterial:
 
 
 func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := false) -> ShaderMaterial:
+	if art == "Bordstein":
+		if not _materialien.has("Bordstein"):
+			var stein := ShaderMaterial.new()
+			stein.shader = preload("res://shader/bordstein.gdshader")
+			stein.set_shader_parameter("kalk",preload("res://texturen/putz.jpg"))
+			_materialien["Bordstein"] = stein
+		return _materialien["Bordstein"]
 	if art == "Rail":
 		return _schotter()
 	# Echte Haeuser (LoD2) tragen ueberall den Innenstadt-Shader: Fenster, Ziegel, Sockel.
