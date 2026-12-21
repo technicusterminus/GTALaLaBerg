@@ -434,3 +434,15 @@ Sichtprüfung am Tag, Standbilder lechneu2ufer, lechneu2brust, lechneu2kraul, le
 Offen bleiben Abend, Nacht, Regen, Sektorwechsel im Wasser, Pause, Film, Tod, Festnahme und Rückkehr nach Laden. Das ist eine Funktionsübernahme, keine vollständige Abnahme.
 
 Rauchtest auf 0304ed7 mit Schwimmen, exit=0, ok=true, 97 Prüfungen, kein ERROR, Momentaufnahme 36 FPS. Leistung bleibt offen. Erste Serie 43,00/36,58 FPS, zweite Serie nach Waffenrad 38,42/43,17 FPS. Beide verworfen wegen Überlappungen mit später gestarteten Fremdprozessen. Keine Leistungszusage.
+
+### Nachtrag zu de39310 – Leistung bleibt offen
+Dritter Versuch mit 15 Sekunden freiem Desktop vor jedem Einzelstart, dann Prüfung auf weitere Godot-Prozesse nach jedem Lauf. In uferfpsalt1 und uferfpsneu1 je zwölf Stichproben, Mittel 43,08 und 45,08 FPS. Beim zweiten alten Stand wieder Überlappung (45,58, verworfen). Kein vierter Wert, keine belastbare Aussage. Der erste Versuch verglich vor dem Waffenrad, der zweite nach gleichem Waffenrad in beiden Fassungen, der dritte zusätzlich mit Ruhezeit. Weitere Godot-Starts durch andere Projekte sind von dieser Arbeitskopie aus nicht gesperrt. Fremde Prozesse bleiben unberührt. Für die Vollabnahme brauchen wir ein exklusives Messfenster.
+Als nächstes in Abschnitt 0 die übrigen offenen Änderungen weiter getrennt übernehmen. Der Hauptordner steht noch auf 8931a3e mit der gesicherten Arbeit. Der Windows-Download wurde nicht ersetzt.
+
+### Ortsreihenfolge des Nutzers
+1. Flugplatz Geratshof bei Unterdießen samt Südstrecke. Vorhandener Hubschrauber im Windows-Paket, Flugzeuge und Flugschule fehlen im Hauptzweig.
+2. BGM 102, Reiheneckhaus mit Eingang Richtung REWE, Garten zur anderen Seite, Katze links am Schuppen.
+3. Begehbares Klinikum vom Vorplatz zur Anmeldung.
+4. Euromaster Holzhauser Straße 12 von der Annahme bis in die Halle.
+5. Schulen mit durchgehenden Eingängen und Fluren.
+6. Kirchen mit Kirchenschiff und Turmzugang. Keine Versetzung in einen separaten Innenraum.
