@@ -270,6 +270,7 @@ func _physics_process(delta: float) -> void:
 	engine_force = -kraft * clampf(leben/48.0,0.0,1.0)*(1.0-_widerstand*0.14)*(0.66+0.0034*leben)*(0.18+0.0082*motorzustand)
 	brake = bremse+_widerstand*0.65
 	_handbremse(hand)
+	_rutschen(delta)
 	_bremslicht(1.0 if bremse > 0.0 else 0.0)
 	var maximal := lerpf(0.6, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
@@ -293,6 +294,57 @@ func _handbremse(an: bool) -> void:
 		var grund := HAFTUNG * (1.0 - 0.725 * (1.0 - float(reifen[i])))
 		rad.wheel_friction_slip = grund * (HANDBREMSE_HAFTUNG if an else 1.0)
 		rad.brake = BREMSE * 2.2 if an else brake
+
+
+## Rutschen: Spuren auf der Strasse und quietschende Reifen. Gemessen je Rad am Schlupf
+## (get_skidinfo: 1 haftet, 0 rutscht ganz) und am Winkel zwischen Rad und Bewegung.
+var _quietschen: AudioStreamPlayer3D
+var _rutscht := 0.0
+func _rutschen(delta: float) -> void:
+	var spur := get_node_or_null("/root/Reifenspur")
+	var staerkste := 0.0
+	for k in _raeder.size():
+		var rad := _raeder[k]
+		var id := rad.get_instance_id()
+		if not rad.is_in_contact() or tempo_ms < 2.5:
+			if spur != null:
+				spur.ende(id)
+			continue
+		var gleiten := 1.0 - rad.get_skidinfo()
+		var v := linear_velocity
+		v.y = 0.0
+		var richtung := -rad.global_basis.z
+		richtung.y = 0.0
+		var quer := 0.0
+		if v.length() > 3.0 and richtung.length_squared() > 0.01:
+			quer = absf(sin(richtung.normalized().angle_to(v.normalized())))
+		var menge := maxf(gleiten, smoothstep(0.14, 0.45, quer))
+		if _hand_an and k >= 2:
+			menge = maxf(menge, 0.8)
+		staerkste = maxf(staerkste, menge)
+		if spur != null:
+			if menge > 0.35:
+				spur.markiere(id, rad.get_contact_point(), rad.get_contact_normal(), menge)
+			else:
+				spur.ende(id)
+	_rutscht = lerpf(_rutscht, staerkste, minf(12.0 * delta, 1.0))
+	if _quietschen == null:
+		if staerkste < 0.3 or Wagenmesh.ist_einspurig(modell) and modell == "fahrrad":
+			return
+		_quietschen = AudioStreamPlayer3D.new()
+		_quietschen.name = "Quietschen"
+		_quietschen.stream = Technik.quietschton()
+		_quietschen.unit_size = 14.0
+		add_child(_quietschen)
+	var laut := smoothstep(0.3, 0.9, _rutscht) * clampf(tempo_ms / 8.0, 0.0, 1.0)
+	if laut < 0.03:
+		if _quietschen.playing:
+			_quietschen.stop()
+		return
+	_quietschen.volume_db = linear_to_db(laut) - 3.0
+	_quietschen.pitch_scale = 0.85 + 0.3 * laut
+	if not _quietschen.playing:
+		_quietschen.play()
 
 
 ## Luftwiderstand 1/2 rho cw A v² und Rollwiderstand, nur waagerecht und mit Bodenkontakt.

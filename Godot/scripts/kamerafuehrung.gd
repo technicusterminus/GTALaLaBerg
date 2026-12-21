@@ -11,6 +11,8 @@ const SCHULTER := 0.55
 const FOV := 70.0
 const FOV_ZIEL := 50.0
 const FOV_SPRINT := 75.0
+const FOV_FAHRT := 12.0         ## so viel weiter wird das Bild bei hohem Tempo im Wagen
+const ARM_FAHRT := 0.18         ## Anteil, um den der Arm bei hohem Tempo laenger wird
 const KRONE_RAND := 0.35       ## Abstand zum Laub
 const KRONE_INNEN := 1.3       ## Armlaenge, wenn der Kopf schon im Laub steckt
 const RASTER := 64.0
@@ -99,13 +101,31 @@ func _ziele(w: Node, s: Node, pad: Node, zu_fuss: bool, delta: float) -> void:
 	k._arm.position.x = _schulter
 
 
+## Der Wagen, dem die Kamera folgt (Auto mit tempo_ms), sonst null.
+func _wagen(k: Node) -> Node:
+	var z = k.ziel
+	return z if z != null and z is VehicleBody3D and "tempo_ms" in z else null
+
+
 ## Der Federarm misst das Hindernis; die Kamera steht nie dahinter, faehrt aber weich aus.
 func _arm(k: Node, delta: float) -> void:
 	var arm: SpringArm3D = k._arm
 	var cam: Camera3D = k._kamera
 	if is_zero_approx(arm.spring_length):
 		laenge = 0.0
+		_arm_basis = 0.0
 		return
+	# Wer die Armlaenge setzt (welt.gd beim Ein- und Aussteigen), bestimmt die Grundlaenge;
+	# im Wagen waechst sie mit dem Tempo, die Kamera bleibt so bei Fahrt etwas zurueck.
+	if absf(arm.spring_length - _arm_gesetzt) > 0.001:
+		_arm_basis = arm.spring_length
+	var wagen := _wagen(k)
+	var faktor := 1.0
+	if wagen != null:
+		faktor += ARM_FAHRT * smoothstep(6.0, 40.0, float(wagen.tempo_ms))
+	_arm_faktor = lerpf(_arm_faktor, faktor, 1.0 - exp(-1.5 * delta))
+	arm.spring_length = _arm_basis * _arm_faktor
+	_arm_gesetzt = arm.spring_length
 	var hit := arm.get_hit_length()
 	# Laub bewegt sich nicht: jedes dritte Bild genuegt, ausser die Kamera springt.
 	_takt += 1
@@ -138,7 +158,11 @@ func _bild(k: Node, s: Node, zu_fuss: bool, delta: float) -> void:
 	var lauf: float = Vector2(s.velocity.x, s.velocity.z).length()
 	var sprint := clampf((lauf - 6.5) / 2.0, 0.0, 1.0) if zu_fuss and s.is_on_floor() else 0.0
 	var soll := FOV_ZIEL if zielt else lerpf(FOV, FOV_SPRINT, sprint)
-	# Ins Ziel und aus dem Ziel zurueck schnell, die Sprintweite langsam.
+	# Im Wagen: je schneller, desto weiter das Bild (bis +12 Grad ab gut 140 km/h).
+	var wagen := _wagen(k)
+	if wagen != null and not zu_fuss:
+		soll = FOV + FOV_FAHRT * smoothstep(8.0, 40.0, float(wagen.tempo_ms))
+	# Ins Ziel und aus dem Ziel zurueck schnell, die Sprint- und Fahrtweite langsam.
 	var rasch := zielt or _fov < FOV - 0.05
 	_fov = lerpf(_fov, soll, 1.0 - exp(-(12.0 if rasch else 3.0) * delta))
 	if absf(_fov - soll) < 0.05:
@@ -154,6 +178,9 @@ func im_fernrohr() -> bool:
 
 
 var _fernrohr := false
+var _arm_basis := 0.0
+var _arm_gesetzt := -1.0
+var _arm_faktor := 1.0
 var _aus_fernrohr := false
 
 func _im_fernrohr(k: Node, s: Node, zu_fuss: bool) -> bool:

@@ -463,7 +463,11 @@ func _im_wagen() -> void:
 	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
 	_knopf(JOY_BUTTON_RIGHT_SHOULDER, true)
 	await _sek(0.2)
-	_check("handbremse", Input.is_action_pressed("handbremse") and a.brake > 0.0)
+	# Die Handbremse blockiert nur die Hinterraeder (auto.gd), vorn rollt es weiter.
+	var hinten := 0.0
+	for k in range(2, a._raeder.size()):
+		hinten = minf(hinten if k > 2 else INF, a._raeder[k].brake)
+	_check("handbremse", Input.is_action_pressed("handbremse") and hinten > 0.0, "Bremse hinten %.0f" % hinten)
 	_knopf(JOY_BUTTON_RIGHT_SHOULDER, false)
 	pad.letzte_vibration = [0.0, 0.0, 0.0]
 	a.linear_velocity = Vector3(8, 0, 0)

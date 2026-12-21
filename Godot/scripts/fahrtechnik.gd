@@ -17,6 +17,36 @@ const PROFILE := {
 	"renn":[3050,74,1.17,16,-2]
 }
 
+## Quietschende Reifen, selbst erzeugt: zwei schwebende Toene um 1 kHz mit Rauschen,
+## als Schleife. Einmal gebaut, von allen Wagen geteilt.
+static var _quietsch: AudioStreamWAV
+static func quietschton() -> AudioStreamWAV:
+	if _quietsch != null:
+		return _quietsch
+	var rate := 22050
+	var n := rate  # eine Sekunde
+	var daten := PackedByteArray()
+	daten.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var rausch := 0.0
+	for i in n:
+		var t := float(i) / rate
+		rausch = lerpf(rausch, rng.randf_range(-1.0, 1.0), 0.55)
+		# Ganze Schwingungen je Sekunde: die Schleife setzt ohne Knacken an.
+		var schweben := 0.6 + 0.4 * sin(TAU * 7.0 * t)
+		var ton := sin(TAU * 1040.0 * t + 0.8 * sin(TAU * 5.0 * t)) * 0.55 + sin(TAU * 1310.0 * t) * 0.3
+		var wert := (ton * schweben + rausch * 0.25) * 0.7
+		daten.encode_s16(i * 2, int(clampf(wert, -1.0, 1.0) * 30000.0))
+	_quietsch = AudioStreamWAV.new()
+	_quietsch.format = AudioStreamWAV.FORMAT_16_BITS
+	_quietsch.mix_rate = rate
+	_quietsch.data = daten
+	_quietsch.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_quietsch.loop_end = n
+	return _quietsch
+
+
 static func profil(typ:String) -> Array:
 	return PROFILE.get(typ,PROFILE.klein)
 

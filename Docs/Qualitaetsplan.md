@@ -266,6 +266,48 @@ neu 41 / alt 40,5 fps. Kein messbarer Verlust; Nahkampf und Deckung kosten nicht
 - Meldungen des HUD scheinen unter dem Rad durch; das Rad zeigt keine Munition.
 - **Für Codex (`hud.gd`):** Im Fernrohr steht der Hinweis „einsteigen“ eines nahen Wagens mitten im Zielbild.
 
+## 4 Fahren (Claude)
+
+Prüfung `pruefung/fahren.gd`: Fahrdynamik auf einer ebenen Messfläche 700 m über der Stadt (kein Gefälle, kein
+Verkehr), Kleinwagen des Spielers, dazu ein Sportwagen. Vorher = 942a933c^ (origin/main vor Paket 4).
+
+| Nr | Kriterium (GTA V als Maßstab) | vorher | nachher |
+|---|---|---|---|
+| 4.1 | 0–100 km/h Kleinwagen 6–11 s | nie (Ende bei 72 km/h) | 8,5 s |
+| 4.2 | 0–100 km/h Sportwagen 3,5–6 s | 7,2 s | 4,5 s |
+| 4.3 | Bremsweg aus 50 km/h 10–16 m | 10,2 m | 11,7 m |
+| 4.4 | Bremsweg aus 100 km/h 35–55 m, dreht < 8° | 22,8 m aus 72 km/h | 45,7 m, 0° |
+| 4.5 | Nase taucht beim Bremsen 1,5–5° | 0,9° | 2,0° |
+| 4.6 | Nase hebt sich beim Anfahren ≥ 0,6° | 0,3° | 0,7° |
+| 4.7 | Aufbau neigt sich in der Kurve 2–6° | 0,4° (bei 1,8 g) | 3,8° (bei 1,3 g) |
+| 4.8 | Wendekreis-Radius ≤ 6,5 m | 6,5 m | 5,5 m |
+| 4.9 | Handbremse: Schlupfwinkel ≥ 20°, Gierrate ≥ 60°/s | 11°, 70°/s | 38°, 106°/s |
+| 4.10 | Nach dem Lösen fängt sich der Wagen (< 10° nach 2,5 s) | 0° | 0° |
+| 4.11 | Reifen quietschen beim Rutschen | nein | ja |
+| 4.12 | Reifenspuren beim Rutschen | keine | 120 Streifen |
+| 4.13 | Geradeaus ruhig: kein Quietschen, keine Spuren | erfüllt | erfüllt |
+| 4.14 | Kein Überschlag bei Volleinschlag aus 100 km/h (< 25°) | 1° | 5° |
+| 4.15 | Bildwinkel 70° im Stand, ≥ 78° bei 100 km/h | 70 / 70 | 70 / 79 |
+| 4.16 | Kamera bei 100 km/h ≥ 8 % weiter weg | 7,4 → 7,9 m | 7,5 → 9,1 m |
+| 4.17 | Kamera nach der Kurve hinter dem Wagen ≤ 1 s | 0,83 s | 0,85 s |
+| 4.18 | Im Rutschen schaut die Kamera eher in Fahrtrichtung als auf die Nase | 29° / 22° | 11° / 28° |
+| 4.19 | Aufprall 50 km/h an der Mauer: Delle, Schaden, kein Durchfahren | erfüllt (−18) | erfüllt (−36) |
+
+Ursachen und Umbau:
+- **Höchsttempo:** Die pauschale lineare Dämpfung des Wagens addierte sich zur Projektvorgabe und bremste bei
+  20 m/s mit 3 m/s². Ersetzt durch Luftwiderstand (½ ρ cw·A v²) und Rollwiderstand.
+- **Gewichtsverlagerung und Haftung:** Der Schwerpunkt lag 15 cm über der Straße, die Reifen hielten 2 g. Jetzt
+  liegt der Schwerpunkt gut 0,4 m hoch und die Reifen halten rund 1 g. Die Physik nickt und wankt dadurch selbst,
+  ohne aufgesetzte Animation.
+- **Handbremse:** Sie bremst nur hinten und nimmt den Hinterrädern 55 % Seitenhalt.
+- **Spuren:** `reifenspur.gd` (Autoload), ein MultiMesh mit 1200 Streifen im Ring; die Spuren verblassen in 4 min.
+- **Quietschen:** Selbst erzeugter Ton aus `fahrtechnik.gd`, laut nach Schlupf und Querwinkel der Räder.
+- **Kamera:** `kamerafuehrung.gd` weitet im Wagen den Bildwinkel bis +12° und verlängert den Arm um bis zu 18 %.
+
+**Für Codex (`karte.gd`, seit fe30d5ed):** Die Gamepad-Prüfung `karte_ziel` schlägt fehl. Nach A auf der
+Vollkarte ist `markierung` unendlich: `_setze_marke` rechnet den Zeiger vermutlich noch mit `bild_punkt` (Stadtkarte)
+statt mit `atlaspunkt` zurück.
+
 ## 2–9 Ausgangslage
 
 Aus einer Durchsicht des Codes; genaue Kriterien folgen jeweils zu Beginn des Pakets.
