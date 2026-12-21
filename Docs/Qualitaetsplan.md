@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | offen im Hauptordner | `auto`, `drehbuch`, `hud`, `kamera`, `laeden`, `passant`, `polizei`, `polizist`, `radio`, `sonderfahrzeug`, `spieler`, `stadt`, `verkehr*`, `waffe`, `welt`, `welt_rauchtest`, `wetter` (alle `.gd`) | 20.12.2026 |
+| Codex | Abschnitt 0 – Sicherung und Rückführung, zuerst Schwimmen | `auto`, `drehbuch`, `hud`, `kamera`, `laeden`, `passant`, `polizei`, `polizist`, `radio`, `sonderfahrzeug`, `spieler`, `stadt`, `verkehr*`, `waffe`, `welt`, `welt_rauchtest`, `wetter`, `wasserstand`, `pruefung/schwimmen`, `einsatz`, `geschoss`, `innenraeume`, `fahrtechnik`, `wrack`, `fahrbahnbaeume`, `strassenprofil`, `nachbarn` (alle `.gd`) | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -294,3 +294,74 @@ Vor dem Umbau festgelegte Abnahme
 - 6 bis 8. Blickwinkel und Entfernung im Rauchtest bestätigt. Beim Testnachbarn 0,650 Sekunden Kontakt, 5,276 Sekunden Pause, anschließend Blickziel null. Ein zugewiesener Gesprächspartner hat im Code Vorrang. Sitzen, Liegen und Treffer bleiben für eine gesonderte Szenenprüfung offen.
 - 9. 418 Passanten wie im ersten Lauf. Rauchtest exit=0, ok=true, 95 Prüfungen und kein ERROR. Windows-Test HALTUNG true, AUSWAHL OK true. Der erste Paketstart blieb nach drei Sektoren stehen, beide weiteren Starts kamen mit je 35 geladenen Sektoren ins Spiel. Ursache nicht abschließend geklärt.
 - Die Leistung ist nicht freigegeben. Nach dem Neubau war zunächst ein anderer Lauf aktiv, anschließend gab es in zwei getrennten Versuchen während der Messung einen weiteren Godot-Prozess. Diese Ergebnisse sind ungeeignet für eine Leistungszusage.
+
+
+## Abschnitt 0 – Übernahme des lokalen Plans vom 20.12. (Archiv)
+
+Die alte Belegung und die alternative Pad-Implementierung sind aufgehoben. Maßgeblich sind gamepad.gd und die Tabelle oben. Die folgenden Befunde und Prüfungen stammen aus der alten Arbeitskopie.
+
+### Ursprünglicher Gamepad-Versuch
+Befund vor Änderung. welt.gd::_eingaben registriert Tasten und Maus. In Godot/scripts keine Treffer für JOY_, joypad oder joy_axis. spieler.gd verwendet get_vector und Feuer mit Mausfang. auto.gd liest Achsen für Gas und Lenkung. kamera.gd reagiert auf Mausbewegung. karte.gd pausiert und hat vier Schaltflächen ohne anfänglichen Fokus. kino.gd und laeden.gd lesen Tastencodes. Vergleichsziel ist durchgängige Bedienung samt kontextabhängiger Hinweise, analogem Fahren, Zielunterstützung und Rückmeldung.
+
+Abnahme vor Implementierung
+1. Beide Sticks bleiben bis einschließlich 0,18 Auslenkung ruhig. Vollanschlag ergibt Betrag 1, Diagonalen höchstens 1.
+2. Links laufen und rechts drehen über jeweils beide Achsen. Auslenkung 0,6 ergibt weniger Weg als 1,0. 30 und 60 Hz ergeben nach 1 s höchstens 1 Grad Differenz.
+3. Sprint, Sprung, Interaktion, Waffenwechsel, Nachladen und Einsteigen jeweils genau einmal pro Druck. Keine klemmenden Aktionen nach Loslassen.
+4. RT und LT sind im Wagen getrennt dosierbar. Halbgas liegt zwischen 0,35 und 0,65. Lenkung, Handbremse, Radio, Ansicht, Ausstieg erreichbar. Kein Schuss beim Gasgeben.
+5. Menü ohne Maus öffnen, alle vier Einträge erreichen, bestätigen und abbrechen. Karte und Pause blockieren Spielaktionen.
+6. Dialog fortsetzen, drei Entscheidungen und Kauf mit Bestätigung erreichbar. Lokale Figuren- und Jobauswahl ohne Tastatur bedienen.
+7. Zielhilfe nur mit LT zu Fuß, maximal 6 Grad und 45 m, verdeckte Ziele überspringen, manuelle Eingabe hat Vorrang.
+8. Schuss und erlittener Treffer erzeugen getrennte, auf 250 ms begrenzte Vibrationen. Nur das aktive Pad erhält Rückmeldung.
+9. Tastatur und Pad wechseln die Hinweise binnen zwei Bildern. Drift unter Totzone wechselt sie nicht.
+10. Trennen, Fokusverlust und Wechsel zu Fahrzeug oder Menü lösen alle gehaltenen Aktionen. Tastatur weiterhin nutzbar.
+11. Drei Bildprüfrunden mit nahen und fernen Ansichten bei Tag, Abend, Nacht, Regen. Hang, Treppe, Gasse, Wasser, Tempo, Sektorwechsel, Laden, Tod und Festnahme prüfen.
+12. Rauchtest mit zusätzlichen Prüfungen ohne ERROR, FPS alt/neu/alt/neu ohne parallele Spielprozesse. Keine messbare Verschlechterung, Ziel mindestens 60 FPS.
+
+Messwerte vor Beginn offen. Ein Nutzer-Spiel war aktiv. Physische Geräteprüfung und Bilder fehlen. Risiken gegenüber GTA V sind fehlende Totzonen, fehlender Fokus, fehlende Zielhilfe, fehlendes Feedback und reine Tastaturangaben.
+
+### Weitere Pakete
+Jeweils offen, Messwerte fehlen. Vor dem ersten Eingriff die Abnahme auf mindestens acht konkrete Prüfungen erweitern. Die beschriebenen Prüfziele sind zugleich die noch unbelegten Mängel.
+
+| Paket | Nachweis im Arbeitsbaum | Vergleichsziel und erste Abnahme |
+|---|---|---|
+| 2 Bewegung | spieler.gd liest Bewegungsvektor, kamera.gd nutzt SpringArm3D | kontrolliertes Bremsen, Schleichen und Klettern. 20 Hindernisse ohne Kameradurchtritt |
+| 3 Kampf | waffe.gd feuern, Magazin, spieler.gd Anschlag | Deckung und flankierende Gegner. 20 Wände aus 1,5 m in <0,4 s |
+| 4 Fahren | auto.gd Gas, Handbremse, Kartenrand | Trägheit, Folgen von Schäden und Garage. Bremsweg über zehn Läufe vergleichen |
+| 5 Menschen | passant.gd Figurenwechsel, Gespräche | Passanten mit Alltag und Reaktionen. 20 Begegnungen protokollieren |
+| 6 Straßen | moebel.gd stellt Modelle, bordkanten.gd | ortstypische Details. 20 Straßenzüge ohne Hindernisse auf der Fahrbahn |
+| 7 Licht | wetter.gd Nebel, stadtoberflaeche.gdshaderinc Putz und Dach | gleichmäßige Übergänge. Gleiche zehn Orte bei vier Lichtlagen |
+| 8 Innenräume | innenraeume.gd Märkte und Kirche, neuere lokale 102 mit drei Ebenen | Wohnräume, Lokal, Bank, Wache. Je zehn Durchgänge ohne Feststecken |
+| 9 Missionen | drehbuch.gd und kino.gd Entscheidungen | vorbereiteter Überfall, Figurenwechsel, Handy. Zwei Varianten vom Start bis zur Flucht |
+| 10 Leistung | welt.gd::_fps_messung erfasst zwölf Sekundenwerte nach 25 s | 60 Bilder/s, auch Frametimes auf kompletter West-Ost-Fahrt messen |
+
+### Offene Ortskorrekturen
+Johann-Arnold-Straße hat lokale Sockeldaten, Sichtprüfung ausstehend. Die Strecke Erpfting – Ellighofen – Geratshof – Unterdießen ist vorbereitet. 12 amtliche Gebäudekacheln geprüft, 2924 Gebäudeteile verarbeitet. Laufzeitintegration, Fahrprüfung, Quellen und Lizenzabnahme offen. Nicht als spielbar ausgeben.
+
+### Vorarbeit im getrennten Windows-Spielordner – Geratshof
+Codex bearbeitet dort fuchstal.gd, fuchstal.gdshader, dorf.gdshader, strecke/fuchstal und die Einbindung in der Kopie. Kein Eingriff in die Vergleichsmessungen im Repository. Vorher endete das befahrbare Gelände bei x −2155, z 1972. Die südlichen Kacheln sind in daten/sektoren.json nicht enthalten. Vorher deshalb kein Ortsbild möglich.
+Prüfziele vor Laufzeiteinbau
+1. Alle 12 Gebäudedateien gegen die amtliche Prüfsumme prüfen.
+2. Erpftinger Straße am bisherigen Rand mit weniger als 15 cm Höhensprung.
+3. Gelände an beiden Pistenenden und auf der Mitte per Kollision erreichbar.
+4. Über 99 Prozent der kartierten Bahnlänge ohne Hindernisse.
+5. Mindestens 100 m auf der Graspiste steuerbar fahren.
+6. Direktstart ohne Änderung des regulären Spielstarts, darin zu Fuß und im Auto spielen.
+7. Kirche und Rathaus Unterdießen am vermessenen Standort, beide in der Spielwelt sichtbar.
+8. An mindestens fünf Übergängen ohne Absturz durch die Sektorgrenze fahren.
+9. Quellenhinweise, Rechteprüfung und eigene Messung der Leistung vor Freigabe.
+Die Kirche Zu den Heiligen Engeln bleibt getrennt vom alten unbestätigten Entwurf. Die zwölf Spitzen nach der Dokumentation Straße der Moderne, Turm, Vorplatz und Materialität sind noch zu vergleichen.
+
+## Rückführung Teil 1 – Lech (Codex, offen)
+Stand 4cf78d6 enthält Schwimmstil und Flussbett. In spieler.gd fehlt die Wasserbewegung. Vorbild ist ein nahtloser Übergang zwischen Ufer, Schwimmen und Landgang.
+Schwellen für pruefung/schwimmen.gd, je 60 Physikschritte nach dem Eintauchen, Strecke durch verstrichene Zeit
+1. Lech bei −232/88 hat einen endlichen Pegel.
+2. Am Klinikstart kein Wasser.
+3. Innerhalb einer Sekunde im Wasser Schwimmzustand aktiv.
+4. Oberflächenabstand 0,80 bis 1,05 m.
+5. Leerlauf unter 0,1 m/s horizontal.
+6. Brust 1,95 bis 2,15 m/s.
+7. Kraul 3,15 bis 3,35 m/s.
+8. Sprint setzt Kraul, Loslassen setzt Brust innerhalb von 1 s.
+9. Waffe im Wasser verborgen, keine Schüsse bei Feuer.
+10. Nach Rückkehr an Land Schwimmzustand aus und Waffe sichtbar innerhalb von 1 s.
+11. Gangart bleibt an Land aktiv, nur ein Gamepad-Autoload.
