@@ -102,6 +102,10 @@ func _ready() -> void:
 	karte.kamera = kamera
 	karte.auftraege = auftraege
 	add_child(verkehr)
+	hauptplatz_leben.uhr = wetter
+	for gast in verkehr.passanten:
+		if gast.is_in_group("stadtspaziergang") and gast.begleitung == null and gast.farbe % 5 < 3 and gast.weg.gueltig() and not gast.weg.rund:
+			gast.tagesplan = preload("res://scripts/stadtalltag.gd").new(gast.weg, gast.farbe, wetter)
 	hauptplatz_leben.spieler = spieler
 	hauptplatz_leben.platz = platz
 	hauptplatz_leben.karte = karte

@@ -478,3 +478,19 @@ Flugplatz, geplante Messung mit pruefung/flugplatz.gd, je Eintrag vorher nicht v
 11. Steuerung des Schirms ändert die horizontale Flugrichtung.
 12. Nach der Landung geht die Figur wieder zu Fuß, keine bleibende Eingabesperre.
 13. Bilder, Fehlerprotokoll, Rauchtest und Messfahrten getrennt dokumentieren.
+
+## Codex – Stadtalltag (Funktionsübernahme)
+Dateien Godot/scripts/{stadtalltag,passant,hauptplatz_leben,welt,welt_rauchtest}.gd und dieser Plan.
+Ist laut passant.gd zufällige Pausen, hauptplatz_leben.gd kennt Ortsdialoge und Paare, ohne Tagesziele. Vorbild GTA V sind kontextbezogene Begegnungen im laufenden Straßenleben.
+Abnahme vor Baubeginn
+1. Mindestens 100 normale Fußgänger mit Zeitplan, keine Sonderrollen umleiten.
+2. Mindestens vier verschiedene Tagesprofile mit zeitversetzten Aufbrüchen.
+3. Morgens und nachts verschiedene Ziele, Mittagspause und Rückweg messbar.
+4. Bei Zielwechsel kein Positionssprung, Umkehr auf derselben Kante.
+5. Halt am Ziel auf 0,1 m genau, nach Terminwechsel wieder loslaufen.
+6. Begegnungen nur in Sichtweite und mit Antwort, kein Eingriff in Flucht oder laufende Gespräche.
+7. Bei Regen andere Dialoge und schnelleres Gehen, keine Änderung der Grundgeschwindigkeit.
+8. Gemeinsamer Zwischenhalt mit anschließender Fortsetzung, keine Trennung der vorhandenen Paare durch Tagesziele.
+9. Rauchtest ok ohne ERROR, gleiche Personenzahl, Vergleich alt/neu/alt/neu, Fotos bei vier Licht- bzw. Wetterlagen.
+
+Stand nach Rückführung. Funktionsschritte 3303e16, f371e59, b98e27a und edc37da. Jeder mit eigenem verdecktem Rauchtest ohne ERROR. Beide früheren Pad-Dateien und schwimmzug.gd entfallen. Bodenpakete aus main behalten, 90 Rohnetze bytegleich. 349 Passanten mit vier Tagesprofilen, Umkehr, Pause, Rückweg und Regen geprüft. Rauchtest rueck5b, 112 Prüfungen, exit=0, ok=true. Endwerte der fünf Rauchtests 26, 53, 41, 31, 43 FPS, keine Messreihe. Offene Abnahme unter anderem Türenzeit, direkte Innenräume ohne Raumwechsel, Langzeitverhalten der Passanten, Fahrleistungsvergleich. Separater sauberer Hauptzweig wegen laufender Archivierung im iCloud-Ordner. Dort liegen die gesicherten Originale noch unverändert.

@@ -130,6 +130,37 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("haus_102_eingang", innen.angebot(Vector3(-1598.45,22,-49.48)).contains("102")) and ok
 	ok = _pruefe("kirche_eingang", innen.angebot(innen.KIRCHE).contains("Himmelfahrt")) and ok
 	ok = _pruefe("gehweg_parkhoehe", verkehr.ausgerichtet > 0) and ok
+	var geplant := 0
+	var profile := {}
+	var getrennt := false
+	for gast in verkehr.passanten:
+		if gast.tagesplan != null:
+			geplant += 1
+			profile[gast.tagesplan.profil] = true
+			getrennt = getrennt or gast.begleitung != null or not gast.is_in_group("stadtspaziergang")
+	ok = _pruefe("alltag_plaene_%d" % geplant, geplant >= 100 and profile.size() == 4 and not getrennt) and ok
+	var wegprobe := Wegfolger.new()
+	wegprobe.setze(PackedVector3Array([Vector3.ZERO, Vector3(50,2,0), Vector3(100,2,0)]), false)
+	var uhr := Wetter.new()
+	var plan := preload("res://scripts/stadtalltag.gd").new(wegprobe, 1, uhr)
+	uhr.stunde = 9.0
+	plan.plane(wegprobe)
+	var trocken := plan.eilfaktor()
+	uhr.regen = 1.0
+	ok = _pruefe("alltag_regen", plan.eilfaktor() > trocken and hauptplatz_leben.alltagsszene(9,1) != hauptplatz_leben.alltagsszene(9,0)) and ok
+	wegprobe.bewege(plan.rest)
+	plan.plane(wegprobe)
+	ok = _pruefe("alltag_halt", plan.phase == 0 and plan.rest < 0.1) and ok
+	var vor_pause := wegprobe.ort
+	uhr.stunde = 12.5
+	plan.plane(wegprobe)
+	ok = _pruefe("alltag_pause", plan.phase == 1 and wegprobe.ort == vor_pause and wegprobe.richtung == -1 and plan.rest > 1) and ok
+	wegprobe.bewege(plan.rest)
+	uhr.stunde = 2.0
+	plan.plane(wegprobe)
+	wegprobe.bewege(plan.rest)
+	ok = _pruefe("alltag_heim", plan.phase == 6 and absf(plan.position_auf_weg(wegprobe)-plan.ziele[6]) < 0.1) and ok
+	uhr.free()
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()

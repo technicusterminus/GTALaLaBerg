@@ -26,6 +26,8 @@ static var _materialien: Array[StandardMaterial3D] = []
 var weg := Wegfolger.new()
 var tempo_ms := 1.3
 var begleitung: Passant
+const Tagesplan = preload("res://scripts/stadtalltag.gd")
+var tagesplan: Tagesplan
 var halt_am_ziel := Vector2.ZERO
 var farbe := 0
 var modellwunsch := -1  ## Optionaler Index in Figur.MENSCHEN für feste Rollen.
@@ -400,6 +402,7 @@ func hoere_schuss(ort: Vector3) -> void:
 	_pause_bis = 0.0
 	# Auf der Route in die Richtung laufen, die vom Knall wegfuehrt.
 	if weg.blick != Vector3.ZERO and weg.blick.dot(weg_vom_knall) < 0.0:
+		weg.index = clampi(weg.index - weg.richtung, 0, weg.route.size()-1)
 		weg.richtung = -weg.richtung
 
 
@@ -654,9 +657,15 @@ func _physics_process(delta_ein: float) -> void:
 	# Anfahren und Abbremsen nur auf dem freien Gehweg. Beim Wenden
 	# und an festen Haltepunkten darf niemand über das Ziel rutschen.
 	var rollt := _figur!=null and _figur.mensch_name=="Rollstuhlfahrer"
+	var folgt_plan := tagesplan != null and not in_panik() and jetzt >= _stolpert_bis
+	if folgt_plan:
+		tagesplan.plane(weg)
+		faktor *= tagesplan.eilfaktor()
 	var tempo := tempo_ms*faktor
 	if not rollt and not in_panik() and jetzt>=_stolpert_bis:
 		tempo = move_toward(_tempo_jetzt,tempo,delta*(4.0 if tempo>_tempo_jetzt else 5.6))
+	if folgt_plan:
+		tempo = minf(tempo, tagesplan.rest / maxf(delta, 0.0001))
 	weg.bewege(tempo * delta)
 	if weg.wenden != wenden and not in_panik():
 		_pause_bis = maxf(_pause_bis, jetzt + (halt_am_ziel.x if weg.richtung > 0 else halt_am_ziel.y))

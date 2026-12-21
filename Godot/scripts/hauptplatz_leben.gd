@@ -98,6 +98,27 @@ var _berg_bereit := false
 var _takt := 0.0
 var _ruhe := 0.0
 var _dialogvorrat := {}
+var uhr: Wetter
+var _treffen := 0
+
+const SZENEN := [
+	[["Hast du schon gefrühstückt?", "Nein, aber ich hab zwei Brezen dabei!"], ["Fährt dein Bus schon?", "Noch fünf Minuten. Das reicht locker."]],
+	[["Kommst du zum Mittagessen?", "Ich hol nur schnell die anderen."], ["Eine Runde bis zum Lech?", "Gern, ich hab noch eine halbe Stunde."]],
+	[["Soll ich dir was mitbringen?", "Ein paar Äpfel wären prima."], ["Kaffee bei uns im Hof?", "Gern. Ich bring Kuchen mit."]],
+	[["Hast du schon Feierabend?", "Ja, endlich! Kommst du mit ans Wasser?"], ["Gehen wir noch was essen?", "Ja, ich ruf kurz daheim an."]],
+	[["Noch so spät unterwegs?", "Ich komm gerade von der Schicht."], ["Soll ich dich noch begleiten?", "Gern, bis zur nächsten Ecke."]],
+	[["Stell dich doch kurz unter!", "Gleich, ich muss erst die Wäsche reinholen!"], ["Hast du einen Schirm dabei?", "Daheim im Flur. Wie immer!"]]
+]
+
+func alltagsszene(stunde: float, regen: float) -> Array:
+	var zeit := 4
+	if regen > 0.35:
+		zeit = 5
+	elif stunde >= 5 and stunde < 22:
+		zeit = 0 if stunde < 11 else (1 if stunde < 14 else (2 if stunde < 17 else 3))
+	var satz: Array = SZENEN[zeit][_treffen % 2]
+	_treffen += 1
+	return satz
 var _stationen: Array[Dictionary] = []
 var _naechster_besuch := 0.0
 var _ansprache := 0
@@ -239,8 +260,11 @@ func _paar(nahe: Array[Passant]) -> bool:
 				continue
 			if not _in_sicht(a, b):
 				continue
-			var satz := _dialog(a, b)
-			a.begegne(b, satz[0], 5.9, "Reden")
+			var spontan := uhr != null and a.platzstation < 0 and b.platzstation < 0 and (_treffen % 3 != 2 or uhr.regen > 0.35)
+			var satz := alltagsszene(uhr.stunde, uhr.regen) if spontan else _dialog(a, b)
+			if not spontan:
+				_treffen += 1
+			a.begegne(b, satz[0], 5.9, "Wave" if spontan else "Reden")
 			b.begegne(a, "", 5.9, "Idle")
 			var dauer := clampf(String(satz[0]).length() * 0.045, 1.85, 2.85)
 			get_tree().create_timer(dauer, false).timeout.connect(_antwort.bind(a, b, satz[1]))
@@ -275,6 +299,8 @@ func _am_platz(p: Vector3, saum := 0.0) -> bool:
 
 
 func _lokale_antwort(p: Passant) -> String:
+	if p.tagesplan != null:
+		return p.tagesplan.antwort()
 	if p.is_in_group("tagesweg"):
 		return p.call("antwort")
 	if p.is_in_group("wohnhof_nachbarn"):
