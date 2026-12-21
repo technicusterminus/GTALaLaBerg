@@ -319,3 +319,32 @@ in `Docs/Unreal-Archiv/README-Unreal-Archiv.md`.
 - Für einen Export müssen `*.msh,*.col,*.json` im Export-Filter für Nicht-Ressourcen
   stehen, sonst fehlen die Stadtdaten im Build.
 - `drehbuch.json` ist bewusst nicht in Git LFS (siehe `.gitattributes`).
+
+## Flugplatz Geratshof und Lech
+
+Mit `-- --geratshof` beginnt der Freiflug in der roten Maschine. Beim normalen
+Spielstart führt die Südkarte nach Geratshof bei Unterdießen. Die Graspiste ist
+auch mit dem Auto erreichbar. Die Karte zeigt dort außerhalb des Straßennetzes
+die Luftlinie. Die blaue Maschine steht seitlich auf dem Vorfeld.
+
+- W gibt Schub, A und D lenken. Mit gedrückter Leertaste nach dem Anrollen abheben.
+  Zum Sinken den Schub wegnehmen, mit S stärker sinken und am Boden bremsen.
+- 1 startet den Steigflug mit drei Toren, 2 den Lechbogen mit acht Toren.
+  Durch das goldene Tor in Flugrichtung fliegen. Ein Fehlanflug kostet 150 Punkte.
+  Nach drei Fehlanflügen oder zwei Minuten endet die Runde.
+- 3 startet im Endanflug. Im Kreis sanft aufsetzen, mit S anhalten.
+  Abstand zum Ziel, Sinkgeschwindigkeit und Zeit bestimmen die Punkte.
+- R wiederholt die Übung. 0 startet einen neuen Freiflug. Bestwerte liegen
+  getrennt vom Spielstand in `user://flugschule.cfg`.
+- Mit F am Boden im Stand ein- und aussteigen oder ab 25 m Höhe abspringen.
+  Im Freifall die Leertaste erneut drücken. A und D lenken, S fängt die Landung ab.
+  Nach sicherer Landung führen 18 Sekunden lang R oder Steuerkreuz oben zur Piste zurück.
+- Am Xbox-Pad lenkt der linke Stick und regelt den Schub. RT steigt, Y steigt
+  aus oder springt ab, X öffnet den Schirm. Das Steuerkreuz wählt links, oben,
+  rechts die Übungen 1 bis 3 und unten den Freiflug. A wiederholt die Übung.
+
+Die Graspiste folgt der Flurkarte. Geräte, Flugzeuge und Übungswege sind eigene
+Spielgestaltung. [Quellen der Süderweiterung](strecke/fuchstal/Quellen.md).
+Die Flachwasserzonen werden mit `python Tools/erzeuge_ufermaske.py` aus den
+konvertierten Wasserflächen erzeugt. Die beiden erweiterten Uferabschnitte
+liegen bei der Karolinenbrücke.

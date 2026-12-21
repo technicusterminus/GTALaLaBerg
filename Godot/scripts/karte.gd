@@ -4,6 +4,15 @@ extends CanvasLayer
 ## Die Kartenvorlage liegt als daten/karte.png vor (3 m je Pixel); ihre Lage kommt
 ## aus daten/karte.json. Fehlt sie, bleibt nur das Menue.
 
+const ATLAS := "res://strecke/fuchstal/navi.rgb"
+const FLUGPLATZ := Vector3(-2929, 0, 6402)
+const ORTE := {
+	"Landsberg": Vector3(-400, 0, 140),
+	"Erpfting": Vector3(-3591, 0, 3018),
+	"Ellighofen": Vector3(-3371, 0, 5362),
+	"Flugplatz Geratshof": FLUGPLATZ,
+	"Unterdießen": Vector3(-3593, 0, 7720),
+}
 const MINI_PX := 200.0
 const MINI_SICHT_M := 420.0
 const RAND := Color(0.05, 0.05, 0.07, 0.9)
@@ -20,6 +29,10 @@ var menue_offen := false
 var _bild: Texture2D
 var _ursprung := Vector2.ZERO   # Meter (x, z) der linken oberen Ecke
 var _m_je_px := 3.0
+var _stadt := Rect2()
+var _stadt_m_je_px := 3.0
+var _atlas_geprueft := false
+var _atlas_aktiv := false
 var _mini := Control.new()
 var _kreis := PackedVector2Array()
 var _rand_uv := PackedVector2Array()
@@ -79,14 +92,43 @@ func _lade_karte() -> void:
 	_bild = ImageTexture.create_from_image(bild)
 	_ursprung = Vector2(float(d["x0"]), float(d["y0"])) / 100.0
 	_m_je_px = float(d["breite"]) * float(d["cmProPixel"]) / 100.0 / float(bild.get_width())
+	_stadt_m_je_px = _m_je_px
+	_stadt = Rect2(_ursprung, Vector2(float(d["breite"]), float(d["hoehe"])) * float(d["cmProPixel"]) / 100.0)
+
+
+## Die große Karte erst beim Öffnen oder vor der südlichen Stadtgrenze lesen.
+## Fehlt sie, bleiben alle Bedienelemente auf der ursprünglichen Stadtkarte.
+func _lade_atlas() -> void:
+	if _atlas_geprueft:
+		return
+	_atlas_geprueft = true
+	if not FileAccess.file_exists(ATLAS):
+		return
+	var bild := Image.new()
+	if bild.load_png_from_buffer(FileAccess.get_file_as_bytes(ATLAS)) != OK:
+		return
+	_bild = ImageTexture.create_from_image(bild)
+	_ursprung = Vector2(-5355, -1160)
+	_m_je_px = 3.0
+	_letzte_groesse = Vector2.ZERO
+	_atlas_aktiv = true
 
 
 func hat_karte() -> bool:
 	return _bild != null
 
 
-## Bildpunkt (Pixel der Kartenvorlage) zu einem Ort in der Welt.
+## Ortsabfragen verwenden weiter die Pixel der ursprünglichen Stadtkarte.
 func bild_punkt(ort: Vector3) -> Vector2:
+	return (Vector2(ort.x, ort.z) - _stadt.position) / _stadt_m_je_px
+
+
+func im_stadtgebiet(ort: Vector3) -> bool:
+	return _stadt.has_point(Vector2(ort.x, ort.z))
+
+
+## Dieselbe Projektion für Minikarte, Navi, Vollkarte und Gamepad-Zeiger.
+func atlaspunkt(ort: Vector3) -> Vector2:
 	return (Vector2(ort.x, ort.z) - _ursprung) / _m_je_px
 
 
@@ -272,6 +314,8 @@ func schliesse_menue() -> void:
 func schalte_vollkarte(an: bool) -> void:
 	if an and _bild == null:
 		return
+	if an:
+		_lade_atlas()
 	voll = an
 	if an and fokus != null:
 		_zeiger = _auf_vollkarte(fokus.global_position)
@@ -312,7 +356,7 @@ func _kartenrahmen() -> Array:
 
 func _auf_vollkarte(ort: Vector3) -> Vector2:
 	var r := _kartenrahmen()
-	return r[0] + bild_punkt(ort) * r[1]
+	return r[0] + atlaspunkt(ort) * r[1]
 
 
 func _setze_marke(punkt: Vector2) -> void:
@@ -336,6 +380,8 @@ func _process(delta: float) -> void:
 		var r := _kartenrahmen()
 		_zeiger = (_zeiger + s * s.length() * 620.0 * delta).clamp(r[0], r[0] + _bild.get_size() * r[1])
 	if _bild != null and fokus != null:
+		if not _atlas_geprueft and fokus.global_position.z > _stadt.end.y - MINI_SICHT_M:
+			_lade_atlas()
 		_mini.queue_redraw()
 		if voll:
 			_gross.queue_redraw()
@@ -360,7 +406,7 @@ func _zeichne_mini() -> void:
 	if _bild == null or fokus == null:
 		return
 	var halb := MINI_SICHT_M / _m_je_px / 2.0
-	var mitte := bild_punkt(fokus.global_position)
+	var mitte := atlaspunkt(fokus.global_position)
 	var radius := _mini.size.x / 2.0
 	# Kreis und Randabstände ändern sich nur beim Skalieren der Anzeige.
 	if _mini.size != _letzte_groesse:
@@ -379,10 +425,10 @@ func _zeichne_mini() -> void:
 	var faktor := _mini.size.x / (halb * 2.0)
 	var mitte_mini := _mini.size / 2.0
 	if markierung.is_finite():
-		var punkt := (bild_punkt(markierung)-mitte)*faktor
+		var punkt := (atlaspunkt(markierung)-mitte)*faktor
 		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
-		var d := (bild_punkt(auftraege.ziel_ort()) - mitte) * faktor
+		var d := (atlaspunkt(auftraege.ziel_ort()) - mitte) * faktor
 		d = d.limit_length(MINI_PX / 2.0 - 8.0)
 		_mini.draw_circle(mitte_mini + d, 6.0, ZIEL)
 	_pfeil(_mini, mitte_mini, 9.0)
@@ -408,12 +454,28 @@ func _zeichne_gross() -> void:
 	var faktor := minf(flaeche.x / bildgroesse.x, (flaeche.y - 60.0) / bildgroesse.y)
 	var oben_links := (flaeche - bildgroesse * faktor) / 2.0
 	_gross.draw_texture_rect(_bild, Rect2(oben_links, bildgroesse * faktor), false)
+	if _atlas_aktiv:
+		for ort: String in ORTE:
+			var punkt := oben_links + atlaspunkt(ORTE[ort]) * faktor
+			var flug: bool = ORTE[ort] == FLUGPLATZ
+			var farbe := ZIEL if flug else Color.WHITE
+			var textort := punkt + Vector2(16, 5)
+			if flug:
+				_gross.draw_circle(punkt, 12, RAND)
+				_gross.draw_arc(punkt, 11, 0, TAU, 32, farbe, 2, true)
+				for linie: Vector4 in [Vector4(0, -7, 0, 7), Vector4(-7, -1, 7, -1), Vector4(-3, 6, 3, 6)]:
+					_gross.draw_line(punkt + Vector2(linie.x, linie.y), punkt + Vector2(linie.z, linie.w), farbe, 2, true)
+			else:
+				_gross.draw_circle(punkt, 5, RAND)
+				_gross.draw_circle(punkt, 3, SPIELER)
+			_gross.draw_string_outline(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, RAND)
+			_gross.draw_string(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, farbe)
 	if fokus != null:
-		_pfeil(_gross, oben_links + bild_punkt(fokus.global_position) * faktor, 12.0)
+		_pfeil(_gross, oben_links + atlaspunkt(fokus.global_position) * faktor, 12.0)
 	if markierung.is_finite():
-		_gross.draw_circle(oben_links+bild_punkt(markierung)*faktor,9.0,SPIELER)
+		_gross.draw_circle(oben_links+atlaspunkt(markierung)*faktor,9.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
-		_gross.draw_circle(oben_links + bild_punkt(auftraege.ziel_ort()) * faktor, 8.0, ZIEL)
+		_gross.draw_circle(oben_links + atlaspunkt(auftraege.ziel_ort()) * faktor, 8.0, ZIEL)
 	if Gamepad.aktiv:
 		for stufe: Array in [[Color(0, 0, 0, 0.8), 5.0], [Color.WHITE, 2.0]]:
 			_gross.draw_arc(_zeiger, 13.0, 0.0, TAU, 40, stufe[0], stufe[1], true)

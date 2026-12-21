@@ -11,7 +11,7 @@ extends AnimatableBody3D
 ## aus: der Panzer bleibt stehen, der Hubschrauber sinkt zu Boden, und wer drin
 ## sitzt, steigt aus. Das Modell schaut nach +X, wie bei den Autos.
 
-enum Art { PANZER, HUBSCHRAUBER }
+enum Art { PANZER, HUBSCHRAUBER, FLUGZEUG }
 
 const SHADER := preload("res://shader/flach.gdshader")
 const PANZER_TEMPO := 12.0

@@ -471,6 +471,9 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 				t = 0.22
 			elif stammfuss.distance_to(Vector3(-1608.6, 28.05, 113.3)) < 0.35:
 				stammfuss = Klinikum.EINGANG + Vector3(10.25, -0.28, -12.8).rotated(Vector3.UP, Klinikum.ACHSE)
+		# Stamm aus der Wasserfläche hinter den Uferweg auf die Wiese rücken.
+		if k == Vector2i(-1,0) and Vector2(stammfuss.x,stammfuss.z).distance_squared_to(Vector2(-285.4,108.9)) < 0.01:
+			stammfuss = Vector3(-292.0,1.274,108.9)
 		# Der Import setzte eine Fichte auf den Fußgängersteg über dem Schulhalt.
 		if k==Vector2i(-2,-1) and Vector2(stammfuss.x,stammfuss.z).distance_to(Vector2(-564.6,-471.6))<0.12:
 			stammfuss=Vector3(-577.0,15.36,-486.0)

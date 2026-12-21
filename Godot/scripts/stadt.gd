@@ -65,6 +65,7 @@ var _blockmaterial: ShaderMaterial
 var _block_ohne_tor: ShaderMaterial
 var _fernmaterial := ShaderMaterial.new()
 var _texturen := {}
+var _ufermaske:ImageTexture
 var _hartmann_belag: Texture2D
 var _katharinen_belag: Texture2D
 var _breslauer_belag: Texture2D
@@ -974,6 +975,7 @@ func _baue_sektor(d: Dictionary) -> void:
 		if not _aufbau.has(id):
 			return
 		Karolinenbruecke.new().baue(wurzel, e["karolinenbruecke"])
+		preload("res://scripts/lechsaum.gd").new().baue(wurzel)
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
@@ -1243,7 +1245,7 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 		return _material_rand(art, farbe, hat_uv)
 	var boden := art in ["Ground","Water","Road","Rail","Sidewalk","Gehweg","Plaza"]
 	# Nur der Sektor des Inselbads braucht Ausschnitte in den alten Gehwegen.
-	return _material_stadt(art, farbe, boden and k != Vector2i(-1,-1))
+	return _material_stadt(art, farbe, boden and (art == "Water" or k != Vector2i(-1,-1)))
 
 
 func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:
@@ -1278,6 +1280,11 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 	m.set_shader_parameter("dachhoehen", preload("res://texturen/lechhoehen.png"))
 	if boden and art == "Water":
 		m.shader = preload("res://shader/stadtwasser.gdshader")
+		if _ufermaske == null:
+			var maske := Image.new()
+			if maske.load_png_from_buffer(FileAccess.get_file_as_bytes("res://strecke/ufermaske.bin")) == OK:
+				_ufermaske = ImageTexture.create_from_image(maske)
+		m.set_shader_parameter("ufermaske",_ufermaske)
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
 	if art in ["Roof","Echtdach"]:
 		m.set_shader_parameter("hat_wohndach",true)

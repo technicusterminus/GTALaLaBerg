@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Rückführung von Fahrzeugen, Kampf B, Innenräumen, Straßen und Alltag, danach Flugplatz und Lechufer | Godot/scripts/{auto,verkehr*,polizei*,einsatz,wrack,fahrtechnik,radio,zweiradfahrer,sonderfahrzeug,passant,nachbarn,welt*,spieler,waffe,geschoss,hud,kamera,laeden,drehbuch,innenraeume,stadt*,moebel,baumstaffel,siedlungshof,frieda_weber,bordkanten,fahrbahnbaeume,strassenprofil,wetter,stadtalltag,hauptplatz_leben,fuchstal,flug*,fallschirm,karte,lechsaum}.gd, zugehörige Shader, strecke, pruefung, Tools und Dokumentation | 21.12.2026 |
+| Codex | Rückführung, Flugplatz und Lechufer geprüft | Keine Dateien reserviert | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -559,3 +559,37 @@ Abnahme vor Baubeginn
 9. Rauchtest ok ohne ERROR, gleiche Personenzahl, Vergleich alt/neu/alt/neu, Fotos bei vier Licht- bzw. Wetterlagen.
 
 Stand nach Rückführung. Funktionsschritte 3303e16, f371e59, b98e27a und edc37da. Jeder mit eigenem verdecktem Rauchtest ohne ERROR. Beide früheren Pad-Dateien und schwimmzug.gd entfallen. Bodenpakete aus main behalten, 90 Rohnetze bytegleich. 349 Passanten mit vier Tagesprofilen, Umkehr, Pause, Rückweg und Regen geprüft. Rauchtest rueck5b, 112 Prüfungen, exit=0, ok=true. Endwerte der fünf Rauchtests 26, 53, 41, 31, 43 FPS, keine Messreihe. Offene Abnahme unter anderem Türenzeit, direkte Innenräume ohne Raumwechsel, Langzeitverhalten der Passanten, Fahrleistungsvergleich. Separater sauberer Hauptzweig wegen laufender Archivierung im iCloud-Ordner. Dort liegen die gesicherten Originale noch unverändert.
+
+## Flugschule Geratshof und Lechufer am 21.12.2026
+
+Prüfstand 9db7fb2 mit der Dokumentation d23e59f. Vorher fehlte in main die südliche Erweiterung. Im bisherigen Windows-Ordner führte der Direktstart in einen Hubschrauber ohne Kurse. Die Spielprobe mit zwei eigenen Maschinen und drei bewerteten Aufgaben ist bestanden. Die vollständige Abnahme des Stadtspiels bleibt offen.
+
+### Funktionsnachweise
+
+Godot 4.7.2 auf separatem Desktop mit Dummy-Audio, Testkonto und gesperrtem Mausfang. Die Flüge laufen über die echte Welt und die Eingabeaktionen. In den Prüfungen werden keine Wertungen vorgegeben.
+
+- Kriterien 1–4. In `pruefung/flugplatz.gd` mit `--geratshof --alle-kurse` liegt die Starthöhe bei 52,053 Spielmetern. Zwei Maschinen, Ausstieg, Wiedereinstieg und Umstieg auf Lechblau erfolgreich. Zwei Sekunden Höhenruder im Stand ergeben 0,00 m.
+- Kriterien 5–8. Start 35,14 m über Grund, Kursänderung 14,96 Grad. Der erste Anflug trifft ein Tor vor dem Absprung. Beim zweiten Flug 3/3 und 8/8 in Folge, 955 und 884 Punkte. Die Richtungs- und Abstandsprüfung schließt Vorbeiflug und rückwärtiges Kreuzen aus.
+- Kriterium 9. 5,28 m Zielabweichung bei 3,61 m/s Aufsetzgeschwindigkeit, danach Stillstand, 788 Punkte. Für die automatisierte Landung nach 45 Physikschritten bremsen.
+- Kriterien 10–12. Freifall 10,60 m/s, unter dem Schirm 3,60 m/s, Lenkeingabe 0,691 rad. Fußkontakt, Interaktion und Rückkehr per R erfolgreich.
+- Lech. Vorher fehlte an der östlichen Mauer der Anschluss. Westlich stand ein Baum im Wasser. Der Lauf `pruefung/schwimmen.gd --lichtreihe` prüft jetzt beide Ausstiege zwingend. 2/2 am Boden mit freier Steuerung. Vier Licht- bzw. Wetterlagen, zwei Distanzen je Seite, 16 Aufnahmen. Ufermaske aus 8.088 Wasserdreiecken, detaillierter Ausbau lokal an der Karolinenbrücke.
+- Bild- und Spielkontrolle. Zuerst überlagerte Anzeigen korrigiert, den Ausstieg aus dem Flügelbereich versetzt und beim Test den Wechsel der Eingabebelegung abgewartet. Dann Bodenhaftung beim Rotieren gelöst, Landepunkt und Gleitverhalten nachgemessen. Anschließend aus dem freien Feld eine erkennbare Grasbahn mit 42 Reitern, Mahd, Windsack und Infostand gemacht. Am Lech wurden helle Kanten, gleichmäßige Halme und fehlende Plattenfugen erneut bearbeitet.
+
+### Verbleibende Grenzen
+
+Der Schub folgt einem vereinfachten Flugmodell. Hindernisse neben der Piste sind nicht als vollständige Flugzeugkollision simuliert. Die südlichen Felder wirken aus der Luft stellenweise eben und die Fernsicht endet an den geladenen Kacheln. Das Navi leitet jenseits des Straßennetzes per Luftlinie. Die Steuerung am physischen Gamepad, ein ganzer Überlandflug bis nach Landsberg, Tod und Festnahme während des Falls sowie vergleichbare Langzeitmessungen im Flug sind nicht abgenommen. Die Westkante hat stellenweise noch kantige Böschungen, die Wiese wird nachts sehr dunkel. Die Vergleichsbilder der Ufer decken die ausgebauten Abschnitte ab.
+
+### Messreihe
+
+`--fpsmessung`, Windows, Godot 4.7.2, Forward+, AMD Radeon PRO Graphics. Am festen Startpunkt je 12 Sekundenwerte. Ein früher Versuch mit parallelem Fremdtest wurde verworfen. Vier erneute Einzelläufe in Folge, bei keinem davon ein weiterer aktiver Spielprozess zu Beginn oder Ende.
+
+| Lauf | Werte in Bildern/s | Mittel |
+| --- | --- | --- |
+| Alt 1 | 43 41 46 42 34 31 37 45 44 46 41 36 | 40,50 |
+| Neu 1 | 43 45 46 49 40 45 34 44 46 44 42 39 | 43,08 |
+| Alt 2 | 44 47 40 49 42 42 39 42 33 41 44 46 | 42,42 |
+| Neu 2 | 40 38 43 38 46 43 42 39 48 39 46 42 | 42,00 |
+
+Vorher 41,46, nachher 42,54 Bilder/s. Die Streuung ist größer als die Differenz. Das 60-FPS-Ziel ist offen. Der Windows-Ordner enthält die geprüften Skripte und ein separates Startskript für Geratshof. Die ZIP-Datei mit 4.376 Einträgen wurde vollständig rückgelesen.
+
+Rauchtest über `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` erfolgreich. 121 Prüfungen, darunter neun neue für Flug und Lech, exit=0, ok=true, keine ERROR-Zeile. Der einzelne Endwert betrug 38 FPS.

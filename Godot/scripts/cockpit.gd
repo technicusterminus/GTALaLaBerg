@@ -153,7 +153,12 @@ func _process(delta: float) -> void:
 		_letzter_titel = titel
 		start = ort
 		ziel = neu
-		route = netz.route(ort,ziel)
+		# Außerhalb des Stadtgraphen würde der nächste Knoten eine kilometerlange
+		# Scheinroute erzeugen. Das Navi zeigt dort die direkte Entfernung.
+		if karte.im_stadtgebiet(ort) and karte.im_stadtgebiet(ziel):
+			route = netz.route(ort, ziel)
+		else:
+			route.clear()
 	var direkt := _delta(neu,ort).length()
 	rest = 0
 	var von := ort
@@ -188,7 +193,7 @@ func _zeichnen() -> void:
 	if karte.hat_karte():
 		var bild := karte._bild
 		var skala := karte._m_je_px*faktor
-		tafel.draw_texture_rect(bild,Rect2(M-karte.bild_punkt(ort)*skala,bild.get_size()*skala),false,Color(0.86,0.95,1.0))
+		tafel.draw_texture_rect(bild,Rect2(M-karte.atlaspunkt(ort)*skala,bild.get_size()*skala),false,Color(0.86,0.95,1.0))
 	if route.size()>1:
 		var linie := PackedVector2Array([M])
 		for i in range(1,route.size()):

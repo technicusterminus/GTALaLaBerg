@@ -121,8 +121,29 @@ func _lauf():
 			print("UFER ",punkt," nach ",p.global_position," an Land ",gelandet)
 			if gelandet:
 				raus += 1
-			await foto("ost" if ost else "west")
-		pruefe(11,raus,raus >= 1)
+			var seite:="ost" if ost else "west"
+			await foto(seite)
+			if "--lichtreihe" in OS.get_cmdline_user_args():
+				var start:Transform3D=k.transform
+				for lage in [["Tag",13.0,0.0],["Abend",19.75,0.0],["Nacht",23.0,0.0],["Regen",13.0,1.0]]:
+					welt.wetter.stunde=lage[1]
+					welt.wetter.regen=lage[2]
+					welt.wetter._regen_ziel=lage[2]
+					welt.wetter.naesse=lage[2]
+					welt.wetter._stelle()
+					k.transform=start
+					await zeit(16)
+					await foto(seite+lage[0]+"Nah")
+					k.position=punkt+Vector3(-10 if ost else 10,7,18)
+					k.look_at(punkt)
+					await zeit(16)
+					await foto(seite+lage[0]+"Fern")
+				k.transform=start
+				welt.wetter.regen=0.0
+				welt.wetter._regen_ziel=0.0
+				welt.wetter.naesse=0.0
+				welt.wetter._stelle()
+		pruefe(11,raus,raus == 2)
 		p.setze_auf_boden(land)
 		await zeit(60)
 		pruefe(9,p.global_position,not p.schwimmt and p.waffe.visible and p.is_on_floor())

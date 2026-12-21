@@ -74,6 +74,7 @@ func _rauchtest_ablauf() -> void:
 
 	# Panzer und Hubschrauber.
 	ok = await _pruefe_sonder() and ok
+	ok = _pruefe_flug_und_ufer() and ok
 
 	# Farbdosen: fuenfzig gestellt, zehn einsammeln bringt den Staffelpreis.
 	ok = _pruefe_dosen() and ok
@@ -730,4 +731,34 @@ func _pruefe_steuerung() -> bool:
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
+	return ok
+
+func _pruefe_flug_und_ufer() -> bool:
+	var a := Vector3.LEFT * 100
+	var b := Vector3.RIGHT * 100
+	var durch := sued.kurs.durchquert(a,b,Vector3.ZERO,Vector3.RIGHT,19)
+	var vorbei := sued.kurs.durchquert(a,b,Vector3.UP*20,Vector3.RIGHT,19)
+	var zurueck := sued.kurs.durchquert(b,a,Vector3.ZERO,Vector3.RIGHT,19)
+	var ok := _pruefe("tor_schnell_nur_vorwaerts", durch and not vorbei and not zurueck)
+	ok = _pruefe("flugschule_3_kurse",sued.kurs.WEGE.size()==4 and sued.kurs.WEGE[2].size()==8) and ok
+	var ort:=sued.piste(0,0)
+	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
+	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
+	for typ in 2:
+		var maschine:=preload("res://scripts/flugzeug.gd").new()
+		maschine.feld=sued
+		maschine.typ=typ
+		sued.add_child(maschine)
+		sued.parken(maschine)
+		ok = _pruefe("sportflugzeug_%d" % typ,maschine.propeller!=null and not maschine.fliegt and not maschine.gesperrt_fuer_spieler() and maschine.aussteigen_hinweis().is_empty()) and ok
+		maschine.queue_free()
+	ok = _pruefe("schirm_kappe",sued.schirm.segel.get_child_count()>=23 and not sued.schirm.aktiv) and ok
+	var fluss:=stadt._material("Water",[0.1,0.3,0.2],false,Vector2i(-1,0))
+	var maske:Texture2D=fluss.get_shader_parameter("ufermaske")
+	ok = _pruefe("ufermaske",maske!=null and maske.get_size()==Vector2(2048,6680)) and ok
+	var gruppe:=Node3D.new()
+	preload("res://scripts/lechsaum.gd").new().baue(gruppe)
+	var ufer:=gruppe.get_node("Lechsaum")
+	ok = _pruefe("beide_lechufer",ufer.has_node("Promenade") and ufer.has_node("Kiesbank") and ufer.has_node("Schilfgürtel") and ufer.find_children("*","StaticBody3D",false,false).size()==1) and ok
+	gruppe.free()
 	return ok

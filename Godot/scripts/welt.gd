@@ -12,6 +12,7 @@ const EINSTEIGEN_M := 4.0
 const STEHLEN_M := 8.0
 const SONDER_M := 9.0
 
+var sued := preload("res://scripts/fuchstal.gd").new()
 var innen := preload("res://scripts/innenraeume.gd").new()
 var stadt := Stadt.new()
 var spieler := Spieler.new()
@@ -68,6 +69,8 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	add_to_group("welt")
 	add_child(innen)
+	sued.name = "Fuchstal"
+	add_child(sued)
 	_eingaben()
 	_umgebung()
 	if DisplayServer.get_name() != "headless":
@@ -139,7 +142,7 @@ func _ready() -> void:
 	drehbuch.stadt = stadt
 	drehbuch.welt = self
 	_fotomodus = "--foto" in OS.get_cmdline_user_args()
-	drehbuch.automatisch = not _rauchtest and not _fotomodus
+	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt
 	add_child(drehbuch)
 	spieler.kamera = kamera
 	spieler.wird_versetzt.connect(_vor_versetzung)
@@ -154,7 +157,7 @@ func _ready() -> void:
 	var start := Vector3(s["x"], s["y"], s["z"])
 	spieler.global_position = start + Vector3(0, 3, 0)
 	kamera.yaw = deg_to_rad(float(s["blick"]))
-	stadt.startaufbau = not _fotomodus and DisplayServer.get_name() != "headless"
+	stadt.startaufbau = not sued.direkt and not _fotomodus and DisplayServer.get_name() != "headless"
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
 		call("_rauchtest_ablauf")   # in welt_rauchtest.gd
@@ -266,7 +269,7 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	auto.rotation.y = kamera.yaw
 	_stelle_marken(start)
 	var args := OS.get_cmdline_user_args()
-	if not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
+	if not sued.direkt and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
 		var wahl := preload("res://scripts/figurenwahl.gd").new()
 		add_child(wahl)
 		wahl.zeigen(spieler)
@@ -323,6 +326,9 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if sued.eingabe(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ansprechen") and spieler.kann_interagieren() and not karte.voll and not karte.menue_offen and innen.angebot(spieler.global_position)!="":
 		innen.wechsle(spieler)
 		kamera.global_position=spieler.global_position+Vector3.UP*1.5
@@ -469,6 +475,8 @@ func _bahnsteig_ausgang() -> Vector3:
 
 
 func _vor_versetzung() -> void:
+	sued.rueckflug=0
+	sued.schirm.ende()
 	if innen.ort!=0:
 		kamera.abstand_setzen(4.5)
 		kamera.hoehe=1.5
@@ -510,6 +518,12 @@ func _steige_ein_sonder(s: Sonderfahrzeug) -> void:
 	kamera.ziel = s
 	kamera.hoehe = 4.2 if s.art == Sonderfahrzeug.Art.PANZER else 2.2
 	kamera.abstand_setzen(16.0 if s.art == Sonderfahrzeug.Art.PANZER else 11.0)
+	if s.art == Sonderfahrzeug.Art.FLUGZEUG:
+		kamera.hoehe = 3.1
+		kamera.abstand_setzen(15.0)
+		kamera.yaw = s._gier - PI/2
+		kamera.folge_yaw = kamera.yaw
+		sued.maschine = s
 	kamera.ausnehmen(s)
 	_fokus_auf(s)
 	Schaden.rueckmeldung(get_tree(), s.steuerungstext())
@@ -531,7 +545,7 @@ func _aussteigen() -> void:
 		var s := aktuelles_sonder
 		aktuelles_sonder = null
 		s.fahrer = null
-		var seite := s.rechts() * 4.5
+		var seite := s.rechts() * (5.8 if s.art == Sonderfahrzeug.Art.FLUGZEUG else 4.5)
 		spieler.global_position = s.position_jetzt() + seite + Vector3(0, 0.8, 0)
 		spieler.aktiv(true)
 		kamera.ziel = spieler
@@ -591,7 +605,11 @@ func _process(delta: float) -> void:
 	hud.festnahme_anteil = polizei.festnahme_anteil()
 	hud.drehbuch_text = drehbuch.hud_text(kamera.vorwaerts())
 	hud.auftrag_text = _auftrag_text()
-	hud.revier_text = revier.hud_text()
+	if aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv:
+		hud.auftrag_text = ""
+		hud.drehbuch_text = ""
+		hud.hinweis = ""
+	hud.revier_text = "" if aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv else revier.hud_text()
 	hud.laden_text = laeden.menue_text()
 	hud.bude_text = schiessbude.hud_text()
 	hud.leben = ceili(spieler.leben)

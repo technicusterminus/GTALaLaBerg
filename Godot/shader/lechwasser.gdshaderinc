@@ -1,3 +1,6 @@
+#ifdef STADTWASSER
+uniform sampler2D ufermaske : filter_linear, repeat_disable, hint_default_white;
+#endif
 // Dieselbe Wasseroberfläche auf beiden Seiten der Sektorgrenze.
 // Strömung in Metern; kurzwellige Kräuselung verschwindet mit dem Pixelabstand.
 void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
@@ -25,4 +28,14 @@ void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
 	grund *= 1.0-0.20*flach;
 	rau = mix(0.17,0.255,wirbel);
 	wasserglanz = 0.46;
+#ifdef STADTWASSER
+	// Das gesamte Flussbett hat eine gemeinsame Maske, auch an Kachelgrenzen.
+	float tiefe = texture(ufermaske,(ort.xz+vec2(800.0,1160.0))/vec2(1024.0,3340.0)).r;
+	float saum = 1.0-smoothstep(0.52,0.98,tiefe+0.07*riff.x);
+	// Kies scheint unter dem bewegten Flachwasser durch. Glanz bleibt erhalten.
+	vec3 kies = mix(vec3(0.068,0.138,0.088),vec3(0.155,0.244,0.161),wirbel);
+	grund=mix(grund,kies,saum*(0.62-0.42*flach));
+	float kamm = 1.0-smoothstep(0.01,0.058,abs(tiefe-0.61-0.065*w.z));
+	grund+=vec3(0.09,0.13,0.116)*kamm*smoothstep(-0.2,0.43,riff.y)*(1.0-smoothstep(0.12,0.60,fuss));
+#endif
 }
