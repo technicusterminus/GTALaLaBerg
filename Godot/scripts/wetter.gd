@@ -161,7 +161,7 @@ func _stelle() -> void:
 	var kraft := 1.96 * pow(smoothstep(-3.0, 22.0, hoehe), 0.7)
 	if hoehe <= -3.0:
 		farbe = Color(0.55, 0.66, 0.95)
-		kraft = 0.16 * smoothstep(-3.0, -9.0, hoehe)
+		kraft = 0.265 * smoothstep(-3.0, -9.0, hoehe)
 	sonne.light_color = farbe
 	sonne.light_energy = kraft * (1.0 - 0.82 * grau)
 	sonne.shadow_enabled = _schatten and sonne.light_energy > 0.05
@@ -172,7 +172,7 @@ func _stelle() -> void:
 	zenit = zenit.lerp(Color(0.16, 0.28, 0.60), gold)
 	horizont = horizont.lerp(Color(1.0, 0.60, 0.36), gold * 0.85)
 	var nacht_z := Color(0.006, 0.012, 0.035)
-	var nacht_h := Color(0.038, 0.046, 0.075)
+	var nacht_h := Color(0.065, 0.082, 0.128)
 	var daemmer := smoothstep(2.0, -8.0, hoehe)
 	zenit = zenit.lerp(nacht_z, daemmer)
 	horizont = horizont.lerp(nacht_h.lerp(Color(0.30, 0.22, 0.32), smoothstep(-10.0, -2.0, hoehe) * 0.6), daemmer)
@@ -191,10 +191,10 @@ func _stelle() -> void:
 	# Umgebung: nachts kuehl und dunkel, aber spielbar (das Auge gewoehnt sich: Belichtung).
 	# Warmes indirektes Licht aus den Häuserzeilen, kühlere offene Schatten.
 	var klar := smoothstep(9.0,32.0,hoehe)*(1.0-grau)
-	env.ambient_light_sky_contribution = 0.55-0.12*klar
-	env.ambient_light_energy = lerpf(0.09, 0.63+0.055*klar, tag) * lerpf(1.0, 1.08, grau)
-	env.ambient_light_color = Color(0.22, 0.27, 0.40).lerp(Color(0.57, 0.57, 0.56).lerp(Color(0.695,0.621,0.54),klar), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
-	env.tonemap_exposure = lerpf(1.45, 0.9-0.154*klar, tag) * lerpf(1.0, 1.15, grau)
+	env.ambient_light_sky_contribution = lerpf(0.28,0.55-0.12*klar,tag)
+	env.ambient_light_energy = lerpf(0.34, 0.63+0.055*klar, tag) * lerpf(1.0, 1.08, grau)
+	env.ambient_light_color = Color(0.36, 0.43, 0.56).lerp(Color(0.57, 0.57, 0.56).lerp(Color(0.695,0.621,0.54),klar), tag).lerp(Color(0.5, 0.52, 0.55), grau * tag)
+	env.tonemap_exposure = lerpf(1.56, 0.9-0.154*klar, tag) * lerpf(1.0, 1.15, grau)
 	env.fog_light_color = Color(0.05, 0.06, 0.10).lerp(Color(0.66, 0.76, 0.90).lerp(Color(0.95, 0.70, 0.50), gold), tag).lerp(Color(0.55, 0.57, 0.60) * lerpf(0.1, 1.0, tag), grau)
 	# Feuchtigkeit streut das Licht auf langen Sichtachsen stärker.
 	env.adjustment_contrast = 1.06 + 0.038*klar

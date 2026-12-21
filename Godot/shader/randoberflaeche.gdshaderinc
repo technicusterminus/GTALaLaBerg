@@ -508,6 +508,74 @@ vec3 vorfahrt(vec3 alt, vec2 ort) {
 	return mix(alt,stein,smoothstep(0.0,0.32,rand));
 }
 
+// Längs- und Querabstand zur nächsten Bordkante. Offene Zufahrten
+// ausdrücklich auslassen, damit keine Pflasterzeile quer über den Platz läuft.
+vec2 platzkante(vec2 best, vec2 p, vec2 a, vec2 b) {
+	vec2 d=b-a;
+	float l=length(d);
+	d/=l;
+	vec2 v=p-a;
+	float s=dot(v,d);
+	float q=abs(dot(v,vec2(-d.y,d.x)));
+	return s>=0.0 && s<=l && q<best.y ? vec2(s,q) : best;
+}
+
+vec3 danziger_decke(vec3 grund, vec2 p, float dist) {
+	vec2 ort=p-vec2(-1005.0,796.0);
+	float nah=1.0-smoothstep(34.0,66.0,dist);
+	float aa=clamp(length(fwidth(p))*0.42,0.002,0.25);
+	vec2 d=p-vec2(-988.15,808.06);
+	vec2 achse=normalize(vec2(-0.90,-0.43));
+	vec2 ost=vec2(dot(d,achse),dot(d,vec2(-achse.y,achse.x)));
+	float wolke=texture(asphaltkorn,ort.yx/15.6).r-0.43;
+	float splitt=texture(asphaltkorn,ort/1.65).r-0.43;
+	// Im Kurvenbereich liegen heller ausgefahrene Spuren im dunkleren Bindemittel.
+	float kurve=length(p-vec2(-947.7,727.5))-90.7;
+	float spur=abs(abs(kurve)-2.05);
+	float poliert=(1.0-smoothstep(0.12,0.66,abs(spur-0.80)))*(1.0-smoothstep(13.0,18.0,abs(ost.x-10.0)));
+	vec3 c=grund*clamp(0.96+1.30*wolke+0.93*splitt+0.075*poliert,0.72,1.22);
+	// Aufgeschnittene Versorgungsleitung am östlichen Arm mit Bitumenfuge.
+	vec2 lokal=ost-vec2(4.28,-1.47);
+	float welle=0.043*sin(lokal.x*2.6)+0.027*sin(lokal.x*6.1)+0.08*splitt;
+	float schnitt=max(abs(lokal.x)-3.12,abs(lokal.y+welle)-0.48);
+	float naht=1.0-smoothstep(0.009,0.026+aa,abs(schnitt));
+	c*=1.0-0.20*(1.0-smoothstep(-aa,aa,schnitt))-0.32*naht*min(1.0,0.018/aa);
+	// Kurze oberflächliche Risse an der alten Naht.
+	float riss=abs(lokal.y-0.55-0.12*sin(3.1*lokal.x)-0.07*sin(9.6*lokal.x)+0.13*splitt);
+	c*=1.0-0.39*(1.0-smoothstep(0.001,0.009+aa,riss))*min(1.0,0.009/aa)*(1.0-smoothstep(1.5,2.4,abs(lokal.x)));
+	vec2 k=vec2(0.0,5.0);
+	if (p.y>789.0) {
+		k=platzkante(k,p,vec2(-993.0,797.53),vec2(-989.0,799.95));
+		k=platzkante(k,p,vec2(-989.0,799.95),vec2(-982.0,803.04));
+		k=platzkante(k,p,vec2(-982.7,817.03),vec2(-994.9,813.02));
+		// Die Einfahrt bis zum südlichen Ast bleibt frei.
+		k=platzkante(k,p,vec2(-998.12,820.66),vec2(-997.5,828.0));
+		k=platzkante(k,p,vec2(-1012.9,828.0),vec2(-1016.62,799.0));
+	} else {
+		k=platzkante(k,p,vec2(-1018.9,754.5),vec2(-1019.0,759.4));
+		k=platzkante(k,p,vec2(-1006.6,754.5),vec2(-1004.9,779.86));
+	}
+	if (k.y<0.65) {
+		float reihe=step(0.145,k.y);
+		float stein=k.x/0.235+0.5*reihe;
+		float fuge=min(abs(fract(stein+0.5)-0.5)*0.235,abs(k.y-0.145));
+		float hell=streckenkorn(vec2(floor(stein),reihe));
+		vec3 granit=vec3(0.24,0.223,0.20)*(0.82+0.27*hell+1.2*splitt);
+		granit*=1.0-0.53*(1.0-smoothstep(0.003,0.010+aa,fuge))*min(1.0,0.012/aa);
+		c=mix(c,granit,1.0-smoothstep(0.28-aa,0.28+aa,k.y+0.05*splitt));
+		c=rinnensaum(c,k,k.y,dist);
+		// Gusseiserne Einläufe in der Rinne, bündig mit der Oberfläche.
+		float s=abs(k.x-6.65);
+		float rahmen=max(s-0.24,abs(k.y-0.16)-0.135);
+		float rippe=abs(fract(k.x*24.0)-0.5);
+		float schlitz=(1.0-smoothstep(0.20,0.31+aa*8.0,rippe))*step(rahmen,-0.026);
+		vec3 guss=vec3(0.085,0.071,0.057)*(1.0-0.85*schlitz+splitt);
+		c=mix(c,guss,1.0-smoothstep(-aa,aa,rahmen));
+	}
+	float rand=1.0-smoothstep(0.81,1.0,max(abs(ort.x)/36.0,abs(ort.y)/45.0));
+	return mix(grund,c,nah*rand);
+}
+
 // Danziger Platz. Fahrbahnmarkierungen auf der tatsächlichen Deckschicht
 // statt zusätzlicher schwebender Polygone. Koordinaten in Metern.
 vec3 platzmarken(vec3 grund, vec2 p) {
@@ -775,7 +843,11 @@ void fragment() {
 		}
 	}
 
-	if (streckenfahrbahn) { c = strassenbelag(deckschicht(c,welt.xz),welt.xz); }
+	if (streckenfahrbahn) {
+		// Im Knoten ersetzt der lokale Leitungsschnitt die Rasterflicken.
+		float lokal = 1.0-smoothstep(8.0,14.0,length(welt.xz-vec2(-992.0,808.0)));
+		c = strassenbelag(mix(deckschicht(c,welt.xz),c,lokal),welt.xz);
+	}
 	// Holzhauser Str. 12. Heller Splitt, Flickstelle und verwaschene Parklinien.
 	if (streckenfahrbahn && abs(welt.x+1464.0)<22.0 && abs(welt.z+131.0)<16.0) {
 		vec2 d = welt.xz-vec2(-1476.55,-136.97);
@@ -803,6 +875,9 @@ void fragment() {
 	c=rueckwegbelag(c,welt.xz);
 	if (abs(wn.y)>0.88) {
 		c=viertelbelag(c,welt,stil==1,streckenfahrbahn,length(VERTEX));
+	}
+	if (streckenfahrbahn && abs(welt.x+1005.0)<36.0 && abs(welt.z-796.0)<45.0 && abs(wn.y)>0.88 && length(blickposition)<66.0) {
+		c = danziger_decke(c,welt.xz,length(blickposition));
 	}
 	if (hat_katharinenachse_belag && abs(welt.x+1000.0)<19.0 && abs(welt.z-805.0)<17.0 && abs(wn.y)>0.70) {
 		c = platzmarken(c,welt.xz);

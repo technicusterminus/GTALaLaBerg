@@ -242,7 +242,7 @@ func _motoren_pitch() -> void:
 			continue
 		_motoren[i].global_position = (w as Node3D).global_position
 		var tempo := ((w as Node3D).call("geschwindigkeit_ms") as Vector3).length()
-		_motoren[i].pitch_scale = clampf(0.7 + tempo / 14.0, 0.7, 1.9)
+		_motoren[i].pitch_scale = Auto.Technik.ton(Auto.Technik.profil(w.modell),tempo,0.35)
 
 
 func _pruefe_glocke() -> void:

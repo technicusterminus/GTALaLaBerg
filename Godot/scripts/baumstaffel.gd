@@ -11,6 +11,7 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 	var nah := 34.0 if art == "Strauch" else 78.0
 	var raster := 26.0 if art == "Strauch" else 56.0
 	var zellen := {}
+	var staemme: Array[Vector3] = []
 	# Standorte einmalig aus den Quelldaten übernehmen. Nur Sektorwurzeln
 	# liefern Grasstandorte, nicht die Untergruppen für Beete und Dekoration.
 	var registrieren := eltern.has_meta(&"index")
@@ -34,6 +35,9 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			if art == "Baum_Fichte":
 				faktor = faktor.lerp(Vector3.ONE,0.42)
 			t.basis = t.basis * Basis.from_scale(faktor)
+			t.origin = stammort(t.origin)
+			if ort.x > -1050 and ort.x < -966 and ort.y > 750 and ort.y < 838:
+				staemme.append(t.origin)
 		if registrieren:
 			var feld := Vector2i(floori(t.origin.x/Gras.ZELLE),floori(t.origin.z/Gras.ZELLE))
 			if not standorte.has(feld):
@@ -46,6 +50,8 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 		zellen[k].append(t)
 	if registrieren:
 		eltern.set_meta(&"baumstandorte",standorte)
+	if not staemme.is_empty() and eltern.is_inside_tree():
+		_baumscheiben(eltern,staemme)
 	var fern := {}
 	for liste: Array in zellen.values():
 		var erster: Transform3D = liste[0]
@@ -127,3 +133,99 @@ static func _gruppe(eltern: Node3D, art: String, mesh: Mesh, lagen: Array, umfan
 	if beginn>0.0:
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	eltern.add_child(inst)
+
+
+# Straßenbäume am Danziger Platz. Einmal pro Stamm, unabhängig von der
+# Detailstufe der Krone. Der Sektor kann während der Wartezeit verschwinden.
+static func _baumscheiben(eltern: Node3D, punkte: Array[Vector3]) -> void:
+	var baum := eltern.get_tree()
+	await baum.physics_frame
+	await baum.physics_frame
+	if not is_instance_valid(eltern) or not eltern.is_inside_tree():
+		return
+	var raum := eltern.get_world_3d().direct_space_state
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var zahl := 0
+	for p in punkte:
+		var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.15,p-Vector3.UP*1.15,1))
+		if hit.is_empty() or hit.normal.y < 0.94:
+			continue
+		var ort: Vector3 = hit.position
+		if Stadt.auf_danziger_platz(Vector2(ort.x,ort.z)):
+			continue
+		var norm: Vector3 = hit.normal
+		# Der Rost folgt dem Quergefälle. An Bordkanten den Außenradius
+		# auf dem höheren Belag halten, keine Teile über die Fahrbahn legen.
+		var radius := 0.59 if Vector2(ort.x,ort.z).distance_to(Vector2(-1035.01,776.50)) < 0.12 else 0.84
+		for i in 12:
+			var v := Vector3(cos(i*TAU/12),0,sin(i*TAU/12))
+			var probe := ort+v*radius
+			var rand := raum.intersect_ray(PhysicsRayQueryParameters3D.create(probe+Vector3.UP*0.4,probe-Vector3.UP*0.4,1))
+			if rand.is_empty() or absf(norm.dot(rand.position-ort)) > 0.035:
+				radius = 0.58
+				break
+		var basis := Basis(Quaternion(Vector3.UP,norm))
+		var lage := eltern.global_transform.affine_inverse()*Transform3D(basis,ort)
+		_scheibe(st,lage,radius)
+		zahl += 1
+	if zahl == 0:
+		return
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.83
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	st.index()
+	var inst := MeshInstance3D.new()
+	inst.name = "Baumscheiben"
+	inst.mesh = st.commit()
+	inst.visibility_range_end = 78.0
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	eltern.add_child(inst)
+
+
+static func _scheibe(st: SurfaceTool, t: Transform3D, r: float) -> void:
+	var eisen := Color("#494543").srgb_to_linear()
+	var granit := Color("#b2a893").srgb_to_linear()
+	var mulch := Color("#60432c").srgb_to_linear()
+	var hohl := Color("#241f1b").srgb_to_linear()
+	for i in 48:
+		var a := i*TAU/48.0
+		var b := (i+1)*TAU/48.0
+		var k := fposmod(sin(i*45.7)*332.4,1.0)
+		_ring(st,t,a,b,0.0,r*0.44,0.008,0.012,mulch*(0.73+0.42*k))
+		_ring(st,t,a,b,r*0.44,r,0.010,0.010,hohl)
+		_ring(st,t,a,b,r*0.44,r*0.49,0.025,0.025,eisen)
+		_ring(st,t,a,b,r*0.67,r*0.70,0.022,0.022,eisen)
+		_ring(st,t,a,b,r*0.84,r*0.88,0.025,0.025,eisen)
+		_ring(st,t,a,a+0.044,r*0.49,r*0.84,0.024,0.024,eisen)
+		var stein := granit*(0.78+0.26*fposmod(sin(floori(i/3.0)*15.2)*230.0,1.0))
+		_ring(st,t,a+(0.012 if i%3==0 else 0.0),b,r*0.89,r,0.027,0.018,stein)
+		_ring(st,t,a,b,r,r,0.018,-0.08,stein*0.58)
+
+
+static func _ring(st: SurfaceTool,t: Transform3D,a: float,b: float,innen: float,aussen: float,
+		h1: float,h2: float,ton: Color) -> void:
+	var u := Vector3(cos(a),0,sin(a))
+	var v := Vector3(cos(b),0,sin(b))
+	var l := t*(u*innen+Vector3.UP*h1)
+	var r := t*(v*innen+Vector3.UP*h1)
+	var x := t*(u*aussen+Vector3.UP*h2)
+	var y := t*(v*aussen+Vector3.UP*h2)
+	st.set_normal(t.basis.y if innen!=aussen else t.basis*u)
+	st.set_color(ton)
+	st.add_vertex(l)
+	st.add_vertex(x)
+	st.add_vertex(y)
+	if innen>0.0:
+		st.add_vertex(l)
+		st.add_vertex(y)
+		st.add_vertex(r)
+
+
+## Den Stamm an der Radwegkante für Modell und Fahrzeugkollision gemeinsam versetzen.
+static func stammort(p: Vector3) -> Vector3:
+	if Vector2(p.x,p.z).distance_squared_to(Vector2(-1034.619,776.282)) < 0.01:
+		return p + Vector3(-0.391,-0.003,0.219)
+	return p

@@ -224,6 +224,18 @@ func _physics_process(delta: float) -> void:
 	var richtung := Vector3.ZERO
 	if kamera != null:
 		richtung = kamera.rechts() * eingabe.x - kamera.vorwaerts() * eingabe.y
+	if is_on_floor() and richtung.length_squared()>0.01:
+		var voraus := global_position+richtung.normalized()*0.72
+		var q := PhysicsRayQueryParameters3D.create(voraus+Vector3.UP*1.1,voraus-Vector3.UP*25,1,[get_rid()])
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty() and not is_finite(wasser.pegel(voraus)):
+			richtung=Vector3.ZERO
+			velocity.x=0
+			velocity.z=0
+	elif velocity.y< -4.5 and global_position.y<_ufer.y-1 and global_position.distance_squared_to(_ufer)<625 and not is_finite(wasser.pegel(global_position)):
+		var q := PhysicsRayQueryParameters3D.create(global_position,global_position-Vector3.UP*65,1,[get_rid()])
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			global_position=_ufer+Vector3.UP*0.08
+			velocity=Vector3.ZERO
 	var tempo := (RENNEN if Input.is_action_pressed("rennen") else GEHEN) * faktor
 	if _schwimmen(delta, richtung):
 		_zielt_bis = 0.0
@@ -236,7 +248,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y -= _schwerkraft * delta
 	var fallgeschwindigkeit := -velocity.y
+	var vorher := global_position
+	var strecke := Vector3(velocity.x,0,velocity.z)*delta
 	move_and_slide()
+	if war_am_boden and velocity.y<=0.01 and strecke.length_squared()>0.000001 and vorher.distance_squared_to(global_position)<strecke.length_squared()*0.56:
+		if not _bordstein(strecke) and is_on_floor():
+			_bodenkontakt_loesen(strecke)
 	if is_on_floor() and not war_am_boden:
 		_gelandet(fallgeschwindigkeit)
 	# Im Anschlag schaut der Koerper dorthin, wohin gezielt wird (die Beine gehen trotzdem in
@@ -537,3 +554,39 @@ func umziehen(nr:int) -> void:
 	if _figur==null or nr<0 or nr>=STOFFE.size(): return
 	var farbe := Color(STOFFE[nr][1])
 	_figur.faerbe({"Human.male_casualsuit01":farbe,"LightBrown":farbe,"LightBlue":farbe.darkened(0.35)})
+
+
+func _bodenkontakt_loesen(schritt: Vector3) -> void:
+	for i in get_slide_collision_count():
+		if get_slide_collision(i).get_normal().y < 0.72:
+			return
+	var ziel := global_position + schritt
+	var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*0.15,ziel-Vector3.UP*0.15,1,[get_rid()])
+	var boden := get_world_3d().direct_space_state.intersect_ray(q)
+	if boden.is_empty() or boden.normal.y < 0.76 or not boden.collider is StaticBody3D:
+		return
+	var dy: float = boden.position.y-global_position.y
+	if absf(dy) > 0.09:
+		return
+	# Die volle Kapsel muss über der Naht frei sein, auch unter Überhängen.
+	var hub := Vector3.UP*(maxf(dy,0.0)+0.05)
+	if test_move(global_transform.translated(hub),schritt,null,0.001,true):
+		return
+	global_position = ziel+Vector3.UP*(dy+0.009)
+
+
+func _bordstein(schritt: Vector3) -> bool:
+	if schritt.length_squared()<0.000001: return false
+	var vor := schritt.normalized()
+	# Vor der 35-cm-Kapsel den Belag jenseits der Bordsteinkante messen.
+	var ziel := global_position+vor*0.43
+	var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*0.275,ziel-Vector3.UP*0.04,1,[get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.82: return false
+	var dy: float=hit.position.y-global_position.y
+	if dy<0.025 or dy>0.245: return false
+	var hoch := Vector3.UP*(dy+0.022)
+	var oben := global_transform.translated(hoch)
+	if test_move(oben,vor*0.12,null,0.001,true): return false
+	global_position+=hoch+schritt
+	return true

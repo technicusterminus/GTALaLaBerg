@@ -8,6 +8,13 @@ static func schneide(id: String, felder: Array) -> int:
 	var p: PackedVector3Array = felder[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = felder[Mesh.ARRAY_INDEX]
 	var anzahl := 0
+	var entfernen := {}
+	for zeile:Array in preload("res://scripts/strassenprofil.gd").daten.reste.get(id,[]):
+		var i:=int(zeile[0])*6
+		if i+5>=p.size() or Vector2(p[i].x,p[i].z).distance_to(Vector2(zeile[1],zeile[3]))>0.004: continue
+		entfernen[i]=true
+		for j in range(1,6): p[i+j]=p[i]
+		anzahl+=1
 	var vorhanden := PackedByteArray()
 	# Quer stehendes Endstück am Knick vor den Garagen. Anhand beider
 	# Endpunkte erkennen, auch wenn sich die Exportreihenfolge ändert.
@@ -21,16 +28,30 @@ static func schneide(id: String, felder: Array) -> int:
 				p[i+j] = p[i]
 			anzahl += 1
 			break
+	# Am Danziger Platz überlagert eine ehemalige, quer verlaufende
+	# Einfassung die Fußgängerfurt vor dem Ampelmast. Die echte Längskante
+	# bleibt erhalten. Nur das vermessene Stück bis zum Inselanfang entfernen.
+	if id == "S_N2_P1":
+		for i in range(0,p.size()-5,6):
+			var von := p[i]
+			var bis := p[i+1]
+			if minf(von.z,bis.z)<814.82 or maxf(von.z,bis.z)>820.38:
+				continue
+			if absf(von.x+988.50-0.046*(von.z-814.85))>0.035 or absf(bis.x+988.50-0.046*(bis.z-814.85))>0.035:
+				continue
+			for j in range(1,6):
+				p[i+j] = von
+			anzahl += 1
 	for zeile: Array in PLAN.data.get(id,[]):
 		# Je sechs Ecken: Unterkante, Oberkante und hintere Oberkante.
 		var start := int(zeile[0])*6
-		if start+5>=p.size():
+		if entfernen.has(start) or start+5>=p.size():
 			continue
 		var a := Vector3(zeile[1],zeile[2],zeile[3])
 		var b := Vector3(zeile[4],zeile[5],zeile[6])
-		if p[start].distance_to(a)>0.003:
+		if Vector2(p[start].x,p[start].z).distance_to(Vector2(a.x,a.z))>0.004:
 			continue
-		if p[start+1].distance_to(b)>0.003:
+		if Vector2(p[start+1].x,p[start+1].z).distance_to(Vector2(b.x,b.z))>0.004:
 			continue
 		anzahl+=1
 		if zeile.size()==7:
@@ -58,14 +79,29 @@ static func schneide(id: String, felder: Array) -> int:
 			var rechts := p[start+i+1]
 			p[start+i] = links.lerp(rechts,zeile[7])
 			p[start+i+1] = links.lerp(rechts,zeile[8])
+	# Die senkrechte Vorderkante zwei Zentimeter unter der Deckfläche abfasen.
+	for i in range(0,p.size()-5,6):
+		if p[i].distance_to(p[i+1])<0.025 or p[i+2].y-p[i].y<0.05: continue
+		# Ein ausgeschnittenes Teilstück hat eventuell keinen Deckel mehr.
+		# Nur bei intaktem Indexsatz zwei zusätzliche Ecken für die Fase anlegen.
+		if idx.size() < i*2+12 or idx[i*2+6] != i+2 or idx[i*2+7] != i+5:
+			continue
+		var ix:=p.size()
+		for j in 2:
+			var oben:=p[i+2+j]
+			p.append(oben.move_toward(p[i+4+j],0.025))
+			p[i+2+j].y-=0.02
+		for k in range(i*2+6,i*2+12):
+			if idx[k] in [i+2,i+3]:
+				idx[k]=ix+idx[k]-i-2
+		idx.append_array(PackedInt32Array([i+2,ix+1,i+3,i+2,ix,ix+1]))
+		anzahl+=1
 	felder[Mesh.ARRAY_VERTEX] = p
 	felder[Mesh.ARRAY_INDEX] = idx
 	return anzahl
 
 
 static func aus_paket(id: String, original: Mesh) -> Mesh:
-	if not PLAN.data.has(id):
-		return original
 	var felder := original.surface_get_arrays(0)
 	if schneide(id,felder)==0:
 		return original

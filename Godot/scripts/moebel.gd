@@ -265,6 +265,7 @@ func _process(delta: float) -> void:
 				_lichtorte.erase(w)
 				continue
 			for p: Vector3 in _lichtorte[w]:
+				if dunkel.has(p): continue
 				var d := p.distance_squared_to(hier)
 				if d < LICHT_WEIT*LICHT_WEIT:
 					mast.append([d,p,0])
@@ -373,6 +374,7 @@ func _laternengruppe(wurzel: Node3D, netz: Mesh, lagen: Array[Transform3D]) -> v
 	# Laternen sind schmal; jenseits von 350 m sind sie keinen Pixel breit.
 	inst.visibility_range_end = 350.0
 	wurzel.add_child(inst)
+	for i in lagen.size(): _mast_merke(inst,i,lagen[i])
 
 
 # --- Marienbrunnen ---------------------------------------------------------------
@@ -477,6 +479,8 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 			if TREPPENRAND.has(schluessel):
 				stammfuss = Vector3(TREPPENRAND[schluessel])-Vector3.UP*0.08
 				t = 0.55 if t>0.62 else t
+		if preload("res://scripts/fahrbahnbaeume.gd").ORTE.has(Vector2i(floori(stammfuss.x*10),floori(stammfuss.z*10))):
+			continue
 		var groesse: float = b[3] * (0.85 + t * 0.3)
 		var basis := Basis(Vector3.UP, t * 37.0).scaled(Vector3.ONE * groesse)
 		var lage := Transform3D(basis, stammfuss)
@@ -731,6 +735,19 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 			continue
 		const Staffel := preload("res://scripts/baumstaffel.gd")
 		if name in Staffel.ARTEN:
+			if name!="Strauch":
+				var gruppe := StaticBody3D.new()
+				gruppe.name="Staemme"
+				gruppe.collision_layer=8
+				gruppe.collision_mask=0
+				var form := CylinderShape3D.new()
+				form.height=3.6
+				form.radius=0.16 if name=="Baum_Birke" else 0.235
+				for lage:Transform3D in liste:
+					var eig := gruppe.create_shape_owner(gruppe)
+					gruppe.shape_owner_set_transform(eig,Transform3D(Basis.IDENTITY,Staffel.stammort(lage.origin)+Vector3.UP*1.65))
+					gruppe.shape_owner_add_shape(eig,form)
+				wurzel.add_child(gruppe)
 			Staffel.stelle(wurzel,name,netz,liste,sicht)
 			n += liste.size()
 			continue
@@ -747,3 +764,91 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 		wurzel.add_child(inst)
 		n += liste.size()
 	return n
+
+
+var mastfelder := {}
+var umgefallen := {}
+var dunkel := {}
+
+func _mastfeld(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/24),floori(p.z/24))
+
+
+func _mast_merke(inst: MultiMeshInstance3D, i: int, t: Transform3D) -> void:
+	var id := Vector2i(roundi(t.origin.x*10),roundi(t.origin.z*10))
+	var kopf := t*Vector3(0,3.45,0) if inst.multimesh.mesh==_netz_historisch else t*Vector3(0,7.2,-1.45)
+	var daten := {"inst":inst,"i":i,"t":t,"id":id,"kopf":kopf}
+	if umgefallen.has(id):
+		_kippe(daten,umgefallen[id],false)
+		return
+	var feld := _mastfeld(t.origin)
+	if not mastfelder.has(feld): mastfelder[feld]={}
+	mastfelder[feld][id]=daten
+
+
+func _physics_process(_dt: float) -> void:
+	for a: Auto in get_tree().get_nodes_in_group("spielerauto"):
+		if a.linear_velocity.length_squared()<15.0: continue
+		var feld := _mastfeld(a.global_position)
+		for x in range(feld.x-1,feld.x+2):
+			for z in range(feld.y-1,feld.y+2):
+				var gruppe: Dictionary = mastfelder.get(Vector2i(x,z),{})
+				for id in gruppe:
+					var d: Dictionary = gruppe[id]
+					if not is_instance_valid(d.inst) or umgefallen.has(id): continue
+					var p := a.to_local(d.t.origin)
+					var v := a.linear_velocity.slide(Vector3.UP)
+					if absf(p.y)>1.4 or absf(p.x)>a.halbe_huelle.x+0.12 or absf(p.z)>a.halbe_huelle.z+0.15+v.length()*_dt: continue
+					if v.dot(d.t.origin-a.global_position)>0.0:
+						a.maststoss(d.t.origin)
+						_kippe(d,v.normalized(),true)
+
+
+func _kippe(d: Dictionary, richtung: Vector3, animiert: bool) -> void:
+	umgefallen[d.id]=richtung
+	dunkel[d.kopf]=true
+	_licht_uhr=0
+	var mm: MultiMesh = d.inst.multimesh
+	mm.set_instance_transform(d.i,Transform3D(Basis.from_scale(Vector3.ONE*0.00001),d.t.origin-Vector3.UP*2))
+	var mast := MeshInstance3D.new()
+	mast.mesh=mm.mesh
+	var matt := StandardMaterial3D.new()
+	matt.albedo_color=Color("#60656a")
+	matt.metallic=0.56
+	mast.material_override=matt
+	mast.transform=d.t
+	mast.visibility_range_end=110
+	d.inst.add_child(mast)
+	var achse := Vector3.UP.cross(richtung).normalized()
+	var ziel := Quaternion(achse,PI*0.5)*mast.quaternion
+	if not animiert:
+		mast.quaternion=ziel
+		mast.position.y+=0.09
+		return
+	var fall := mast.create_tween()
+	fall.tween_property(mast,"quaternion",ziel,0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall.parallel().tween_property(mast,"position:y",mast.position.y+0.09,0.65)
+	fall.tween_property(mast,"quaternion",Quaternion(achse,-0.085)*ziel,0.10)
+	fall.tween_property(mast,"quaternion",ziel,0.14)
+	var funken := CPUParticles3D.new()
+	funken.one_shot=true
+	funken.amount=23
+	funken.lifetime=0.43
+	funken.explosiveness=1.0
+	funken.direction=Vector3.UP
+	funken.spread=72
+	funken.initial_velocity_min=1.8
+	funken.initial_velocity_max=4.5
+	funken.gravity=Vector3.DOWN*10
+	var punkt := BoxMesh.new()
+	punkt.size=Vector3(0.026,0.05,0.026)
+	var glow := StandardMaterial3D.new()
+	glow.emission_enabled=true
+	glow.emission=Color("#ffac3a")
+	glow.emission_energy_multiplier=4.0
+	punkt.material=glow
+	funken.mesh=punkt
+	d.inst.add_child(funken)
+	funken.global_position=d.t.origin+Vector3.UP*0.38
+	funken.finished.connect(funken.queue_free)
+	funken.restart()

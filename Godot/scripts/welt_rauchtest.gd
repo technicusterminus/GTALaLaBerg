@@ -129,6 +129,7 @@ func _rauchtest_ablauf() -> void:
 	probe.queue_free()
 	ok = _pruefe("haus_102_eingang", innen.angebot(Vector3(-1598.45,22,-49.48)).contains("102")) and ok
 	ok = _pruefe("kirche_eingang", innen.angebot(innen.KIRCHE).contains("Himmelfahrt")) and ok
+	ok = _pruefe("gehweg_parkhoehe", verkehr.ausgerichtet > 0) and ok
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()

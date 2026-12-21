@@ -43,6 +43,7 @@ class Kollisionsfeld extends RefCounted:
 	var ecken := PackedVector3Array()
 
 const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
+const Profil := preload("res://scripts/strassenprofil.gd")
 const Bordkanten := preload("res://scripts/bordkanten.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
 const FRONTORDNER := "res://strecke/strassenmodelle"
@@ -108,6 +109,7 @@ func _ready() -> void:
 		_katharinenachse_belag = load(katharinenachse_pfad)
 	spawn = verz["spawn"]
 	for e in verz["sektoren"]:
+		Profil.vorbereiten(e)
 		_eintraege[Vector2i(int(e["index"][0]), int(e["index"][1]))] = e
 	for k: Vector2i in _eintraege:
 		# Besonders grosse Kollisionsnetze kosten beim Registrieren auch
@@ -395,6 +397,10 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			flaechen = _danziger_platz(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
+		# Beim Backen die Rohhöhe lassen, sonst würde die Laufzeitkorrektur
+		# beim nächsten Laden desselben Pakets doppelt angewandt.
+		if mit_bodenpaket and bodenpaket == null:
+			Profil.runde(e.id, flaechen)
 		if e.id in ["S_N1_P1","S_N2_N1","S_N2_N2"]:
 			_hanglicht(e,abschnitte)
 		if not pruefmaterial:
@@ -433,8 +439,9 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		var paket: Dictionary = _wandpakete[e.id]
 		if paket.quelle == bodenpaket.get_meta("quelle"):
 			waende = paket
+	var profile:Array=Profil.formen(e.id,bodenpaket) if bodenpaket!=null else []
 	_sperre.lock()
-	_fertig.append({"waende":waende,"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
+	_fertig.append({"profile":profile,"waende":waende,"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
 			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
 			"gauben": gauben, "giebel": giebel})
 	_sperre.unlock()
@@ -880,6 +887,8 @@ func _baue_sektor(d: Dictionary) -> void:
 				var netz := teil as MeshInstance3D
 				if netz.has_meta("abschnitt"):
 					var meta: Dictionary = e.abschnitte[netz.get_meta("abschnitt")]
+					if meta.a in ["Road","Gehweg","Sidewalk"] or meta.n=="Bordstein_0":
+						netz.mesh=Profil.netz(id,netz.mesh)
 					if meta.n=="Bordstein_0":
 						netz.mesh = Bordkanten.aus_paket(id,netz.mesh)
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
@@ -985,7 +994,7 @@ func _baue_sektor(d: Dictionary) -> void:
 		if not _aufbau.has(id):
 			return
 		var paket: Resource = d.bodenpaket
-		_veroeffentliche_sektor({"eintrag":e,"boden":paket.get_meta("boden"),"formen":paket.get_meta("formen")})
+		_veroeffentliche_sektor({"eintrag":e,"boden":paket.get_meta("boden"),"formen":d.profile})
 	else:
 		_ladejobs[id] = WorkerThreadPool.add_task(_bereite_boden.bind(e, k, d.flaechen, d.badwege, bodenabschnitte))
 
@@ -1026,6 +1035,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 		var meta: Dictionary = e["abschnitte"][i]
 		if indizes.is_empty() or a.has("im_block"):
 			continue  # Gebäudeflächen tragen weder Gras noch Fahrbahnpflanzen.
+		if im_spiel and (meta.a in ["Road","Gehweg","Sidewalk"] or meta.n=="Bordstein_0"):
+			Profil.runde(id,felder[Mesh.ARRAY_VERTEX])
 		if im_spiel and meta.n=="Bordstein_0":
 			Bordkanten.schneide(id,felder)
 		var netz := ArrayMesh.new()

@@ -350,6 +350,10 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 	var tuer := -breite * (0.22 if i % 3 else -0.21)
 	var fenster := -tuer * 0.84
 	if i<7:
+		if i == 0:
+			var mitte := a-n*REIHENTIEFE*0.5
+			var stirn := Transform3D(Basis(Vector3(n.x,0,n.y),Vector3.UP,Vector3(-r.x,0,-r.y)),Vector3(mitte.x,fuss,mitte.y))
+			_eckgiebel(stirn)
 		_terrasse(ort,breite,tuer,i,putz)
 		var vorne := m-n*REIHENTIEFE
 		fuss = _boden(vorne-n*0.94)
@@ -1270,7 +1274,7 @@ func _hangbewuchs(t: Transform3D) -> void:
 			Vector3(8.7,9.5,11.8),Vector3(11.3,6.1,9.8),Vector3(10.8,12.9,13.7),
 			Vector3(13.3,15.2,11.4),Vector3(4.3,11.3,7.6),Vector3(7.3,15.6,10.8),
 			Vector3(4.2,17.9,8.2),Vector3(-6.8,6.8,9.3),Vector3(-7.7,8.0,7.4),
-			Vector3(-8.7,12.8,12.2),Vector3(-5.8,13.4,10.8),Vector3(-6.9,17.7,8.6)]:
+			Vector3(-8.7,12.8,12.2),Vector3(-7.3,13.4,10.8),Vector3(-8.1,17.7,8.6)]:
 		var art := "Baum_Birke" if bestand.z>8.5 and bestand.x>0 else "Baum_Ahorn"
 		var netz := Moebel.modell(art)
 		var fuss := _gartenpunkt(t,bestand.x,bestand.y)
@@ -1290,7 +1294,7 @@ func _hangbewuchs(t: Transform3D) -> void:
 			Vector2(8.4,5.8),Vector2(9.7,7.4),Vector2(11.3,10.6),
 			Vector2(5.6,9.6),Vector2(3.3,12.6),Vector2(6.4,13.5),Vector2(3.2,16.3),
 			Vector2(4.7,18.6),Vector2(-5.4,5.8),Vector2(-6.1,9.3),Vector2(-5.7,12.8),
-			Vector2(-4.7,16.1),Vector2(-3.5,18.2)]:
+			Vector2(-4.7,16.1),Vector2(-4.3,17.4)]:
 		for j in 6:
 			var x := gruppe.x+rng.randf_range(-0.72,0.72)
 			var z := gruppe.y+rng.randf_range(-1.2,1.2)
@@ -1299,6 +1303,8 @@ func _hangbewuchs(t: Transform3D) -> void:
 				continue
 			var b := rng.randf_range(1.25,2.18)
 			var h := rng.randf_range(1.05,2.85)*smoothstep(-2.0,6.5,z)
+			if x<0.0 and z>14.0:
+				h = minf(h,1.05+0.12*absf(x))
 			_busche(p,b,h,rng.randi_range(0,500))
 		for j in 4:
 			var p := _gartenpunkt(t,gruppe.x-signf(gruppe.x)*rng.randf_range(0.6,1.25),gruppe.y+rng.randf_range(-1.1,1.1))
@@ -1353,6 +1359,24 @@ func _hangtreppe() -> void:
 		_teil(schrank,Vector3(0,1.07,-0.014),Vector3(0.68,0.28,0.39),"#b84644")
 		_teil(schrank,Vector3(0,0.53,-0.20),Vector3(0.58,0.77,0.024),"#c9c6b8")
 	_hangbewuchs(t)
+	# Die Naht zwischen den beiden schrägen Bodenflächen am oberen Austritt
+	# durch ein gemeinsames, leicht ansteigendes Podest überbrücken.
+	var podest := StaticBody3D.new()
+	podest.name = "Treppenaustritt"
+	add_child(podest)
+	for lauf: Vector4 in [Vector4(-58.10,26.75,-56.31,27.435),Vector4(-56.31,27.435,-54.1,27.44)]:
+		var delta := Vector2(lauf.z-lauf.x,lauf.w-lauf.y)
+		var ebene := Basis(Vector3.RIGHT,-delta.angle())
+		var mitte := Vector3(-1598.39,(lauf.y+lauf.w)*0.5,(lauf.x+lauf.z)*0.5)
+		var platte := CollisionShape3D.new()
+		var decke := BoxShape3D.new()
+		decke.size = Vector3(2.42,0.18,delta.length())
+		platte.shape = decke
+		platte.transform = Transform3D(ebene,mitte-ebene.y*0.09)
+		podest.add_child(platte)
+		_teil(platte.transform,Vector3(0,0.068,0),Vector3(2.42,0.05,delta.length()),"#969389")
+		for k in range(-2,3):
+			_teil(platte.transform,Vector3(0,0.094,k*delta.length()/5.0),Vector3(2.41,0.003,0.012),"#69665e")
 	var auftritt := (unten.distance_to(oben)-vorplatz-2.4)/31.0
 	var stand := Vector2(vorplatz,0) # Laufmeter, relative Höhe
 	var stufe := 0
@@ -1458,3 +1482,28 @@ func _teil(t: Transform3D, p: Vector3, groesse: Vector3, farbe: String) -> void:
 		var teile: Array[Transform3D] = []
 		_gruppen[farbe] = teile
 	_gruppen[farbe].append(t * Transform3D(Basis.from_scale(groesse), p))
+
+
+# Stirnseite am Treppenweg. Der Sockel bleibt unterhalb der Fensterbänke.
+func _eckgiebel(t: Transform3D) -> void:
+	var h := _boden(Vector2(t.origin.x,t.origin.z)+Vector2(t.basis.z.x,t.basis.z.z)*1.25)
+	if not is_finite(h):
+		return
+	t.origin.y = minf(h,t.origin.y+0.20)
+	_teil(t,Vector3(0,2.77,0.07),Vector3(REIHENTIEFE-0.09,5.94,0.16),"Putz2")
+	_teil(t,Vector3(0,0.14,0.16),Vector3(REIHENTIEFE-0.07,0.58,0.10),"#918a79")
+	_teil(t,Vector3(0,5.72,0.16),Vector3(REIHENTIEFE,0.14,0.16),"Putz0")
+	for x: float in [-3.85,-0.52,3.54]:
+		_fensterfasche(t,x,4.27,1.31,1.48,2)
+		_wohnfenster(t,x,4.27,1.31,1.48,Fenster.SPROSSEN)
+		for s: float in [-1,1]:
+			var u := x+s*1.12
+			_teil(t,Vector3(u,4.27,0.21),Vector3(0.63,1.62,0.085),"#39574e")
+			for k in 13:
+				_teil(t,Vector3(u,3.61+k*0.11,0.26),Vector3(0.51,0.073,0.035),"#59796b")
+		if x!= -0.52:
+			_teil(t,Vector3(x,3.34,0.39),Vector3(1.47,0.22,0.33),"#965338")
+			for j in 9:
+				var p := Vector3(x-0.6+j*0.15,3.49+0.04*sin(j*3.7),0.42)
+				_teil(t,p,Vector3(0.18,0.15,0.24),"#496432")
+				_teil(t,p+Vector3(0,0.073,0.11),Vector3(0.078,0.065,0.087),"#be4545" if j%3 else "#f7e0cc")

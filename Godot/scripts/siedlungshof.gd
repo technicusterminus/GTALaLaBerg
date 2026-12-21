@@ -101,7 +101,7 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 		if abstand < 1.8:
 			continue
 		if abstand < 6.5:
-			if w < 0.13:
+			if w < 0.13 and not Rect2(-1050,750,32,39).has_point(p):
 				waesche.append(Transform3D(dreh, boden))
 			elif w < 0.22 and abstand < 4.5:
 				# Häuschen an die Wand gerückt, Öffnung zum Hof.

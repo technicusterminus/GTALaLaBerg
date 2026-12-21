@@ -69,7 +69,8 @@ void fragment() {
 	float pixel = max(length(dx),length(dy))*1024.0;
 	float fern = smoothstep(3.0,22.0,pixel);
 	float luecke = laubbaum*smoothstep(-0.06,0.76,-lichtung+individueller_ton*0.14);
-	ALPHA = blatt.a;
+	// Kameranahe Zweige öffnen die Sicht auf die Spielfigur.
+	ALPHA = blatt.a * smoothstep(0.65, 2.85, length(VERTEX));
 	ALPHA_SCISSOR_THRESHOLD = nadeln ? mix(0.47,0.157,fern) :
 			mix(0.57+0.42*luecke,0.31+0.25*luecke,fern);
 
