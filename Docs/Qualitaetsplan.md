@@ -25,6 +25,19 @@ Knopf doppelt belegen.
 `krankenhausbesuche`; `waffe`: `schuesse`, `art`, `NAMEN`; `laeden.offen`; `welt`: `aktuelles_auto`,
 `aktuelles_sonder`, `zugtuer`, `hauptplatz_leben`, `drehbuch.kino`; `polizei.hole_sterne()`.
 
+**Schwimmen (Wunsch des Nutzers, 21.12.2026):** `scripts/schwimmstil.gd` ersetzt `schwimmzug.gd` mit
+Kraul (mit „rennen“) und Brust, weich überblendet, dazu Wassertreten. Gleiche Schnittstelle (`active`,
+`phase`, `bewegt`), neu `kraul` und `neigung`. Zum Einbinden in Codex' `spieler.gd`:
+
+```gdscript
+const Schwimmzug := preload("res://scripts/schwimmstil.gd")
+_zug.kraul=Input.is_action_pressed("rennen")                       # nach _zug.bewegt=bewegt
+_figur.rotation.x = lerpf(_figur.rotation.x,_zug.neigung, minf(6*delta,1.0))
+```
+
+Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x −232, z 88): Brust
+2,05 m/s, Kraul 3,25 m/s, Bildreihen von der Seite. `schwimmzug.gd` wird danach nicht mehr gebraucht.
+
 ## Überblick
 
 | Nr. | Paket | Status |
