@@ -236,6 +236,33 @@ func kopfdetails(an: bool) -> void:
 			for parameter in [&"kopf_x",&"kopf_y",&"kopf_z"]:
 				mi.set_instance_shader_parameter(parameter,Vector4.ZERO)
 
+var standgewicht := 0.0
+var _naechster_blick := 0.0
+var _blick_ende := 0.0
+var _gast: Node3D
+
+
+static func im_blickfeld(ziel: Vector3) -> bool:
+	return ziel.z < -0.3 and absf(ziel.x) < -ziel.z*1.38 and ziel.length_squared() <= 25.0
+
+
+func _begegnung(zeit: float, figur: Node3D) -> Vector3:
+	if zeit >= _naechster_blick:
+		_naechster_blick = zeit+0.42
+		var szene := figur.get_tree().current_scene
+		if szene != null and "spieler" in szene:
+			var gast: Node3D = szene.spieler
+			if is_instance_valid(gast) and gast.is_visible_in_tree() and im_blickfeld(figur.to_local(gast.global_position)):
+				_gast = gast
+				_blick_ende = zeit + 0.91 + 0.37*sin(phase+zeit)
+				_naechster_blick = _blick_ende + 4.3 + sin(phase)
+	if zeit < _blick_ende and is_instance_valid(_gast) and _gast.is_visible_in_tree():
+		var ort := figur.to_local(_gast.global_position)
+		if im_blickfeld(ort):
+			return ort
+	return Vector3.ZERO
+
+
 func aktualisiere(delta: float, zeit: float, figur: Node3D, clip: String, redet: bool) -> void:
 	var t := zeit*takt+phase
 	var gehen := clip in ["Walk","Walk_Formal"]
@@ -255,6 +282,16 @@ func aktualisiere(delta: float, zeit: float, figur: Node3D, clip: String, redet:
 		blick = neugier*fenster*sin(t*0.55+phase)
 		nick = 0.029*sin(t*1.71)+0.045*fenster
 		schief = 0.024*sin(t*1.39)
+		var gast := _begegnung(zeit,figur)
+		if gast != Vector3.ZERO:
+			blick = clampf(atan2(-gast.x,-gast.z),-0.53,0.53)
+			nick = clampf(atan2(augenniveau-float(_gast.get("augenhoehe"))-gast.y,gast.length()),-0.19,0.19)
+	else:
+		_blick_ende = 0.0
+	# Beim Stehen verlagert sich das Gewicht langsam von einem Bein zum anderen.
+	var stand := clip in ["Idle","Reden"]
+	var last := 0.038*clampf(2.4*sin(t*0.68),-1.0,1.0) if stand else 0.0
+	standgewicht = lerpf(standgewicht,last,1.0-exp(-(3.1 if stand else 8.0)*delta))
 	# Augen reagieren vor der Kopfdrehung. Kurze Fixationen mit Ruhephasen.
 	if augen!=null and figur.global_position.distance_squared_to(figur.get_viewport().get_camera_3d().global_position)<100.0:
 		var impuls := smoothstep(0.68,0.95,sin(t*3.6))
@@ -312,7 +349,7 @@ func _process_modification() -> void:
 			var ziel := _ruhe_drehung[i]
 			sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.65*ruhe))
 	var rumpf := sk.get_bone_global_pose(brust)
-	rumpf.basis = Basis(Vector3.RIGHT,schulter)*rumpf.basis
+	rumpf.basis = Basis(Vector3.FORWARD,standgewicht)*Basis(Vector3.RIGHT,schulter)*rumpf.basis
 	sk.set_bone_global_pose(brust,rumpf)
 	for i in schluesselbein:
 		var seitenpose := sk.get_bone_global_pose(i)

@@ -12,8 +12,8 @@ void fragment() {
 	vec3 n = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
 	if (dot(n,VIEW)<0.0) { n=-n; }
 	vec3 w = mat3(INV_VIEW_MATRIX)*n;
-	vec2 p = abs(w.y)>0.68 ? ort.xz : vec2(dot(ort.xz,vec2(w.z,-w.x)),ort.y);
-	float d = length(VERTEX);
+	vec2 p = abs(w.y)>0.68 ? ort.xz : vec2(abs(w.x)>abs(w.z) ? ort.z : ort.x,ort.y);
+
 	float stein = texture(kalk,p*1.73).r;
 	float kalksaum = texture(kalk,p*0.17).r;
 	vec3 c = vec3(0.264,0.245,0.207)*(0.65+0.28*stein+0.25*kalksaum);

@@ -219,3 +219,26 @@ Vorher zeigen die Fotos eine schwebende Häuserzeile in der Johann-Arnold-Straß
 - Susn nutzt eine eigene Kopie des Gesichts mit weicherer Kinnlinie und Wangenfarbe. Modellmaß etwa 1,62 m, Kamerahöhe 1,41 m. Auswahl und Wechsel der vier Profile per Tastatur und simuliertem Steuerkreuz geprüft.
 - Rauchtest mit 91 positiven Prüfungen einschließlich bordstein_kalk und susn_statur, exit=0, ok=true, null ERROR. Warnungen am Rettungshubschrauber bleiben. Die letzten 2 FPS im Rauchtest fielen mit dem mehrfachen Modellwechsel zusammen und sind keine Messung der Fahrt.
 - Erste Wechselmessung am Startpunkt mit jeweils zwölf Werten. Alt 54,83, neu 42,00, alt 50,75, neu 41,67 FPS. Nach der Änderung fehlten alle vorbereiteten Pakete. Boden und Wände für 30 Sektoren neu erzeugt. Die nachfolgende Vergleichsmessung überschnitt sich mit einem fremden Godot-Prozess und wurde verworfen. Die Leistungsabnahme ist offen.
+
+## Zweiter Schritt – Stand, Blick und Schrittwechsel
+
+Codex hat den Bewegungsschritt und die Korrektur der flimmernden Bordsteinfugen im getrennten Arbeitsbaum geprüft. Ausgangspunkt sind 0,25 Sekunden Überblendung für alle Aktionen und ein Sprung auf die feste Personenphase bei jedem Wechsel zum Gehen. Passanten ohne Gesprächspartner folgen nur einer Sinusbewegung.
+
+Vor dem Umbau festgelegte Abnahme
+1. Beim Anlaufen aus Idle soll der Gang in höchstens 0,18 s eingeblendet werden.
+2. Walk und Run behalten beim Wechsel die laufende Schrittphase mit maximal 0,02 Abweichung.
+3. Der auslaufende Schritt blendet in 0,18 bis 0,24 s in den Stand über.
+4. Eine Figur im Nahbereich verlagert im Stand das Gewicht mit maximal 0,045 rad Rumpfneigung.
+5. Die Gewichtsverlagerung klingt beim Losgehen in 0,6 s auf weniger als 5 Prozent ab.
+6. Ein kurzer Blick zum Spieler gilt nur bis 5 m im vorderen Sichtfeld.
+7. Kein dauerndes Anstarren. Blickdauer maximal 1,4 s, danach mindestens drei Sekunden Pause.
+8. Gespräche haben Vorrang. Sitzen, Treffer und Liegen lösen keinen Kontaktblick aus.
+9. Unveränderte Zahl an Passanten und vollständiger Rauchtest.
+
+### Prüfergebnis der Bewegung
+
+- 1 bis 3. Im Rauchtest wurden Übergangsdauern 0,16 und 0,22 s sowie die Schrittphase 0,37 beim Wechsel von Walk nach Run innerhalb der Toleranz bestätigt. Das ist keine Messung des genauen Fußkontakts.
+- 4 und 5. Der automatische Test über 60 Stand- und 36 Gehschritte bei 60 Hz erfüllt beide Grenzen. Im separaten Szenentest vor der 102 sank der Betrag der Rumpfneigung von 0,0363 rad im Stand auf 0,0062 beim Gehen und 0,0007 beim Rennen.
+- 6 bis 8. Blickwinkel und Entfernung im Rauchtest bestätigt. Beim Testnachbarn 0,650 Sekunden Kontakt, 5,276 Sekunden Pause, anschließend Blickziel null. Ein zugewiesener Gesprächspartner hat im Code Vorrang. Sitzen, Liegen und Treffer bleiben für eine gesonderte Szenenprüfung offen.
+- 9. 418 Passanten wie im ersten Lauf. Rauchtest exit=0, ok=true, 95 Prüfungen und kein ERROR. Windows-Test HALTUNG true, AUSWAHL OK true. Der erste Paketstart blieb nach drei Sektoren stehen, beide weiteren Starts kamen mit je 35 geladenen Sektoren ins Spiel. Ursache nicht abschließend geklärt.
+- Die Leistung ist nicht freigegeben. Nach dem Neubau war zunächst ein anderer Lauf aktiv, anschließend gab es in zwei getrennten Versuchen während der Messung einen weiteren Godot-Prozess. Diese Ergebnisse sind ungeeignet für eine Leistungszusage.

@@ -138,6 +138,24 @@ func _rauchtest_ablauf() -> void:
 	auswahl._input(start)
 	ok = _pruefe("figur_bestaetigt",not get_tree().paused and Konto._stand.get("startfigur")=="Susn") and ok
 	await get_tree().process_frame
+	var mensch := spieler._figur
+	mensch.spiele("Walk")
+	mensch._anim.seek(mensch._anim.current_animation_length*0.37,true)
+	mensch.spiele("Run")
+	var schritt := mensch._anim.current_animation_position/mensch._anim.current_animation_length
+	ok = _pruefe("schrittphase",absf(schritt-0.37)<0.02) and ok
+	mensch.spiele("Idle")
+	ok = _pruefe("gangwechsel",Figur.uebergang("Idle","Walk")<=0.18 and Figur.uebergang("Run","Idle")>=0.18 and Figur.uebergang("Run","Idle")<=0.24) and ok
+	var pose := Figur.Strassenhaltung.new()
+	ok = _pruefe("blickwinkel",Figur.Strassenhaltung.im_blickfeld(Vector3(1,0,-2)) and not Figur.Strassenhaltung.im_blickfeld(Vector3(0,0,1)) and not Figur.Strassenhaltung.im_blickfeld(Vector3(0,0,-5.1))) and ok
+	pose._naechster_blick = INF
+	for j in 60:
+		pose.aktualisiere(1.0/60.0,1.0+j/60.0,mensch,"Idle",false)
+	var last := absf(pose.standgewicht)
+	for j in 36:
+		pose.aktualisiere(1.0/60.0,2.0+j/60.0,mensch,"Walk",false)
+	ok = _pruefe("standgewicht",last>0.01 and last<0.045 and absf(pose.standgewicht)<0.05*last) and ok
+	pose.free()
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])

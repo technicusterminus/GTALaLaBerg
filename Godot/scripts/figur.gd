@@ -87,10 +87,29 @@ func spiele(clip: String, tempo := 1.0) -> void:
 		voll = String(CLIPS.get(clip, clip))
 	if not _anim.has_animation(voll):
 		return
+	var schritt := clip in ["Walk","Walk_Formal","Run","Sprint"]
+	var lief := _aktuell in ["Walk","Walk_Formal","Run","Sprint"]
+	var anteil := _schrittphase
+	if lief and _anim.is_playing() and _anim.current_animation_length > 0.0:
+		anteil = fposmod(_anim.current_animation_position/_anim.current_animation_length,1.0)
+		_schrittphase = anteil
+	var wechsel := uebergang(_aktuell,clip)
 	_aktuell = clip
-	_anim.play(voll, 0.25)
-	if haltung!=null and clip in ["Walk","Walk_Formal","Reden","Sitzen_Reden","Idle"]:
-		_anim.seek(_schrittphase*_anim.get_animation(voll).length)
+	_anim.play(voll,wechsel)
+	if schritt and (lief or haltung!=null):
+		_anim.seek(anteil*_anim.get_animation(voll).length)
+	elif haltung!=null and clip in ["Reden","Sitzen_Reden","Idle"]:
+		_anim.seek(fposmod(haltung.phase/TAU,1.0)*_anim.get_animation(voll).length)
+
+
+static func uebergang(von: String, nach: String) -> float:
+	var gang := ["Walk","Walk_Formal","Run","Sprint"]
+	if nach in gang and (von=="Idle" or von in gang):
+		return 0.16
+	if nach=="Idle" and von in gang:
+		return 0.22
+	return 0.25
+
 
 
 var _oberkoerper: Oberkoerper
