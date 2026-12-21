@@ -21,6 +21,7 @@ var aktiv:=false
 func bau(h) -> void:
 	name="Reiheneckhaus102"
 	transform=LAGE
+	Wetter.regenschutz(self,Vector3(0,1.43,0),Vector3(5.36,9.05,11.44))
 	haus=h
 	nah.name="Einrichtung"
 	add_child(nah)

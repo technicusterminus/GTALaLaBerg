@@ -218,6 +218,7 @@ func _rauchtest_ablauf() -> void:
 		pose.aktualisiere(1.0/60.0,2.0+j/60.0,mensch,"Walk",false)
 	ok = _pruefe("standgewicht",last>0.01 and last<0.045 and absf(pose.standgewicht)<0.05*last) and ok
 	pose.free()
+	ok = _pruefe_annahme() and ok
 	ok = (await _pruefe_haus()) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
@@ -819,4 +820,29 @@ func _pruefe_haus() -> bool:
 	spieler.velocity=Vector3.ZERO
 	spieler.gesperrt=halte
 	kamera.yaw=blick
+	return ok
+
+func _pruefe_annahme() -> bool:
+	var laden=innen.werkstatt
+	if not _pruefe("werkstatt_kundenraum",is_instance_valid(laden)):return false
+	var tresen:Vector3=laden.to_global(Vector3(4.4,0.2,-3.6))
+	var ok:=_pruefe("werkstatt_tresen",innen.angebot(tresen).contains("Reifenservice") and laden.innen(tresen) and laden.angebot(spieler.global_position)=="")
+	var schutz=laden.get_node_or_null("Regenschutz")
+	var daheim=innen.zuhause.get_node_or_null("Regenschutz") if is_instance_valid(innen.zuhause) else null
+	ok=_pruefe("regenschutz_raeume",schutz is GPUParticlesCollisionBox3D and daheim is GPUParticlesCollisionBox3D and (wetter._tropfen.layers & schutz.cull_mask & daheim.cull_mask)!=0 and wetter._tropfen.process_material.collision_mode==ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT) and ok
+	var wagen:=Auto.new()
+	add_child(wagen)
+	wagen.global_position=laden.to_global(Vector3(13.7,0.97,27))
+	wagen.loch[0]=true
+	wagen._luft(1.0)
+	ok=_pruefe("werkstatt_nur_hof",laden.repariere(wagen).contains("Hof") and wagen.loch[0] and wagen.reifen[0]<0.9) and ok
+	wagen.global_position=laden.to_global(Vector3(13.7,0.97,6))
+	wagen.linear_velocity=Vector3.RIGHT*2.0
+	ok=_pruefe("werkstatt_stillstand",laden.repariere(wagen).contains("stillstehen") and wagen.loch[0]) and ok
+	wagen.linear_velocity=Vector3.ZERO
+	wagen.motorzustand=57
+	wagen.leben=83
+	var service:String=laden.repariere(wagen)
+	ok=_pruefe("werkstatt_reifen",service.contains("gewechselt") and not wagen.loch.has(true) and is_equal_approx(wagen.reifen[0],1.0) and is_equal_approx(wagen._raeder[0].wheel_radius,wagen._radius) and wagen.motorzustand==57 and wagen.leben==83) and ok
+	wagen.queue_free()
 	return ok

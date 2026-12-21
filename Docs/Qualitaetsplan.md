@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Stadt nach Haus 102, Werkstatt | euromaster.gd, servicehalle.gd, stadt.gd, innenraeume.gd, Prüfung werkstatt, welt_rauchtest.gd, S_N3_N1 und Bodenverzeichnis, Dokumentation | 21.12.2026 |
+| Codex | Haus 102 und Werkstatt geprüft | Keine Dateien reserviert | 21.12.2026 |
 | Claude | 4 Fahren | `auto.gd`, `fahrtechnik.gd`, `kamera.gd`, `kamerafuehrung.gd`, neu `fahrgefuehl.gd`, `reifenspur.gd`, `pruefung/fahren.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
@@ -769,3 +769,21 @@ Abnahme vor Änderungen
 6. Nur der im Hof abgestellte, beschädigte Spielerwagen bekommt Reifenservice. Kein Eingriff an fernen Fahrzeugen oder fahrenden Autos.
 7. Reifenservice behebt die Löcher und stellt Druck und Form an den Rädern wieder her. Motor- und Karosserieschäden bleiben unverändert.
 8. Vorherbild, Nachherbild, Gehprüfung, Prüfungen zur Wirkung und zu den Grenzen des Service und Rauchtest mit erweitertem Umfang.
+
+Zusatz nach der Regenprobe am Tresen. Die bisher kamerazentrierten Tropfen fallen durch geschlossene Dächer. Prüfen, dass 9. weder in der Annahme noch im Wohnzimmer der 102 Regenstreifen zu sehen sind, 10. auf dem Hof weiter Regen fällt und 11. die Schutzvolumen sich mit dem jeweiligen Sektor entladen und keine Spielerkollision erzeugen.
+
+### Prüfstand Kundenraum und Wetter
+
+1. Im Vergleich annVorHof zu annNeu3Hof bleiben Eingangsseite, Markenschilder, Vordach und die vier Tore erhalten. Im ersten Durchgang ragte das Partnerschild über den Pfosten, der Bildausschnitt am Tresen schnitt das Regal und die Beratung stand oft hinter dem Monitor. Korrekturen am Schild, Blickwinkel und Aufenthaltsbereich. Drei verschiedene Felgen ergänzen die zuvor leere Wand an den Sitzplätzen.
+2. Vier Wanddreiecke am Vorsprung ersetzt, Fassadenbrett getrennt und Kollisionspaket für S_N3_N1 samt Wänden und Verzeichnis neu gebacken. Zwischen den Pfosten bleiben 1,246 m, die Tür fährt 1,34 m zur Seite. Aus 30 gebackenen Sektoren nur die betroffenen Dateien übernommen.
+3. Der Weg vom Hof bis zum Tresen und zurück in annNeu3 endet 1,17 cm vom Start entfernt. Größter Versatz 6,63 cm je Physikschritt, kein Sprung und kein Wechsel in einen eigenen Raum. Die Tür schließt und sperrt wieder.
+4. Schlussaufnahmen Annahme und Tresen, Hof und Innenraum bei Tag, Abend, Nacht und Regen. Die Figur begrüßt den Kunden, läuft hinter dem Tresen und wendet sich ihm zu. Thekenangebot im Spiel abgefragt.
+5. Die beiden Strahlen treffen den Tresen bei z = −4,370 m und die Rückwand bei −7,300 m. Die Kamera schaltet von 0,50 m auf 0,075 m Nahgrenze und wieder zurück.
+6. Druck auf allen vier Rädern nach Beschädigung 0,68. Bei falschem Standort und bei 2 m/s weiterhin 0,68. Der letzte benutzte Wagen wird beim Einsteigen hinterlegt. In der Probe wird er am Testkonto für die Interaktion am Tresen zugewiesen. Die vollständige Anfahrt samt Aussteigen ist nicht Teil dieser Probe.
+7. Die normale Tresenaktion im Stand stellt viermal 1,00, den ursprünglichen Radius, die Radform und den Seitenzug 0 wieder her. Bereits reparierter Wagen bleibt intakt. Motor 57 und Karosserie 83 in der Rauchprüfung unverändert.
+8. annNeu3 mit 15 bestandenen Prüfungen, Exitcode 0. Rauchtest mit Frist 250 s, 150 Prüfungen einschließlich sechs neuer Nachweise, Exitcode 0, ok=true, kein ERROR. Letzter Bildwert 25 FPS, keine Messfahrt. Weitere Godot-Prozesse waren weiterhin gleichzeitig aktiv. Die Leistungsabnahme bleibt offen.
+9 bis 11. Die zweite Runde zeigte Tropfen vor Regal und Tresen sowie im Wohnzimmer. In der dritten Runde trockene Innenräume, nasser Hof und Regen vor der Terrasse bei Stärke 1. Die Schutzflächen sind Teil der geladenen Gebäudeknoten und betreffen nur Partikel. Das Entladen beider Sektoren unter Regen ist noch nicht mit einer Reiseprobe belegt.
+
+Im Vergleich zu GTA V bleiben der eintönige Fliesenboden, einfache Sitzmöbel, fehlende Handgriffe, das kurze Verhaltensmuster der Beratung und der sofortige Reifenwechsel ohne Montageanimation sichtbar. Der Kundenraum ist frei gestaltet, die dahinterliegende Halle geschlossen. Kein Nachweis zu Tod oder Festnahme am Tresen. Die Dienstleistung ist spielbar, die umfassende Abnahme bleibt offen.
+
+Als Nächstes den Zugang der Platanenschule am gedeckten Gang in S_N3_N2 und den Wechsel über die benachbarte Sektorgrenze prüfen. Bisher erzeugt platanenschule.gd Dach, Gang und Freianlagen. Danach weitere Schulen, Kirchen und Klinikum, anschließend Begegnungen, Deckungswechsel sowie Materialien und Vegetation.

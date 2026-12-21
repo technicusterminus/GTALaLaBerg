@@ -510,6 +510,7 @@ func _zug_verlassen(ort: Vector3) -> void:
 
 
 func _steige_ein(wagen: Auto) -> void:
+	innen.letzter_wagen = wagen
 	aktuelles_auto = wagen
 	wagen.fahrer = spieler
 	radio.fahrt(true)

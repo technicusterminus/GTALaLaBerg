@@ -25,6 +25,7 @@ func stelle(sektor: Node3D) -> void:
 	sektor.add_child(_halle)
 	_schriftart.font_names = PackedStringArray(["Arial","Liberation Sans","sans-serif"])
 	_schriftart.font_weight = 700
+	_halle.add_child(preload("res://scripts/servicehalle.gd").new())
 	_fassade()
 	_annahme()
 	_schilder()
@@ -89,7 +90,10 @@ func _text(wort: String,x: float,y: float,z: float,breite: float,ton: String) ->
 
 
 func _fassade() -> void:
-	_platte(13.25,2.53,0.05,26.53,5.39,0.16,"#cecdc6")
+	# Einteiliges Fassadenbrett würde den Durchgang hinter der Tür schließen.
+	_platte(2.81,2.53,0.05,5.62,5.39,0.16,"#cecdc6")
+	_platte(17.39,2.53,0.05,18.22,5.39,0.16,"#cecdc6")
+	_platte(6.95,3.92,0.05,2.66,2.61,0.16,"#cecdc6")
 	# Das abgesetzte Volumen der Annahme hat bereits Kollision im LoD2.
 	_platte(6.97,3.92,1.395,2.74,2.92,0.143,"#d4d1ca")
 	for x: float in [5.61,8.33]:
@@ -152,24 +156,22 @@ func _tor(x: float,b: float,nr: int) -> void:
 
 func _annahme() -> void:
 	_glas(2.95,1.41,0.198,5.08,2.56)
-	_glas(6.98,1.43,1.482,2.55,2.52)
+	_glas(6.27,1.43,1.482,1.17,2.52)
 	for x: float in [0.26,5.55,8.33]:
 		_platte(x,2.24,0.33,0.354,4.59,0.47,WEISS)
 	for x: float in [0.49,1.87,3.29,4.74,5.46]:
 		_platte(x,1.45,0.257,0.091,2.76,0.12,WEISS)
 	for y: float in [0.13,0.92,2.39,2.70]:
 		_platte(2.93,y,0.274,5.11,0.083,0.111,WEISS)
-	for x: float in [5.68,7.13,8.23]:
+	for x: float in [5.68,6.88,8.23]:
 		_platte(x,1.453,1.542,0.104,2.72,0.14,WEISS)
 	for y: float in [0.156,2.39,2.78]:
 		_platte(6.94,y,1.555,2.66,0.086,0.145,WEISS)
-	_platte(6.39,0.93,1.54,1.41,0.086,0.115,WEISS)
-	_platte(7.27,1.21,1.68,0.035,0.532,0.081,STAHL)
-	_platte(7.67,0.098,1.93,1.65,0.178,0.916,"#a8a195")
-	_platte(7.64,0.195,1.90,1.22,0.019,0.53,STAHL)
-	_platte(6.39,1.31,1.593,1.20,0.47,0.043,WEISS)
-	_text("MICHELIN",6.39,1.39,1.63,1.04,BLAU)
-	_text("QUALITÄTSPARTNER",6.39,1.20,1.63,0.89,STAHL)
+	_platte(6.27,0.93,1.54,1.19,0.086,0.115,WEISS)
+	_platte(7.47,0.201,1.90,1.22,0.019,0.53,STAHL)
+	_platte(6.27,1.31,1.593,1.06,0.47,0.043,WEISS)
+	_text("MICHELIN",6.27,1.39,1.63,0.97,BLAU)
+	_text("QUALITÄTSPARTNER",6.27,1.20,1.63,0.85,STAHL)
 	# Gestuftes Holzvordach mit Blechabdeckung und Leisten.
 	for i in 2:
 		var x := 2.83 if i==0 else 7.04

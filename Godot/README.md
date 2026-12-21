@@ -422,3 +422,16 @@ aus dem Spielgelände. Raumaufteilung und Möblierung sind frei gestaltet.
 Nach einer Änderung des Schnitts muss das Bodenpaket neu gebacken werden.
 Der Prüflauf in `pruefung/hausweg.gd` nutzt das Testkonto und die üblichen
 Bewegungsaktionen. Mit `--nur-gehen` entfallen die festen Fotomotive.
+
+## Reifenservice in der Holzhauser Straße 12
+
+Den zuletzt gefahrenen Wagen im Hof von Euromaster abstellen und aussteigen.
+Die Glastür unter dem Vordach öffnet beim Herangehen. Am Tresen prüft E
+den Wagen und ersetzt defekte Reifen. Der Wagen muss auf dem Hof stehen,
+unbesetzt und noch reparierbar sein. Motor und Karosserie bleiben unverändert.
+
+Der Kundenraum gehört zum Sektor S_N3_N1. Die Anordnung innen ist ein
+Entwurf für das Spiel. Nach einem neuen Wandschnitt in `stadt.gd` die
+Bodenpakete samt Wänden und Verzeichnis neu erstellen. Die Gehprüfung
+`pruefung/werkstatt.gd` braucht das Testkonto und einen Schreibpfad mit
+`--bild=`. Die Werkstatttore führen weiterhin in einen getrennten Bereich.

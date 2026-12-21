@@ -221,15 +221,29 @@ func _stelle() -> void:
 	RenderingServer.global_shader_parameter_set("nacht", licht)
 
 
+# Eine eigene Ebene, damit Regenvolumen andere Partikeleffekte und
+# insbesondere die Spielerkollision unberührt lassen.
+const REGENEBENE:=1<<18
+
+static func regenschutz(gebaeude:Node3D,mitte:Vector3,ausmass:Vector3) -> void:
+	var dach:=GPUParticlesCollisionBox3D.new()
+	dach.name="Regenschutz"
+	dach.size=ausmass
+	dach.cull_mask=REGENEBENE
+	dach.position=mitte
+	gebaeude.add_child(dach)
+
 func _baue_regen() -> void:
 	_tropfen = GPUParticles3D.new()
 	_tropfen.name = "Regen"
+	_tropfen.layers |= REGENEBENE
 	_tropfen.amount = 9000
 	_tropfen.lifetime = 1.1
 	_tropfen.local_coords = false
 	_tropfen.emitting = false
 	_tropfen.visibility_aabb = AABB(Vector3(-40, -40, -40), Vector3(80, 80, 80))
 	var pm := ParticleProcessMaterial.new()
+	pm.collision_mode = ParticleProcessMaterial.COLLISION_HIDE_ON_CONTACT
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(22, 1, 22)
 	pm.direction = Vector3(0.08, -1, 0.03)

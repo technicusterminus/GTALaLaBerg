@@ -5,6 +5,8 @@ const TURM := Vector3(9.4,49,-154.8)
 var laden:Laeden
 const HAUS:=Vector2(-1598.45,-49.48)
 var zuhause
+var werkstatt
+var letzter_wagen:Auto
 var _nah:=false
 
 func sektor_bereit(id:String) -> void:
@@ -26,6 +28,9 @@ func _process(dt:float) -> void:
 		if aktiv:
 			var lokal:Vector3=zuhause.to_local(p)
 			nah=absf(lokal.x)<2.78 and absf(lokal.z)<6.57 and lokal.y> -3.4 and lokal.y<5.49
+	if is_instance_valid(werkstatt) and w.kamera.ziel==w.spieler and ort==0:
+		aktiv=true
+		nah=nah or werkstatt.innen(p)
 	if nah!=_nah:
 		_nah=nah
 		w.kamera._kamera.near=0.075 if nah else 0.5
@@ -45,6 +50,9 @@ func angebot(p:Vector3) -> String:
 		if is_instance_valid(zuhause):
 			var hinweis:String=zuhause.angebot(p)
 			if not hinweis.is_empty():return hinweis
+		if is_instance_valid(werkstatt):
+			var service:String=werkstatt.angebot(p)
+			if not service.is_empty():return service
 		if xz.distance_to(HAUS)<2.4:return "Zuhause · Bgm.-Dr.-Hartmann-Str. 102"
 		for j in [1,4,7]:
 			var tor:=Vector2(-1645.58,-36.98).lerp(Vector2(-1619.48,-43.73),(j+0.5)/9.0)
@@ -66,6 +74,9 @@ func wechsle(spieler:Spieler) -> void:
 	var p := spieler.global_position
 	var aktion:=angebot(p)
 	if not aktion.begins_with("E  "):return
+	if aktion.contains("Reifenservice"):
+		Schaden.rueckmeldung(get_tree(),werkstatt.repariere(letzter_wagen))
+		return
 	if aktion.contains("Schrank"):
 		zuhause.geheim=true
 		Schaden.rueckmeldung(get_tree(),"Eine Führungsschiene im Boden · der Schrank gleitet zur Seite")

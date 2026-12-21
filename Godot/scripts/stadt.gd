@@ -393,7 +393,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
 		if sektorindex == Vector2i(-3,-1):
-			flaechen = _werkstatthof(e,abschnitte,flaechen)
+			flaechen = _werkstatthof(e,abschnitte,_annahme(e,abschnitte,flaechen))
 		if sektorindex == Vector2i(-1,0):
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
@@ -612,6 +612,35 @@ static func _danziger_platz(e: Dictionary, teile: Array, flaechen: PackedVector3
 const HOF_ECKE := Vector2(-1476.55,-136.97)
 const HOF_WINKEL := 0.104
 
+static func _windfang(p:Vector3) -> bool:
+	var ort:=(Vector2(p.x,p.z)-HOF_ECKE).rotated(HOF_WINKEL)
+	return ort.x>5.56 and ort.x<8.34 and absf(ort.y-1.355)<0.035
+
+## Die vier Frontdreiecke des Windfangs durch die seitlichen Glasfelder mit
+## Durchgang ersetzen. Das Dach und beide seitlichen Rücksprünge bleiben.
+static func _annahme(e:Dictionary,teile:Array,boden:PackedVector3Array) -> PackedVector3Array:
+	for i in teile.size():
+		if e.abschnitte[i].a!="WandHalle":continue
+		var p:PackedVector3Array=teile[i].pos
+		var idx:PackedInt32Array=teile[i].idx
+		var neu:=PackedInt32Array()
+		var start:=0
+		for j in range(0,idx.size(),3):
+			if _windfang(p[idx[j]]) and _windfang(p[idx[j+1]]) and _windfang(p[idx[j+2]]):
+				neu.append_array(idx.slice(start,j))
+				start=j+3
+		neu.append_array(idx.slice(start))
+		teile[i].idx=neu
+	var frei:=PackedVector3Array()
+	var von:=0
+	for i in range(0,boden.size(),3):
+		if absf(boden[i].x+1469.5)>2:continue
+		if _windfang(boden[i]) and _windfang(boden[i+1]) and _windfang(boden[i+2]):
+			frei.append_array(boden.slice(von,i))
+			von=i+3
+	frei.append_array(boden.slice(von))
+	return frei
+
 static func _werkstatthof(e: Dictionary,teile: Array,boden: PackedVector3Array) -> PackedVector3Array:
 	var entfernt := {}
 	var asphalt := PackedVector3Array()
@@ -761,6 +790,8 @@ static func bodenquelle(e: Dictionary) -> String:
 	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
 	if preload("res://scripts/weganschluss.gd").daten.has(e.id):
 		zusatz += FileAccess.get_md5(preload("res://scripts/weganschluss.gd").PFAD)
+	if e.id == "S_N3_N1":
+		zusatz += "-annahme1"
 	if e.id == "S_N4_N1":
 		zusatz += Vorlagen._abdruck("res://scripts/hausschnitt.gd")
 	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
