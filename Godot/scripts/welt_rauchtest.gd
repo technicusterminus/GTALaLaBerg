@@ -113,6 +113,8 @@ func _rauchtest_ablauf() -> void:
 	var knoten := verkehr.bewegung_knoten()
 	ok = _pruefe("verkehr_knoten_bewegt=%.1f" % knoten, knoten > 1.0) and ok
 	await _bild_am_ort()
+	ok = _pruefe("lech_pegel", is_finite(spieler.wasser.pegel(Vector3(-232,0,88)))) and ok
+	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()

@@ -37,7 +37,7 @@ var _warte_ziel := Vector3.ZERO
 
 
 func kann_interagieren() -> bool:
-	return _aktiv and not gesperrt and not ist_ausgeschaltet() and _liegt_bis <= Time.get_ticks_msec() / 1000.0
+	return _aktiv and not schwimmt and not gesperrt and not ist_ausgeschaltet() and _liegt_bis <= Time.get_ticks_msec() / 1000.0
 
 
 func _ready() -> void:
@@ -82,6 +82,8 @@ func _ready() -> void:
 
 
 func aktiv(an: bool) -> void:
+	if schwimmt:
+		_schwimmende()
 	_aktiv = an
 	visible = an
 	collision_layer = 1 if an else 0
@@ -148,6 +150,8 @@ func ins_krankenhaus() -> void:
 ## Setzt die Figur auf den Boden unter (x, z). Steht dort noch keine
 ## Kollision (der Sektor laedt erst), bleibt sie in der Luft stehen und wartet.
 func setze_auf_boden(ziel: Vector3) -> void:
+	if schwimmt:
+		_schwimmende()
 	wird_versetzt.emit()
 	_lande_schonzeit = Time.get_ticks_msec() / 1000.0 + 1.5
 	velocity = Vector3.ZERO
@@ -172,7 +176,7 @@ func _boden_unter(ziel: Vector3) -> Dictionary:
 # --- Eingabe ----------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _aktiv:
+	if not _aktiv or schwimmt:
 		return
 	for art in 4:
 		if event.is_action_pressed("waffe%d" % (art + 1)):
@@ -216,6 +220,9 @@ func _physics_process(delta: float) -> void:
 	if kamera != null:
 		richtung = kamera.rechts() * eingabe.x - kamera.vorwaerts() * eingabe.y
 	var tempo := (RENNEN if Input.is_action_pressed("rennen") else GEHEN) * faktor
+	if _schwimmen(delta, richtung):
+		_zielt_bis = 0.0
+		return
 	velocity = _gang.beschleunige(velocity, richtung * tempo, delta, is_on_floor(), GEHEN * faktor)
 	var war_am_boden := is_on_floor()
 	if war_am_boden:
@@ -311,6 +318,8 @@ func _ziele_und_feuere() -> void:
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
+	if schwimmt:
+		return false
 	var brust := global_position + Vector3(0, 1.35, 0)
 	var dir := (ziel - brust).normalized()
 	var muendung := brust + dir * (0.45 + waffe.muendung_abstand())
@@ -413,3 +422,106 @@ func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
 				var eigen := stoff.duplicate() as BaseMaterial3D
 				eigen.albedo_color = ton
 				teil.set_surface_override_material(i,eigen)
+
+
+var wasser := preload("res://scripts/wasserstand.gd").new()
+const Schwimmzug := preload("res://scripts/schwimmstil.gd")
+var _zug: Schwimmzug
+var schwimmt := false
+var _welle := 0.0
+var _ufer := KLINIKUM
+
+var _ausstieg := Vector3.INF
+var _start_ufer := Vector3.ZERO
+var _kletterzeit := 0.0
+
+func _uferplatz(pegel: float, vor: Vector3) -> Vector3:
+	var raum := get_world_3d().direct_space_state
+	for abstand: float in [0.85,1.22,1.56]:
+		var ort := global_position+vor*abstand
+		ort.y = pegel
+		var q := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*2.35,ort-Vector3.UP*0.32,1,[get_rid()])
+		var hit := raum.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7: continue
+		var ziel: Vector3 = hit.position+Vector3.UP*0.09
+		var hoch := Vector3.UP*(ziel.y-global_position.y)
+		if test_move(global_transform,hoch): continue
+		if test_move(global_transform.translated(hoch),vor*abstand,null,0.001,true): continue
+		return ziel
+	return Vector3.INF
+
+func _schwimmen(delta: float, richtung: Vector3) -> bool:
+	if _ausstieg.is_finite():
+		_kletterzeit = minf(1.0,_kletterzeit+delta*2.15)
+		global_position = _start_ufer.lerp(_ausstieg,smoothstep(0.52,1.0,_kletterzeit))
+		global_position.y = lerpf(_start_ufer.y,_ausstieg.y,smoothstep(0.0,0.6,_kletterzeit))
+		if _kletterzeit>=1.0:
+			_ausstieg=Vector3.INF
+			_schwimmende()
+		return true
+	var pegel := wasser.pegel(global_position)
+	if is_finite(pegel) and global_position.y<pegel-0.44 and richtung.length_squared()>0.01:
+		var vor := richtung.normalized()
+		var rand := not is_finite(wasser.pegel(global_position+vor*0.52))
+		if rand or is_on_wall():
+			_ausstieg = _uferplatz(pegel,vor)
+			if _ausstieg.is_finite():
+				_start_ufer=global_position
+				_kletterzeit=0.0
+				velocity=Vector3.ZERO
+				var platz := _ausstieg
+				_schwimmende()
+				_ausstieg=platz
+				schwimmt=true
+				waffe.hide()
+				if _figur!=null: _figur.spiele("Jump_Start",1.0)
+				return true
+			if rand: richtung=Vector3.ZERO
+	if is_on_floor() and not schwimmt and not is_finite(pegel):
+		_ufer = global_position
+	if global_position.y < -15.0:
+		global_position = _ufer+Vector3.UP*0.2
+		velocity = Vector3.ZERO
+		pegel = -INF
+	if not is_finite(pegel) or global_position.y > pegel-0.44 or (velocity.y>2.0 and not schwimmt):
+		if schwimmt:
+			_schwimmende()
+		return false
+	schwimmt = true
+	waffe.hide()
+	_welle += delta*(4.4 if richtung.length_squared()>0.05 else 2.2)
+	var z := pegel-0.91+sin(_welle)*0.043
+	velocity = richtung*(3.25 if Input.is_action_pressed("rennen") else 2.05)
+	velocity.y = clampf((z-global_position.y)*8,-2.5,4.0)
+	if Input.is_action_just_pressed("springen") and not gesperrt:
+		velocity.y = 6.4
+		_schwimmende()
+	move_and_slide()
+	if not schwimmt: return true
+	var bewegt := richtung.length_squared()>0.05
+	if bewegt:
+		_koerper.rotation.y = lerp_angle(_koerper.rotation.y,atan2(-richtung.x,-richtung.z),minf(delta*8.0,1.0))
+	if _figur!=null:
+		_figur.ziele_im_gehen(false)
+		if _zug == null:
+			_zug = Schwimmzug.new()
+			var skelette := _figur.find_children("*","Skeleton3D",true,false)
+			if not skelette.is_empty(): skelette[0].add_child(_zug)
+		_zug.active=true
+		_zug.phase=_welle
+		_zug.bewegt=bewegt
+		_zug.kraul=Input.is_action_pressed("rennen")
+		_figur.spiele("Idle",0.7)
+		_figur.rotation.x = lerpf(_figur.rotation.x,_zug.neigung, minf(6*delta,1.0))
+		_figur.rotation.z = sin(_welle)*0.11
+		_figur.position = Vector3.UP*0.89-_figur.basis.y*0.89
+	return true
+
+func _schwimmende() -> void:
+	_ausstieg=Vector3.INF
+	schwimmt = false
+	if _zug != null: _zug.active=false
+	waffe.show()
+	if _figur!=null:
+		_figur.rotation = Vector3.ZERO
+		_figur.position = Vector3.ZERO

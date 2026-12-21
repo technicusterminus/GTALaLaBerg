@@ -397,3 +397,40 @@ Schwellen für pruefung/schwimmen.gd, je 60 Physikschritte nach dem Eintauchen, 
 9. Waffe im Wasser verborgen, keine Schüsse bei Feuer.
 10. Nach Rückkehr an Land Schwimmzustand aus und Waffe sichtbar innerhalb von 1 s.
 11. Gangart bleibt an Land aktiv, nur ein Gamepad-Autoload.
+
+## Ergänzungen des Nutzers – nach Abschnitt 0, noch offen
+- Fahren. Fahrschule mit eigenen Übungen für Slalom, punktgenaues Bremsen, Rückwärtsparken, Wende, Ausweichen und kontrolliertes Abfangen. Zeit, Kegelkontakte und Abstand zum Ziel getrennt auswerten. Direkt wiederholen und Bestwerte behalten.
+- Geratshof bei Unterdießen. Die bisherige Windows-Fassung startet am Flugfeld mit einem Hubschrauber. Steuerbare Flächenflugzeuge bereitstellen und danach eine Flugschule für Startlauf, Höhenhaltung, Torflug, Steilkurven und Ziellandung mit Zeit und Fehlerpunkten. Eigene Kurse in der Landschaft des Fuchstals.
+- Fallschirm. Absprung aus dem Fluggerät, Freifall, Öffnung, Lenken, Abfangen und Aufsetzen. Ziellandung als eigene Übung. Landung im Lech muss ins Schwimmen übergehen.
+- Innenräume. Schulen, Häuser und Kirchen vom Gehweg aus ohne Knopfdruck, Teleport oder Ladebild betreten. Durchblick in beide Richtungen prüfen.
+- Menschen. Tagespläne und Begegnungen als gesicherten Entwurf auf den zusammengeführten Stand übertragen. Sitzende oder arbeitende Figuren am Ziel, keine langen Wartezeiten mitten auf dem Gehweg. Untertitel bei Laub prüfen.
+
+Vorherlauf 6d5f769, lechalt2.log. 10 von 11 Bedingungen fehlen, nur Gangart und einzelner Gamepad-Autoload vorhanden. S_N1_P0 enthält am Messpunkt ein Wasserdreieck, dessen Höhen zwischen −3,15 und −3,00 m liegen.
+
+### Übernahme Schwimmen – erneute Prüfung mit Waffenrad 0304ed7
+Verdeckter Lauf mit Testkonto und --spielbeginn=frei über Tools/teste_godot_verdeckt.py, --script res://pruefung/schwimmen.gd, lechneu3.log. Vorher fehlt der Anschluss im Spieler. Das Vorherbild zeigt nur die Messstelle. Ein Absprung ist darauf nicht zu sehen.
+
+| Kriterium | Vorher | Mit Anschluss |
+|---|---|---|
+| 1 Lech | fehlt | −3,101 m |
+| 2 Klinik | fehlt | trocken |
+| 3 Eintauchen | fehlt | nach 60 Schritten aktiv |
+| 4 Abstand | fehlt | 0,872 m |
+| 5 Wassertreten | fehlt | 0,00 m/s |
+| 6 Brust | fehlt | 2,016 m/s |
+| 7 Kraul | fehlt | 3,196 m/s |
+| 8 Stilwechsel | fehlt | Kraul aktiv und nach Loslassen wieder aus |
+| 9 Waffe | fehlt | verborgen, direkter Schuss abgelehnt, 0 Schüsse |
+| 10 Land nach Versetzen | fehlt | Boden und Waffe nach 60 Schritten |
+| 11 Gangart und Gamepad | vorhanden | beide erhalten, kein zweiter Pad-Autoload |
+| Zusatztest Landgang über Bewegung | ohne Schwimmen unmöglich | 2 von 2, Ostufer z 88 und Westufer z 120 |
+
+Sichtprüfung am Tag, Standbilder lechneu2ufer, lechneu2brust, lechneu2kraul, lechneu2ost, lechneu2west.
+- Wassertreten zeigt zu viel Oberkörper. Hintergrund weitgehend frei von Wellenbrechung.
+- Beim Brustschwimmen fehlt die verdrängte Bugwelle, beim Kraulen fehlt Gischt an den Händen.
+- Shader hat bewegte Wellen, kaum sichtbare Schaumspuren. Noch keine physikalische Drift. Für eine spätere Strömung die Eigengeschwindigkeit relativ zum Wasser separat messen.
+- Westufer mit harter Kante und Baum im Wasser. Am Ostufer stehen Füße stellenweise über der Böschung.
+- Einstieg am Ufer nutzt noch die Sprungbewegung. Handkontakt, flache Ausstiege und Kinderproportionen offen.
+Offen bleiben Abend, Nacht, Regen, Sektorwechsel im Wasser, Pause, Film, Tod, Festnahme und Rückkehr nach Laden. Das ist eine Funktionsübernahme, keine vollständige Abnahme.
+
+Rauchtest auf 0304ed7 mit Schwimmen, exit=0, ok=true, 97 Prüfungen, kein ERROR, Momentaufnahme 36 FPS. Leistung bleibt offen. Erste Serie 43,00/36,58 FPS, zweite Serie nach Waffenrad 38,42/43,17 FPS. Beide verworfen wegen Überlappungen mit später gestarteten Fremdprozessen. Keine Leistungszusage.
