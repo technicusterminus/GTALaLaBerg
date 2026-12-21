@@ -245,6 +245,11 @@ Waffenrad mit Codex' sieben Waffen: Die Bilder füllten nur 39–45 % ihrer Brei
 gerechnet) und ragten bei sieben Feldern in die Nachbarfelder. Jetzt füllt jedes Modell über 70 % seines Bildes,
 die Breite richtet sich nach dem Bogen des Feldes.
 
+### Bildrate Paket 3 Teil A
+
+Alt (ef4838d6, ohne Nahkampf und Deckung) gegen neu im Wechsel, Median der Messpunkte: neu 43,5 / alt 43 /
+neu 41 / alt 40,5 fps. Kein messbarer Verlust; Nahkampf und Deckung kosten nichts, solange sie nicht laufen.
+
 ### Offene Mängel Paket 3 Teil A
 
 - **Für Codex (`verkehr.gd`):** Die 1303 geparkten Autos haben keine Kollision. Man läuft durch sie hindurch, und
