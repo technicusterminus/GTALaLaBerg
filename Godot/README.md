@@ -383,3 +383,27 @@ Hocke, das Aufrichten und die Übernahme eines Autos. `pruefung/alltagstest.gd`
 prüft das Fernrohr mit Maus und Gamepad sowie Treffer, Festnahme und
 Hindernisse im Nahkampf. Beide starten mit `-- --spielbeginn=frei` und
 einem eigenen Bildpräfix.
+
+## Fahrschule bei Geratshof
+
+Mit einem fahrbereiten Pkw anhalten. Aktive Missionen, Fahndung und Aufträge
+außer der automatischen Lieferung zuerst beenden. F6 startet den Slalom,
+F7 das Zielbremsen. Dieselbe Taste wiederholt die Übung. G bringt Wagen und
+Fahrer zum Ausgangsort zurück. Für den direkten Einstieg ins Training gibt
+es den Spielparameter `--fahrschule`. Der Parcours steht nur während der
+Übung auf der Graspiste.
+
+* Im Slalom alle sechs Tore der Reihe nach durchfahren. Gelb markiert das
+  nächste Tor. Jeder umgeworfene Kegel kostet zwei Sekunden.
+* Beim Zielbremsen nach 60 m mit mindestens 40 km/h durch die Messstelle
+  fahren. 30 m weiter mit der Wagenmitte an der weißen Linie anhalten und
+  mindestens 0,6 Sekunden stehen bleiben. Höchstens 3,2 m davor oder dahinter
+  und 2 m seitlich sind erlaubt. Jeder Meter Abstand zählt eine Sekunde.
+* Die niedrigste Wertungszeit je Übung zählt. Der Testmodus greift weder
+  lesend noch schreibend auf die persönlichen Bestzeiten zu.
+
+Die Vollkarte setzt Ziele mit Maus und Gamepad auch am Rand. Im Waffenrad
+(Tab oder LB halten) steht der aktuelle Magazinstand der markierten Waffe.
+Die Tests dazu heißen `pruefung/kartenziele.gd`, `pruefung/radanzeige.gd`
+und `pruefung/fahrschule.gd`. Letzterer benötigt `--fahrschule` und das
+Testkonto des verdeckten Starters.

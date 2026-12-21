@@ -13,6 +13,8 @@ const STEHLEN_M := 8.0
 const SONDER_M := 9.0
 
 var sued := preload("res://scripts/fuchstal.gd").new()
+var fahrschule := preload("res://scripts/fahrschule.gd").new()
+var _direktkurs := "--fahrschule" in OS.get_cmdline_user_args() and "--geratshof" not in OS.get_cmdline_user_args()
 var innen := preload("res://scripts/innenraeume.gd").new()
 var stadt := Stadt.new()
 var spieler := Spieler.new()
@@ -71,6 +73,7 @@ func _ready() -> void:
 	add_child(innen)
 	sued.name = "Fuchstal"
 	add_child(sued)
+	add_child(fahrschule)
 	_eingaben()
 	_umgebung()
 	if DisplayServer.get_name() != "headless":
@@ -142,7 +145,7 @@ func _ready() -> void:
 	drehbuch.stadt = stadt
 	drehbuch.welt = self
 	_fotomodus = "--foto" in OS.get_cmdline_user_args()
-	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt
+	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
 	add_child(drehbuch)
 	spieler.kamera = kamera
 	spieler.wird_versetzt.connect(_vor_versetzung)
@@ -157,7 +160,7 @@ func _ready() -> void:
 	var start := Vector3(s["x"], s["y"], s["z"])
 	spieler.global_position = start + Vector3(0, 3, 0)
 	kamera.yaw = deg_to_rad(float(s["blick"]))
-	stadt.startaufbau = not sued.direkt and not _fotomodus and DisplayServer.get_name() != "headless"
+	stadt.startaufbau = not sued.direkt and not _direktkurs and not _fotomodus and DisplayServer.get_name() != "headless"
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
 		call("_rauchtest_ablauf")   # in welt_rauchtest.gd
@@ -269,7 +272,7 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	auto.rotation.y = kamera.yaw
 	_stelle_marken(start)
 	var args := OS.get_cmdline_user_args()
-	if not sued.direkt and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
+	if not sued.direkt and not _direktkurs and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
 		var wahl := preload("res://scripts/figurenwahl.gd").new()
 		add_child(wahl)
 		wahl.zeigen(spieler)
@@ -282,6 +285,9 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 func _stelle_marken(start: Vector3) -> void:
 	var mitte := (start + auto.global_position) * 0.5
 	auftraege.setze_start_ort(polizei.naechster_punkt(mitte))
+	# Im Direktkurs soll die Liefermarke am Spawn keinen Auftrag auslösen.
+	if _direktkurs:
+		auftraege._erst_hinaus = true
 	laeden.stelle(Laeden.Ladenart.LACKIEREREI, polizei.naechster_punkt(Vector3(-1500.0, 0, 120.0)))
 	laeden.stelle(Laeden.Ladenart.WAFFEN, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
 	# Die Schiessbude steht an der Strasse hinter dem Paintball-Laden, die Scheiben stehen
@@ -326,6 +332,9 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if fahrschule.eingabe(event):
+		get_viewport().set_input_as_handled()
+		return
 	if sued.eingabe(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -475,6 +484,8 @@ func _bahnsteig_ausgang() -> Vector3:
 
 
 func _vor_versetzung() -> void:
+	if fahrschule.aktiv:
+		fahrschule.abbrechen()
 	sued.rueckflug=0
 	sued.schirm.ende()
 	if innen.ort!=0:
@@ -590,6 +601,8 @@ func _process(delta: float) -> void:
 		hud.hinweis = "F  aussteigen"
 		if not Wagenmesh.ist_einspurig(aktuelles_auto.modell):
 			hud.hinweis += "   V  Ansicht   M  Navi"
+			if not fahrschule.aktiv and aktuelles_auto.tempo_ms < 0.4 and not drehbuch.laeuft() and polizei.sterne == 0:
+				hud.hinweis += "   F6/F7  Fahrschule"
 	elif bahn and spieler.kann_interagieren() and not bahn.einstieg(spieler.global_position).is_empty():
 		hud.hinweis = "F  einsteigen · RB 69 nach "+bahn.fahrtziel()
 	elif auto != null and (spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M or not verkehr.parkplatz(spieler.global_position,EINSTEIGEN_M).is_empty()):
@@ -605,11 +618,11 @@ func _process(delta: float) -> void:
 	hud.festnahme_anteil = polizei.festnahme_anteil()
 	hud.drehbuch_text = drehbuch.hud_text(kamera.vorwaerts())
 	hud.auftrag_text = _auftrag_text()
-	if aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv:
+	if fahrschule.aktiv or aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv:
 		hud.auftrag_text = ""
 		hud.drehbuch_text = ""
 		hud.hinweis = ""
-	hud.revier_text = "" if aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv else revier.hud_text()
+	hud.revier_text = "" if fahrschule.aktiv or aktuelles_sonder in sued.flugzeuge or sued.schirm.aktiv else revier.hud_text()
 	hud.laden_text = laeden.menue_text()
 	hud.bude_text = schiessbude.hud_text()
 	hud.leben = ceili(spieler.leben)

@@ -42,10 +42,13 @@ func _ready() -> void:
 func art_name() -> String:
 	return NAMEN[art]+"  "+("Lädt …" if ladeende>0 else "%d/%d"%[magazin[art],kapazitaet()])
 
-func kapazitaet() -> int:
-	if art==1 and Konto.hat_waffe(1): return 45
-	if art==2 and Konto.hat_waffe(2): return 9
-	return KAPAZITAET[art]
+## Auch das Rad liest die Ausbaustufe, ohne die Waffe zu wechseln.
+func kapazitaet(typ: int = -1) -> int:
+	if typ == -1:
+		typ = art
+	if typ == Art.MASCHINE and Konto.hat_waffe(typ): return 45
+	if typ == Art.SCHROTFLINTE and Konto.hat_waffe(typ): return 9
+	return KAPAZITAET[typ]
 
 func setze_art(neu: int) -> void:
 	if neu < 0 or neu >= NAMEN.size() or art == neu:

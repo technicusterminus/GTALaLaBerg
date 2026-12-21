@@ -165,16 +165,39 @@ func _waehle() -> void:
 
 # --- Zeichnen ---------------------------------------------------------------------------
 
+func munitionsstand(waffe: Waffe, typ: int) -> String:
+	if waffe == null or typ < 0 or typ >= waffe.magazin.size() or not Konto.hat_waffe(typ):
+		return ""
+	return "%d/%d" % [waffe.magazin[typ], waffe.kapazitaet(typ)]
+
+
+func _zeile(ort: Vector2, text: String, grad: float, platz: float, farbe: Color) -> void:
+	var schrift := ThemeDB.fallback_font
+	var pixel := maxi(1, roundi(grad))
+	var breit := schrift.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixel).x
+	if breit > platz:
+		pixel = maxi(1, floori(pixel * platz / breit))
+	var basis := (schrift.get_ascent(pixel) - schrift.get_descent(pixel)) * 0.5
+	_flaeche.draw_string(schrift, (ort + Vector2(-platz * 0.5, basis)).round(), text,
+			HORIZONTAL_ALIGNMENT_CENTER, platz, pixel, farbe)
+
+
 func _zeichne() -> void:
 	var groesse := _flaeche.size
 	var m := groesse / 2.0
-	var s := groesse.y / 1080.0
+	var s := minf(groesse.y / 1080.0, groesse.x / 680.0)
 	var aussen := 300.0 * s
 	var innen := 120.0 * s
 	var n := Waffe.NAMEN.size()
 	var w := _welt()
-	var aktuell: int = w.spieler.waffe.art if w != null else -1
+	if w == null:
+		return
+	var waffe: Waffe = w.spieler.waffe
+	var aktuell: int = waffe.art
 	_flaeche.draw_rect(Rect2(Vector2.ZERO, groesse), Color(0, 0, 0, 0.35))
+	# Die durchgehende Unterlage deckt auch das Fadenkreuz und die Spalten
+	# zwischen den Feldern ab. Nachrichten laufen darunter normal weiter.
+	_flaeche.draw_circle(m, aussen + 3.0 * s, Color("#0c141d"), true, -1.0, true)
 	for i in n:
 		var a0 := _winkel(i, n) - PI / n + 0.025
 		var a1 := _winkel(i, n) + PI / n - 0.025
@@ -185,10 +208,12 @@ func _zeichne() -> void:
 		for k in 25:
 			var a := lerpf(a1, a0, k / 24.0)
 			punkte.append(m + Vector2(cos(a), sin(a)) * innen)
-		var besitzt := Konto.hat_waffe(i)
-		var farbe := Color(0.08, 0.09, 0.10, 0.82)
+		var stand := munitionsstand(waffe, i)
+		var besitzt := not stand.is_empty()
+		var hell := i == gewaehlt and besitzt
+		var farbe := Color("#23303e") if besitzt else Color("#18212a")
 		if i == gewaehlt:
-			farbe = Color(0.92, 0.93, 0.95, 0.92) if besitzt else Color(0.45, 0.20, 0.18, 0.88)
+			farbe = Color("#e1f3fc") if besitzt else Color("#683837")
 		_flaeche.draw_colored_polygon(punkte, farbe)
 		var mitte := m + Vector2(cos(_winkel(i, n)), sin(_winkel(i, n))) * (aussen + innen) / 2.0
 		var bild: Texture2D = _bilder.get(i)
@@ -196,22 +221,31 @@ func _zeichne() -> void:
 			# So breit, wie das Feld auf halber Hoehe Bogen hat (bei sieben Waffen schmaler).
 			var breit := minf(220.0 * s, TAU * (aussen + innen) / 2.0 / n * 0.8)
 			var b := Vector2(breit, breit / 2.0)
-			var ton := Color(0.08, 0.08, 0.09) if i == gewaehlt and besitzt else Color(1, 1, 1, 0.95 if besitzt else 0.28)
-			_flaeche.draw_texture_rect(bild, Rect2(mitte - b / 2.0, b), false, ton)
+			var ton := Color("#11202b") if hell else Color(1, 1, 1, 0.95 if besitzt else 0.28)
+			var verschiebung := Vector2.UP * 13.0 * s if besitzt else Vector2.ZERO
+			_flaeche.draw_texture_rect(bild, Rect2(mitte + verschiebung - b / 2.0, b), false, ton)
+		if besitzt:
+			var tinte := Color("#11202b") if hell else Color("#d0dfec")
+			if waffe.magazin[i] == 0:
+				tinte = Color("#a52c1a") if hell else Color("#ff9673")
+			_zeile(mitte + Vector2.DOWN * 39.0 * s, stand, 23.0 * s, 90.0 * s, tinte)
 		if i == aktuell:
-			_flaeche.draw_circle(mitte + Vector2(0, 52) * s, 5.0 * s, Color(0.95, 0.75, 0.2))
-	# In der Mitte Name und Hinweis der markierten Waffe.
+			_flaeche.draw_arc(m, aussen - 5.0 * s, a0 + 0.13, a1 - 0.13, 30,
+					Color("#efac35"), 8.0 * s, true)
+	# Markierung und tatsächlich gehaltene Waffe sind beim Blättern verschieden.
 	if gewaehlt >= 0:
-		var schrift := ThemeDB.fallback_font
-		var name: String = Waffe.NAMEN[gewaehlt]
-		var gr := int(30 * s)
-		var breite := schrift.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, gr).x
-		_flaeche.draw_string(schrift, m + Vector2(-breite / 2.0, -4 * s), name, HORIZONTAL_ALIGNMENT_LEFT, -1, gr, Color.WHITE)
-		var zeile := "" if Konto.hat_waffe(gewaehlt) else "im Laden erhältlich"
-		if zeile != "":
-			var gk := int(20 * s)
-			var bk := schrift.get_string_size(zeile, HORIZONTAL_ALIGNMENT_LEFT, -1, gk).x
-			_flaeche.draw_string(schrift, m + Vector2(-bk / 2.0, 28 * s), zeile, HORIZONTAL_ALIGNMENT_LEFT, -1, gk, Color(0.95, 0.6, 0.5))
+		var stand := munitionsstand(waffe, gewaehlt)
+		var zeilenabstand := 22.0 if stand.is_empty() else 36.0
+		_zeile(m + Vector2.UP * zeilenabstand * s, Waffe.NAMEN[gewaehlt], 26.0 * s, 205.0 * s, Color.WHITE)
+		if stand.is_empty():
+			_zeile(m + Vector2.DOWN * 19.0 * s, "Im Laden erhältlich", 21.0 * s, 200.0 * s, Color("#ffb699"))
+		else:
+			var laedt := aktuell == gewaehlt and waffe.ladeende > 0.0
+			var leer: bool = waffe.magazin[gewaehlt] == 0
+			var status := "Wird nachgeladen" if laedt else ("Magazin leer" if leer else "Im Magazin")
+			var akzent := Color("#ff9673") if leer else Color("#9bdfff")
+			_zeile(m + Vector2.DOWN * 7.0 * s, stand, 40.0 * s, 198.0 * s, akzent)
+			_zeile(m + Vector2.DOWN * 49.0 * s, status, 20.0 * s, 190.0 * s, Color("#c7d7e6"))
 
 
 ## Jede Waffe einmal von der Seite in ein Bild rendern, in einer eigenen kleinen Welt.

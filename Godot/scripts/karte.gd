@@ -43,7 +43,16 @@ var _menue := PanelContainer.new()
 var _l_titel := Label.new()
 var _steuerung := PanelContainer.new()
 var _erster: Button                 ## "Weiter" bzw. der Knopf, der beim Oeffnen vorgewaehlt ist
-var _zeiger := Vector2.ZERO         ## Fadenkreuz des Gamepads auf der Vollkarte
+# Bildschirmgröße und Seitenverhältnis dürfen den anvisierten Ort nicht ändern.
+var _zeiger_anteil := Vector2(0.5, 0.5)
+var _zeiger: Vector2:
+	get:
+		var r := _kartenrahmen()
+		return r.position + _zeiger_anteil * r.size
+	set(wert):
+		var r := _kartenrahmen()
+		if r.has_area():
+			_zeiger_anteil = ((wert - r.position) / r.size).clamp(Vector2.ZERO, Vector2.ONE)
 var _zeile := preload("res://scripts/tastenzeile.gd").new()
 var _belegzeilen: Array = []
 var _nachladezeile: Control      ## nur, wenn die Waffen ein Magazin haben
@@ -228,7 +237,7 @@ func _baue_steuerung() -> void:
 	for spalte: Array in [["Zu Fuß", ["{bewegen} gehen", "{schauen} umsehen", "{rennen} rennen", "{springen} springen", "{zielen} zielen",
 			"{feuer} schießen", "{fuss_radio} nachladen", "{waffe} Waffe wechseln", "{waffe_zurueck} Waffe zurück", "{rueckblick} zurückblicken"]],
 			["Im Wagen", ["{gas} Gas", "{bremse} bremsen, rückwärts", "{lenken} lenken", "{handbremse} Handbremse", "{cockpit} Innenansicht",
-			"{wagen_radio} Radiosender"]],
+			"{wagen_radio} Radiosender", "F6   Slalom", "F7   Zielbremsen", "G   Fahrschule verlassen"]],
 			["Überall", ["{einsteigen} ein- und aussteigen", "{ansprechen} ansprechen, betreten", "{karte} Karte", "{menue} Menü"]]]:
 		var sp := VBoxContainer.new()
 		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -347,24 +356,31 @@ func _unhandled_input(event: InputEvent) -> void:
 		_gross.queue_redraw()
 
 
-## Die Lage der Kartenvorlage auf dem Schirm: linke obere Ecke und Massstab.
-func _kartenrahmen() -> Array:
+## Ein gemeinsamer Ausschnitt für Zeichnung, Maus und Gamepad.
+func _kartenrahmen() -> Rect2:
+	if _bild == null or _gross.size.x <= 0.0 or _gross.size.y <= 60.0:
+		return Rect2()
 	var b := _bild.get_size()
-	var faktor := minf(_gross.size.x / b.x, (_gross.size.y - 60.0) / b.y)
-	return [(_gross.size - b * faktor) / 2.0, faktor]
+	var groesse := b * minf(_gross.size.x / b.x, (_gross.size.y - 60.0) / b.y)
+	return Rect2((_gross.size - groesse) * 0.5, groesse)
 
 
 func _auf_vollkarte(ort: Vector3) -> Vector2:
 	var r := _kartenrahmen()
-	return r[0] + atlaspunkt(ort) * r[1]
+	return r.position + atlaspunkt(ort) * (r.size / _bild.get_size())
 
 
 func _setze_marke(punkt: Vector2) -> void:
 	var r := _kartenrahmen()
-	var pixel: Vector2 = (punkt - r[0]) / r[1]
-	if Rect2(Vector2.ZERO, _bild.get_size()).has_point(pixel):
-		var p: Vector2 = _ursprung + pixel * _m_je_px
-		markierung = Vector3(p.x, 0, p.y)
+	# Der Stick erreicht auch die rechte und untere Kante. Rect2.has_point
+	# schließt genau diese aus. Erst im Bild prüfen, dann zurückrechnen.
+	if not r.has_area() or not punkt.is_finite() or punkt != punkt.clamp(r.position, r.end):
+		return
+	var pixel := (punkt - r.position) / r.size * _bild.get_size()
+	# Das Ende der Vorlage liegt bereits außerhalb der letzten Pixelzelle.
+	pixel = pixel.min(_bild.get_size() - Vector2(0.5, 0.5))
+	var p := _ursprung + pixel * _m_je_px
+	markierung = Vector3(p.x, 0, p.y)
 
 
 func _process(delta: float) -> void:
@@ -377,8 +393,8 @@ func _process(delta: float) -> void:
 		_nachladezeile.visible = w != null and w.get("spieler") != null and w.spieler.waffe.has_method("nachladen")
 	if voll and _bild != null:
 		var s: Vector2 = Gamepad.stick(false)
-		var r := _kartenrahmen()
-		_zeiger = (_zeiger + s * s.length() * 620.0 * delta).clamp(r[0], r[0] + _bild.get_size() * r[1])
+		if not s.is_zero_approx():
+			_zeiger += s * s.length() * 620.0 * delta
 	if _bild != null and fokus != null:
 		if not _atlas_geprueft and fokus.global_position.z > _stadt.end.y - MINI_SICHT_M:
 			_lade_atlas()
@@ -450,13 +466,13 @@ func _zeichne_gross() -> void:
 		return
 	var flaeche := _gross.size
 	_gross.draw_rect(Rect2(Vector2.ZERO, flaeche), Color(0, 0, 0, 0.82))
-	var bildgroesse := _bild.get_size()
-	var faktor := minf(flaeche.x / bildgroesse.x, (flaeche.y - 60.0) / bildgroesse.y)
-	var oben_links := (flaeche - bildgroesse * faktor) / 2.0
-	_gross.draw_texture_rect(_bild, Rect2(oben_links, bildgroesse * faktor), false)
+	var rahmen := _kartenrahmen()
+	if not rahmen.has_area():
+		return
+	_gross.draw_texture_rect(_bild, rahmen, false)
 	if _atlas_aktiv:
 		for ort: String in ORTE:
-			var punkt := oben_links + atlaspunkt(ORTE[ort]) * faktor
+			var punkt := _auf_vollkarte(ORTE[ort])
 			var flug: bool = ORTE[ort] == FLUGPLATZ
 			var farbe := ZIEL if flug else Color.WHITE
 			var textort := punkt + Vector2(16, 5)
@@ -471,14 +487,15 @@ func _zeichne_gross() -> void:
 			_gross.draw_string_outline(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, RAND)
 			_gross.draw_string(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, farbe)
 	if fokus != null:
-		_pfeil(_gross, oben_links + atlaspunkt(fokus.global_position) * faktor, 12.0)
+		_pfeil(_gross, _auf_vollkarte(fokus.global_position), 12.0)
 	if markierung.is_finite():
-		_gross.draw_circle(oben_links+atlaspunkt(markierung)*faktor,9.0,SPIELER)
+		_gross.draw_circle(_auf_vollkarte(markierung),9.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
-		_gross.draw_circle(oben_links + atlaspunkt(auftraege.ziel_ort()) * faktor, 8.0, ZIEL)
+		_gross.draw_circle(_auf_vollkarte(auftraege.ziel_ort()), 8.0, ZIEL)
 	if Gamepad.aktiv:
+		var zeiger := _zeiger
 		for stufe: Array in [[Color(0, 0, 0, 0.8), 5.0], [Color.WHITE, 2.0]]:
-			_gross.draw_arc(_zeiger, 13.0, 0.0, TAU, 40, stufe[0], stufe[1], true)
+			_gross.draw_arc(zeiger, 13.0, 0.0, TAU, 40, stufe[0], stufe[1], true)
 			for i in 4:
 				var d := Vector2.RIGHT.rotated(i * PI / 2.0)
-				_gross.draw_line(_zeiger + d * 8.0, _zeiger + d * 22.0, stufe[0], stufe[1], true)
+				_gross.draw_line(zeiger + d * 8.0, zeiger + d * 22.0, stufe[0], stufe[1], true)

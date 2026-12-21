@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Folgearbeiten an Karte und Waffenrad | Godot/scripts/{karte,waffenrad,waffe}.gd, Godot/pruefung/{kartenziele,radanzeige}.gd, welt_rauchtest.gd, Dokumentation | 21.12.2026 |
+| Codex | Fahrschule, Karte und Waffenrad geprüft | Keine Dateien reserviert | 21.12.2026 |
 | Claude | 4 Fahren | `auto.gd`, `fahrtechnik.gd`, `kamera.gd`, `kamerafuehrung.gd`, neu `fahrgefuehl.gd`, `reifenspur.gd`, `pruefung/fahren.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
@@ -686,3 +686,38 @@ Abnahme vor Änderungen
 7. Keine fiktive Munition an gesperrten Waffen, keine störenden überlagerten Hinweise auf den Radsegmenten.
 8. Vorhandene Kampfprüfungen einschließlich Zeitlupe, Gamepad und Pause bleiben unverändert und bestehen.
 9. Verdeckter Rauchtest und Fotos nach dem Einbau. Keine Änderung der parallel bearbeiteten Fahrphysik.
+
+## Fahrschule und Innenräume
+
+Vor dem Einbau hat die Flugschule ein eigenes Punktesystem, der PKW nur die technische Fahrprüfung unter `pruefung/fahren.gd`. Eine spielbare Fahrschule fehlt. Der Maßstab sind wiederholbare Geschicklichkeitsaufgaben mit erkennbaren Fehlern und eigener Wertung. Die erste Runde umfasst Slalom und Zielbremsung.
+
+1. Im normalen PKW und über einen eigenen Startaufruf erreichbar. Kein dauerhafter Aufbau des Parcours in der Stadt.
+2. Echter Wagen mit der vorhandenen Fahrphysik und Lenkung. Keine Eingriffe in die parallele Fahrzeugtechnik.
+3. Der Slalom prüft mehrere Tore in Reihenfolge und Fahrtrichtung. Abkürzen gilt nicht als Erfolg.
+4. Eine Kegelberührung zählt einmal je Kegel und wird in der Wertung berücksichtigt.
+5. Die Bremsübung erfordert Anfahrt mit Tempo und einen tatsächlichen Stillstand in der Zielzone.
+6. Zeit, Abstand und Fehler werden für den Durchlauf getrennt erfasst.
+7. Wiederholen setzt die Übung zurück. Bestwerte gelangen nicht aus dem Testkonto ins Spielerprofil.
+8. Die Rückkehr beendet die Übung und gibt den Wagen sowie die normale Spielsteuerung frei.
+9. Verdeckter Fahrtest, Bilder und Rauchtest mit zusätzlichen Funktionsprüfungen.
+
+### Bauaufnahme für einen offenen Eingang der 102
+
+Das vorhandene Haus und Mariä Himmelfahrt versetzen den Spieler per E in separate Räume. Am Klinikum, bei Euromaster und in den Schulen fehlen belegte durchgehende Innenwege. Der Grundriss der 102 misst im Kollisionsnetz von S_N4_N1 rund 5,379 × 11,46 m. Mittelpunkt X/Z (−1605,127, −46,065), Drehung um Y +1,88843 rad. Lokales +Z zeigt Richtung REWE. Die Tür liegt bei (−1600,036, 27,425, −48,927). Zwei Kollisionswände in der Tür, Sockel, Putz und Türblatt sowie der geschlossene Treppenkern verhindern einen freien Durchgang. Dieses Aufmaß belegt noch keinen offenen Eingang.
+
+### Ergebnisse des Parallelauftrags am 21.12.2026
+
+**Karte und Waffenrad**
+
+- Zu 1–4 bestand der vorhandene Gamepad-Teil 2 alle 38 Prüfungen. Bei der vorher ungültigen Randmarkierung liegt das Ziel jetzt 0,12 Pixel neben dem Zeiger. Die 169 Prüfungen von `pruefung/kartenziele.gd` decken Ecken, Größenwechsel, Maus und Pad, Löschen sowie Ziele im Süden ab. Größte Abweichung 0,1381 Pixel bei 1280 × 720, 0,1757 bei 1600 × 900 und 0,3021 bei 900 × 1600. Eingaben simuliert. Ein physisches Gamepad wurde nicht geprüft.
+- Zu 5–8 bestand `pruefung/radanzeige.gd` 17 Proben einschließlich gesperrtem Platz, sieben Magazinständen, Kontrast, Wechsel und Nachladen. Beim Test der Maschinenpistole sprang die Anzeige von 44/45 über „Lädt …“ auf 45/45, beim Schließen ging der Zeitfaktor auf 1,0. Die erste isolierte Messung war durch den Missionsstart blockiert, deshalb deaktiviert ausschließlich der Prüftreiber das automatische Drehbuch. 41 weitere Proben in `pruefung/kampf.gd` ohne Fehler.
+
+**Fahrschule**
+
+- Zu 1–4 startet `pruefung/fahrschule.gd` mit dem Spielerwagen über `--fahrschule`. Der Prüftreiber musste Auto erst nach dem Kontostart auflösen. Das erste gerade Durchfahren zählt als verpasstes Tor und ein Kegel mit zwei Sekunden Zuschlag. Rückwärtsfahrt zählt nicht. F6 setzt die Werte zurück. Alle sechs Tore mit Gas und Lenkung in 18,80 s bei null Kegeltreffern.
+- Zu 5–7 folgt mit F7 die Messstelle bei 60 m mit 46,36 km/h. Zielbremsung in 10,27 s mit 6,49 cm Abweichung, Wertung 10,33 s. Getrennte Bestwerte im Speicher unter Testkonto. Der echte Spielstand blieb unberührt. Das Schreiben persönlicher Rekorde ist im Testkonto gesperrt.
+- Zu 8–9 bringt G den Wagen nach dem Einfedern auf 0,55 m an die Ausgangsposition zurück und gibt Steuerung und Sektorverwaltung frei. F7 aus dem freien Spiel startet erneut. Der erste Bildvergleich zeigte einen links abgeschnittenen Kurskasten. Nach der Korrektur testen drei Bilder zusätzlich die Zentrierung und die vollständig sichtbare Textfläche. Zweiter Fahrtlauf mit 18 bestandenen Prüfungen, Exitcode 0. Die Resultate beider Fahrten mit festem Zeitschritt (60 und 30) stimmen überein. Das sind keine Messwerte zur Bildrate.
+
+Die Übungsstrecke ist ein temporärer Spielparcours. Separate Pad-Tasten zur Kurswahl, Einparkprüfung, Ausweichübung, sichtbarer Fahrlehrer und eine komplette Prüfserie bei wechselndem Licht und Wetter sind offen. Die drei Spielszenen belegen weder eine vollständige Stadtprüfung noch den Abschluss von Paket 1, 3 oder 4. Die unabhängige Messreihe zur Leistung bleibt aus den oben beschriebenen Gründen offen.
+
+Zu 9 beider Abschnitte bestanden alle 132 Prüfungen im finalen verdeckten Rauchtest mit 250 Sekunden Frist. Exitcode 0, ok=true, kein ERROR, einschließlich `karte_atlasrand`, `rad_magazin`, `fahrschule_richtung` und `fahrschule_bremsen`. Die bereits bekannten Rotor-Warnungen bleiben. 48 FPS im letzten Bild. Aus den Endwerten 29 und 48 lässt sich kein Leistungsgewinn ableiten. Im lokalen Windows-Paket wurden 4.398 Einträge auf Lesbarkeit und alle Skripte und Prüfungen auf Übereinstimmung mit der Arbeitskopie geprüft.

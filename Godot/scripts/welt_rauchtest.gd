@@ -130,6 +130,8 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("fernrohr_frei",frei and hud.hinweis=="F  einsteigen") and ok
 	hud.hinweis=text_vorher
 	hud.zoom=vorheriger_zoom
+	var rad := get_node("/root/Waffenrad")
+	ok = _pruefe("rad_magazin",rad.munitionsstand(spieler.waffe,0)=="%d/12" % spieler.waffe.magazin[0]) and ok
 	ok = _pruefe("waffen_auswahl", Waffe.NAMEN.size()==7 and Waffe.KAPAZITAET.min()>0 and Waffe.KENNZAHLEN.size()==7) and ok
 	var probe := Waffe.new()
 	add_child(probe)
@@ -379,6 +381,11 @@ func _pruefe_karte() -> bool:
 	karte.schalte_vollkarte(true)
 	await get_tree().process_frame
 	var voll := karte.voll and get_tree().paused
+	var alte_marke:Vector3=karte.markierung
+	var rand:Vector2=karte._kartenrahmen().end
+	karte._setze_marke(rand)
+	ok = _pruefe("karte_atlasrand",karte.markierung.is_finite() and karte._auf_vollkarte(karte.markierung).distance_to(rand)<1.5) and ok
+	karte.markierung=alte_marke
 	karte.schalte_vollkarte(false)
 	await get_tree().process_frame
 	return _pruefe("vollkarte", voll and not get_tree().paused) and ok
@@ -765,6 +772,11 @@ func _pruefe_flug_und_ufer() -> bool:
 	var zurueck := sued.kurs.durchquert(b,a,Vector3.ZERO,Vector3.RIGHT,19)
 	var ok := _pruefe("tor_schnell_nur_vorwaerts", durch and not vorbei and not zurueck)
 	ok = _pruefe("flugschule_3_kurse",sued.kurs.WEGE.size()==4 and sued.kurs.WEGE[2].size()==8) and ok
+	var links:=Vector2(19,1)
+	var rechts:=Vector2(26,3)
+	var tor:=Vector2(22,2)
+	ok = _pruefe("fahrschule_richtung",fahrschule.durchfahrt(links,rechts,tor,1.0) and not fahrschule.durchfahrt(rechts,links,tor,1.0)) and ok
+	ok = _pruefe("fahrschule_bremsen",fahrschule.bremspunkt(Vector2(90,0),0.2) and not fahrschule.bremspunkt(Vector2(90,0),1.0) and not fahrschule.bremspunkt(Vector2(94,0),0.2)) and ok
 	var ort:=sued.piste(0,0)
 	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and sued.weite.kronen==49624 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	ok = _pruefe("feldkarten",sued.weite.schlaege.get_size()==Vector2(2000,3600) and sued.weite.bodenlicht.get_size()==Vector2(2000,3600)) and ok
