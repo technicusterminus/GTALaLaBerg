@@ -26,8 +26,12 @@ var _funk := RichTextLabel.new()
 var _funk_bis := 0.0
 
 var _weiter := false
+var _wahl_ab := 0
 var _wahl_nr := -1
 var _wahl_anzahl := 0
+var _wahl_stelle := 0       ## hervorgehobene Antwort (Pfeiltasten, Steuerkreuz)
+var _wahl_frage := ""
+var _wahl_optionen: Array = []
 var _aktiv := false
 var _ziel := Vector3.ZERO
 var _cam := {}
@@ -115,6 +119,12 @@ func laeuft() -> bool:
 	return _aktiv
 
 
+## Wartet gerade etwas auf "weiter" oder eine Antwort? Entscheidungen und Titelkarten stehen
+## auch zwischen den Szenen, dann laeuft kein Film.
+func nimmt_eingaben() -> bool:
+	return _aktiv or _wahl_anzahl > 0 or _karte_text.visible
+
+
 func _balken_hoehe(anteil: float) -> void:
 	var h := get_viewport().get_visible_rect().size.y * anteil
 	_oben.offset_bottom = h
@@ -126,6 +136,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var k := (event as InputEventKey).keycode
 		if _wahl_anzahl > 0 and k >= KEY_1 and k < KEY_1 + _wahl_anzahl:
 			_wahl_nr = k - KEY_1
+			get_viewport().set_input_as_handled()
+		elif _wahl_anzahl > 0 and (k == KEY_UP or k == KEY_DOWN):
+			_wahl_stelle = posmod(_wahl_stelle + (1 if k == KEY_DOWN else -1), _wahl_anzahl)
+			_schreibe_wahl()
+			get_viewport().set_input_as_handled()
+		elif _wahl_anzahl > 0 and (k == KEY_ENTER or k == KEY_KP_ENTER) and Time.get_ticks_msec() > _wahl_ab:
+			_wahl_nr = _wahl_stelle
 			get_viewport().set_input_as_handled()
 		elif k == KEY_ENTER or k == KEY_KP_ENTER or k == KEY_SPACE:
 			_weiter = true
@@ -379,10 +396,12 @@ func zeige_titel(text: String, unter: String, dauer: float) -> void:
 func frage(text: String, optionen: Array) -> int:
 	if test_schnell:
 		return clampi(test_wahl, 0, optionen.size() - 1)
-	var zeilen: Array[String] = [text, ""]
-	for i in optionen.size():
-		zeilen.append("%d   %s" % [i + 1, optionen[i]["text"]])
-	_wahl_text.text = "\n".join(zeilen)
+	_wahl_frage = text
+	_wahl_optionen = optionen
+	_wahl_stelle = 0
+	# Wer gerade noch Zeilen weggedrueckt hat, soll nicht aus Versehen antworten.
+	_wahl_ab = Time.get_ticks_msec() + 500
+	_schreibe_wahl()
 	_wahl_text.visible = true
 	_wahl_nr = -1
 	_wahl_anzahl = optionen.size()
@@ -391,6 +410,14 @@ func frage(text: String, optionen: Array) -> int:
 	_wahl_text.visible = false
 	_wahl_anzahl = 0
 	return _wahl_nr
+
+
+func _schreibe_wahl() -> void:
+	var zeilen: Array[String] = [_wahl_frage, ""]
+	for i in _wahl_optionen.size():
+		zeilen.append("%s%d   %s%s" % ["▶  " if i == _wahl_stelle else "", i + 1, _wahl_optionen[i]["text"],
+				"  ◀" if i == _wahl_stelle else ""])
+	_wahl_text.text = "\n".join(zeilen)
 
 
 ## Ein Funkspruch oben im Bild, blendet nach sechs Sekunden aus; kein Warten.

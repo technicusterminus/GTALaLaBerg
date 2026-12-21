@@ -13,6 +13,7 @@ config/features=PackedStringArray("4.5", "Forward Plus")
 [autoload]
 
 Konto="*res://scripts/konto.gd"
+Gamepad="*res://scripts/gamepad.gd"
 
 [display]
 

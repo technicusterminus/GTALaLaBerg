@@ -28,6 +28,12 @@ var _letzte_groesse := Vector2.ZERO
 var _gross := Control.new()
 var _menue := PanelContainer.new()
 var _l_titel := Label.new()
+var _steuerung := PanelContainer.new()
+var _erster: Button                 ## "Weiter" bzw. der Knopf, der beim Oeffnen vorgewaehlt ist
+var _zeiger := Vector2.ZERO         ## Fadenkreuz des Gamepads auf der Vollkarte
+var _zeile := preload("res://scripts/tastenzeile.gd").new()
+var _belegzeilen: Array = []
+var _nachladezeile: Control      ## nur, wenn die Waffen ein Magazin haben
 
 
 func _ready() -> void:
@@ -52,7 +58,14 @@ func _ready() -> void:
 	_gross.visible = false
 	_gross.draw.connect(_zeichne_gross)
 	add_child(_gross)
+	_zeile.mittig = false
+	_zeile.groesse = 22
+	_zeile.position = Vector2(24, 8)
+	_zeile.size = Vector2(1100, 40)
+	_zeile.text = "Navi   {setzen} Ziel setzen   {loeschen} löschen   {karte} schließen"
+	_gross.add_child(_zeile)
 	_baue_menue()
+	_baue_steuerung()
 
 
 func _lade_karte() -> void:
@@ -92,13 +105,131 @@ func _baue_menue() -> void:
 	_l_titel.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	kasten.add_child(_l_titel)
 	for eintrag: Array in [["Weiter", schliesse_menue], ["Karte", _zeige_karte],
-			["Speichern", _speichern], ["Beenden", _beenden]]:
+			["Steuerung", zeige_steuerung.bind(true)], ["Speichern", _speichern], ["Beenden", _beenden]]:
 		var b := Button.new()
 		b.text = eintrag[0]
 		b.custom_minimum_size = Vector2(0, 48)
 		b.pressed.connect(eintrag[1])
 		kasten.add_child(b)
+		if _erster == null:
+			_erster = b
 	add_child(_menue)
+
+
+## Die Steuerungsseite: Einstellungen fuers Gamepad und die Belegung, immer mit den Symbolen
+## des Geraets, das man gerade in der Hand hat.
+func _baue_steuerung() -> void:
+	_steuerung.visible = false
+	_steuerung.set_anchors_preset(Control.PRESET_CENTER)
+	_steuerung.offset_left = -480
+	_steuerung.offset_right = 480
+	_steuerung.offset_top = -320
+	_steuerung.offset_bottom = 320
+	var grund := StyleBoxFlat.new()
+	grund.bg_color = Color(0.075, 0.085, 0.11, 0.95)
+	grund.set_corner_radius_all(8)
+	_steuerung.add_theme_stylebox_override("panel", grund)
+	var rand := MarginContainer.new()
+	for seite: String in ["left", "right", "top", "bottom"]:
+		rand.add_theme_constant_override("margin_" + seite, 22)
+	_steuerung.add_child(rand)
+	var kasten := VBoxContainer.new()
+	kasten.add_theme_constant_override("separation", 9)
+	rand.add_child(kasten)
+	var titel := Label.new()
+	titel.text = "Steuerung"
+	titel.add_theme_font_size_override("font_size", 30)
+	kasten.add_child(titel)
+
+	var reihe := HBoxContainer.new()
+	reihe.add_theme_constant_override("separation", 16)
+	kasten.add_child(reihe)
+	var l := Label.new()
+	l.text = "Kameratempo (Gamepad)"
+	l.custom_minimum_size.x = 260
+	reihe.add_child(l)
+	var regler := HSlider.new()
+	regler.name = "Kameratempo"
+	regler.min_value = 1
+	regler.max_value = 10
+	regler.value = Gamepad.kamera_tempo
+	regler.tick_count = 10
+	regler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	regler.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	reihe.add_child(regler)
+	var zahl := Label.new()
+	zahl.text = str(int(regler.value))
+	zahl.custom_minimum_size.x = 30
+	reihe.add_child(zahl)
+	# Am Regler sieht man sonst kaum, dass er gerade gewaehlt ist.
+	regler.focus_entered.connect(func(): l.modulate = SPIELER)
+	regler.focus_exited.connect(func(): l.modulate = Color.WHITE)
+	regler.value_changed.connect(func(wert: float):
+		Gamepad.kamera_tempo = wert
+		zahl.text = str(int(wert)))
+	for eintrag: Array in [["Blick oben/unten umkehren", "umkehren"], ["Vibration", "vibration"], ["Zielhilfe", "zielhilfe"]]:
+		var c := CheckButton.new()
+		c.name = eintrag[1]
+		c.text = "%s:  %s" % [eintrag[0], "an" if Gamepad.get(eintrag[1]) else "aus"]
+		c.button_pressed = Gamepad.get(eintrag[1])
+		c.toggled.connect(func(an: bool):
+			Gamepad.set(eintrag[1], an)
+			c.text = "%s:  %s" % [eintrag[0], "an" if an else "aus"]
+			if eintrag[1] == "vibration" and an:
+				Gamepad.ruettle(0.5, 0.5, 0.25))
+		kasten.add_child(c)
+
+	var spalten := HBoxContainer.new()
+	spalten.add_theme_constant_override("separation", 20)
+	spalten.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	kasten.add_child(spalten)
+	for spalte: Array in [["Zu Fuß", ["{bewegen} gehen", "{schauen} umsehen", "{rennen} rennen", "{springen} springen", "{zielen} zielen",
+			"{feuer} schießen", "{fuss_radio} nachladen", "{waffe} Waffe wechseln", "{waffe_zurueck} Waffe zurück", "{rueckblick} zurückblicken"]],
+			["Im Wagen", ["{gas} Gas", "{bremse} bremsen, rückwärts", "{lenken} lenken", "{handbremse} Handbremse", "{cockpit} Innenansicht",
+			"{wagen_radio} Radiosender"]],
+			["Überall", ["{einsteigen} ein- und aussteigen", "{ansprechen} ansprechen, betreten", "{karte} Karte", "{menue} Menü"]]]:
+		var sp := VBoxContainer.new()
+		sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sp.add_theme_constant_override("separation", 2)
+		spalten.add_child(sp)
+		var kopf := Label.new()
+		kopf.text = spalte[0]
+		kopf.modulate = SPIELER
+		sp.add_child(kopf)
+		for zeile: String in spalte[1]:
+			var z := preload("res://scripts/tastenzeile.gd").new()
+			z.mittig = false
+			z.groesse = 17
+			z.text = zeile
+			sp.add_child(z)
+			if zeile.begins_with("{waffe_zurueck}") or zeile.begins_with("{rueckblick}"):
+				_belegzeilen.append(z)       # gibt es nur auf dem Gamepad
+			elif zeile.begins_with("{fuss_radio}"):
+				_nachladezeile = z
+	var zurueck := Button.new()
+	zurueck.text = "Zurück"
+	zurueck.custom_minimum_size = Vector2(0, 44)
+	zurueck.pressed.connect(zeige_steuerung.bind(false))
+	kasten.add_child(zurueck)
+	add_child(_steuerung)
+
+
+func zeige_steuerung(an: bool) -> void:
+	if not an and _steuerung.visible:
+		Gamepad.speichere()
+	_steuerung.visible = an
+	_menue.visible = menue_offen and not an
+	_waehle_vor()
+
+
+## Mit dem Gamepad braucht ein Menue immer einen vorgewaehlten Eintrag.
+func _waehle_vor() -> void:
+	if not Gamepad.aktiv or not menue_offen:
+		return
+	if _steuerung.visible:
+		(_steuerung.find_child("Kameratempo", true, false) as Control).grab_focus()
+	else:
+		_erster.grab_focus()
 
 
 func _speichern() -> void:
@@ -125,11 +256,15 @@ func oeffne_menue() -> void:
 	_menue.visible = true
 	get_tree().paused = true
 	Kamera.mausfang(false)
+	_waehle_vor()
 
 
 func schliesse_menue() -> void:
 	menue_offen = false
 	_menue.visible = false
+	if _steuerung.visible:
+		Gamepad.speichere()
+		_steuerung.visible = false
 	get_tree().paused = false
 	Kamera.mausfang(true)
 
@@ -138,6 +273,8 @@ func schalte_vollkarte(an: bool) -> void:
 	if an and _bild == null:
 		return
 	voll = an
+	if an and fokus != null:
+		_zeiger = _auf_vollkarte(fokus.global_position)
 	_gross.visible = an
 	_gross.queue_redraw()
 	get_tree().paused = an
@@ -146,7 +283,9 @@ func schalte_vollkarte(an: bool) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("menue"):
-		if menue_offen:
+		if _steuerung.visible:
+			zeige_steuerung(false)
+		elif menue_offen:
 			schliesse_menue()
 		elif voll:
 			schalte_vollkarte(false)
@@ -156,9 +295,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("karte") and not menue_offen:
 		schalte_vollkarte(not voll)
 		get_viewport().set_input_as_handled()
+	elif voll and event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_A:
+			_setze_marke(_zeiger)
+		elif event.button_index == JOY_BUTTON_X:
+			markierung = Vector3.INF
+		_gross.queue_redraw()
 
 
-func _process(_delta: float) -> void:
+## Die Lage der Kartenvorlage auf dem Schirm: linke obere Ecke und Massstab.
+func _kartenrahmen() -> Array:
+	var b := _bild.get_size()
+	var faktor := minf(_gross.size.x / b.x, (_gross.size.y - 60.0) / b.y)
+	return [(_gross.size - b * faktor) / 2.0, faktor]
+
+
+func _auf_vollkarte(ort: Vector3) -> Vector2:
+	var r := _kartenrahmen()
+	return r[0] + bild_punkt(ort) * r[1]
+
+
+func _setze_marke(punkt: Vector2) -> void:
+	var r := _kartenrahmen()
+	var pixel: Vector2 = (punkt - r[0]) / r[1]
+	if Rect2(Vector2.ZERO, _bild.get_size()).has_point(pixel):
+		var p: Vector2 = _ursprung + pixel * _m_je_px
+		markierung = Vector3(p.x, 0, p.y)
+
+
+func _process(delta: float) -> void:
+	if menue_offen and Gamepad.aktiv and get_viewport().gui_get_focus_owner() == null:
+		_waehle_vor()
+	if _steuerung.visible:
+		for z: Control in _belegzeilen:
+			z.visible = Gamepad.aktiv
+		var w := get_tree().current_scene
+		_nachladezeile.visible = w != null and w.get("spieler") != null and w.spieler.waffe.has_method("nachladen")
+	if voll and _bild != null:
+		var s: Vector2 = Gamepad.stick(false)
+		var r := _kartenrahmen()
+		_zeiger = (_zeiger + s * s.length() * 620.0 * delta).clamp(r[0], r[0] + _bild.get_size() * r[1])
 	if _bild != null and fokus != null:
 		_mini.queue_redraw()
 		if voll:
@@ -216,13 +392,10 @@ func _zeichne_mini() -> void:
 func _markiere(event: InputEvent) -> void:
 	if not voll or not event is InputEventMouseButton or not event.pressed:
 		return
-	var faktor := minf(_gross.size.x/_bild.get_width(),(_gross.size.y-60.0)/_bild.get_height())
-	var pixel: Vector2 = (event.position-_gross.size*0.5)/faktor+_bild.get_size()*0.5
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		markierung = Vector3.INF
-	elif event.button_index == MOUSE_BUTTON_LEFT and Rect2(Vector2.ZERO,_bild.get_size()).has_point(pixel):
-		var p: Vector2 = _ursprung+pixel*_m_je_px
-		markierung = Vector3(p.x,0,p.y)
+	elif event.button_index == MOUSE_BUTTON_LEFT:
+		_setze_marke(event.position)
 	_gross.queue_redraw()
 
 
@@ -241,5 +414,9 @@ func _zeichne_gross() -> void:
 		_gross.draw_circle(oben_links+bild_punkt(markierung)*faktor,9.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
 		_gross.draw_circle(oben_links + bild_punkt(auftraege.ziel_ort()) * faktor, 8.0, ZIEL)
-	_gross.draw_string(ThemeDB.fallback_font, Vector2(24, 36),
-			"Navi · Linksklick Ziel setzen · Rechtsklick löschen · M schließen", HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
+	if Gamepad.aktiv:
+		for stufe: Array in [[Color(0, 0, 0, 0.8), 5.0], [Color.WHITE, 2.0]]:
+			_gross.draw_arc(_zeiger, 13.0, 0.0, TAU, 40, stufe[0], stufe[1], true)
+			for i in 4:
+				var d := Vector2.RIGHT.rotated(i * PI / 2.0)
+				_gross.draw_line(_zeiger + d * 8.0, _zeiger + d * 22.0, stufe[0], stufe[1], true)
