@@ -76,6 +76,9 @@ func _lauf() -> void:
 	await _ueberschlag(a)
 	await _kamera(a)
 	await _sport()
+	# Echte Strassen vor dem Aufprall: gemessen wird ein heiler Wagen.
+	await _strasse(a)
+	await _hang(a)
 	await _aufprall(a)
 	print("FAHREN_ENDE fehler=%d" % fehler)
 	quit(0 if fehler == 0 else 1)
@@ -106,12 +109,26 @@ func _baue_flaeche() -> void:
 ## Wagen auf die Flaeche stellen, nach Norden ausgerichtet, ruhig.
 func _setze(a, ort := Vector3(0, HOEHE + 0.6, 1000)) -> void:
 	_los()
-	a.freeze = true
-	a.global_transform = Transform3D(Basis.IDENTITY, ort)
-	a.linear_velocity = Vector3.ZERO
-	a.angular_velocity = Vector3.ZERO
-	a.freeze = false
+	await _versetze(a, Transform3D(Basis.IDENTITY, ort))
 	await _takte(50)
+
+
+## Wagen sicher versetzen: der Physikserver uebernimmt eine Zuweisung im selben Bild nicht
+## immer (schlafender Koerper); darum ueber den Server setzen und nachpruefen.
+func _versetze(a, t: Transform3D) -> void:
+	for versuch in 3:
+		a.freeze = true
+		a.global_transform = t
+		PhysicsServer3D.body_set_state(a.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, t)
+		a.linear_velocity = Vector3.ZERO
+		a.angular_velocity = Vector3.ZERO
+		await physics_frame
+		a.freeze = false
+		a.sleeping = false
+		await physics_frame
+		if a.global_position.distance_to(t.origin) < 1.0:
+			return
+	print("FAHREN_WARNUNG Wagen liess sich nicht versetzen")
 
 
 func _steige_ein(a) -> void:
@@ -402,3 +419,146 @@ func _aufprall(a) -> void:
 	var vor_mauer: bool = a.global_position.z > 1000 - 60
 	_check("aufprall_delle", verbeult and a.leben < leben and vor_mauer, "Delle=%s, Leben %.0f -> %.0f, vor der Mauer=%s" % [verbeult, leben, a.leben, vor_mauer])
 	mauer.queue_free()
+
+
+# --- Echte Strassen ---------------------------------------------------------------------
+
+func _boden(x: float, z: float, ohne: Array[RID] = []) -> Vector3:
+	var raum: PhysicsDirectSpaceState3D = welt.get_world_3d().direct_space_state
+	var t := raum.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 200, z), Vector3(x, -50, z), 1, ohne))
+	return Vector3(x, -999, z) if t.is_empty() else t["position"]
+
+
+## Wagen auf die Strasse stellen, Nase zum Ziel; wartet, bis der Sektor Boden hat.
+func _setze_strasse(a, von: Vector2, nach: Vector2) -> bool:
+	_los()
+	var frist := Time.get_ticks_msec() + 30000
+	a.freeze = true
+	a.global_position = Vector3(von.x, 100, von.y)
+	var ohne: Array[RID] = [a.get_rid()]
+	var b := _boden(von.x, von.y, ohne)
+	while b.y < -900 and Time.get_ticks_msec() < frist:
+		await _sek(0.5)
+		b = _boden(von.x, von.y, ohne)
+	if b.y < -900:
+		return false
+	var r := nach - von
+	await _versetze(a, Transform3D(Basis(Vector3.UP, atan2(-r.x, -r.y)), b + Vector3(0, 0.8, 0)))
+	await _takte(60)
+	return true
+
+
+## Lange Gerade im Westen (663 m): Vollgas, Spur halten, Bodenkontakt, wieder anhalten.
+func _strasse(a) -> void:
+	var von := Vector2(-1439.1, 31.9)
+	var nach := Vector2(-1116.4, 611.0)
+	if not await _setze_strasse(a, von, nach):
+		_check("strasse_boden", false, "Sektor ohne Boden")
+		return
+	var linie := (nach - von).normalized()
+	# Fremdverkehr auf dieser Strecke ruhen lassen: gemessen wird der Belag, nicht der Bus davor.
+	var still := _verkehr_ruht(von, nach, true)
+	Input.action_press("vorwaerts", 1.0)
+	var spitze := 0.0
+	var quer := 0.0
+	var ohne := 0
+	var laengste := 0
+	var neig := 0.0
+	var t80 := INF
+	for i in 720:
+		await physics_frame
+		spitze = maxf(spitze, _vor(a))
+		if _vor(a) * 3.6 >= 80.0 and t80 == INF:
+			t80 = i * TAKT
+		var p := Vector2(a.global_position.x, a.global_position.z) - von
+		quer = maxf(quer, absf(p.cross(linie)))
+		var kontakt := 0
+		for r in a._raeder:
+			kontakt += 1 if r.is_in_contact() else 0
+		ohne = ohne + 1 if kontakt == 0 else 0
+		laengste = maxi(laengste, ohne)
+		neig = maxf(neig, maxf(absf(_roll(a)), absf(_nick(a))))
+		if p.dot(linie) > 560.0:
+			break
+	await _foto("strasse")
+	_los()
+	# Vollbremsung auf echtem Belag: Weg gegen die Physik (v²/2a mit 0,8 g) plus Reaktion des Wagens.
+	var v0 := _vor(a)
+	var ab: Vector3 = a.global_position
+	Input.action_press("rueckwaerts", 1.0)
+	var n := 0
+	while _vor(a) > 0.3 and n < 600:
+		await physics_frame
+		n += 1
+	_los()
+	var weg: float = a.global_position.distance_to(ab)
+	var soll := v0 * v0 / (2.0 * 7.85)
+	_verkehr_ruht(von, nach, false, still)
+	_check("strasse_tempo", t80 < 8.0, "0-80 km/h in %.1f s auf der echten Strasse, Spitze %.0f km/h" % [t80, spitze * 3.6])
+	_check("strasse_spur", quer < 3.5, "weicht ohne Lenken %.1f m von der Linie ab" % quer)
+	_check("strasse_kontakt", laengste * TAKT < 0.25 and neig < 12.0, "laengster Sprung %.2f s, groesste Neigung %.0f Grad" % [laengste * TAKT, neig])
+	_check("strasse_halt", v0 > 15.0 and weg < soll * 1.35 + 2.0, "aus %.0f km/h %.1f m Bremsweg (Physik %.1f m)" % [v0 * 3.6, weg, soll])
+
+
+## Steile Strasse (12 %): bergauf anfahren, am Hang ohne Gas stehen bleiben.
+func _hang(a) -> void:
+	# Steilste gerade Fahrspur aus daten/verkehr.json (rund 12 %).
+	var p1 := Vector2(-342.9, -444.7)
+	var p2 := Vector2(-368.5, -448.4)
+	var b1 := _boden(p1.x, p1.y)
+	if b1.y < -900:
+		a.global_position = Vector3(p1.x, 100, p1.y)
+		await _sek(3.0)
+		b1 = _boden(p1.x, p1.y)
+	var b2 := _boden(p2.x, p2.y)
+	var unten := p1 if b1.y < b2.y else p2
+	var oben := p2 if b1.y < b2.y else p1
+	if not await _setze_strasse(a, unten, oben):
+		_check("hang_boden", false, "Sektor ohne Boden")
+		return
+	var start: Vector3 = a.global_position
+	Input.action_press("vorwaerts", 1.0)
+	await _takte(150)
+	_los()
+	var hoch: float = a.global_position.y - start.y
+	# Bei 12 % zieht die Schwerkraft 1,2 m/s² ab; ein Kleinwagen schafft dann noch gut 2 m/s²,
+	# also rund 6 m Weg und 0,7 m Hoehe in 2,5 s. Wer zurueckrollt oder kaum vorankommt, faellt durch.
+	_check("hang_bergauf", hoch > 0.6, "in 2,5 s %.1f m hoeher (Gefaelle %.0f %%)" % [hoch, absf(b2.y - b1.y) / p1.distance_to(p2) * 100.0])
+	# Ohne Gas und ohne Bremse am Hang: der Wagen haelt (wie in GTA V), statt zurueckzurollen.
+	Input.action_press("rueckwaerts", 1.0)
+	var n := 0
+	while _vor(a) > 0.3 and n < 240:
+		await physics_frame
+		n += 1
+	_los()
+	await _takte(10)
+	var ort: Vector3 = a.global_position
+	await _takte(180)
+	var rollt: float = a.global_position.distance_to(ort)
+	await _foto("hang")
+	_check("hang_steht", rollt < 0.3, "rollt in 3 s %.2f m" % rollt)
+
+
+## Verkehrsautos nahe der Linie ausblenden (an) oder zurueckholen (aus, mit der Liste von vorher).
+func _verkehr_ruht(von: Vector2, nach: Vector2, an: bool, liste: Array = []) -> Array:
+	if not an:
+		for e in liste:
+			var w = e[0]
+			if is_instance_valid(w):
+				w.process_mode = Node.PROCESS_MODE_INHERIT
+				w.collision_layer = e[1]
+				w.visible = true
+		return []
+	var raus := []
+	var l := (nach - von)
+	for w in welt.verkehr.autos:
+		if not is_instance_valid(w):
+			continue
+		var p := Vector2(w.global_position.x, w.global_position.z) - von
+		var t := clampf(p.dot(l) / l.length_squared(), 0.0, 1.0)
+		if p.distance_to(l * t) < 40.0:
+			raus.append([w, w.collision_layer])
+			w.process_mode = Node.PROCESS_MODE_DISABLED
+			w.collision_layer = 0
+			w.visible = false
+	return raus

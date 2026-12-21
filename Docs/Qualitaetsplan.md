@@ -292,6 +292,11 @@ Verkehr), Kleinwagen des Spielers, dazu ein Sportwagen. Vorher = 942a933c^ (orig
 | 4.17 | Kamera nach der Kurve hinter dem Wagen ≤ 1 s | 0,83 s | 0,85 s |
 | 4.18 | Im Rutschen schaut die Kamera eher in Fahrtrichtung als auf die Nase | 29° / 22° | 11° / 28° |
 | 4.19 | Aufprall 50 km/h an der Mauer: Delle, Schaden, kein Durchfahren | erfüllt (−18) | erfüllt (−36) |
+| 4.20 | Echte Straße (Westgerade, 663 m): 0–80 km/h < 8 s | – | 6,5 s, Spitze 126 km/h |
+| 4.21 | Echte Straße: ohne Lenken < 3,5 m Abweichung, kein Abheben | – | 0,4 m, 0 s in der Luft |
+| 4.22 | Echte Straße: Vollbremsung aus 126 km/h höchstens 1,35 × Physikweg | – | 72,6 m (Physik 77,8 m) |
+| 4.23 | Steile Straße (12 %): bergauf anfahren | – | 0,9 m Höhe in 2,5 s |
+| 4.24 | Steile Straße: ohne Gas bleibt der Wagen stehen | rollte 4,9 m in 3 s | 0,22 m |
 
 Ursachen und Umbau:
 - **Höchsttempo:** Die pauschale lineare Dämpfung des Wagens addierte sich zur Projektvorgabe und bremste bei
@@ -302,7 +307,12 @@ Ursachen und Umbau:
 - **Handbremse:** Sie bremst nur hinten und nimmt den Hinterrädern 55 % Seitenhalt.
 - **Spuren:** `reifenspur.gd` (Autoload), ein MultiMesh mit 1200 Streifen im Ring; die Spuren verblassen in 4 min.
 - **Quietschen:** Selbst erzeugter Ton aus `fahrtechnik.gd`, laut nach Schlupf und Querwinkel der Räder.
+- **Haltebremse:** Ohne Gas und unter 1,2 m/s hält der Wagen am Hang, wie mit der Berganfahrhilfe.
 - **Kamera:** `kamerafuehrung.gd` weitet im Wagen den Bildwinkel bis +12° und verlängert den Arm um bis zu 18 %.
+
+**Bildrate:** Noch offen. Am 21.12. liefen während der Messung bis zu 22 fremde Godot-Prozesse (Werte 10–43 fps
+auf beiden Seiten, ohne Richtung). Der neue Code rechnet je Takt nur für die wenigen Wagen der Klasse Auto
+(Spielerwagen und übernommene Parker). Die Messung wird nachgeholt, sobald der Rechner frei ist.
 
 **Für Codex (`karte.gd`, seit fe30d5ed):** Die Gamepad-Prüfung `karte_ziel` schlägt fehl. Nach A auf der
 Vollkarte ist `markierung` unendlich: `_setze_marke` rechnet den Zeiger vermutlich noch mit `bild_punkt` (Stadtkarte)

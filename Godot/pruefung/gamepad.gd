@@ -137,6 +137,15 @@ func _lauf() -> void:
 	await process_frame
 
 	_check("ladebild", ladetext.contains("A zum Loslegen"), ladetext)
+	# Der Spielstand kann im Wagen beginnen (zuletzt im Wagen gespeichert): erst aussteigen,
+	# dann warten, bis man zu Fuss spielen kann.
+	var s0 = welt.spieler
+	var frist2 := Time.get_ticks_msec() + 30000
+	while (not s0.kann_interagieren() or pad.lage != pad.Lage.FUSS) and Time.get_ticks_msec() < frist2:
+		if pad.lage == pad.Lage.WAGEN and welt.aktuelles_auto != null:
+			welt._aussteigen()
+			await _sek(1.0)
+		await process_frame
 	print("GAMEPAD_GELADEN nach %.0f s" % (Time.get_ticks_msec() / 1000.0))
 	if teil != 2:
 		await _zu_fuss()

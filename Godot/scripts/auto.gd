@@ -11,7 +11,7 @@ const MOTOR := 1500.0   ## je Antriebsrad; 0 auf 100 in rund 7 s (vorher 72 km/h
 const RUECKWAERTS := 900.0
 const BREMSE := 45.0
 const HOECHST_MS := 48.0
-const SCHWERPUNKT := 0.12      ## ueber der Radmitte (Radmitte rund 0,32 m ueber der Strasse)
+const SCHWERPUNKT := 0.18      ## ueber der Radmitte (Radmitte rund 0,32 m ueber der Strasse)
 const HAFTUNG := 1.5            ## rund 1 g quer wie ein Strassenreifen (vorher 3,2: 2 g, kippte mit echtem Schwerpunkt)
 const HANDBREMSE_HAFTUNG := 0.45   ## Anteil der Haftung hinten bei gezogener Handbremse
 ## Fahrwerk je Modell: Federhaerte, Druck- und Zugstufe, Federweg, Rollneigung. Sportler hart
@@ -260,6 +260,10 @@ func _physics_process(delta: float) -> void:
 	if tempo_ms > _antrieb[1]:
 		kraft = 0.0
 	var hand := Input.is_action_pressed("handbremse") and not gesperrt
+	# Haltebremse wie die Berganfahrhilfe im echten Wagen: ohne Gas und fast im Stand haelt der
+	# Wagen am Hang, statt rueckwaerts die Gasse hinunterzurollen.
+	if gas == 0.0 and absf(vorwaerts_ms) < 1.2 and _auf_boden():
+		bremse = maxf(bremse, BREMSE * 0.5)
 	if gesperrt:
 		bremse = BREMSE * 1.5
 	if ist_ausgeschaltet():
@@ -294,6 +298,13 @@ func _handbremse(an: bool) -> void:
 		var grund := HAFTUNG * (1.0 - 0.725 * (1.0 - float(reifen[i])))
 		rad.wheel_friction_slip = grund * (HANDBREMSE_HAFTUNG if an else 1.0)
 		rad.brake = BREMSE * 2.2 if an else brake
+
+
+func _auf_boden() -> bool:
+	for r in _raeder:
+		if r.is_in_contact():
+			return true
+	return false
 
 
 ## Rutschen: Spuren auf der Strasse und quietschende Reifen. Gemessen je Rad am Schlupf
@@ -502,6 +513,10 @@ func _kartenrand() -> void:
 			_sicher=global_transform
 			_standort=true
 		return
+	# Nur ein Sturz in der Naehe des letzten sicheren Orts; wer versetzt wurde (Auftrag, Laden),
+	# landet sonst am alten Ort, solange der neue Sektor noch keinen Boden hat.
+	if _standort and global_position.distance_to(_sicher.origin) > 60.0:
+		_standort = false
 	if _standort and global_position.y<_sicher.origin.y-1.6:
 		global_transform=_sicher.translated(Vector3.UP*0.15)
 		linear_velocity=Vector3.ZERO
