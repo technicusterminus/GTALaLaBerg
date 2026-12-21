@@ -58,11 +58,9 @@ static func _oeffne_bahnsteig(e: Dictionary,abschnitte: Array,flaechen: PackedVe
 	return boden
 
 static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array) -> PackedVector3Array:
-	if e.id == "S_N1_P0":
-		return _oeffne_bahnsteig(e,abschnitte,flaechen)
 	var patches: Dictionary=EINSCHNITT.data
 	if not patches.has(e.id):
-		return flaechen
+		return _oeffne_bahnsteig(e,abschnitte,flaechen) if e.id=="S_N1_P0" else flaechen
 	var patch: Dictionary=patches[e.id]
 	# Der Einschnitt adressiert Abschnitte ueber ihre Nummer. Passt die Flaechenart nicht,
 	# stammt er aus einer aelteren Umwandlung und wuerde fremde Objekte zerschneiden.
@@ -92,7 +90,7 @@ static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array
 			boden.append(flaechen[i+2])
 	for p: Array in patch.kollision.neu:
 		boden.append(Vector3(p[0],p[1],p[2]))
-	return boden
+	return _oeffne_bahnsteig(e,abschnitte,boden) if e.id=="S_N1_P0" else boden
 
 # Die Stützpunkte des Gleises laufen von Süd nach Nord mit abnehmendem Z.
 # So lässt sich ein Straßenmöbel bereits bei der Platzierung dem Gleis zuordnen.
@@ -117,7 +115,7 @@ static func im_lichtraum(ort: Vector3, radius: float) -> bool:
 
 func baue(sektor: Node3D,index: Vector2i) -> void:
 	var d: Dictionary=DATEN.data
-	if EINSCHNITT.data.has(String(sektor.name)):
+	if EINSCHNITT.data.get(String(sektor.name),{}).has("bett"):
 		_bahnbett(sektor,EINSCHNITT.data[String(sektor.name)].bett)
 	if index == Vector2i(-1,0):
 		_bahnhofbahnsteig(sektor,d.gleis)

@@ -10,9 +10,9 @@ metadata/quellen = {
 "res://scripts/inselbad.gd": "5caa7e022784df7e778d175b42ac707d",
 "res://scripts/karolinenbruecke.gd": "c2789a4b1df49cdf9711a4b1e7948531",
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
-"res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
-"res://scripts/stadt.gd": "ceed187497aa50d26187654a20969a2f",
-"res://strecke/einschnitt.json": "50953ec537c88e45234df85f7f1bfa81"
+"res://scripts/rueckweg.gd": "f29e79fd4e7dfbfc15fdd70ef36c7d0d",
+"res://scripts/stadt.gd": "2bfc9e58f1c018c3bb02d3a98497b7e4",
+"res://strecke/einschnitt.json": "a098e33149c6f784afe50efcbad2129b"
 }
 metadata/sektoren = {
 "S_N1_N1": true,

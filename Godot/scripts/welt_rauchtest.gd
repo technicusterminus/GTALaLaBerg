@@ -19,6 +19,12 @@ func _rauchtest_ablauf() -> void:
 	# Stehen Spieler und Auto auf dem Boden, ist niemand durchgefallen?
 	var p := spieler.global_position
 	var steht := absf(p.y - _boden_y) < 15.0 and auto.global_position.y > _boden_y - 15.0
+	var achse: Array = preload("res://strecke/gleisachse.json").data
+	var schotter := stadt._material("Rail",[0.25,0.25,0.25],false,Vector2i(-1,1))
+	var feld := schotter.get_shader_parameter("achse") as Texture2D
+	ok = _pruefe("gleisprofil",feld != null and feld.get_width()==achse.size() and achse.size()==955 and absf(achse[322][0]+398.8)<0.2) and ok
+	var hang: Dictionary = preload("res://scripts/rueckweg.gd").EINSCHNITT.data.S_N1_P1
+	ok = _pruefe("gleisboeschung",hang.mesh["14"].art=="Rail" and hang.mesh["0"].art=="Gehweg" and hang.kollision.neu.size()%3==0 and hang.kollision.weg.size()>=500) and ok
 	ok = _pruefe("steht", steht) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.

@@ -395,6 +395,8 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			flaechen = _danziger_platz(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
+		if e.id in ["S_N1_P1","S_N2_N1","S_N2_N2"]:
+			_hanglicht(e,abschnitte)
 		if not pruefmaterial:
 			Gebaeudegruppe.pruefe_giebel(e.abschnitte,abschnitte)
 			for i in abschnitte.size():
@@ -746,7 +748,42 @@ func _schneide_flaechen(e: Dictionary, k: Vector2i, abschnitte: Array) -> Dictio
 ## Bei neu konvertierten Daten greift der normale Aufbau im Ladethread.
 static func bodenquelle(e: Dictionary) -> String:
 	var basis := "res://daten/sektoren/%s" % e.id
-	return FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
+	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
+	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
+
+
+# An steilen Einschnitten die Neigung über Materialgrenzen hinweg glätten.
+# Ein dreifach gespeicherter Eckpunkt bekommt dieselbe Richtung wie sein Nachbar.
+static func _hanglicht(e: Dictionary, teile: Array) -> void:
+	var summen := {}
+	var boden := []
+	for i in teile.size():
+		if e.abschnitte[i].a != "Ground":
+			continue
+		var teil: Dictionary = teile[i]
+		boden.append(teil)
+		var pos: PackedVector3Array = teil.pos
+		var idx: PackedInt32Array = teil.idx
+		for j in range(0,idx.size(),3):
+			var a := pos[idx[j]]
+			var b := pos[idx[j+1]]
+			var c := pos[idx[j+2]]
+			var n := (b-a).cross(c-a)
+			if absf(n.y) < 0.00001:
+				continue
+			n = n.normalized()*signf(n.y)
+			for punkt: Vector3 in [a,b,c]:
+				var key := Vector3i((punkt*1000.0).round())
+				summen[key] = summen.get(key,Vector3.ZERO)+n
+	for teil: Dictionary in boden:
+		var licht := PackedVector2Array()
+		licht.resize(teil.pos.size())
+		for j in licht.size():
+			var punkt: Vector3 = teil.pos[j]
+			var key := Vector3i((punkt*1000.0).round())
+			var n: Vector3 = summen.get(key,Vector3.UP)
+			licht[j] = Vector2(n.x,n.z)/maxf(n.y,0.001)
+		teil.hanglicht = licht
 
 
 func _zu_vec2(bytes: PackedByteArray) -> PackedVector2Array:
@@ -976,6 +1013,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 				continue
 		var felder := []
 		felder.resize(Mesh.ARRAY_MAX)
+		if a.has("hanglicht"):
+			felder[Mesh.ARRAY_TEX_UV2] = a.hanglicht
 		felder[Mesh.ARRAY_VERTEX] = a["pos"]
 		var indizes: PackedInt32Array = a["idx"]
 		felder[Mesh.ARRAY_INDEX] = indizes
@@ -1158,7 +1197,25 @@ func _gebaeudestoff(k: Vector2i) -> ShaderMaterial:
 ## Fototexturen und Belagkarten fuer Klinikum, Hartmannstrasse, Katharinen- und
 ## Platanenschule, Breslauer Strasse). Bruecken- und Markierungsflaechen gibt es
 ## nur im Stadtrand-Shader.
+# Ein Achsprofil für alle Sektoren der südlichen Bahnstrecke. Die Strecke
+# in Metern hält die Schwellen auch an Kurven und Sektorgrenzen im Takt.
+func _schotter() -> ShaderMaterial:
+	if not _materialien.has("Gleisschotter"):
+		var achse: Array = preload("res://strecke/gleisachse.json").data
+		var bild := Image.create_empty(achse.size(),1,false,Image.FORMAT_RGBAF)
+		for i in achse.size():
+			var punkt: Array = achse[i]
+			bild.set_pixel(i,0,Color(punkt[0],punkt[1],punkt[2],1.0))
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shader/gleisschotter.gdshader")
+		m.set_shader_parameter("achse",ImageTexture.create_from_image(bild))
+		_materialien["Gleisschotter"] = m
+	return _materialien["Gleisschotter"]
+
+
 func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := false) -> ShaderMaterial:
+	if art == "Rail":
+		return _schotter()
 	# Echte Haeuser (LoD2) tragen ueberall den Innenstadt-Shader: Fenster, Ziegel, Sockel.
 	if echt:
 		if "--lod2rot" in OS.get_cmdline_user_args():   # Pruefbild: echte Haeuser rot
@@ -1241,7 +1298,7 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 			m.set_shader_parameter("stil", 2)
 			m.set_shader_parameter("rauheit", 0.1)
 			m.set_shader_parameter("glanz", 1.0)
-		"Road", "Rail":
+		"Road":
 			m.set_shader_parameter("stil", 6)
 			m.set_shader_parameter("rauheit", 0.85)
 		"Plaza", "Sidewalk", "Gehweg":
@@ -1328,6 +1385,7 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 		"Ground":
 			oben = true
 			stil = 1
+			m.set_shader_parameter("rasterwiese",farbe[0] == 0.5 and farbe[1] == 0.5 and farbe[2] in [0.25,0.5])
 			grundfarbe = Vector3(0.12, 0.17, 0.065) if farbe[1] > farbe[0] else (
 				Vector3(0.18, 0.17, 0.14) if farbe[0] == farbe[2] else Vector3(0.17, 0.19, 0.087))
 			textur = "Wiese"
@@ -1345,7 +1403,7 @@ func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
 				grundfarbe = Vector3(0.22, 0.075, 0.043)
 			else:
 				grundfarbe *= 0.37
-		"Road", "Rail":
+		"Road":
 			oben = true
 			textur = "Asphalt_Real"
 			grundfarbe = Vector3(0.098, 0.105, 0.113)

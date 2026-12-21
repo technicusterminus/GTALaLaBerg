@@ -40,6 +40,7 @@ float wert(vec2 p) {
 			mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+uniform bool rasterwiese = false;
 #include "res://shader/rasen.gdshaderinc"
 #include "res://shader/naesse.gdshaderinc"
 #include "res://shader/wohnraum.gdshaderinc"
@@ -558,6 +559,10 @@ void fragment() {
 		n = -n;
 	}
 	vec3 wn = mat3(INV_VIEW_MATRIX) * n;
+	if (stil == 1 && dot(UV2,UV2)>0.000001) {
+		wn = normalize(vec3(UV2.x,1.0,UV2.y));
+		n = mat3(VIEW_MATRIX)*wn;
+	}
 	// Am Stellplatz und an der Querstraße enden die senkrechten Seiten
 	// des Gehwegs im offenen Fahrbereich. Die Oberseiten bleiben erhalten.
 	if (garagenhof && wohnweg_belag == 1 && abs(wn.y)<0.12 && welt.y<27.6) {
@@ -582,7 +587,9 @@ void fragment() {
 		float ufer = (1.0 - smoothstep(12.0, 23.0, abs(welt.x - ufer_x)))
 				* smoothstep(121.0, 150.0, welt.z) * (1.0 - smoothstep(214.0, 245.0, welt.z));
 		c = mix(c, vec3(0.113, 0.158, 0.067), ufer * 0.91);
-		if (c.g > c.r * 1.05 && c.g > c.b) {
+		if (rasterwiese) {
+			c = boeschungsboden(welt.xz,length(blickposition));
+		} else if (c.g > c.r * 1.05 && c.g > c.b) {
 			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, length(blickposition));
 		} else {
 			c *= mix(0.72, 1.23, variation);

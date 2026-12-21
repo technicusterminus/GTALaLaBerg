@@ -73,3 +73,12 @@ float gruenanteil(vec2 p) {
 	if (any(lessThan(uv,vec2(0.0))) || any(greaterThan(uv,vec2(1.0)))) { return 0.0; }
 	return smoothstep(0.26,0.80,texture(stadtgruen,uv).r);
 }
+
+// Die Klassengrenze im Export folgt ganzen Dreiecken. Wiese und verdichtete
+// Randstreifen deshalb in beiden Geländearten aus derselben Weltposition bilden.
+vec3 boeschungsboden(vec2 p, float abstand) {
+	float gruen = gruenanteil(p);
+	vec3 gras = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruen),p,abstand);
+	float tritt = (1.0-smoothstep(0.02,0.72,gruen)) * (0.32+0.44*wert(p*0.68));
+	return mix(gras,vec3(0.146,0.123,0.079)*(0.81+0.36*wert(p*4.6)),tritt);
+}

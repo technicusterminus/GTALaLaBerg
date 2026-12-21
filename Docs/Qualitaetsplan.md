@@ -5,6 +5,8 @@ Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder B
 
 ## Wer arbeitet woran
 
+Codex prüft im eigenen Arbeitsbaum Gelände und Gleise in Stadt, Rückweg und den Bodenshadern. Die Figurenwahl entsteht getrennt im Windows-Paket.
+
 Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des anderen nicht anfassen.
 
 | Agent | Paket | Dateien | Stand |
@@ -136,3 +138,27 @@ Aus einer Durchsicht des Codes; genaue Kriterien folgen jeweils zu Beginn des Pa
 `--fpsmessung`, Median aus 12 Werten: 19.12.2026 47–50,5 Bilder/s. Ziel: stabile 60.
 20.12.2026 im Wechsel: neu 39, alt 25, neu 28, alt 22,5. Auch der alte Stand liegt heute weit unter dem
 Vortag; Ursache offen (Rechnerlast oder Commit 8931a3e).
+
+## Vorrangiger Bildfehler an den Böschungen
+
+Im Bild bei (-399,24,905) liegen graue Dreiecke aus Ground_222 in der Wiese. Der Abschnitt Rail wird wie eine Straße gezeichnet. Die RB 69 endet bei z=216,884. Das Vergleichsziel sind durchgehende Vegetation und lesbare Gleiskörper ohne sichtbare Dreiecksgrenzen wie bei GTA V.
+
+Abnahme vor Änderungen
+1. Alle 90 Sektoren auf graue Geländeabschnitte zählen und räumlich prüfen.
+2. Gleicher Kamerastand wie die Meldung, keine hellen Dreiecke rechts am Hang bei (402,316) und (411,251) auf 660 × 371.
+3. Kein durchgehendes graues Asphaltband an der südlichen Bahnstrecke.
+4. Beide Gelände-Shader behandeln die graue Rasterklasse und Wiese ohne harten Materialwechsel.
+5. Gepflasterte Plätze und Straßen behalten ihre Materialklasse.
+6. Keine Änderung der Kollision durch die Materialkorrektur.
+7. Keine offene Höhennaht ab 4 mm an den erkannten T-Stößen im Spielpaket.
+8. Tageslicht, Abend, Nacht und Regen am gleichen Standpunkt, jeweils nah und fern.
+9. Verdeckter Rauchtest erfolgreich ohne Fehler.
+10. Bildrate alt, neu, alt, neu ohne paralleles Spiel. Status bleibt bis zum Nachweis offen.
+
+### Prüfergebnis Gelände, erster Schritt
+
+- Alle 90 Sektoren geprüft. 40 enthalten Ground_222. Die beiden Shader bilden gemeinsame Übergänge mit Ground_221. Die Klassen Road und Plaza bleiben erhalten. Die Materialwahl greift nicht in die Kollision ein.
+- 2.269 Dreiecke an Höhennähten mit gleichzeitiger Zuordnung der Kollisionsflächen in 37 Sektoren nachbearbeitet. An der südlichen Trasse zusätzlich 540 Dreiecke von Gelände, Gleis und Wegen ersetzt. Die südliche Gleisachse stammt aus den Schnittpunkten der Rail-Flächen im Abstand von zwei Metern. 940 gemessene Querschnitte, 15 interpoliert. Die Höhe der Einschnittsohle und der Steg sind angenähert.
+- In der Windows-Spielkopie im Blick (-399, 24, 905) sind die beiden hellen Dreiecke verschwunden. Zweite Runde gegen den doppelten Gehweg und versunkene Schienen, dritte gegen facettierte Hangbeleuchtung. Tag, Abend, Nacht und Regen aus zwei Positionen aufgenommen. Der Steg, exponierte Ränder und die Höhenübergänge am Trassenende brauchen weitere Sichtkontrollen.
+- 318.276 Geländedreiecke nach dem Umbau. Bei der Suche nach T-Stößen mit Höhenabweichung ab 4 mm kein Treffer. 6.050 einzeln gezählte Randsegmente einschließlich Außengrenzen, Gewässer und Einschnitte noch nicht einzeln beurteilt. Im Fuchstal der Windows-Version kein Höhenunterschied an den 324 Kachelgrenzen.
+- Bodenpakete neu erzeugt. Rauchtest im getrennten Arbeitsbaum mit 82 Prüfzeilen und 36 FPS am Testende erfolgreich, einschließlich gleisprofil und gleisboeschung. Kein ERROR. Leistungsabnahme offen. Die erste Messung hatte fehlende Texturimporte, die nächste einen Ladefehler, die isolierte Wechselmessung wurde wegen Überschneidung mit einem anderen Godot-Prozess verworfen.

@@ -253,6 +253,10 @@ void fragment() {
 	// fuer Ableitungen zu grob (32 Bit), die Wandrichtung zitterte um Bruchteile eines Grads
 	// und das Fensterraster (ueber die absolute Lage) wurde zu Rauschen.
 	vec3 wn = normalize(cross(dFdx(relativ), dFdy(relativ)));
+	if (art == 1 && dot(UV2,UV2)>0.000001) {
+		wn = normalize(vec3(UV2.x,1.0,UV2.y));
+		n = mat3(VIEW_MATRIX)*wn;
+	}
 	// Die Laufrichtung der Wand rastet auf 0,5-Grad-Schritte ein: so ist sie fuer jeden
 	// Bildpunkt einer Wand exakt gleich.
 	float wand_winkel = atan(wn.x, -wn.z);
@@ -298,9 +302,11 @@ void fragment() {
 		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
 		if (c.g > c.r * 1.05 && c.g > c.b) {
 			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, abstand);
+		} else if (abs(grundton.r-0.5)<0.001 && abs(grundton.g-0.5)<0.001
+				&& (abs(grundton.b-0.5)<0.001 || abs(grundton.b-0.25)<0.001)) {
+			c = boeschungsboden(welt.xz,abstand);
 		} else if (c.g > c.b * 2.0 && abs(c.r - c.g) < 0.02) {
-			// Der Olivton (0,5/0,5/0,25) der Daten ist Wiese; unveraendert war er senfgelb.
-			c = rasen(vec3(0.105,0.158,0.058) * mix(0.90,1.12,gruenanteil(welt.xz)), welt.xz, abstand);
+			c = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruenanteil(welt.xz)),welt.xz,abstand);
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}
