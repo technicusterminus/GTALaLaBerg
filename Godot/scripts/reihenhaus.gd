@@ -1,13 +1,35 @@
-extends RefCounted
-
-# Ortskoordinaten, +Z Haustür, -Z Terrasse. Außenmaß 5,38 m x 11,46 m.
+extends Node3D
+## Reiheneckhaus 102. Eingang auf +Z, Terrasse auf −Z. Alle Geschosse
+## benutzen dasselbe Koordinatensystem und dieselbe Physikwelt.
+const LAGE := preload("res://scripts/hausschnitt.gd").LAGE
+const HOEHE := 2.88
+const ANTRITT := 3.58
+const AUFTRITT := 0.26
+const STUFEN := 16
+const AUSTRITT := ANTRITT-AUFTRITT*STUFEN
 var haus
 var farben:Dictionary={}
 var holz:=Shader.new()
+var mineral:=ShaderMaterial.new()
+var nah:=Node3D.new()
+var fluegel:Array[Node3D]=[]
+var sperren:Array[CollisionShape3D]=[]
+var geheim:=false
+var tiere:Array=[]
+var aktiv:=false
 
-
-func bau(h,etage:int) -> void:
+func bau(h) -> void:
+	name="Reiheneckhaus102"
+	transform=LAGE
 	haus=h
+	nah.name="Einrichtung"
+	add_child(nah)
+	var vorher:Node3D=h.raum
+	h.raum=self
+	mineral.shader=preload("res://shader/reihenhausputz.gdshader")
+	mineral.set_shader_parameter("anstrich",Color("f2e4c9"))
+	mineral.set_shader_parameter("koernigkeit",1.3)
+	mineral.set_shader_parameter("putz",preload("res://texturen/putz.jpg"))
 	holz.code="""shader_type spatial;
 	varying vec3 p;
 	void vertex(){p=VERTEX;}
@@ -22,60 +44,207 @@ func bau(h,etage:int) -> void:
 		ALBEDO=vec3(0.39,0.202,0.096)*(0.71+0.38*t+grain)*(0.69+0.31*seam);
 		ROUGHNESS=0.51+0.09*t;
 	}"""
-	var k:=etage in [8,9]
-	var z:= -3.88 if etage==9 else (1.84 if etage==8 else 0.0)
-	var d:=3.7 if etage==9 else (7.78 if etage==8 else 11.46)
-	var boden=box(0,-0.1,z,5.38,0.2,d,"40464b",true)
-	if not k:
-		var mat:=ShaderMaterial.new()
-		mat.shader=holz
-		boden.material_override=mat
-	box(0,2.77,z,5.38,0.24,d,"ede9dc",true)
-	for s in [-1,1]:
-		box(s*2.57,1.33,z,0.24,2.66,d,"b3b5ad" if k else ("627975" if s<0 else "ede4cf"),true)
-		box(0,1.33,z+s*(d/2-0.12),4.9,2.66,0.24,"b3b5ad" if k else "f4ecd8",true)
-		box(s*2.436,0.066,z,0.03,0.132,d,"544337")
-		box(0,0.066,z+s*(d/2-0.26),4.86,0.132,0.05,"544337")
-		var m:=OmniLight3D.new()
-		m.position=Vector3(-s*0.52,2.31,z+s*d*0.255)
-		m.light_color=Color("ffdbab" if not k else "e5efff")
-		m.light_energy=0.97
-		m.omni_range=5.1
-		m.shadow_enabled=true
-		haus.raum.add_child(m)
-		rund(Vector3(-s*0.52,2.62,m.position.z),Vector3(0.19,0.04,0.19),"fff7dd")
-	if etage in [6,10]:
-		fenster(-0.88,5.45,1.68,0.98)
-		fenster(-0.35,-5.45,3.55,0.14)
-		palme(Vector3(1.98,0,-4.97))
-	if etage!=9:
-		var kern:=box(1.85,1.32,1.65,1.14,2.64,2.65,"e2d9c6",true)
-		if etage==10:
-			tuer(1.8,3.02)
+	# Beide Fassaden bleiben sichtbar, auch wenn die Einrichtung in der Ferne ruht.
+	for seite in [1,-1]:
+		_fassade(seite)
+		h.raum=self
+	# Abschluss über dem Bad und dem Schlafzimmer, unter dem Bestandsdach.
+	box(0,5.63,0,5.35,0.22,11.38,"eee6d9",true)
+	h.raum=nah
+	for ebene in [-1,0,1]:
+		var stock:=Node3D.new()
+		stock.name=["Keller","Erdgeschoss","Obergeschoss"][ebene+1]
+		stock.position.y=ebene*HOEHE
+		nah.add_child(stock)
+		h.raum=stock
+		_geschoss(ebene)
+		if ebene<1:_treppe()
+		if ebene==0:
+			wohnen()
+			haus._zuhause(tiere)
+		elif ebene==1:
+			oben()
 		else:
-			kern.visible=false
-			box(1.85,1.32,0.36,1.14,2.64,0.08,"e2d9c6")
-			for i in 12:
-				box(1.85,0.1065*(i+1),3.16-i*0.239,1.15,0.213*(i+1),0.239,"92603e")
-				box(1.85,0.213*(i+1),3.16-i*0.239,1.16,0.023,0.262,"bb905d")
-			box(1.24,1.32,1.68,0.09,2.64,2.98,"f6edd8",true)
-			tuer(1.83,0.28)
-	if etage==6:wohnen()
-	elif etage==10:oben()
-	elif etage==8:
-		for i in 11:
-			box(1.58+(i-5)*0.136,1.14,-1.69,0.127,2.28,0.21,"665340" if i%2 else "80613f")
-		box(1.13,1.1,-1.56,0.033,0.41,0.05,"be904b")
-		box(-0.62,1.37,-1.72,2.11,1.43,0.04,"4b565f")
-		for i in 5:box(-0.62,0.85+i*0.246,-1.66,1.95,0.052,0.12,"be9058")
+			_keller()
+	var katze:=get_parent().get_node_or_null("FriedaWeberWohnhof/Hauskatze102")
+	if katze!=null:tiere.append(katze)
+	h.raum=vorher
+	nah.hide()
+	nah.process_mode=Node.PROCESS_MODE_DISABLED
+
+func _geschoss(ebene:int) -> void:
+	if ebene<0:
+		box(0,-0.10,0,5.38,0.2,11.46,"69615b",true)
+		for s in [-1,1]:box(0,1.34,5.61*s,4.92,2.7,0.24,"b3b5ad",true)
 	else:
-		tuer(1.61,-2.31)
-		box(0,1.36,-5.43,4.52,1.95,0.1,"293331")
-		for i in 18:box(0,0.4+i*0.103,-5.365,4.5,0.012,0.025,"566360")
+		# Durchgehende Decke mit einer echten Aussparung für den Treppenlauf.
+		for teil in [Vector4(-2.69,1.18,-5.73,5.73),Vector4(1.18,2.69,-5.73,AUSTRITT),Vector4(1.18,2.69,ANTRITT,5.73)]:
+			var boden:=box((teil.x+teil.y)/2,-0.105,(teil.z+teil.w)/2,teil.y-teil.x,0.21,teil.w-teil.z,"ede5d7",true)
+			var mat:=ShaderMaterial.new()
+			mat.shader=holz
+			boden.material_override=mat
+			box(boden.position.x,-0.216,boden.position.z,teil.y-teil.x,0.015,teil.w-teil.z,"f5efdf")
+	for s in [-1,1]:
+		box(s*2.57,1.34,0,0.24,2.68,11.45,"b3b5ad" if ebene<0 else ("687e79" if s<0 else "ede4cf"),true)
+		box(s*2.436,0.054,0,0.03,0.108,11,"68513f")
+		var licht:=OmniLight3D.new()
+		licht.position=Vector3(-0.54,2.31,s*2.87)
+		licht.light_color=Color("ffdfb8" if ebene>=0 else "e5efff")
+		licht.light_energy=1.42
+		licht.omni_range=4.75
+		licht.distance_fade_enabled=true
+		licht.distance_fade_begin=12
+		licht.distance_fade_length=6
+		haus.raum.add_child(licht)
+		rund(Vector3(-0.54,2.61,s*2.87),Vector3(0.19,0.04,0.19),"fff7dd")
+	# Die offene Brüstung sichert den gesamten Deckenausschnitt.
+	if ebene>=0:
+		box(1.14,0.46,1.50,0.09,0.92,4.16,"f1eadb",true)
+		box(1.14,0.94,1.50,0.14,0.06,4.20,"916646")
+	if ebene>0:
+		box(1.81,0.46,ANTRITT,1.32,0.92,0.10,"f1eadb",true)
+		box(1.81,0.94,ANTRITT,1.38,0.06,0.14,"916646")
+
+func _treppe() -> void:
+	var laenge:=STUFEN*AUFTRITT
+	var h:=HOEHE/STUFEN
+	var mitte:=(ANTRITT+AUSTRITT)*0.5
+	var winkel:=atan2(HOEHE,laenge)
+	var lauf:=Vector2(laenge,HOEHE).length()
+	# Eine geneigte Laufplatte sorgt auch beim Abwärtsgehen für Bodenkontakt.
+	# Stirnbretter und Trittflächen bleiben einzelne geometrische Stufen.
+	var platte:=box(1.81,HOEHE*0.5-0.09,mitte,1.28,0.15,lauf,"c6b7a0",true)
+	platte.rotation.x=winkel
+	for i in STUFEN:
+		var z:=ANTRITT-(i+0.5)*AUFTRITT
+		var y:float=(i+1)*h
+		box(1.81,y-h*0.5,z,1.28,h,AUFTRITT,"9a6446")
+		box(1.81,y-0.019,z+0.013,1.28,0.038,AUFTRITT+0.026,"c48a57")
+		if i%4==0:
+			box(2.36,y+0.75,z,0.18,0.045,0.05,"66635c")
+	box(2.31,HOEHE/2+0.92,mitte,0.06,0.07,lauf,"785038").rotation.x=winkel
+	box(1.21,HOEHE/2,mitte,0.08,0.31,lauf,"795138").rotation.x=winkel
+	# Seitlich kann man weder unter die Stufen geraten noch durch das Geländer.
+	box(1.14,1.79,mitte,0.09,1.75,laenge,"f1eadb",true)
+
+func _keller() -> void:
+	haus._fitness()
+	haus._kammer()
+	box(-0.84,1.33,-2.14,3.22,2.66,0.16,"b5b2a5",true)
+	box(2.27,1.33,-2.14,0.36,2.66,0.16,"b5b2a5",true)
+	box(1.43,2.45,-2.14,1.32,0.42,0.16,"b5b2a5",true)
+	box(-0.76,1.37,-2.02,2.68,1.71,0.04,"4b565f")
+	for i in 5:box(-0.76,0.79+i*0.26,-1.96,2.52,0.052,0.12,"be9058")
+	var schrank:=_blatt(1.43,-2.11,1.32,2.24,"77543e")
+	var alt:Node3D=haus.raum
+	haus.raum=schrank
+	for j in 9:box((j-4)*0.14,0,0.08,0.123,2.19,0.09,"80613f" if j%2 else "926b4f")
+	box(-0.47,0,0.16,0.038,0.38,0.06,"ceac69")
+	haus.raum=alt
+
+func _blatt(x:float,z:float,b:float,h:float,ton:String) -> Node3D:
+	var blatt:=box(x,h*0.5,z,b,h,0.078,ton,true)
+	fluegel.append(blatt)
+	sperren.append(blatt.get_child(0).get_child(0))
+	return blatt
+
+func _fassade(s:int) -> void:
+	var vorn:=s>0
+	var z:=s*5.61
+	var x:=s*1.13
+	var ton:="e5cda9"
+	# Leibungen, Brüstung und Sturz um die zwei verglasten Achsen.
+	for j in [0,1]:
+		var unten:float=j*HOEHE
+		var a:float=0.88 if j==0 else 0.97
+		var b:float=0.0 if j==0 else 0.97
+		var kopf:=2.24
+		var hoch:=2.88 if j==0 else 3.18
+		for feld in [[-2.69,-1.95],[ -0.08,0.46],[1.80,2.69]]:
+			box(s*(feld[0]+feld[1])*0.5,unten+hoch*0.5,z,feld[1]-feld[0],hoch,0.24,ton,true)
+		box(0,unten+(hoch+kopf)/2,z,5.38,hoch-kopf,0.24,ton,true)
+		box(-s*1.015,unten+a*0.5,z,1.87,a,0.24,ton,true)
+		_fenster(-s*1.015,z,1.87,unten+a,kopf-a,s)
+		if j==1:
+			box(x,unten+b*0.5,z,1.34,b,0.24,ton,true)
+			_fenster(x,z,1.34,unten+b,kopf-b,s)
+	for pos in [[-2.69,0.46],[1.80,2.69]]:
+		box(s*(pos[0]+pos[1])*0.5,-0.02,z+s*0.055,pos[1]-pos[0],0.56,0.26,"998d7c",true)
+	for r in [-1,1]:
+		box(x+r*0.638,1.12,z,0.064,2.24,0.32,"544438",true)
+	box(x,2.205,z,1.28,0.07,0.32,"544438",true)
+	box(0,2.77,z+s*0.208,5.37,0.21,0.174,"efe3cd")
+	# Französisches Geländer und Blumenkasten vor dem großen Fenster.
+	var mitte:=-s*1.015
+	box(mitte,3.83,s*5.89,2.04,0.075,0.48,"9d9990")
+	for j in 14:box(mitte+(j-6.5)*0.141,4.07,s*6.10,0.023,0.46,0.023,"434c4c")
+	box(mitte,4.31,s*6.10,2.03,0.041,0.042,"424847")
+	box(mitte,3.98,s*5.94,1.68,0.24,0.21,"aa664b")
+	for j in 12:
+		var pflanze:=Vector3(mitte+(j-5.5)*0.134,4.11+0.03*sin(j*3.1),s*5.97)
+		rund(pflanze,Vector3(0.14,0.105,0.12),"4a6531" if j%2 else "628143")
+		rund(pflanze+Vector3(0.04,0.062,s*0.08),Vector3(0.055,0.052,0.06),"c54536" if j%3 else "ebe1a4")
+	var blatt:=_blatt(x,z,1.20,2.17,"41605b" if vorn else "745941")
+	var angel:=Node3D.new()
+	add_child(angel)
+	angel.position=Vector3(x+0.60*s,0,z)
+	blatt.reparent(angel)
+	fluegel[-1]=angel
+	var alt:Node3D=haus.raum
+	haus.raum=blatt
+	if not vorn:
+		var glas:=StandardMaterial3D.new()
+		glas.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		glas.albedo_color=Color(0.55,0.74,0.75,0.18)
+		glas.roughness=0.13
+		blatt.material_override=glas
+		blatt.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for k in [-1,1]:
+			box(0.55*k,0,0,0.10,2.18,0.10,"54473e")
+			box(0,1.03*k,0,1.17,0.12,0.10,"54473e")
+
+	for r in [-1,1]:
+		if vorn:
+			for j in 8:box(0,-0.94+j*0.265,0.04*r,1.16,0.25,0.02,"38584f")
+			box(0.13,0.32,r*0.053,0.36,0.85,0.025,"c0ad7f")
+			box(0.13,0.32,r*0.07,0.29,0.78,0.02,"5b757b")
+		box(-0.46*s,0,0.09*r,0.04,0.36,0.08,"d2b579")
+	haus.raum=alt
+	if vorn:
+		box(x,2.41,6.12,1.85,0.10,1.11,"57473e")
+		for r in [-1,1]:box(x+r*0.72,2.29,5.97,0.044,0.08,0.54,"3c4b50").rotation.x=0.33
+		box(1.99,1.12,5.83,0.32,0.30,0.15,"394847")
+		box(1.99,1.17,5.915,0.25,0.03,0.02,"181f21")
+	# Schwellen liegen bündig. Der Bürgersteig ist höher als der Gartenweg.
+	var diff:=0.14 if vorn else -0.16
+	var tief:=1.52 if vorn else 1.58
+	var winkel:=-s*atan2(diff,tief)
+	var rampe:=box(x,diff/2-0.052,s*(5.72+tief/2),1.48,0.10,Vector2(diff,tief).length(),"c2b49e" if vorn else "b18a69",true)
+	rampe.rotation.x=winkel
+	for j in 6:
+		var t:float=(j+0.5)/6
+		box(x,diff*t+0.004,s*(5.72+tief*t),1.46,0.011,tief/6-0.009,"968376" if j%2 else "ab9481").rotation.x=winkel
+
+func _fenster(x:float,z:float,b:float,y:float,h:float,s:int) -> void:
+	var glas:=box(x,y+h/2,z,b,h,0.03,"a6c8d8",true)
+	var lack:=StandardMaterial3D.new()
+	lack.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	lack.albedo_color=Color(0.58,0.78,0.82,0.19)
+	lack.roughness=0.12
+	glas.material_override=lack
+	glas.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for k in [-1,1]:
+		box(x,y+h*(k+1)/2,z,b+0.05,0.09,0.14,"f2eadc")
+		box(x+k*b/2,y+h/2,z,0.08,h,0.14,"e9dfce")
+		box(x+k*(b/2-0.12),y+h/2,z-0.11*s,0.17,h,0.057,"e5d4bd")
+	box(x+0.12,y+h/2,z,0.064,h,0.14,"e8e0d1")
+	box(x,y-0.052,z+0.046*s,b+0.17,0.07,0.41,"dfd6bf")
 
 func box(x:float,y:float,z:float,a:float,b:float,c:float,ton:String,fest:=false) -> MeshInstance3D:
 	haus._box(Vector3(x,y,z),Vector3(a,b,c),ton,fest)
-	return haus.raum.get_child(-1)
+	var objekt:MeshInstance3D=haus.raum.get_child(-1)
+	if ton=="e5cda9":objekt.material_override=mineral
+	return objekt
 
 func rund(p:Vector3,r:Vector3,c:String) -> MeshInstance3D:
 	var m:=MeshInstance3D.new()
@@ -102,40 +271,10 @@ func palme(p:Vector3) -> void:
 		var r:=rund(p+Vector3(sin(a)*0.13,0.56+i*0.034,cos(a)*0.13),Vector3(0.075,0.37,0.045),"52713b" if i%3 else "779654")
 		r.rotation=Vector3(0.8-0.03*i,a,0)
 
-func tuer(x:float,z:float) -> void:
-	var v:=1 if z>0.3 else -1
-	if z>4 or z<0:v=-1
-	box(x,1.05,z,1.01,2.1,0.06,"70533d")
-	for i in [-1,1]:box(x+i*0.53,1.08,z,0.066,2.16,0.11,"503b2e")
-	box(x,2.15,z,1.12,0.071,0.12,"503b2e")
-	box(x+0.34,1.01,z+v*0.072,0.18,0.036,0.055,"c7a263")
-
-func fenster(x:float,z:float,b:float,unten:float) -> void:
-	var s:=signf(-z)
-	var h:=2.34-unten
-	var y:=unten+h/2
-	var bild:=box(x,y,z,b,h,0.04,"c6d6d5")
-	var mat:=StandardMaterial3D.new()
-	mat.albedo_texture=preload("res://texturen/gegenblick_wohn.jpg")
-	mat.emission_enabled=true
-	mat.emission_texture=mat.albedo_texture
-	mat.emission=Color.WHITE
-	mat.emission_energy_multiplier=1.1
-	bild.material_override=mat
-	for i in 4:box(x+(i/3.0-0.5)*b,y,z+s*0.055,0.062,h,0.088,"fffaef")
-	for i in [unten,2.34,1.91]:box(x,i,z+s*0.06,b+0.11,0.048,0.092,"fffaf2")
-	box(x,unten,z+s*0.11,b+0.21,0.068,0.23,"b19572")
-	if s>0:
-		box(x,2.5,z+0.24,b+0.67,0.04,0.039,"483b2d")
-		for j in [-1,1]:
-			for i in 7:
-				box(x+j*(b/2-0.26+i*0.081),1.27,z+0.22+i%2*0.05,0.096,2.4,0.09,"cdbc9c" if i%2 else "f2e7cf")
-
 func wohnen() -> void:
-	tuer(1.13,5.42)
 	box(1.15,0.009,4.81,1.22,0.018,0.68,"685546")
-	box(0.26,1.325,4.52,0.13,2.65,1.97,"f3eee1",true)
-	box(0.26,2.4,2.91,0.13,0.5,1.25,"f3eee1")
+	box(0.26,1.325,4.98,0.13,2.65,1.04,"f3eee1",true)
+	box(0.26,2.4,3.54,0.13,0.5,1.84,"f3eee1")
 	# Küche und Essplatz
 	for i in 5:
 		var z:=2.65+i*0.56
@@ -171,7 +310,7 @@ func wohnen() -> void:
 		rund(Vector3(-1.87,0.73,z+0.15),Vector3(0.146,0.269,0.31),"d8a044" if i%2 else "e1d6b7").rotation.z=0.2
 	for s in [-1,1]:
 		box(-1.88,0.51,-2.71+s*1.41,1.05,0.49,0.17,"3a5e60")
-		box(2.12,0.27,-2.76+s*0.58,0.52,0.54,1.15,"94613e",true)
+		box(2.12,0.27,-2.96+s*0.45,0.52,0.54,0.89,"94613e",true)
 	box(2.378,1.34,-2.76,0.086,1,1.77,"22282b")
 	box(2.32,1.34,-2.76,0.04,0.91,1.69,"303a40")
 	palme(Vector3(-2.07,0,-4.87))
@@ -186,14 +325,14 @@ func wohnen() -> void:
 	haus.raum.add_child(licht)
 
 func oben() -> void:
-	for z in [-1.34,3.32]:
+	for z in [-1.87,3.66]:
 		box(-1.41,1.33,z,2.08,2.66,0.13,"e6d6c3",true)
 		if z<0:box(1.69,1.33,z,1.52,2.66,0.13,"e6d6c3",true)
 		box(0.28,2.4,z,1.32,0.5,0.13,"e6d6c3")
-	box(-1.4,0.23,-3.22,1.87,0.46,2.13,"775038",true)
-	box(-1.4,0.51,-3.22,1.86,0.17,2.11,"f9ecd9")
+	box(-1.4,0.23,-3.55,1.87,0.46,2.13,"775038",true)
+	box(-1.4,0.51,-3.55,1.86,0.17,2.11,"f9ecd9")
 	box(-1.4,0.65,-3.45,1.92,0.2,1.69,"557687")
-	for i in [-1,1]:rund(Vector3(-1.4+i*0.441,0.69,-2.41),Vector3(0.43,0.102,0.245),"fff3e1")
+	for i in [-1,1]:rund(Vector3(-1.4+i*0.441,0.69,-2.74),Vector3(0.43,0.102,0.245),"fff3e1")
 	box(2.12,1.14,-3.09,0.58,2.28,2.4,"85644f",true)
 	box(-1.33,0.28,4.74,1.85,0.56,0.86,"faf3de",true)
 	rund(Vector3(-1.33,0.55,4.74),Vector3(0.81,0.06,0.33),"b5c9ca")
@@ -204,3 +343,34 @@ func oben() -> void:
 	for s in [-1,1]:box(-1.53+s*0.73,0.39,0.84,0.058,0.78,0.75,"453734")
 	box(-1.55,1.08,1.07,0.71,0.45,0.04,"26292d")
 	box(-1.55,0.82,0.94,0.49,0.03,0.21,"414345")
+
+func aktualisieren(ort:Vector3, kamera:Vector3, dt:float) -> void:
+	var p:=to_local(ort)
+	var zeigen:=p.length_squared()<26*26 or kamera.distance_squared_to(global_position)<26*26
+	if zeigen!=aktiv:
+		aktiv=zeigen
+		nah.visible=aktiv
+		nah.process_mode=Node.PROCESS_MODE_INHERIT if aktiv else Node.PROCESS_MODE_DISABLED
+	if not aktiv:return
+	for i in fluegel.size():
+		var tor:=fluegel[i]
+		var s:=1 if i==0 else -1
+		var grund:=1.43 if i==2 else s*1.13
+		var offen:=geheim if i==2 else absf(p.y)<2.0 and absf(p.z-tor.position.z)<2.35 and absf(p.x-grund)<1.72
+		if i==2:
+			tor.position.x=move_toward(tor.position.x,grund-1.42 if offen else grund,2.4*dt)
+		else:
+			tor.rotation.y=move_toward(tor.rotation.y,PI*0.52 if offen else 0.0,5.1*dt)
+		# Beim Schließen erst im Rahmen sperren, damit das Blatt die Figur nicht versetzt.
+		var frei:=offen or (i<2 and tor.rotation.y>0.02)
+		if sperren[i].disabled!=frei:sperren[i].set_deferred("disabled",frei)
+
+func angebot(p:Vector3) -> String:
+	var v:=to_local(p)
+	if absf(v.x)>2.43 or absf(v.z)>5.49:return ""
+	if absf(v.y)<0.48 and v.z< -1.42:return "E  Tiere begrüßen und ausruhen"
+	if absf(v.y+HOEHE)<0.48:
+		if v.z< -2.50:return "E  Magazine auffüllen"
+		if v.z< -0.86 and v.x>0.42 and not geheim:return "E  Schrank untersuchen"
+		if v.x<0.92 and v.z> -1.25 and v.z<3.6:return "E  Krafttraining"
+	return ""

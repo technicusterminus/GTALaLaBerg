@@ -387,6 +387,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			_hoehenangleich(flaechen,stellen)
 		if sektorindex == Vector2i(-4,-1):
 			flaechen = preload("res://scripts/frieda_weber.gd").ebne_garagenzufahrten(e,abschnitte,flaechen)
+			flaechen = preload("res://scripts/hausschnitt.gd").schneide(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-4,1),Vector2i.ZERO]:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
@@ -760,6 +761,8 @@ static func bodenquelle(e: Dictionary) -> String:
 	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
 	if preload("res://scripts/weganschluss.gd").daten.has(e.id):
 		zusatz += FileAccess.get_md5(preload("res://scripts/weganschluss.gd").PFAD)
+	if e.id == "S_N4_N1":
+		zusatz += Vorlagen._abdruck("res://scripts/hausschnitt.gd")
 	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
 
 

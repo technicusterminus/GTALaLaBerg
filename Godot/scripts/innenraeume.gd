@@ -4,7 +4,34 @@ const KIRCHE := Vector3(-17.0,6.61,-144.0)
 const TURM := Vector3(9.4,49,-154.8)
 var laden:Laeden
 const HAUS:=Vector2(-1598.45,-49.48)
-var tiere: Array=[]
+var zuhause
+var _nah:=false
+
+func sektor_bereit(id:String) -> void:
+	if id!="S_N4_N1":return
+	var sektor:Node3D=get_parent().stadt._geladen[id]
+	zuhause=preload("res://scripts/reihenhaus.gd").new()
+	sektor.add_child(zuhause)
+	zuhause.bau(self)
+
+func _process(dt:float) -> void:
+	var w=get_parent()
+	if not is_instance_valid(w.spieler) or not w.kamera.is_inside_tree():return
+	var p:Vector3=w.spieler.global_position
+	var aktiv:bool=is_instance_valid(zuhause) and ort==0 and w.kamera.ziel==w.spieler
+	var nah:=false
+	if is_instance_valid(zuhause):
+		var k:=get_viewport().get_camera_3d()
+		zuhause.aktualisieren(p if aktiv else Vector3.ZERO,k.global_position if k!=null else p,dt)
+		if aktiv:
+			var lokal:Vector3=zuhause.to_local(p)
+			nah=absf(lokal.x)<2.78 and absf(lokal.z)<6.57 and lokal.y> -3.4 and lokal.y<5.49
+	if nah!=_nah:
+		_nah=nah
+		w.kamera._kamera.near=0.075 if nah else 0.5
+		if aktiv:
+			w.kamera.abstand_setzen(1.47 if nah else 4.5)
+
 var training_bis:=0.0
 var ort := 0
 var rueckweg := Vector3.ZERO
@@ -15,7 +42,10 @@ var materialien := {}
 func angebot(p:Vector3) -> String:
 	if ort==0:
 		var xz:=Vector2(p.x,p.z)
-		if xz.distance_to(HAUS)<3.15:return "E  Zuhause · Bgm.-Dr.-Hartmann-Str. 102"
+		if is_instance_valid(zuhause):
+			var hinweis:String=zuhause.angebot(p)
+			if not hinweis.is_empty():return hinweis
+		if xz.distance_to(HAUS)<2.4:return "Zuhause · Bgm.-Dr.-Hartmann-Str. 102"
 		for j in [1,4,7]:
 			var tor:=Vector2(-1645.58,-36.98).lerp(Vector2(-1619.48,-43.73),(j+0.5)/9.0)
 			if xz.distance_to(tor)<2.6:return "E  Garage betreten"
@@ -25,24 +55,9 @@ func angebot(p:Vector3) -> String:
 		if p.distance_to(MARKT)<6: return "E  REWE Lischka betreten"
 		if Vector2(p.x,p.z).distance_to(Vector2(KIRCHE.x,KIRCHE.z))<12 and p.y<17: return "E  Mariä Himmelfahrt betreten"
 	if ort==3: return "E  Zurück ins Kirchenschiff"
-	if ort in [1,2,4,5,6,7,8,9,10]:
+	if ort in [1,2,4,5,7]:
 		var lokal := p-raum.position
-		if ort in [6,8,9,10]:
-			if lokal.x>0.86 and lokal.z>3.02 and lokal.z<4.13:
-				return "E  Ins Obergeschoss" if ort==6 else "E  Ins Erdgeschoss"
-			if ort==6:
-				if lokal.z>4.36 and absf(lokal.x-1.13)<0.98:return "E  Nach draußen"
-				if lokal.x>0.91 and lokal.z> -0.85 and lokal.z<0.37:return "E  Zum Kraftraum"
-				if lokal.z< -1.0:return "E  Tiere begrüßen und ausruhen"
-			if ort==8:
-				if lokal.x>0.83 and lokal.z< -0.74:return "E  Schrank untersuchen"
-				if absf(lokal.x)<1.5 and lokal.z<2.8:return "E  Krafttraining"
-			if ort==9:
-				if lokal.z> -3.44:return "E  Zum Kraftraum"
-				return "E  Magazine auffüllen"
-			return ""
 		if ort==1 and lokal.distance_to(Vector3(-3.4,0,5.2))<2.0:return "E  Brot und Obst kaufen · 5 €"
-		if ort==6 and lokal.z<3.0:return "E  Tiere begrüßen und ausruhen"
 		if lokal.z>5.4: return "E  Nach draußen"
 		if ort==2 and lokal.z< -4.7: return "E  Auf den Kirchturm"
 	return ""
@@ -50,7 +65,11 @@ func angebot(p:Vector3) -> String:
 func wechsle(spieler:Spieler) -> void:
 	var p := spieler.global_position
 	var aktion:=angebot(p)
-	if aktion=="": return
+	if not aktion.begins_with("E  "):return
+	if aktion.contains("Schrank"):
+		zuhause.geheim=true
+		Schaden.rueckmeldung(get_tree(),"Eine Führungsschiene im Boden · der Schrank gleitet zur Seite")
+		return
 	if aktion.contains("Krafttraining"):
 		var t:=Time.get_ticks_msec()*0.001
 		if t<training_bis: return
@@ -74,11 +93,12 @@ func wechsle(spieler:Spieler) -> void:
 		return
 	if aktion.contains("begrüßen"):
 		spieler.leben=100
+		var tiere:Array=zuhause.tiere
 		for i in mini(3,tiere.size()):
 			var tier=tiere[i]
 			tier.gerufen=4
 			var d:Vector3=p-tier.global_position
-			tier.rotation.y=atan2(d.x,d.z)
+			tier.global_rotation.y=atan2(d.x,d.z)
 		if tiere.size()>3:tiere[3].zeit=0
 		Schaden.rueckmeldung(get_tree(),"Willkommen daheim · Gesundheit aufgefüllt")
 		return
@@ -89,15 +109,9 @@ func wechsle(spieler:Spieler) -> void:
 		if laden!=null:
 			if p.distance_to(laden.ort_von(Laeden.Ladenart.WAFFEN))<5: ziel=4
 			if p.distance_to(laden.ort_von(Laeden.Ladenart.MODE))<6: ziel=5
-		if aktion.contains("Zuhause"):ziel=6
 		if aktion.contains("Garage"):ziel=7
-	elif aktion.contains("Obergeschoss"):ziel=10
-	elif aktion.contains("Erdgeschoss"):ziel=6
-	elif aktion.contains("Kraftraum"):ziel=8
-	elif aktion.contains("Schrank"):ziel=9
 	elif ort==3: ziel=2
 	elif ort==2 and p.z-raum.position.z<0: ziel=3
-	var vorher:=ort
 	var oben := ort==3
 	leeren()
 	ort=ziel
@@ -123,25 +137,6 @@ func wechsle(spieler:Spieler) -> void:
 		spieler.kamera.pitch=-0.11
 		return
 	raum.position=Vector3(rueckweg.x,155,rueckweg.z)
-	if ort in [6,8,9,10]:
-		preload("res://scripts/reihenhaus.gd").new().bau(self,ort)
-		var start:=Vector3(1.13,0.12,4.21)
-		if ort==6:
-			_zuhause()
-			if vorher==8:start=Vector3(1.7,0.12,-0.43)
-			if vorher==10:start=Vector3(1.67,0.12,3.8)
-		if ort==8:
-			_fitness()
-			start=Vector3(1.63,0.12,-1.03) if vorher==9 else Vector3(0.54,0.12,3.78)
-		if ort==9:
-			_kammer()
-			start=Vector3(1.63,0.12,-3.04)
-		if ort==10:start=Vector3(0.54,0.12,3.78)
-		spieler.global_position=raum.position+start
-		spieler.kamera.abstand_setzen(1.86)
-		spieler.kamera.yaw=PI if vorher==9 else 0.0
-		spieler.kamera.pitch=-0.14
-		return
 	var h := 4.3 if ort!=2 else 9.0
 	_box(Vector3(0,-0.1,0),Vector3(14,0.2,18),"bfae98")
 	_box(Vector3(0,h,0),Vector3(14,0.3,18),"dfd6bf")
@@ -172,7 +167,6 @@ func wechsle(spieler:Spieler) -> void:
 func leeren() -> void:
 	if is_instance_valid(raum): raum.queue_free()
 	kunden.clear()
-	tiere.clear()
 	ort=0
 
 func _markt() -> void:
@@ -279,21 +273,13 @@ func _geschaeft() -> void:
 				muster.position=Vector3(4.5*s,1.55,z+0.27)
 				muster.rotation.z=PI/2
 
-func _zuhause() -> void:
+func _zuhause(tiere:Array) -> void:
 	for j in 3:
 		var tier:=preload("res://scripts/haustier.gd").new()
 		raum.add_child(tier)
 		tier.position=[Vector3(-1.59,0.54,-3.48),Vector3(-0.8,0.032,-2.36),Vector3(1.28,0.035,-3.91)][j]
 		tier.baue(j)
 		tiere.append(tier)
-	var katze:=preload("res://scripts/hauskatze.gd").new()
-	raum.add_child(katze)
-	katze.set_physics_process(false)
-	for i in 7:katze.pfad.append(Vector3(0,0.04,i*0.41))
-	katze.position=Vector3(-0.36,0,-4.16)
-	katze.set_process(true)
-	tiere.append(katze)
-
 func _garage() -> void:
 	_text("GARAGE   ·   102",Vector3(0,2.52,-8.6),0)
 	_box(Vector3(0,0.04,0),Vector3(13.6,0.08,17.7),"686b69")

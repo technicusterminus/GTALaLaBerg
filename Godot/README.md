@@ -407,3 +407,18 @@ Die Vollkarte setzt Ziele mit Maus und Gamepad auch am Rand. Im Waffenrad
 Die Tests dazu heißen `pruefung/kartenziele.gd`, `pruefung/radanzeige.gd`
 und `pruefung/fahrschule.gd`. Letzterer benötigt `--fahrschule` und das
 Testkonto des verdeckten Starters.
+
+## Bgm.-Dr.-Hartmann-Straße 102
+
+Die Haustür auf der REWE-Seite und die Glastür unter der Markise öffnen sich
+beim Herangehen. Vom Eingang geht es rechts die Treppe hinauf. Für Küche,
+Essplatz und Wohnzimmer links am Treppengeländer vorbeigehen. Vom Wohnzimmer
+aus führt der rückwärtige Treppenlauf nach unten zum Training. E bleibt für
+die Tiere, das Training und das Untersuchen des Schranks belegt.
+
+Das Reiheneckhaus liegt direkt im Stadtsektor S_N4_N1. Der Außenumriss stammt
+aus dem Spielgelände. Raumaufteilung und Möblierung sind frei gestaltet.
+`hausschnitt.gd` hält die beiden Fassaden und den Keller im Gelände frei.
+Nach einer Änderung des Schnitts muss das Bodenpaket neu gebacken werden.
+Der Prüflauf in `pruefung/hausweg.gd` nutzt das Testkonto und die üblichen
+Bewegungsaktionen. Mit `--nur-gehen` entfallen die festen Fotomotive.

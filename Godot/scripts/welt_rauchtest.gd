@@ -218,16 +218,7 @@ func _rauchtest_ablauf() -> void:
 		pose.aktualisiere(1.0/60.0,2.0+j/60.0,mensch,"Walk",false)
 	ok = _pruefe("standgewicht",last>0.01 and last<0.045 and absf(pose.standgewicht)<0.05*last) and ok
 	pose.free()
-	var rueckpunkt := spieler.global_position
-	var haustuer := Vector3(-1598.45,22,-49.48)
-	spieler.global_position = haustuer
-	innen.wechsle(spieler)
-	ok = _pruefe("haus_tiere", innen.ort==6 and innen.tiere.size()==4) and ok
-	if innen.ort==6:
-		spieler.global_position = innen.raum.position + Vector3(1.13,0.12,4.6)
-		innen.wechsle(spieler)
-	ok = _pruefe("haus_rueckweg", innen.ort==0 and spieler.global_position.distance_to(haustuer)<0.2) and ok
-	spieler.global_position = rueckpunkt
+	ok = (await _pruefe_haus()) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -809,4 +800,23 @@ func _pruefe_flug_und_ufer() -> bool:
 	var ufer:=gruppe.get_node("Lechsaum")
 	ok = _pruefe("beide_lechufer",ufer.has_node("Promenade") and ufer.has_node("Kiesbank") and ufer.has_node("Schilfgürtel") and ufer.find_children("*","StaticBody3D",false,false).size()==1) and ok
 	gruppe.free()
+	return ok
+
+
+func _pruefe_haus() -> bool:
+	var haus=innen.zuhause
+	if not _pruefe("haus_geladen",is_instance_valid(haus)):return false
+	var ok:=_pruefe("haus_tiere",haus.tiere.size()==4 and haus.angebot(haus.to_global(Vector3(0,0,-3))).contains("Tiere"))
+	var pfad=load("res://pruefung/hauslauf.gd").new()
+	var rueckpunkt:=spieler.global_transform
+	var blick:=kamera.yaw
+	var halte:=spieler.gesperrt
+	spieler.gesperrt=false
+	var resultat:Dictionary=await pfad.pruefe(self,haus)
+	for name_pruefung in resultat:
+		ok=_pruefe(name_pruefung,resultat[name_pruefung]) and ok
+	spieler.global_transform=rueckpunkt
+	spieler.velocity=Vector3.ZERO
+	spieler.gesperrt=halte
+	kamera.yaw=blick
 	return ok

@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Codex | Fahrschule, Karte und Waffenrad geprüft | Keine Dateien reserviert | 21.12.2026 |
+| Codex | Stadt nach Haus 102, Werkstatt | euromaster.gd, servicehalle.gd, stadt.gd, innenraeume.gd, Prüfung werkstatt, welt_rauchtest.gd, S_N3_N1 und Bodenverzeichnis, Dokumentation | 21.12.2026 |
 | Claude | 4 Fahren | `auto.gd`, `fahrtechnik.gd`, `kamera.gd`, `kamerafuehrung.gd`, neu `fahrgefuehl.gd`, `reifenspur.gd`, `pruefung/fahren.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
@@ -731,3 +731,45 @@ Das vorhandene Haus und Mariä Himmelfahrt versetzen den Spieler per E in separa
 Die Übungsstrecke ist ein temporärer Spielparcours. Separate Pad-Tasten zur Kurswahl, Einparkprüfung, Ausweichübung, sichtbarer Fahrlehrer und eine komplette Prüfserie bei wechselndem Licht und Wetter sind offen. Die drei Spielszenen belegen weder eine vollständige Stadtprüfung noch den Abschluss von Paket 1, 3 oder 4. Die unabhängige Messreihe zur Leistung bleibt aus den oben beschriebenen Gründen offen.
 
 Zu 9 beider Abschnitte bestanden alle 132 Prüfungen im finalen verdeckten Rauchtest mit 250 Sekunden Frist. Exitcode 0, ok=true, kein ERROR, einschließlich `karte_atlasrand`, `rad_magazin`, `fahrschule_richtung` und `fahrschule_bremsen`. Die bereits bekannten Rotor-Warnungen bleiben. 48 FPS im letzten Bild. Aus den Endwerten 29 und 48 lässt sich kein Leistungsgewinn ableiten. Im lokalen Windows-Paket wurden 4.398 Einträge auf Lesbarkeit und alle Skripte und Prüfungen auf Übereinstimmung mit der Arbeitskopie geprüft.
+
+## Offene 102 und Fortsetzung in der Stadt
+
+Vor dem Einbau erzeugt innenraeume.gd die Etagen 6, 8, 9 und 10 auf Höhe 155 m. Die Tür vor dem REWE führt per E dorthin. Im Sektor schließen LoD2-Wand und Sockel beide Stirnseiten und der Geländeboden überdeckt den Keller. reihenhaus.gd sperrt den Treppenlauf mit einem festen Quader. Vergleichsziel ist ein durchgehender Weg mit derselben Figur, richtiger Blickachse und sichtbarer Straße. Grundriss und Inneneinrichtung sind ein eigener Entwurf innerhalb des eingemessenen Umrisses, keine Kenntnis privater Innenräume.
+
+Abnahme vor Änderungen
+1. Haus am Standort in S_N4_N1, Außenmaß 5,38 × 11,46 m, Haustür auf +Z (REWE), Gartentür gegenüber. Hausnummer und Garten bleiben erhalten.
+2. Front bis Garten und zurück mit normalen Laufaktionen ohne E, Sprung, Ebenenwechsel per Skript oder Positionssprung über 0,25 m pro Physikschritt.
+3. Ohne Sprung aus dem Erdgeschoss ins Obergeschoss und zurück gehen. Mindestens 2,7 m Höhengewinn, keine massive Sperre im Treppenkern.
+4. Über dieselbe physische Treppenachse den Keller erreichen und wieder verlassen. Trainingsbereich und verschlossene Kammer bleiben nutzbar.
+5. Mindestens 1,0 m lichte Breite an beiden Außentüren. Kollision an angrenzenden Wänden. Keine Öffnung zum Nachbarn.
+6. Küche, Essplatz, Wohnzimmer, Bad und Schlafzimmer mit Möbeln und nutzbarem Durchgang. Vier Tiere und Erholung bleiben erreichbar.
+7. Keine Fernraum-Umschaltung, Nahkamera am Haus, Außenkamera danach. Haus lädt mit dem Sektor und verdoppelt sich nach einem erneuten Laden nicht.
+8. Vorher und Nachher am selben Standort, Innenaufnahmen, verschiedene Lichtlagen, Prüfung der Türschwellen und der echten Laufwege. Vergleich der Bildrate im Wechsel.
+9. Bestehende Rauchtestfälle für Tiere, Eingang und Rückkehr mit der tatsächlichen Laufstrecke ausführen und um beide Treppenläufe und einen Wandtest erweitern. Keine fremden Dateien ins Paket.
+
+Folgearbeiten nach der Hausprüfung sind Stadtzugänge, Begegnungen, Deckungswechsel sowie Material- und Pflanzenvielfalt. Bei Bauwerken sind vor dem Einbau Außenkante, Boden, Zugangsachse und Durchgängigkeit einzeln zu prüfen.
+
+### Prüfstand Haus 102
+
+- 1 und 5. Der bearbeitete Ausschnitt von S_N4_N1 enthält beide Stirnseiten und die Wiese unter dem Haus. Hausnummer, Giebel, Dach, Katze, Nachbarwand und Nachbargarten bleiben. Je 1,21 m zwischen den Türpfosten. Strahlprüfungen durch Küchenfenster, Wohnzimmerfenster und Trennwand treffen. In der geladenen Szene genau eine 102. Der Kaltstart mit 30 Boden- und 30 Wandpaketen funktioniert.
+- 2, 3 und 4. In hausfinal ging dieselbe Figur ab dem Ausgangspunkt vor der REWE-Tür ohne E und ohne Sprung durch das Wohnzimmer in den Garten und zurück. Nach dem Rückweg 2,35 cm Abstand zum Start, danach Obergeschoss bei +2,880 m und Keller bei −2,879 m mit je einem Hin- und Rückweg. 16 Stufen je Lauf, 18 cm Steigung und 26 cm Auftritt. Geneigte Laufflächen für die Kapsel. 1.619 Physikschritte mit maximal 7,05 cm Versatz. Beim ersten Durchgang blockierte das TV-Möbel den Kellerzugang seitlich. Die verkürzte Zeile lässt den Zugang frei.
+- 6 und 7. Fotos von Diele, Essplatz, Wohnzimmer, Badzugang, Schlafzimmer und Trainingsraum. Vier Tiere, Begrüßung und Angebote für Training, Schrank und Magazine im Ortsraum abgefragt. Schrank öffnet mechanisch. Kamera geht beim Betreten mit und stellt draußen den ursprünglichen Nahbereich wieder her. Ein erneuter Kaltstart und drei Ansichten der Spielfigur belegt. Ein längeres Entladen und Wiederkehren, Todesfall, Festnahme und ein gespeicherter Spielstand im Treppenlauf sind noch nicht gesondert geprüft.
+- 8. Zwölf Vorheransichten an Front, Garten und Hausreihe, 25 aktuelle Aufnahmen mit Tag, Abend, Nacht, Regen und Spielerperspektive. Erste Bildprüfung mit den falschen Türseiten, Fenster verdeckt, Holzdecke statt Putz, unruhiger Fassadennaht und Kollisionsengstelle am Keller. Zweite Runde mit angeschlagenen Türen, klarer Verglasung, weißer Deckenunterseite und kleinerem TV-Möbel. Dritte Runde mit überarbeiteter Gesimsleiste und Putzmaterial aus der Siedlung. Offen bleiben die rechteckigen Möbel, die vereinfachte Lauframpe unter den sichtbaren Stufen, keine Handbewegung am Türgriff, der grobe Faltenwurf am Rücken der Figur und eine recht gleichmäßige Ausleuchtung bei Nacht. Das entspricht noch keiner Vollabnahme im Vergleich zu GTA V.
+
+- Die erste Rauchprüfung auf 977b847 mit dem Haus bestand alle 144 Proben ohne ERROR, Exitcode 0, ok=true. Der letzte Wert war 21 FPS. Messlauf vor dem Umbau mit zwölf Stichproben im Mittel 24,08 FPS. Die folgenden drei Startkontrollen meldeten 12, 17 und 17 weitere Prozesse von Godot samt Konsolen. Keine parallele Leistungsmessung gestartet. Eine Aussage zu stabilen 60 FPS und zum Leistungsunterschied ist so nicht möglich.
+
+- 9. Gemeinsamer Stand auf d45996e mit Haltebremse erneut mit 250 s Frist geprüft. 144 Proben, ok=true, Exitcode 0, kein ERROR. Letztes Bild 13 FPS. Die bekannten Rotorwarnungen bestehen. Lokales Windows-Archiv mit 4.401 Einträgen, alle Spiellogik-, Prüf- und Bodenpaketdateien abgeglichen.
+
+## Öffentliche Eingänge in der Stadt
+
+Aufmaß am Stadtmesh für den Anschluss nach der 102. Der Windfang am Klinikum enthält eine bis 1,64 m hohe Schuppenfläche und dahinter die LoD2-Wand. An der Platanenschule liegt der gedeckte Verbindungsgang nahe der Sektorgrenze auf einem geschlossenen Baukörper. Der bisherige Punkt der Stadtpfarrkirche ist eine Platzfläche, kein vermessener Türpunkt. An der Holzhauser Straße trennen vier Wanddreiecke, eine vorgelagerte Glasfläche und ein durchgehendes Fassadenbrett den Windfang der Werkstatt vom Verkaufsraum. Der erste Umbau betrifft den Kundenbereich von Euromaster. Die Halle selbst bleibt den Mitarbeitern vorbehalten. Vergleichsziel ist ein zu Fuß betretbares Geschäft mit direkter Dienstleistung am eigenen Wagen.
+
+Abnahme vor Änderungen
+1. Außenansicht, Markenblende, Vordach und alle vier Servicetore bleiben erhalten.
+2. Eingangsseite an den vier tatsächlich gemessenen Wanddreiecken öffnen. Seiten, Dach und Nachbarn bleiben erhalten. Glas mit mindestens 1,1 m freiem Durchgang.
+3. Aus dem Hof ohne E und ohne Sprung über den Windfang an den Tresen gelangen und an denselben Startpunkt zurückgehen.
+4. Vom Weg in die Annahme aus sind Tresen, Reifenregal, Licht und bedienende Person sichtbar. Keine leere Kulisse hinter der Scheibe.
+5. Die Seite zum Werkstattbereich und der Tresen sind fest. Die Kamera kann im Kundenraum folgen.
+6. Nur der im Hof abgestellte, beschädigte Spielerwagen bekommt Reifenservice. Kein Eingriff an fernen Fahrzeugen oder fahrenden Autos.
+7. Reifenservice behebt die Löcher und stellt Druck und Form an den Rädern wieder her. Motor- und Karosserieschäden bleiben unverändert.
+8. Vorherbild, Nachherbild, Gehprüfung, Prüfungen zur Wirkung und zu den Grenzen des Service und Rauchtest mit erweitertem Umfang.

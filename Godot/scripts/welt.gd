@@ -161,6 +161,7 @@ func _ready() -> void:
 	spieler.global_position = start + Vector3(0, 3, 0)
 	kamera.yaw = deg_to_rad(float(s["blick"]))
 	stadt.startaufbau = not sued.direkt and not _direktkurs and not _fotomodus and DisplayServer.get_name() != "headless"
+	stadt.sektor_bereit.connect(innen.sektor_bereit)
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
 		call("_rauchtest_ablauf")   # in welt_rauchtest.gd
@@ -338,7 +339,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if sued.eingabe(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ansprechen") and spieler.kann_interagieren() and not karte.voll and not karte.menue_offen and innen.angebot(spieler.global_position)!="":
+	if event.is_action_pressed("ansprechen") and spieler.kann_interagieren() and not karte.voll and not karte.menue_offen and innen.angebot(spieler.global_position).begins_with("E  "):
 		innen.wechsle(spieler)
 		kamera.global_position=spieler.global_position+Vector3.UP*1.5
 		get_viewport().set_input_as_handled()

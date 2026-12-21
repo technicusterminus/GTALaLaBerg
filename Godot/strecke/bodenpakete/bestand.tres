@@ -3,7 +3,7 @@
 [resource]
 metadata/quellen = {
 "res://scripts/bayertor.gd": "3aea3a1dd4908006919f626f61aae97c",
-"res://scripts/frieda_weber.gd": "3d764a9803af34fe490422167cb2bf14",
+"res://scripts/frieda_weber.gd": "3069fd030fde818d0585b685cb3bbfda",
 "res://scripts/gras.gd": "02efab88e62a99192542094eecc563f9",
 "res://scripts/haeuserblock.gd": "65fa013c4db3c393fe94efbcce860db5",
 "res://scripts/hauptplatz_fronten.gd": "9749fd19c52fa35ffd95f2a5cd807d85",
@@ -11,7 +11,7 @@ metadata/quellen = {
 "res://scripts/karolinenbruecke.gd": "c2789a4b1df49cdf9711a4b1e7948531",
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
 "res://scripts/rueckweg.gd": "f29e79fd4e7dfbfc15fdd70ef36c7d0d",
-"res://scripts/stadt.gd": "218d75fa187021d3813378df710c15c7",
+"res://scripts/stadt.gd": "6487b74dae8c95610101a6cd27dc1b4a",
 "res://scripts/weganschluss.gd": "ccc81b0e48de4637cd6eb1b333238a50",
 "res://strecke/einschnitt.json": "a098e33149c6f784afe50efcbad2129b"
 }

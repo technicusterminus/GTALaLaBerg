@@ -271,11 +271,14 @@ var reihengaerten := 0
 
 func _terrasse(t: Transform3D, b: float, x: float, i: int, putz: String) -> void:
 	reihengaerten += 1
-	_teil(t,Vector3(0,1.33,0.065),Vector3(b-0.07,3.03,0.14),putz)
-	_teil(t,Vector3(0,0.115,0.13),Vector3(b-0.07,0.24,0.14),SOCKELTON[ANSTRICHE[i]])
-	_wohnfenster(t,x,1.17,1.31,1.94,Fenster.TEILUNG)
-	_wohnfenster(t,-x,1.38,1.85,1.48,FENSTERFOLGE[i])
-	_obergeschoss(t,b,putz,i)
+	if i==0:
+		_zwerchgiebel(t,b,6.1)
+	else:
+		_teil(t,Vector3(0,1.33,0.065),Vector3(b-0.07,3.03,0.14),putz)
+		_teil(t,Vector3(0,0.115,0.13),Vector3(b-0.07,0.24,0.14),SOCKELTON[ANSTRICHE[i]])
+		_wohnfenster(t,x,1.17,1.31,1.94,Fenster.TEILUNG)
+		_wohnfenster(t,-x,1.38,1.85,1.48,FENSTERFOLGE[i])
+		_obergeschoss(t,b,putz,i)
 	_vorgarten(t,b,x,i)
 	if i in [0,1]:
 		_hausweg(t,x,i)
@@ -311,7 +314,7 @@ func _terrasse(t: Transform3D, b: float, x: float, i: int, putz: String) -> void
 
 
 func _zugang(t: Transform3D, x: float, i: int) -> void:
-	for j in 4:
+	for j in (0 if i==0 else 4):
 		var p := _gartenpunkt(t,x,0.52+j*0.45)
 		if not is_finite(p.y) or absf(p.y-t.origin.y)>0.42:
 			break
@@ -360,6 +363,12 @@ func _eingang(koordinaten: Vector4, i: int) -> void:
 		if not is_finite(fuss):
 			return
 		ort = Transform3D(Basis(Vector3.UP,-r.angle()+PI),Vector3(vorne.x,fuss,vorne.y))
+	if i==0:
+		# Die EG- und OG-Fassaden mit den echten Öffnungen gehören zum Haus.
+		_zugang(ort,tuer,i)
+		_zwerchgiebel(ort,breite,6.1)
+		fronten+=1
+		return
 	_teil(ort,Vector3(0,1.33,0.065),Vector3(breite-0.07,3.03,0.14),putz)
 	var sockel: float = SOCKELHOEHE[anstrich]
 	_teil(ort, Vector3(0,sockel*0.5-0.025,0.13), Vector3(breite-0.07,sockel+0.05,0.14), SOCKELTON[anstrich])
@@ -448,7 +457,7 @@ func _hausweg(ort: Transform3D, tuer: float, i: int) -> void:
 		var v := FRONTEN[i] as Vector4
 		var grenze := Vector2(v.x,v.y).distance_to(Vector2(v.z,v.w))*0.5
 		var seite := 1.0 if i==0 else -1.0
-		ecken = PackedVector2Array([Vector2(tuer,0.72),Vector2(tuer,3.28),
+		ecken = PackedVector2Array([Vector2(tuer + (0.91 if i==0 else 0.0),1.25),Vector2(tuer,3.28),
 			Vector2(seite*(grenze-0.69),3.40)])
 		if i==0:
 			_nachbarzaun(ort,grenze)
