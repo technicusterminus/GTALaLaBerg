@@ -129,7 +129,12 @@ func _bild(k: Node, s: Node, zu_fuss: bool, delta: float) -> void:
 	var cam: Camera3D = k._kamera
 	var fernrohr: bool = String(Waffe.NAMEN[s.waffe.art]).begins_with("Präzision")
 	if fernrohr and zielt:
+		_aus_fernrohr = true
 		return
+	if _aus_fernrohr:
+		# Aus dem Fernrohr heraus: vom engen Winkel zurueck, schnell wie beim Zielen.
+		_aus_fernrohr = false
+		_fov = cam.fov
 	var lauf: float = Vector2(s.velocity.x, s.velocity.z).length()
 	var sprint := clampf((lauf - 6.5) / 2.0, 0.0, 1.0) if zu_fuss and s.is_on_floor() else 0.0
 	var soll := FOV_ZIEL if zielt else lerpf(FOV, FOV_SPRINT, sprint)
@@ -149,6 +154,7 @@ func im_fernrohr() -> bool:
 
 
 var _fernrohr := false
+var _aus_fernrohr := false
 
 func _im_fernrohr(k: Node, s: Node, zu_fuss: bool) -> bool:
 	var art: int = s.waffe.art

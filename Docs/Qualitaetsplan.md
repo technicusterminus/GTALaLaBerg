@@ -237,8 +237,13 @@ unverändert.
 ### Fernrohr
 
 `kamerafuehrung.gd`: Im Anschlag mit dem Präzisionsgewehr (Bildwinkel unter 45°) sitzt die Kamera im Kopf und
-die eigene Figur ist ganz ausgeblendet. Vorher stand der Hinterkopf mitten im Fernrohrbild. Noch nicht im Spiel
-geprüft: Das Präzisionsgewehr gibt es erst, wenn Codex `waffe.gd` und `kamera.gd` auf main bringt.
+die eigene Figur ist ganz ausgeblendet. Vorher stand der Hinterkopf mitten im Fernrohrbild. Geprüft mit dem
+Pad (LT): Bildwinkel 13°, Kamera 0,00 m vom Kopf, Figur zu 100 % ausgeblendet; nach dem Loslassen 70°, Arm 4,5 m,
+Figur sichtbar (vorher konnte der Winkel nach dem Fernrohr auf 13° stehen bleiben).
+
+Waffenrad mit Codex' sieben Waffen: Die Bilder füllten nur 39–45 % ihrer Breite (Ausschnitt mit der falschen Achse
+gerechnet) und ragten bei sieben Feldern in die Nachbarfelder. Jetzt füllt jedes Modell über 70 % seines Bildes,
+die Breite richtet sich nach dem Bogen des Feldes.
 
 ### Offene Mängel Paket 3 Teil A
 
@@ -253,6 +258,7 @@ geprüft: Das Präzisionsgewehr gibt es erst, wenn Codex `waffe.gd` und `kamera.
 - Kein Wechsel um die Ecke und kein Sprung von Deckung zu Deckung.
 - Kein Ausweichen oder Blocken im Nahkampf, kein schwerer Schlag beim Halten.
 - Meldungen des HUD scheinen unter dem Rad durch; das Rad zeigt keine Munition.
+- **Für Codex (`hud.gd`):** Im Fernrohr steht der Hinweis „einsteigen“ eines nahen Wagens mitten im Zielbild.
 
 ## 2–9 Ausgangslage
 

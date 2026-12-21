@@ -193,7 +193,9 @@ func _zeichne() -> void:
 		var mitte := m + Vector2(cos(_winkel(i, n)), sin(_winkel(i, n))) * (aussen + innen) / 2.0
 		var bild: Texture2D = _bilder.get(i)
 		if bild != null:
-			var b := Vector2(220, 110) * s
+			# So breit, wie das Feld auf halber Hoehe Bogen hat (bei sieben Waffen schmaler).
+			var breit := minf(220.0 * s, TAU * (aussen + innen) / 2.0 / n * 0.8)
+			var b := Vector2(breit, breit / 2.0)
 			var ton := Color(0.08, 0.08, 0.09) if i == gewaehlt and besitzt else Color(1, 1, 1, 0.95 if besitzt else 0.28)
 			_flaeche.draw_texture_rect(bild, Rect2(mitte - b / 2.0, b), false, ton)
 		if i == aktuell:
@@ -252,7 +254,8 @@ func _baue_bilder() -> void:
 			# Die Huelle erst jetzt: das Modell haengt nun in der Welt.
 			var box: AABB = waffe._huelle(waffe._modell)
 			var mitte := box.get_center()
-			kam.size = maxf(box.size.z * 1.08, box.size.y * 2.1)
+			# Die Groesse gilt fuer die Hoehe; das Bild ist doppelt so breit wie hoch.
+			kam.size = maxf(box.size.z * 1.1 / 2.0, box.size.y * 1.15)
 			kam.position = mitte + Vector3(2.0, 0, 0)
 			kam.look_at(mitte)
 			# Weisse Silhouette wie im Spielmenue; die Farbe kommt beim Zeichnen dazu.

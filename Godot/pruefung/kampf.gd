@@ -91,7 +91,14 @@ func _lauf() -> void:
 	while current_scene == null or not current_scene.is_node_ready():
 		await process_frame
 	welt = current_scene
-	rad = root.get_node("Waffenrad")
+	rad = root.get_node_or_null("Waffenrad")
+	for name in ["Waffenrad", "Nahkampf", "Deckung", "Kamerafuehrung"]:
+		var knoten := root.get_node_or_null(name)
+		if knoten == null or knoten.get_script() == null or not knoten.get_script().can_instantiate():
+			_check("geladen_" + name, false, "Autoload fehlt oder Skript fehlerhaft")
+			print("KAMPF_ENDE fehler=%d" % fehler)
+			quit(1)
+			return
 	var konto = root.get_node("Konto")
 	var frist := Time.get_ticks_msec() + 70000
 	while welt.auto == null and Time.get_ticks_msec() < frist:
@@ -103,7 +110,8 @@ func _lauf() -> void:
 	welt.drehbuch.automatisch = false
 	await _sek(1.5)
 	welt.polizei.set_physics_process(false)
-	for art in [1, 2]:
+	# Gekauft: die Felder rechts und unten, nicht das linke.
+	for art in [_feld(Vector2.RIGHT), _feld(Vector2.DOWN), 4]:
 		konto.gib_waffe(art)
 	var s = welt.spieler
 	var pad0 = root.get_node("Gamepad")
@@ -118,10 +126,24 @@ func _lauf() -> void:
 	await _rad_pad(s)
 	await _sperren(s)
 	await _bilder()
+	await _fernrohr(s)
 	await _nahkampf(s)
 	await _deckung(s)
 	print("KAMPF_ENDE fehler=%d" % fehler)
 	quit(0 if fehler == 0 else 1)
+
+
+## Feld des Rads, das in dieser Bildschirmrichtung liegt (Feld 0 oben, im Uhrzeigersinn).
+func _feld(richtung: Vector2) -> int:
+	var n: int = welt.spieler.waffe.NAMEN.size()
+	var beste := 0
+	var abstand := INF
+	for i in n:
+		var d := absf(angle_difference(richtung.angle(), -PI / 2.0 + TAU * i / n))
+		if d < abstand:
+			abstand = d
+			beste = i
+	return beste
 
 
 func _rad_tastatur(s) -> void:
@@ -134,20 +156,25 @@ func _rad_tastatur(s) -> void:
 	var ohne_rad := fuehler.zahl
 	fuehler.zahl = 0
 	_taste_tab(true)
+	var t_tab := Time.get_ticks_msec()
 	await _sek(0.1)
 	_check("rad_tippen_zu", not rad.offen, "nach 0,1 s offen=%s" % rad.offen)
-	await _sek(0.25)
-	_check("rad_oeffnet", rad.offen and is_equal_approx(Engine.time_scale, 0.3), "offen=%s zeit=%.2f" % [rad.offen, Engine.time_scale])
-	# Maus nach rechts: Platz 1 (rechts), die Kamera dreht nicht.
+	while not rad.offen and Time.get_ticks_msec() - t_tab < 1000:
+		await process_frame
+	var bis_offen := (Time.get_ticks_msec() - t_tab) / 1000.0
+	_check("rad_oeffnet", rad.offen and bis_offen < 0.5 and is_equal_approx(Engine.time_scale, 0.3),
+			"offen=%s nach %.2f s, zeit=%.2f" % [rad.offen, bis_offen, Engine.time_scale])
+	# Maus nach rechts: das rechte Feld, die Kamera dreht nicht.
+	var rechts := _feld(Vector2.RIGHT)
 	for i in 6:
 		_maus(Vector2(40, 0))
 		await process_frame
-	_check("rad_maus_waehlt", rad.gewaehlt == 1, "gewaehlt=%d" % rad.gewaehlt)
+	_check("rad_maus_waehlt", rad.gewaehlt == rechts, "gewaehlt=%d soll %d" % [rad.gewaehlt, rechts])
 	_check("rad_kamera_steht", ohne_rad > 0 and fuehler.zahl == 0, "Maus bei der Kamera: ohne Rad %d, mit Rad %d" % [ohne_rad, fuehler.zahl])
 	await _foto("rad")
 	_taste_tab(false)
 	await _sek(0.15)
-	_check("rad_nimmt", s.waffe.art == 1 and not rad.offen and is_equal_approx(Engine.time_scale, 1.0),
+	_check("rad_nimmt", s.waffe.art == rechts and not rad.offen and is_equal_approx(Engine.time_scale, 1.0),
 			"art=%d offen=%s zeit=%.2f" % [s.waffe.art, rad.offen, Engine.time_scale])
 	# Kurz tippen: die vorige Waffe.
 	_taste_tab(true)
@@ -155,7 +182,8 @@ func _rad_tastatur(s) -> void:
 	_taste_tab(false)
 	await _sek(0.15)
 	_check("rad_tippen_vorige", s.waffe.art == 0 and not rad.offen, "art=%d" % s.waffe.art)
-	# Nicht gekaufte Waffe (links, Platz 3): bleibt bei der jetzigen.
+	# Nicht gekaufte Waffe (links): bleibt bei der jetzigen.
+	var links := _feld(Vector2.LEFT)
 	_taste_tab(true)
 	await _sek(0.35)
 	for i in 6:
@@ -165,7 +193,11 @@ func _rad_tastatur(s) -> void:
 	await _foto("rad_gesperrt")
 	_taste_tab(false)
 	await _sek(0.15)
-	_check("rad_nicht_gekauft", gezeigt == 3 and s.waffe.art == 0, "gezeigt=%d art=%d" % [gezeigt, s.waffe.art])
+	_check("rad_nicht_gekauft", gezeigt == links and not konto_hat(links) and s.waffe.art == 0, "gezeigt=%d art=%d" % [gezeigt, s.waffe.art])
+
+
+func konto_hat(art: int) -> bool:
+	return root.get_node("Konto").hat_waffe(art)
 
 
 func _rad_pad(s) -> void:
@@ -180,7 +212,8 @@ func _rad_pad(s) -> void:
 	_knopf(JOY_BUTTON_LEFT_SHOULDER, false)
 	await _sek(0.15)
 	_check("lb_tippen_weiter", s.waffe.art == (vorher + 1) % 4 or (s.waffe.art != vorher), "vorher=%d jetzt=%d" % [vorher, s.waffe.art])
-	# Halten, Stick nach unten: Platz 2.
+	# Halten, Stick nach unten: das untere Feld.
+	var unten := _feld(Vector2.DOWN)
 	var gier: float = welt.kamera.yaw
 	_knopf(JOY_BUTTON_LEFT_SHOULDER, true)
 	await _sek(0.35)
@@ -193,7 +226,7 @@ func _rad_pad(s) -> void:
 	await _sek(0.05)
 	_achse(JOY_AXIS_RIGHT_Y, 0.0)
 	await _sek(0.15)
-	_check("lb_halten_rad", offen and gezeigt == 2 and s.waffe.art == 2 and absf(dreh) < 0.001 and is_equal_approx(Engine.time_scale, 1.0),
+	_check("lb_halten_rad", offen and gezeigt == unten and s.waffe.art == unten and absf(dreh) < 0.001 and is_equal_approx(Engine.time_scale, 1.0),
 			"offen=%s gezeigt=%d art=%d dreh=%.3f zeit=%.2f pad=%s" % [offen, gezeigt, s.waffe.art, dreh, Engine.time_scale, pad.aktiv])
 
 
@@ -233,15 +266,24 @@ func _bilder() -> void:
 		if t == null:
 			continue
 		var img := t.get_image()
+		# Das Modell soll das Bild ausfuellen: deckend ueber mindestens 70 % der Breite,
+		# und nicht nur ein Strich (lange, schlanke Gewehre decken wenig Flaeche).
 		var voll := 0
 		var n := 0
+		var x0 := img.get_width()
+		var x1 := 0
 		for x in range(0, img.get_width(), 4):
 			for y in range(0, img.get_height(), 4):
 				n += 1
 				if img.get_pixel(x, y).a > 0.5:
 					voll += 1
-		if float(voll) / n > 0.04:
+					x0 = mini(x0, x)
+					x1 = maxi(x1, x)
+		var breite := float(x1 - x0) / img.get_width()
+		if float(voll) / n > 0.02 and breite > 0.7:
 			gut += 1
+		else:
+			print("KAMPF_BILD %s deckung=%.3f breite=%.2f" % [welt.spieler.waffe.NAMEN[i], float(voll) / n, breite])
 	_check("rad_bilder", gut == welt.spieler.waffe.NAMEN.size(), "%d von %d Waffenbildern zeigen ein Modell" % [gut, welt.spieler.waffe.NAMEN.size()])
 
 
@@ -515,3 +557,36 @@ func _wandabstand(s, d) -> float:
 	var von: Vector3 = s.global_position + Vector3(0, 0.6, 0)
 	var t := raum.intersect_ray(PhysicsRayQueryParameters3D.create(von, von - d.normale * 1.5, 1, [s.get_rid()]))
 	return INF if t.is_empty() else von.distance_to(t["position"])
+
+
+# --- Fernrohr ---------------------------------------------------------------------------
+
+func _fernrohr(s) -> void:
+	var kf = root.get_node("Kamerafuehrung")
+	var cam: Camera3D = welt.kamera._kamera
+	s.waehle_waffe(4)
+	await _sek(0.3)
+	_knopf(JOY_BUTTON_A, true)
+	_knopf(JOY_BUTTON_A, false)
+	_achse(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await _sek(0.8)
+	# Gemessen wird, was gezeichnet wird: der Federarm setzt die Kamera in der Physik zurueck.
+	await RenderingServer.frame_pre_draw
+	var fov := cam.fov
+	var lage: Vector3 = cam.position
+	var alpha := 0.0
+	for mi in s._figur.find_children("*", "GeometryInstance3D", true, false):
+		alpha = maxf(alpha, (mi as GeometryInstance3D).transparency)
+	await _foto("fernrohr")
+	_check("fernrohr_im_kopf", kf.im_fernrohr() and fov < 20.0 and lage.length() < 0.01 and alpha > 0.99,
+			"Bildwinkel %.0f, Kamera %.2f m vom Kopf, Figur ausgeblendet %.2f" % [fov, lage.length(), alpha])
+	_achse(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await _sek(0.8)
+	await RenderingServer.frame_pre_draw
+	var sichtbar := 1.0
+	for mi in s._figur.find_children("*", "GeometryInstance3D", true, false):
+		sichtbar = minf(sichtbar, 1.0 - (mi as GeometryInstance3D).transparency)
+	_check("fernrohr_zurueck", cam.fov > 65.0 and cam.position.z > 1.0 and sichtbar > 0.99,
+			"Bildwinkel %.0f, Arm %.2f m, Figur sichtbar %.2f" % [cam.fov, cam.position.z, sichtbar])
+	s.waehle_waffe(0)
+	await _sek(0.2)
