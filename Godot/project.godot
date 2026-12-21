@@ -19,6 +19,7 @@ Waffenrad="*res://scripts/waffenrad.gd"
 Nahkampf="*res://scripts/nahkampf.gd"
 Deckung="*res://scripts/deckung.gd"
 Reifenspur="*res://scripts/reifenspur.gd"
+Reaktionen="*res://scripts/reaktionen.gd"
 
 [display]
 

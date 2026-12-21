@@ -19,9 +19,9 @@ const FESTNAHME_DAUER := 2.5
 ## Polizeiinspektion (orte.json "marken"): dort kommt man nach einer Festnahme frei.
 const INSPEKTION := Vector3(-425.9, 0.0, 461.5)
 ## Gewicht der Taten, in der Reihenfolge von Schaden.Tat.
-const GEWICHT := [1.0, 2.0, 2.0, 4.0]
+const GEWICHT := [1.0, 2.0, 2.0, 4.0, 1.0]
 const TAT_NAMEN := ["passant_beschossen", "passant_angefahren", "auto_gestohlen",
-		"polizei_beschossen"]
+		"polizei_beschossen", "passant_bedroht"]
 const STREIFE_LACK := Color(0.66, 0.68, 0.74)
 
 var fokus: Node3D           ## wer gerade gesteuert wird: Figur oder Wagen
@@ -50,7 +50,7 @@ var _sperrwagen: Array[Verkehrsauto] = []
 var _baken: Array[MeshInstance3D] = []
 var _sperre_seit := 0.0
 var _fuss_bis := 0.0
-var _letzte_tat := [-10.0, -10.0, -10.0, -10.0]
+var _letzte_tat := [-10.0, -10.0, -10.0, -10.0, -10.0]
 var _takt := 0.0
 
 

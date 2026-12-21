@@ -13,7 +13,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 |---|---|---|---|
 | Codex | Klassentrakt am Sportfeld der Platanenschule geprüft | Keine Dateien reserviert | 21.12.2026 |
 | Claude | 4 Fahren: nur noch Bildratenmessung (wartet auf freien Rechner) | keine | 21.12.2026 |
-| Claude | 5 Menschen: Reaktionen auf den Spieler | `passant.gd`, `nahkampf.gd`, neu `reaktionen.gd`, `koerpersprache.gd`, `pruefung/menschen.gd` | 21.12.2026 |
+| Claude | 5 Menschen: Reaktionen auf den Spieler | `passant.gd`, `nahkampf.gd`, `schaden.gd`, `polizei.gd`, neu `reaktionen.gd`, `koerpersprache.gd`, `pruefung/menschen.gd` | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -314,6 +314,42 @@ Ursachen und Umbau:
 **Bildrate:** Noch offen. Am 21.12. liefen während der Messung bis zu 22 fremde Godot-Prozesse (Werte 10–43 fps
 auf beiden Seiten, ohne Richtung). Der neue Code rechnet je Takt nur für die wenigen Wagen der Klasse Auto
 (Spielerwagen und übernommene Parker). Die Messung wird nachgeholt, sobald der Rechner frei ist.
+
+## 5 Menschen, Teil A: Reaktionen auf den Spieler (Claude)
+
+Prüfung `pruefung/menschen.gd` in der echten Stadt (Passanten auf ihren Routen, Filmszenen werden abgewartet).
+Vorher = 0376edc7.
+
+| Nr | Kriterium (GTA V als Maßstab) | vorher | nachher |
+|---|---|---|---|
+| 5.1 | Zielt man auf jemanden (8 m), bleibt er stehen und hebt die Hände (≤ 0,8 s) | nie | 0,27 s |
+| 5.2 | Der Bedrohte dreht sich zum Spieler (< 35°) | geht weiter | 0° |
+| 5.3 | Waffe runter: er flieht und rennt dem Spieler nie entgegen. Am Ende seines Weges duckt er sich | keine Reaktion | Panik, kauert am Wegende |
+| 5.4 | Der Bedrohte ruft die Polizei (Fahndungspunkte steigen) | 0 → 0 | 0 → 1 |
+| 5.5 | Wer 2,5 m schräg daneben steht, wird angesehen (Kopf < 25° zum Spieler) | 64° | 0° |
+| 5.6 | Aus 15 m schaut der Kopf wieder geradeaus (< 15°) | 1° | 0° |
+| 5.7 | Im Rennen umgerannt: Er stolpert und schimpft | nichts | stolpert, „Hast du keine Augen im Kopf?“ |
+| 5.8 | Im Gehen gestreift: Er tritt zur Seite und sagt etwas, ohne zu stolpern | nichts | „Tschuldigung …“ |
+| 5.9 | Ein Schlag in 6–14 m Entfernung: Zeugen fliehen (≤ 1,5 s) | nie | sofort, einer ruft um Hilfe |
+| 5.10 | Ruhiges Gehen durch belebte Straßen: niemand flieht oder stolpert | erfüllt | erfüllt |
+| 5.11 | Sprüche: ≥ 14 verschiedene, nie zweimal hintereinander derselbe | – | 32, keine Wiederholung |
+| 5.12 | Rechenzeit der Reaktionen < 120 µs je Bild | – | 72 µs (Spitze 186 µs) |
+
+Umbau:
+- **Erkennung:** `reaktionen.gd` (Autoload) sucht die Passanten im Umkreis von 30 m, verteilt auf 32 Takte. Rempler
+  und Blicke werden jeden Takt nur im Umkreis von 10,5 m geprüft. Das Visier ist die Bildmitte mit Sichtlinie.
+- **Körpersprache:** `koerpersprache.gd` legt sich über die laufende Animation. Für die erhobenen Hände richtet es
+  Ober- und Unterarme im Skelettraum aus. Hals und Kopf folgen dem Blickziel, höchstens 75° zur Seite.
+- **Passanten** (`passant.gd`): neu sind `bedrohe`, `angerempelt`, `schaue_an`, `wird_zeuge` und `sage`. Untertitel
+  und Mund laufen mit. Jede Verletzung meldet Gewalt an die Zeugen. Führt der Fluchtweg zurück zur Gefahr, kauert
+  die Figur, statt ihr entgegenzulaufen.
+- **Polizei:** Die neue Tat „Passant bedroht“ hat das Gewicht 1.
+
+Offene Mängel gegenüber GTA V:
+- Spieler und Passanten durchdringen sich beim Rempeln (keine Körperkollision).
+- Die erhobenen Hände kommen ohne Handgelenk- und Fingerhaltung.
+- Bedrohte fliehen nur entlang ihrer Route, nicht frei über Plätze.
+- Für Hände hoch und Kauern gibt es keine eigene Stimme, nur Untertitel.
 
 ## 2–9 Ausgangslage
 

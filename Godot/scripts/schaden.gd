@@ -16,7 +16,7 @@ extends RefCounted
 enum Art { ANPRALL, BESCHUSS, SPRENGUNG, STURZ }
 
 ## Was die Polizei auf den Plan ruft.
-enum Tat { PASSANT_BESCHOSSEN, PASSANT_ANGEFAHREN, AUTO_GESTOHLEN, POLIZEI_BESCHOSSEN }
+enum Tat { PASSANT_BESCHOSSEN, PASSANT_ANGEFAHREN, AUTO_GESTOHLEN, POLIZEI_BESCHOSSEN, PASSANT_BEDROHT }
 
 
 ## Meldet eine Tat; ohne Polizei im Spiel passiert nichts.

@@ -61,6 +61,18 @@ var _gespraech_bis := 0.0
 var _naechstes_gespraech := 0.0
 var _gespraech_geste := "Idle"
 var _gespraech_text: Label3D
+# Reaktionen auf den Spieler (Paket 5, reaktionen.gd und koerpersprache.gd)
+var _bedroher: Node3D          ## zielt gerade auf diese Figur
+var _bedroht_bis := 0.0
+var _bedroht_seit := 0.0
+var _rempel_ruhe := 0.0
+var _sagt_bis := 0.0
+var _blick_ziel: Node3D
+var _blick_bis := 0.0
+const Koerpersprache := preload("res://scripts/koerpersprache.gd")
+var _koerper: Koerpersprache
+var _flucht_von := Vector3.INF  ## davor flieht die Figur (Schuss, Waffe, Gewalt)
+var _kauert := false            ## in die Enge getrieben: duckt sich statt zurueckzurennen
 
 
 enum Platzphase {WEG, HIN, HALT, RUECK}
@@ -200,6 +212,14 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 	_naechstes_gespraech = _gespraech_bis + 13.0 + farbe % 9
 	_gespraech_geste = geste
 	if _gespraech_text == null:
+		_untertitel()
+	_gespraech_text.text = text
+	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
+	_gespraech_text.visible = not text.is_empty()
+
+
+func _untertitel() -> void:
+	if _gespraech_text == null:
 		_gespraech_text = Label3D.new()
 		_gespraech_text.name = "Untertitel"
 		_gespraech_text.position.y = 2.12
@@ -213,9 +233,127 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 		_gespraech_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_gespraech_text.visibility_range_end = 13.0
 		add_child(_gespraech_text)
+
+
+## Ein kurzer Satz ueber dem Kopf, mit bewegtem Mund; verschwindet nach dauer Sekunden.
+func sage(text: String, dauer: float) -> void:
+	if text.is_empty():
+		return
+	_untertitel()
 	_gespraech_text.text = text
-	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
-	_gespraech_text.visible = not text.is_empty()
+	_gespraech_text.position.y = 2.12
+	_gespraech_text.visible = true
+	_sagt_bis = _jetzt() + dauer
+	if _figur != null:
+		_figur.spreche(minf(dauer, 1.4))
+
+
+## Der Spieler zielt auf diese Figur: stehen bleiben, Haende hoch, bitten. Laesst er die Waffe
+## sinken (oder nach 7 s), rennt sie davon und ruft die Polizei.
+func bedrohe(von: Node3D) -> void:
+	if ist_ausgeschaltet() or in_panik() or (_figur != null and _figur.liegt()):
+		return
+	var jetzt := _jetzt()
+	if _bedroher == null:
+		gespraech_beenden()
+		_platz_abbrechen()
+		_pause_bis = 0.0
+		_bedroht_seit = jetzt
+		sage(_reaktionen_spruch("bedroht"), 2.6)
+	_bedroher = von
+	_bedroht_bis = jetzt + 0.5
+
+
+func ist_bedroht() -> bool:
+	return _bedroher != null
+
+
+func _fliehe_vor_bedrohung() -> void:
+	var ort := _bedroher.global_position if is_instance_valid(_bedroher) else global_position
+	_bedroher = null
+	hoere_schuss(ort)
+	_weg_von(ort)
+	Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BEDROHT)
+
+
+## Auf der Route vom Ort weg: wer stand (Haende hoch), hat keine Laufrichtung mehr, die
+## hoere_schuss pruefen koennte; massgeblich ist, wohin der naechste Wegpunkt fuehrt.
+func _weg_von(ort: Vector3) -> void:
+	if not weg.gueltig():
+		return
+	var hin := weg.route[clampi(weg.index, 0, weg.route.size() - 1)] - weg.ort
+	hin.y = 0.0
+	var weg_vom := weg.ort - ort
+	weg_vom.y = 0.0
+	if hin.length_squared() > 0.0001 and hin.dot(weg_vom) < 0.0:
+		weg.index = clampi(weg.index - weg.richtung, 0, weg.route.size() - 1)
+		weg.richtung = -weg.richtung
+
+
+## Vom Spieler angerempelt: im Lauf umgerannt (stolpert, schimpft), im Gehen gestreift (tritt
+## zur Seite, sagt etwas). Danach 2,5 s Ruhe, damit ein Gedraenge nicht dauernd schimpft.
+func angerempelt(stoss: Vector3, stark: bool) -> void:
+	var jetzt := _jetzt()
+	if jetzt < _rempel_ruhe or ist_ausgeschaltet() or in_panik() or _bedroher != null:
+		return
+	if _figur != null and _figur.liegt():
+		return
+	_rempel_ruhe = jetzt + 2.5
+	gespraech_beenden()
+	var flach := Vector3(stoss.x, 0, stoss.z).normalized()
+	if stark:
+		_stolpert_bis = jetzt + 0.9
+		_versatz += flach * 0.45
+		sage(_reaktionen_spruch("rempeln"), 2.2)
+	else:
+		var quer := Vector3(-flach.z, 0, flach.x)
+		_versatz += quer * (0.35 if quer.dot(global_position - weg.ort) >= 0.0 else -0.35)
+		sage(_reaktionen_spruch("rempeln_leicht"), 1.6)
+
+
+## Der Spieler steht nah daneben: kurz zu ihm schauen (wird je Takt erneuert).
+func schaue_an(wer: Node3D) -> void:
+	_blick_ziel = wer
+	_blick_bis = _jetzt() + 0.4
+
+
+## Gewalt in der Naehe gesehen: wegrennen, einer ruft um Hilfe.
+func wird_zeuge(ort: Vector3, ruf: String) -> void:
+	if ist_ausgeschaltet():
+		return
+	_bedroher = null
+	hoere_schuss(ort)
+	_weg_von(ort)
+	if not ruf.is_empty():
+		sage(ruf, 2.0)
+
+
+func _reaktionen_spruch(art: String) -> String:
+	var r := get_node_or_null("/root/Reaktionen")
+	return r.spruch(art) if r != null else ""
+
+
+## Kopf und Arme ueber die Animation legen (koerpersprache.gd), erst wenn es noetig ist.
+func _koerpersprache(jetzt: float, frei: bool) -> void:
+	var bedroht := frei and _bedroher != null
+	var ziel: Node3D = null
+	if frei:
+		ziel = _bedroher if bedroht else (_blick_ziel if jetzt < _blick_bis and is_instance_valid(_blick_ziel) else null)
+	if _koerper != null and not is_instance_valid(_koerper):
+		_koerper = null
+	if _koerper == null:
+		if ziel == null or not _figur.echt:
+			return
+		for k in _figur.find_children("*", "Skeleton3D", true, false):
+			_koerper = Koerpersprache.new()
+			_koerper.name = "Koerpersprache"
+			k.add_child(_koerper)
+			break
+		if _koerper == null:
+			return
+	_koerper.haende = 1.0 if bedroht else 0.0
+	_koerper.blick_ort = ziel.global_position + Vector3(0, 1.55, 0) if ziel != null else Vector3.INF
+	_koerper.vorn = Basis(Vector3.UP, _gier) * Vector3.FORWARD
 
 
 func gespraech_beenden() -> void:
@@ -313,6 +451,12 @@ func _process(_delta: float) -> void:
 func _animiere(jetzt: float) -> void:
 	if _figur == null:
 		return
+	if _sagt_bis > 0.0 and jetzt >= _sagt_bis:
+		_sagt_bis = 0.0
+		if not im_gespraech() and _gespraech_text != null:
+			_gespraech_text.hide()
+	var frei := not _figur.liegt() and not ist_ausgeschaltet() and jetzt >= _aufprall_bis
+	_koerpersprache(jetzt, frei)
 	if _figur.liegt():
 		return
 	if ist_ausgeschaltet() or (_sturz and jetzt < _aufprall_bis):
@@ -321,6 +465,11 @@ func _animiere(jetzt: float) -> void:
 		return
 	if jetzt < _aufprall_bis:
 		_figur.spiele("HitRecieve",1.35)
+		return
+	if _bedroher != null:
+		_figur.augen_zu(false)
+		_figur.setze_gefuehl("Angst")
+		_figur.spiele("Idle")
 		return
 	if _figur.haltung!=null:
 		var h := _figur.haltung
@@ -374,6 +523,8 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele("Death")
 	elif jetzt < _stolpert_bis:
 		_figur.spiele("HitRecieve")
+	elif in_panik() and _kauert:
+		_figur.spiele("Crouch_Idle")
 	elif in_panik():
 		_figur.spiele("Run", 1.1)
 	elif _figur.mensch_name == "Rollstuhlfahrer":
@@ -397,6 +548,7 @@ func hoere_schuss(ort: Vector3) -> void:
 	if weg_vom_knall.length() > 32.0:
 		return
 	_panik_bis = _jetzt() + randf_range(6.0, 10.0)
+	_flucht_von = ort
 	gespraech_beenden()
 	_platz_abbrechen()
 	_pause_bis = 0.0
@@ -464,6 +616,10 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	gespraech_beenden()
 	_platz_abbrechen()
+	_bedroher = null
+	var reaktionen := get_node_or_null("/root/Reaktionen")
+	if reaktionen != null:
+		reaktionen.gewalt(global_position, self)
 	leben -= schaden
 	if leben<=0: get_tree().call_group("welt","alarm",false,global_position)
 	var stoss := richtung.slide(Vector3.UP).normalized()
@@ -608,6 +764,29 @@ func _physics_process(delta_ein: float) -> void:
 		return
 	if not weg.gueltig():
 		return
+	if _bedroher != null:
+		if not is_instance_valid(_bedroher) or jetzt >= _bedroht_bis or jetzt - _bedroht_seit > 7.0:
+			_fliehe_vor_bedrohung()
+		else:
+			var zu := _bedroher.global_position - global_position
+			_gier = lerp_angle(_gier, atan2(-zu.x, -zu.z), 1.0 - exp(-8.0 * delta))
+			_tempo_jetzt = 0.0
+			_setze_lage(weg.ort + _versatz)
+			return
+	# Fuehrt der Weg in der Flucht zurueck zur Gefahr (Ende der Route, Sackgasse), rennt niemand
+	# dem Taeter in die Arme: die Figur duckt sich und wartet, bis die Panik vorbei ist.
+	_kauert = false
+	if in_panik() and _flucht_von.is_finite():
+		var hin := weg.route[clampi(weg.index, 0, weg.route.size() - 1)] - weg.ort
+		var zu := _flucht_von - weg.ort
+		hin.y = 0.0
+		zu.y = 0.0
+		if zu.length_squared() < 625.0 and hin.length_squared() > 0.0001 and hin.normalized().dot(zu.normalized()) > 0.3:
+			_kauert = true
+			_tempo_jetzt = 0.0
+			_gier = lerp_angle(_gier, atan2(zu.x, zu.z), 1.0 - exp(-6.0 * delta))
+			_setze_lage(weg.ort + _versatz)
+			return
 	if _fern_takt <= 4:
 		_weiche_aus()
 	else:
