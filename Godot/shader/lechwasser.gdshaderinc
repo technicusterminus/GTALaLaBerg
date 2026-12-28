@@ -24,7 +24,7 @@ void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
 	neigung += (vec2(band,wirbel)-0.5)*vec2(0.052,0.061);
 	normale = normalize(ansicht*vec3(-neigung.x,1,-neigung.y));
 	float flach = 1.0-clamp(dot(normale,blick),0.0,1.0);
-	grund = mix(vec3(0.019,0.084,0.074),vec3(0.040,0.151,0.128),band);
+	grund = mix(vec3(0.024,0.076,0.063),vec3(0.050,0.130,0.107),band);
 	grund *= 1.0-0.20*flach;
 	rau = mix(0.17,0.255,wirbel);
 	wasserglanz = 0.46;

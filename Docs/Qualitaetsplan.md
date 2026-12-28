@@ -1085,3 +1085,20 @@ Reihenfolge der weiteren Abnahme nach den Platzspielen
 * Sechs eigene Spielscheine, virtuelle Ziehung mit kostenloser Teilnahme und genau einmaliger, neustartfester Buchung.
 * Baumarkt, zwei Burgerlokale, Orange Octopus und interaktive Küche.
 * Alle genannten Punkte bis zu Messungen und Spieltests offen. Kein echtes Geld.
+
+## 6 Straßen, Teil A: Innenstadt nach Fotos (Claude, 28.12.2026)
+
+Maßstab waren Fotos vom Hauptplatz, der Ludwig- und Bergstraße und dem Schmalzturm (Wikimedia Commons, nur angesehen,
+nichts übernommen).
+
+- **Anstriche:** Creme, Ocker, Blassgrün, Lachs, Graublau, Altrosa, Weiß, Hellgrau, selten Ziegelrot, Flieder, Oliv.
+  `Tools/farbschluessel.py` verteilt sie flächengerecht; vorher fielen sechs Grundfarben auf dasselbe Grün.
+- **Entfallen:** gemaltes Quadermauerwerk, Bretterverschalung an Wohnhäusern (22 % auf 3 %), Felssockel der Vorstadt,
+  Schmutzfahnen an gepflegten Häusern.
+- **Materialkarten** (`Tools/baue_innenstadttexturen.py`, 2048 px auf 2,4 bis 3 m): Kornputz, Segmentbogen, Granitreihen.
+- **Dächer und Schmalzturm:** Orangebraun statt Karminrot; Turm aus Kalktuff mit Ziegelpartien.
+- **Bildrate** (abwechselnd, zwei fremde Godot-Läufe liefen mit, beim letzten alten Lauf keiner):
+  neu 30, alt 32, neu 34, alt 29 Bilder/s im Median. Kein messbarer Verlust.
+
+**Offen:** Turmhelm des Schmalzturms (Form weicht vom Foto ab), Verkehrs- und Straßennamensschilder, Gullys, Kanaldeckel,
+Papierkörbe, Verteilerkästen, Kisten, Kabel; die Hindernisprüfung über 20 Straßenzüge.

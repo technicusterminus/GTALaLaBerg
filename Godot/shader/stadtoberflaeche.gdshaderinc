@@ -92,7 +92,7 @@ vec3 altstadtfarbe(float t) {
 	if (t<0.90) { return anstrich(vec3(204.0,201.0,192.0)); }
 	if (t<0.96) { return anstrich(vec3(204.0,158.0,150.0)); }
 	if (t<0.98) { return anstrich(vec3(176.0,92.0,70.0)); }
-	return anstrich(vec3(128.0,126.0,92.0));
+	return anstrich(vec3(166.0,163.0,128.0));
 }
 
 vec3 wohnfarbe(float t) {
@@ -180,6 +180,10 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, inout vec3 norm_blick, mat3 ansicht, vec2 traufe) {
 	// Der Orthofoto-Ton bestimmt das Deckbild vor der lokalen Patina.
 	float deckung = hash21(floor(ziegel.rg*255.0+0.5));
+	// Gebrannter Ton verwittert zu Orangebraun: das Karminrot der Umrechnung daempfen,
+	// alte Deckungen staerker als junge.
+	vec3 lehm = vec3(0.330,0.150,0.088)*mix(0.72,1.18,fract(deckung*9.3));
+	ziegel = mix(ziegel,lehm,smoothstep(0.06,0.16,ziegel.r-ziegel.b)*0.55);
 	// Am Lech wechseln ältere dunkelrote und jüngere orange Deckungen.
 	if (wp.x > -97.0 && wp.x < -64.0 && wp.z > 184.0 && wp.z < 248.0) {
 		vec3 ton = vec3(0.29, 0.083, 0.047);
@@ -680,7 +684,7 @@ void fragment() {
 		float breite = max(0.001,fwidth(lage));
 		float schnitt = abs(fract(lage+0.5)-0.5);
 		float kerbe = 1.0-smoothstep(0.009,0.025+breite*0.5,schnitt);
-		float stuckputz = handwerk*step(0.90,grob)*altstadt;
+		float stuckputz = handwerk*step(0.90,grob)*altstadt*step(farbton,0.96);
 		c *= 1.0-0.29*kerbe*stuckputz*min(1.0,0.045/breite)*(1.0-smoothstep(0.25,0.65,breite));
 		// Putzkorn, von Hand abgezogene Flaeche und Fugenschnitt als Relief.
 		float putzhoehe = relief*mix(0.0002,0.0006,grob) + putz*mix(0.004,0.014,altstadt)*alter - 0.009*stuckputz
@@ -934,7 +938,12 @@ void fragment() {
 			float lager = smoothstep(0.062 - aa_ziegel.y, 0.062 + aa_ziegel.y, rand.y);
 			float detail = 1.0 - smoothstep(0.15, 0.46, max(aa_ziegel.x, aa_ziegel.y));
 			float patina = rauschen(vec2(u, welt.y) * 0.43);
-			vec3 grundton = vec3(0.28, 0.103, 0.055) * (0.81 + 0.24 * patina);
+			// Nach Fotos: unten grau-beiger Kalktuff mit Ziegelflicken, oben blasser,
+			// ausgewaschener Backstein. Kein sattes Rot.
+			float ziegelanteil = smoothstep(0.50,0.74,rauschen(vec2(u*0.55,welt.y*0.38)+3.0)
+					+0.020*(welt.y-21.0));
+			vec3 tuff = vec3(0.315,0.262,0.192)*(0.80+0.34*rauschen(vec2(u,welt.y)*1.9));
+			vec3 grundton = mix(tuff,vec3(0.262,0.138,0.090),ziegelanteil) * (0.81 + 0.24 * patina);
 			vec3 ziegel = grundton * (0.85 + 0.30 * hash21(vec2(floor(raster.x), lage)));
 			vec3 verband = mix(vec3(0.37, 0.28, 0.20), ziegel, binder * lager);
 			vec3 turmfarbe = mix(grundton * 1.07, verband, detail);
@@ -1418,7 +1427,7 @@ void fragment() {
 	// In der Totale bleibt der Eisenoxidton erhalten. Helles Blech aussparen.
 	if (art==4 || art==10) {
 		float ziegelton = smoothstep(0.045,0.16,c.r-c.b)*smoothstep(40.0,155.0,abstand);
-		c *= mix(vec3(1.0),vec3(0.76,0.54,0.44),ziegelton);
+		c *= mix(vec3(1.0),vec3(0.86,0.74,0.64),ziegelton);
 	}
 	ALBEDO = c * lechschatten(welt,abstand);
 	ROUGHNESS = rau;
