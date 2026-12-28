@@ -12,7 +12,8 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Claude | 6 Straßen: Schilder, Gullys, Papierkörbe, Laub, Flickstellen | neu `strassendetail.gd`, `pruefung/strassen.gd`, `welt.gd` (eine Zeile Einbindung) | 21.12.2026 |
-| Codex | Herunterfallende Hülsen | huelsen.gd, huelsenklang.gd, pruefung/huelsen.gd, waffe.gd, welt_rauchtest.gd, Godot/README.md, Qualitätsplan | 28.12.2026 |
+| Codex | Karte und Minispiele | Docs/Bodenkontakt.md, Tools/pruefe_bodenkontakt.py, Godot/pruefung/bodenkontakt.gd, Docs/Minispielgeraete.md, Godot/scripts/minispiele/, Godot/pruefung/geraete.gd, Godot/pruefung/streetball.gd, figurenwahl.gd, innenraeume.gd, welt_rauchtest.gd, Godot/README.md | 28.12.2026 |
+| Codex | Klinikum, Belebung und Bahn | verkehr.gd, startverkehr.gd, pruefung/startverkehr.gd, Docs/Startverkehr.md, dachleiter.gd, pruefung/dachleiter.gd, Docs/Dachleiter.md, regionale Bahnstrecke und Tests, auftraege.gd, drehbuch.gd, polizei.gd, konto.gd | 28.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -993,3 +994,94 @@ Abnahme vor Änderungen
 6. Kurzes räumliches Geräusch, gedämpftes Auftreffen auf Gras, kein Klingeln auf Wasser.
 7. Begrenzter Vorrat, automatischer Abbau alter Hülsen und keine Physikarbeit nach dem Aufräumen. Serienfeuer mit Testkonto prüfen.
 8. Neue Rauchprüfungen, getrennte Messungen, kein Mausfang.
+
+## Volle Startausrüstung am 28.12.2026
+
+Ausgangslage e9f4666. Konto._leer setzt nur das erste Besitzbit. Die restlichen Plätze sind bis zum Kauf gesperrt. Abweichend vom Kauf im bisherigen Spiel ist jetzt die sofortige freie Auswahl gewünscht.
+
+Abnahme vor Änderungen
+1. Alle acht Plätze direkt nach dem Start, auch im freien Spiel und mit Testkonto.
+2. Bestehende Spielstände erhalten die fehlenden Plätze ohne Abzug und ohne Verlust anderer Daten.
+3. Volle Magazine für alle acht Plätze beim Start, einschließlich MP und Schrotflinte.
+4. Über 1–8 und das Rad wählbar. Kein grauer Platz im Startbild des Rads.
+5. Die Figur kann mit 0 die Waffe wieder wegstecken.
+6. Im Laden darf ein bereits freier Platz kein Geld kosten.
+7. Bisherige Kaufprüfungen zusätzlich mit einem explizit leeren Testinventar weiter ausführen.
+8. Stummes Bild des Rads mit allen acht Plätzen, ohne vorherigen Kauf, fehlerfreier Rauchtest.
+
+## Ladenüberfälle im Spiel am 28.12.2026
+
+Ausgangslage e9f4666. Innenräume 1, 4 und 5 haben jeweils eine Ladentheke. Im Markt kann man per E Lebensmittel kaufen. Im Waffen- und Modegeschäft öffnet sich die Warenauswahl. Ein spielbarer Kassenüberfall mit Fahndung fehlt. Ziel ist eine kurze optionale Spielaktion mit erkennbaren Konsequenzen.
+
+Abnahme vor Änderungen
+1. Alle drei Spielgeschäfte haben eine Kassenaktion, keine Aktion in Kirche, Schule, Wohnung, Werkstatt oder im Fahrzeug.
+2. Am Eingang passiert nichts. Nur bei der Kasse startet ein neuer Druck auf B oder die obere Gamepad-Taste.
+3. Zwei Sekunden halten. Fortschritt und Kassenschublade reagieren, Loslassen oder Weggehen bricht vorzeitig ohne Auszahlung ab.
+4. Normale Einkäufe bleiben möglich. Während des Überfalls und der Sperrzeit keine parallelen Käufe. Der Ausgang bleibt frei.
+5. Jeder Erfolg bringt einmal Spielgeld. Halten, sofortiger zweiter Versuch und Wiedereintritt bringen keine zweite Gutschrift.
+6. Ein Alarm erhöht die Fahndung auf mindestens zwei Sterne. Eine höhere Fahndung bleibt bestehen.
+7. Verschiedene Kassen haben getrennte Sperrzeiten. Nach der Sperrzeit ist die Kasse nutzbar. Keine Zeit läuft bei Pause.
+8. Wechsel in Klinik oder Inspektion beendet laufende Aktionen. Rückkehr ohne offene Schublade und ohne alte Eingabe.
+9. Bildprobe im Spiel, Prüfungen in der Rauchprobe, bei inaktiver Szene keine laufenden Physikabfragen.
+
+## Spielcode BINI am 28.12.2026
+
+Ausgangslage e9f4666 mit Kassenänderung. Konto.gutschrift speichert Spielgeld, es gibt keine Erkennung getippter Codes. N schaltet in Wetter._unhandled_input den Regen, B gehört zur neuen Kasse. Ziel ist eine direkte Eingabe im laufenden Spiel wie bei klassischen Spielcodes, mit eigener Rückmeldung und ohne Menüwechsel.
+
+Abnahme vor Änderungen
+1. Die vier Buchstaben B I N I lösen sofort ohne Eingabetaste genau +10.000.000 € aus. Vorhandenes Guthaben bleibt erhalten.
+2. Groß- und Kleinschreibung sind gleichwertig. Ein zweites vollständiges Wort gibt genau eine weitere Gutschrift.
+3. Loslassen, Tastenwiederholung, Tippfehler und abgebrochene Folgen geben kein Geld. Ein neues B erlaubt sofortigen Neustart.
+4. Tasteneingabe im Spiel zu Fuß und im Fahrzeug. Eingaben aus Pause, Karte, Waffenrad und Zwischenszenen zählen nicht.
+5. N in BINI ändert das Wetter nicht. Das einzelne N schaltet Regen weiterhin um.
+6. Kurzes B an der Kasse löst keinen Überfall aus. Halten bleibt möglich.
+7. Kontostand mit Tausenderpunkten und Bestätigung im Spielbild. Reguläres Speichern mit Kontoprüfung.
+8. Testkonto, freier Mauszeiger, Rauchtest mit expliziter Prüfung der Gutschrift, keine dauernden Abfragen ohne Eingabe.
+
+## Nahkampf mit freien Händen am 28.12.2026
+
+Ausgangslage e9f4666. Die Schläge in nahkampf.gd richten sich über C und die rechte Gamepad-Taste an Passanten und Streifen. Spieler._ziele_und_feuere positioniert im selben Bild weiter die Waffe in der Hand. Ziel ist eine eindeutige sichtbare Aktion je Eingabe.
+
+Abnahme vor Änderungen
+1. C startet zu Fuß die vorhandene Animation. Bei einem Gegenüber erkennt auch die rechte Gamepad-Taste das Ziel.
+2. Beide Hände bleiben während der Schlagfolge frei.
+3. Schießen während des Schlags kostet keine Munition und erzeugt keine Hülse.
+4. Eine gezogene Waffe ist nach dem Schlag wieder sichtbar. Weggesteckte bleiben verborgen.
+5. Kein Wechsel in die Fernrohransicht während eines Schlags.
+6. Dieselbe Regel beim Abbruch oder Wechsel der Ausrüstung. Schwimmen behält Vorrang.
+7. Ein tatsächlicher Kontakt im Spiel senkt die Punkte des Gegenübers. Ein Schlag ins Leere trifft niemanden.
+8. Testkonto mit freiem Mauszeiger und eigene Prüfung im Rauchtest. Keine neue dauerhafte Physik.
+
+
+### Prüfung am 28.12.2026
+
+* sport2 bestand 48 von 48 Proben. Kontostand 0 €, acht Plätze mit Munition vor dem ersten Kauf. Besitzmaske eines alten Standes von 513 auf 767, fremde Bits erhalten. Test mit begrenztem Inventar prüft die Kaufregeln weiter. Bilder sport1Rad und sport2Rad.
+* huelse3 bestand 23 von 23 Proben. Präzisionsgewehr auf der Weststraße, Drehung, vier Kontakte und drei Klangereignisse, stabile Endlage, höherer und tieferer Auswurfpunkt. Die fünf weiteren Modelle warfen je eine Hülse aus. Beim Revolver erst zwei Hülsen beim Nachladen. 48 Teile maximal, dann Abbau bis null. Beim zweiten Lauf bestand die Zeitprüfung des Revolvers nicht, weil der Test mit einem anderen Rundungsweg als die Spieluhr arbeitete. Nach einheitlicher Berechnung stimmten beide. Bilder huelse3Flug und huelse3Boden.
+* laden2 bestand 43 von 43 Proben. In der ersten Runde war das Modegeschäft am Pflaster unerreichbar. Türhöhe von 0,50 auf 8,76 m angepasst. Abbruch, Kauf, Tastatur, Gamepad-Ereignisse, drei getrennte Auszahlungen (220, 145, 95 €), höhere Fahndung, Pause und Sperre, Rückkehr und Festnahme geprüft. Bilder laden2Kasse1, laden2Kasse4, laden2Kasse5 und laden2Alarm.
+* bini3 bestand 27 von 27 Proben. BINI ergab 10.000.000 €, im Wagen 20.000.000 €, an der Kasse 30.000.000 € ohne Überfall. N allein schaltet den Regen. BINI tut es nicht. Der erste Lauf öffnete das Rad noch während der Kartenbelegung. Der Test wartet jetzt auf den Wechsel und prüft das tatsächlich offene Rad. Kein Bonus in Pause, Karte, Rad, Film, nach Zeitablauf oder bei Tippfehler. Bei drei eingespielten Treffern an Tobi 72, 44 und 16 Lebenspunkte, dann 100 im Klinikum und 500 € Behandlung. Tastatur und simuliertes Pad lösten Nahkampf aus, erste Kontaktprobe 100 auf 91, keine gleichzeitige Schussabgabe. Hände beim Wechsel und nach dem Wegstecken leer. Kein Treffer ohne Gegenüber.
+* Ein Zwischenstand enthielt in der gemeinsam geladenen Rauchprüfung den Variablennamen frei doppelt. Nach Korrektur startet der direkte Windows-Aufruf wieder. Lokaler Start mit Testkonto lud 37 Sektoren in 17,297 s und meldete Figur und Auto am Klinikum.
+* Grenzen der Prüfung. Die Kassenräume werden weiterhin separat geladen. Keine gespeicherte Kassensperre über den Neustart. Keine eigene sichtbare Verwundung der Spielfigur durch Schusstreffer. Geräusche nur über Auslösung geprüft, keine Hörprobe. Kein physisches Gamepad, keine vollständige Prüfung aller Hänge, Gras- und Wasserflächen oder aller Übergänge. Die umfassende Abnahme bleibt offen.
+* huRauch1 am 28.12.2026 mit 241 bestandenen LALABERG_PRUEFUNG-Zeilen, Exit 0, ok=true, kein ERROR. Schlusswert 24 FPS. BINI im getrennten Testspielstand gespeichert und wieder abgebucht.
+* --fpsmessung im Wechsel e9f4666 17,58 und neu 32,00 FPS (je 12 Messpunkte). Ein weiterer Alt-Lauf überschnitt sich mit einer fremden Messung, auch die Wiederholung (23,83) mit einem fremden Rauchtest. Während des manuellen Spiels keine weitere Vergleichsmessung. Damit keine Leistungsfreigabe. Das Wegstecken der Waffe im Nahkampf wurde nach der ersten Messung nicht separat gemessen.
+
+## Kartenprüfung und gemeinsame Spielrunde
+
+Ausgangslage am 28.12.2026 auf e9f4666. Das Projekt lädt szenen/welt.tscn, öffnet figurenwahl.gd und verwaltet Konto, Gamepad und Waffenrad als Autoloads. Karte und Figurenauswahl arbeiten auch während der Pause. Es gibt bisher keinen gemeinsamen Start und Rückweg für Minispiele. Vor einem Platzbau müssen Koordinaten und Trägerflächen geprüft sein. Vergleichsziel ist eine kurze spielbare Sportpartie in der laufenden Stadt. Eigene Regeln und Gestaltung.
+
+Abnahme vor Änderungen
+1. Fundamente, geparkte Wagen und Fahrverkehr getrennt untersuchen. Lage, Trägerfläche, Kennung, Höhe und Ursache dokumentieren. Beweis vor Korrektur. Sichtprüfung an Brücke, Gefälle und in mehreren Abschnitten.
+2. Keine Dublette eines vorhandenen Platzes. Belegte Platzkoordinaten, beide Körbe und Zugangsfläche ermitteln.
+3. Der Einstieg aus der Figurenwahl und der Aufruf vor Ort nutzen dieselbe Auswahl, Regelanzeige und Partie.
+4. Eine Runde läuft bei angehaltener Welt. Keine zweite Welt, kein Durchreichen von Tasten, keine bleibende Änderung an Figur, Auto, Mission, Konto und Kamera.
+5. Ausstieg, Abbruch, Pause, Neustart, Highscore und Rückkehr zur richtigen Oberfläche prüfen, auch bei erneutem Aufruf. Fehlende Profildaten tolerieren.
+6. Tastatur und zugewiesene Geräte getrennt prüfen. Trennung eines Pads pausiert. Wiederverbinden darf keine fremde Figur bewegen. Einzelheiten in Minispielgeraete.md.
+7. Zwei Körbe mit einmaliger Durchquerung von oben, Ring, Brett, Abprall, Ballwechsel, Regel für Aus, kontrollierte Ballverluste und sichtbarer Spielstand.
+8. Wurf halten und loslassen, Timing, Druck, Abstand und Bewegung prüfen. Lauf, Ballführung und Abwehr sichtbar. Kein Sprung der KI zur Spielfigur.
+9. Einzelpartie gegen KI auf drei Stufen bis 11, Sieg, Niederlage, Rückkehr und erneuter Beginn. Anschließend erst den lokalen Wettbewerb und den 2-gegen-2-Koop abnehmen.
+10. Erste Phase vor weiteren Minispielen belegen. Eigene Leistungsmessung, Maus frei, Testkonto, verdeckte Bilder und Rauchtest.
+
+Reihenfolge der weiteren Abnahme nach den Platzspielen
+* Spielhalle und vier eigenständige Automaten mit Rückkehr und lokalen Bestenlisten.
+* Sechs eigene Spielscheine, virtuelle Ziehung mit kostenloser Teilnahme und genau einmaliger, neustartfester Buchung.
+* Baumarkt, zwei Burgerlokale, Orange Octopus und interaktive Küche.
+* Alle genannten Punkte bis zu Messungen und Spieltests offen. Kein echtes Geld.

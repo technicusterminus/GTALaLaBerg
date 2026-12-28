@@ -31,12 +31,17 @@ const SCHUSSKLANG := {
 static var _blitz_mat: StandardMaterial3D
 var art := Art.PISTOLE
 var schuesse := 0
+var huelsen
+var _trommel := 0
+var _traeger: WeakRef
 
 var _letzter_schuss := -10.0
 var _modell := Node3D.new()
 
 
 func _ready() -> void:
+	for i in magazin.size():
+		magazin[i] = kapazitaet(i)
 	add_child(_modell)
 	_baue_modell()
 
@@ -76,6 +81,11 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 	var klang := 1.22 if art == Art.SCHNELLPISTOLE else 1.0
 	Ton.einmal(get_tree(), SCHUSSKLANG[art], ort, -3.0, klang * randf_range(0.96, 1.04))
 	_blitz(ort, richtung.normalized())
+	if art == Art.REVOLVER:
+		_trommel += 1
+		_traeger = weakref(halter)
+	elif art != Art.RAKETENWERFER:
+		_auswerfen(halter, richtung.normalized())
 	get_tree().call_group("passanten", "hoere_schuss", ort)
 	get_tree().call_group("verkehrsauto", "hoere_schuss", ort)
 	for i in int(k["kugeln"]):
@@ -95,6 +105,14 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 	if magazin[art]==0: nachladen()
 	schuesse += 1
 	return true
+
+
+func _auswerfen(halter: Node3D, blick: Vector3) -> void:
+	if not is_instance_valid(huelsen):
+		huelsen = preload("res://scripts/huelsen.gd").new()
+		get_tree().current_scene.add_child(huelsen)
+	var ort := global_position + global_basis.x * 0.04 + blick * minf(0.18, muendung_abstand() * 0.32)
+	huelsen.auswurf(art, ort, blick, halter)
 
 
 func muendung_abstand() -> float:
@@ -251,6 +269,12 @@ var ladeende := 0.0
 
 func nachladen() -> void:
 	if ladeende>0 or magazin[art]>=kapazitaet(): return
+	if art == Art.REVOLVER and _trommel > 0:
+		var halter = _traeger.get_ref()
+		if is_instance_valid(halter):
+			for i in _trommel:
+				_auswerfen(halter, -global_basis.z.normalized())
+		_trommel = 0
 	ladeende = Time.get_ticks_msec()*0.001+[1.1,1.55,1.9,2.4,2.2,1.8,1.7,1.25][art]
 	Schaden.rueckmeldung(get_tree(),"Nachladen …")
 

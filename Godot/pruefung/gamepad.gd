@@ -570,6 +570,10 @@ func _menues() -> void:
 	await _druecke(JOY_BUTTON_B)
 	_check("karte_zu", not karte.voll and not paused)
 
+	if not konto._pruefung:
+		_check("testkonto", false, "Die Inventarprobe braucht das Testkonto.")
+		quit(1)
+		return
 	# Laden: in den Verkaufsraum gestellt, blaettern und kaufen.
 	var laeden = welt.laeden
 	laeden.set_physics_process(false)
@@ -581,12 +585,16 @@ func _menues() -> void:
 	_check("laden_blaettern", laeden.auswahl == 1)
 	konto.gutschrift(5000)
 	var geld: int = konto.geld()
+	# In dieser Kaufprobe ohne die frei verfügbaren Startwaffen testen.
+	var ausruestung: int = konto._stand.waffen
+	konto._stand.waffen = 1
 	# Eine Ware nehmen, die noch niemand besitzt: nur dann beweist das Geld den Kauf.
 	while laeden.hat_schon(laeden._laeden[0]["waren"][laeden.auswahl]):
 		laeden.auswahl += 1
 	var preis: int = laeden._laeden[0]["waren"][laeden.auswahl]["preis"]
 	await _druecke(JOY_BUTTON_A)
 	_check("laden_kaufen", konto.geld() == geld - preis, "geld %d>%d" % [geld, konto.geld()])
+	konto._stand.waffen = ausruestung
 	laeden.offen = -1
 	laeden.set_physics_process(true)
 	await _sek(0.2)

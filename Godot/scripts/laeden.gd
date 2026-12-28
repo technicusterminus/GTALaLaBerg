@@ -50,6 +50,10 @@ func _ready() -> void:
 
 ## Von der Welt gerufen, sobald die Stadt steht.
 func stelle(laden: int, ort: Vector3) -> void:
+	# Höhe des Pflasters am Hauptplatz laut Kollision. Der Kartenpunkt
+	# für Lech & Leinen liefert nur die Lage, der Sektor lädt erst später.
+	if laden == Ladenart.MODE and Vector2(ort.x, ort.z).is_equal_approx(Vector2(-6,-12)):
+		ort.y = 8.759
 	var l := _laeden[laden]
 	l["ort"] = ort
 	l["aufgestellt"] = true
@@ -76,9 +80,16 @@ func hat_schon(ware: Dictionary) -> bool:
 	return Konto.hat_lack() and Konto.lack().is_equal_approx(f)
 
 
+func _kasse_gesperrt() -> bool:
+	if offen < 0 or offen == Ladenart.LACKIEREREI:
+		return false
+	var innen = get_tree().current_scene.get("innen")
+	return innen != null and innen.raub.blockiert(5 if offen == Ladenart.MODE else 4)
+
+
 ## Kauft die Ware im offenen Laden.
 func kaufe(index: int) -> bool:
-	if offen < 0 or index < 0 or index >= _laeden[offen]["waren"].size():
+	if offen < 0 or _kasse_gesperrt() or index < 0 or index >= _laeden[offen]["waren"].size():
 		return false
 	var ware: Dictionary = _laeden[offen]["waren"][index]
 	# Werkstattschluessel: die Lackiererei arbeitet umsonst.
@@ -135,23 +146,32 @@ func _melde(text: String) -> void:
 
 ## Die Speisekarte fuers HUD; leer, wenn man in keinem Laden steht.
 func menue_text() -> String:
-	if offen < 0:
+	if offen < 0 or _kasse_gesperrt():
 		return ""
 	var zeilen: Array[String] = [_laeden[offen]["name"].to_upper()]
 	var waren: Array = _laeden[offen]["waren"]
+	var alles_dabei := offen == Ladenart.WAFFEN
 	for i in waren.size():
 		var w: Dictionary = waren[i]
+		var marke := "▶" if i == auswahl else "  "
+		if w.art == "waffe" and hat_schon(w):
+			zeilen.append("%s %s   im Waffenrad" % [marke, w.name])
+			continue
+		alles_dabei = false
 		var preis := "%d €" % w["preis"]
 		if w["art"] == "lack" and Konto.hat_fund(Konto.Fund.WERKSTATT):
 			preis = "umsonst"
 		var zusatz := "  (hast du)" if hat_schon(w) else ""
-		zeilen.append("%s %s   %s%s" % ["▶" if i == auswahl else "  ", w["name"], preis, zusatz])
-	zeilen.append("↑ ↓ wählen   Enter kaufen   hinausgehen schließt")
+		zeilen.append("%s %s   %s%s" % [marke, w["name"], preis, zusatz])
+	if alles_dabei:
+		zeilen.append("Alle Waffen dabei   Hinausgehen schließt")
+	else:
+		zeilen.append("↑ ↓ wählen   Enter kaufen   hinausgehen schließt")
 	return "\n".join(zeilen)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if offen < 0 or not (event is InputEventKey) or not event.pressed or event.echo:
+	if offen < 0 or _kasse_gesperrt() or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var anzahl: int = _laeden[offen]["waren"].size()
 	match (event as InputEventKey).keycode:

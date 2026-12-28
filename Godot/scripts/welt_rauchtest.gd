@@ -16,6 +16,14 @@ func _rauchtest_ablauf() -> void:
 		await get_tree().process_frame
 	await get_tree().create_timer(6.0).timeout
 
+	# Vom ersten Bild an alle acht Plätze, ohne Kauf oder Missionsfortschritt.
+	var ausruestung := spieler.waffe
+	var altstand := Konto._spielstand({"waffen":513, "geld":123, "flags":{"katze":true}, "kapitel":4})
+	ok = _pruefe("startinventar", Konto._stand.waffen == 255 and Konto._spielstand().waffen == 255) and ok
+	ok = _pruefe("altinventar", altstand.waffen == 767 and altstand.geld == 123 and altstand.flags.katze and altstand.kapitel == 4) and ok
+	for i in Waffe.NAMEN.size():
+		ok = _pruefe("magazin_start_%d" % (i+1), Konto.hat_waffe(i) and ausruestung.magazin[i] == ausruestung.kapazitaet(i)) and ok
+
 	# Stehen Spieler und Auto auf dem Boden, ist niemand durchgefallen?
 	var p := spieler.global_position
 	var steht := absf(p.y - _boden_y) < 15.0 and auto.global_position.y > _boden_y - 15.0
@@ -34,6 +42,13 @@ func _rauchtest_ablauf() -> void:
 	var ueberzogen := Konto.bezahle(1000000)
 	ok = _pruefe("konto", bezahlt and not ueberzogen and Konto.geld() == geld0 + 70) and ok
 
+	ok = await _pruefe_spielcode() and ok
+	var nah = get_node("/root/Nahkampf")
+	nah._beginne(spieler,0)
+	var haende_frei := not spieler.waffe.visible and not spieler.feuere_auf(spieler.global_position + Vector3.UP)
+	nah._beende(spieler)
+	ok = _pruefe("nahkampf_haende", haende_frei and spieler.waffe.visible and ausruestung.huelsen == null) and ok
+
 	# Treffer: ein Passant und ein KI-Auto ohne Route stehen vor dem Spieler.
 	var vorn := spieler.global_position + kamera.vorwaerts() * 8.0
 	var passant := Passant.new()
@@ -46,10 +61,16 @@ func _rauchtest_ablauf() -> void:
 		await get_tree().physics_frame
 	spieler.feuere_auf(passant.global_position + Vector3(0, 1.0, 0))
 	await get_tree().create_timer(1.0).timeout
+	var fall = ausruestung.huelsen
+	ok = _pruefe("huelse_erster_schuss", is_instance_valid(fall) and fall.anzahl == 1) and ok
 	ok = _pruefe("treffer_passant", passant.leben < 100.0 and farbtreffer > 0) and ok
 	ok = _pruefe("zielsicherheit", Konto.hole_wert(Konto.Wert.ZIELSICHERHEIT) > 0) and ok
 	spieler.feuere_auf(wagen.global_position + Vector3(0, 0.8, 0))
 	await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(fall):
+		ok = _pruefe("huelse_abprall", fall.anzahl == 2 and fall.kontakte >= 2 and fall.klang.anzahl > 0) and ok
+		fall.auswurf(Waffe.Art.RAKETENWERFER, spieler.global_position, Vector3.FORWARD, spieler)
+		ok = _pruefe("rakete_ohne_huelse", fall.anzahl == 2) and ok
 	ok = _pruefe("treffer_auto", wagen.leben < 100.0) and ok
 
 	# Zusammenbruch: Krankenhaus, Leben voll, ein Viertel des Geldes weg.
@@ -226,6 +247,7 @@ func _rauchtest_ablauf() -> void:
 	ok = (await _pruefe_haus()) and ok
 	ok = (await _pruefe_schule()) and ok
 	ok = _pruefe_ruhe() and ok
+	ok = _pruefe("huelsen_abgebaut", is_instance_valid(fall) and fall.teile.is_empty() and not fall.is_physics_processing()) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -270,6 +292,9 @@ func _pruefe_kontakt() -> bool:
 	# Der vorherige Helikopterflug kann auf einem Dach oder hinter einem Zaun enden.
 	# Für den Laufkontakt starten beide Figuren auf derselben freien Platzfläche.
 	await _gehe_zu(Vector3(-10.0, 8.5, 1.0))
+	var mode := laeden.ort_von(Laeden.Ladenart.MODE)
+	var mode_tuer := _boden(mode)
+	var mode_offen := _pruefe("mode_pflaster", absf(mode_tuer.y - mode.y) < 0.3 and innen.angebot(mode_tuer).contains("Lech & Leinen"))
 	var hocke := await _pruefe_hocke()
 	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
 	var vor := polizei.festnahmen
@@ -288,7 +313,7 @@ func _pruefe_kontakt() -> bool:
 	var getroffen:=_pruefe("polizei_nahkampf",beamter.leben<leben_vorher and beamter._griff==0.0)
 	for merkmal in streife:
 		getroffen = _pruefe("streife_" + merkmal, streife[merkmal]) and getroffen
-	getroffen = hocke and getroffen
+	getroffen = mode_offen and hocke and getroffen
 	beamter.queue_free()
 	var p := Polizist.new()
 	p.polizei = polizei
@@ -555,6 +580,10 @@ func _pruefe_wirtschaft() -> bool:
 	ok = _pruefe("laden_offen", laeden.offen == Laeden.Ladenart.WAFFEN) and ok
 	Konto.gutschrift(2000)
 	var vor := Konto.geld()
+	var inventar: int = Konto._stand.waffen
+	ok = _pruefe("laden_startbesitz", not laeden.kaufe(6) and Konto.geld() == vor) and ok
+	# Nur für die Kaufprüfung mit einer einzelnen Waffe beginnen.
+	Konto._stand.waffen = 1
 	var gekauft := laeden.kaufe(0)
 	ok = _pruefe("laden_kauf", gekauft and Konto.hat_waffe(1) and Konto.geld() == vor - 300) and ok
 	spieler.waehle_waffe(1)
@@ -564,6 +593,8 @@ func _pruefe_wirtschaft() -> bool:
 	var achte := laeden.kaufe(6)
 	ok = _pruefe("laden_achte", achte and not laeden.kaufe(6) and Konto.hat_waffe(Waffe.Art.SCHNELLPISTOLE) and Konto.geld() == vor_kauf-540) and ok
 
+	Konto._stand.waffen = inventar
+	ok = (await _pruefe_ladenkasse()) and ok
 	# --- Lackiererei: mit dem Wagen hinein, umlackieren
 	# Die Figur steht ausserhalb des Rings (so ist der Boden geladen); der Wagen
 	# faehrt von aussen hinein, wie im Spiel: wer zu Fuss in die Lackiererei laeuft,
@@ -990,4 +1021,54 @@ func _pruefe_ruhe() -> bool:
 			r._frist_abgelaufen()
 			if r.phase == "treffer": r._frist_abgelaufen()
 		ok = _pruefe("ruhe_preis_%d" % i, r.phase == "sieg" and r.bezahlt == (i == 0) and Konto.geld() == betrag + 73) and ok
+	return ok
+
+
+func _pruefe_spielcode() -> bool:
+	var vorher := Konto.geld()
+	var regen := wetter._regen_ziel
+	for buchstabe in [KEY_B,KEY_I,KEY_N,KEY_I]:
+		for an in [true,false]:
+			var e := InputEventKey.new()
+			e.keycode = buchstabe
+			e.physical_keycode = buchstabe
+			e.pressed = an
+			Input.parse_input_event(e)
+		await get_tree().process_frame
+	for i in 3: await get_tree().process_frame
+	var ok := _pruefe("bini_betrag", Konto.geld() == vorher + 10_000_000 and hud.geld == Konto.geld())
+	ok = _pruefe("bini_wetter", wetter._regen_ziel == regen) and ok
+	if Konto._pfad == "user://spielstand_test.json":
+		var gespeichert: Variant = JSON.parse_string(FileAccess.get_file_as_string(Konto._pfad))
+		ok = _pruefe("bini_gespeichert", gespeichert is Dictionary and gespeichert.geld == vorher + 10_000_000) and ok
+	# Die nachfolgenden Wirtschaftsprüfungen beginnen wieder bei ihrem Ausgangsbetrag.
+	ok = _pruefe("bini_rueckgabe", Konto.bezahle(10_000_000) and Konto.geld() == vorher) and ok
+	return ok
+
+
+func _pruefe_ladenkasse() -> bool:
+	var vorher := Konto.geld()
+	innen.wechsle(spieler)
+	if not _pruefe("kasse_laden", innen.ort == 4 and is_instance_valid(innen.raub.lade)):
+		return false
+	var aktion = innen.raub
+	spieler.global_position = innen.raum.to_global(Vector3(0,0.04,-3.85))
+	for i in 6: await get_tree().physics_frame
+	var taste := InputEventKey.new()
+	taste.keycode = KEY_B
+	taste.physical_keycode = KEY_B
+	taste.pressed = true
+	Input.parse_input_event(taste)
+	for i in 52: await get_tree().physics_frame
+	var ok := _pruefe("kasse_schublade", aktion.wert > 0.2 and aktion.lade.lade.position.z > 0.02 and Konto.geld() == vorher)
+	for i in 78: await get_tree().physics_frame
+	var los := taste.duplicate() as InputEventKey
+	los.pressed = false
+	Input.parse_input_event(los)
+	ok = _pruefe("kasse_alarm", polizei.hole_sterne() >= 2 and Konto.geld() == vorher + 220) and ok
+	ok = _pruefe("kasse_sperre", aktion.blockiert(4) and not aktion.blockiert(5) and not aktion.lade.geld.visible) and ok
+	polizei.verwische()
+	spieler.global_position = innen.raum.to_global(Vector3(0,0.04,6.6))
+	innen.wechsle(spieler)
+	ok = _pruefe("kasse_ausgang", innen.ort == 0 and aktion.wert == 0.0) and ok
 	return ok

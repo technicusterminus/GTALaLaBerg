@@ -12,7 +12,12 @@ var hinweis := "":
 		return "" if zoom else hinweis
 var status := ""
 var leben := 100
-var geld := 0
+var geld := 0:
+	set(neu):
+		if geld != neu:
+			geld = neu
+			_geldtext = betrag(neu)
+var _geldtext := "0 €"
 var waffe := ""
 var ruf := 0
 var auftrag_text := ""
@@ -110,6 +115,9 @@ func _ready() -> void:
 	add_to_group("hud")
 	_lade_orte()
 	_baue_leiste()
+	var eingabe := preload("res://scripts/spielcode.gd").new()
+	eingabe.name = "Spielcode"
+	add_child(eingabe)
 	_baue_ziel_tafel()
 	_platziere(_l_rueck, 20, 0.5, 1.0, -350, -270, 700, 30, HORIZONTAL_ALIGNMENT_CENTER)
 	_l_rueck.modulate.a = 0.0
@@ -158,6 +166,7 @@ func _platziere(l: Label, groesse: int, ax: float, ay: float, x: float, y: float
 func _baue_leiste() -> void:
 	_leiste.anchor_left = 1.0
 	_leiste.anchor_right = 1.0
+	_leiste.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_leiste.offset_left = -470
 	_leiste.offset_right = -16
 	_leiste.offset_top = 6
@@ -256,10 +265,17 @@ func _baue_ziel_tafel() -> void:
 	move_child(_ziel_tafel, 0)
 
 
+static func betrag(wert: int) -> String:
+	var ziffern := str(wert)
+	for i in range(ziffern.length() - 3, 0, -3):
+		ziffern = ziffern.insert(i, ".")
+	return ziffern + " €"
+
+
 func _aktualisiere_tafeln() -> void:
 	if _werte.size() == 4:
 		_werte[0].text = str(leben)
-		_werte[1].text = "%d €" % geld
+		_werte[1].text = _geldtext
 		_werte[2].text = waffe
 		_werte[3].text = str(ruf)
 	var breite := 0.0

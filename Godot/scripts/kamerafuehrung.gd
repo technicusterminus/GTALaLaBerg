@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 func _ziele(w: Node, s: Node, pad: Node, zu_fuss: bool, delta: float) -> void:
 	var maus := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	var vom_pad: bool = pad != null and pad.get("_zielt") == true
-	zielt = zu_fuss and (vom_pad or (maus and s.kann_interagieren() and s.get("schwimmt") != true))
+	zielt = zu_fuss and Nahkampf.schlag < 0 and (vom_pad or (maus and s.kann_interagieren() and s.get("schwimmt") != true))
 	if zielt:
 		s._zielt_bis = maxf(s._zielt_bis, Time.get_ticks_msec() / 1000.0 + 0.15)
 	var k = w.kamera

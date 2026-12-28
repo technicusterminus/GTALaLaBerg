@@ -12,8 +12,11 @@ var _nah:=false
 
 var ruhe:=preload("res://scripts/ruhe.gd").new()
 
+var raub := preload("res://scripts/ladenraub.gd").new()
+
 func _ready() -> void:
 	add_child(ruhe)
+	add_child(raub)
 
 func sektor_bereit(id:String) -> void:
 	if id=="S_N3_N2":
@@ -88,8 +91,8 @@ func angebot(p:Vector3) -> String:
 	if ort==3: return "E  Zurück ins Kirchenschiff"
 	if ort in [1,2,4,5,7]:
 		var lokal := p-raum.position
-		if ort==1 and lokal.distance_to(Vector3(-3.4,0,5.2))<2.0:return "E  Brot und Obst kaufen · 5 €"
-		if lokal.z>5.4: return "E  Nach draußen"
+		if ort==1 and not raub.blockiert(1) and lokal.distance_to(Vector3(-3.4,0,5.2))<2.0:return "E  Brot und Obst kaufen · 5 €"
+		if lokal.z>5.4 and (ort!=1 or absf(lokal.x)<1.65): return "E  Nach draußen"
 		if ort==2 and lokal.z< -4.7: return "E  Auf den Kirchturm"
 	return ""
 
@@ -199,6 +202,7 @@ func wechsle(spieler:Spieler) -> void:
 	spieler.kamera.yaw=PI if oben else 0.0
 
 func leeren() -> void:
+	raub.verlassen()
 	if is_instance_valid(raum): raum.queue_free()
 	kunden.clear()
 	ort=0
@@ -215,7 +219,7 @@ func _markt() -> void:
 				_box(Vector3(x,0.4+0.43*j,-4.68+k*0.61),Vector3(0.97,0.31,0.54),farben[posmod(k*7+j+x,5)],false)
 	_box(Vector3(-3.4,0.47,5.2),Vector3(3.7,0.94,1),"aa2331")
 	_box(Vector3(-3.4,1,5.2),Vector3(3.8,0.12,1.1),"35393a")
-	_box(Vector3(-2.2,1.29,5.2),Vector3(0.43,0.5,0.26),"464952")
+	raub.aufstellen(ort, raum)
 	for i in 3:
 		var gast := Passant.new()
 		gast.modellwunsch=[5,2,7][i]
@@ -276,7 +280,6 @@ func _geschaeft() -> void:
 	_text("LECH   &   LEINEN" if mode else "WAFFENHANDEL",Vector3(0,3.38,-8.56),0)
 	_box(Vector3(0,0.53,-5.45),Vector3(6,1.06,0.83),"854b31")
 	_box(Vector3(0,1.09,-5.45),Vector3(6.14,0.08,0.96),"d7c7a6")
-	_box(Vector3(2.4,1.32,-5.48),Vector3(0.48,0.38,0.26),"2d3135")
 	_text("Zur Kasse",Vector3(0,0.67,-4.99),0)
 	var verkauf := Figur.mensch(3 if mode else 2)
 	if verkauf!=null:
@@ -285,6 +288,7 @@ func _geschaeft() -> void:
 		verkauf.rotation.y=PI
 		verkauf.passe_an()
 		verkauf.spiele("Idle")
+	raub.aufstellen(ort, raum, verkauf)
 	for s in [-1,1]:
 		for i in 3:
 			var z:float=3.3-i*2.9

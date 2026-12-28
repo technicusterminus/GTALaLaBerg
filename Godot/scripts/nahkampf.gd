@@ -89,6 +89,8 @@ var _letzter := -1
 func _beginne(s: Node, i: int) -> void:
 	var f = s.get("_figur")
 	schlag = i
+	# Die Ausrüstung bleibt ausgewählt, beide Hände sind für die Pose frei.
+	s.waffe.hide()
 	_letzter = i
 	_getroffen = false
 	_vorgemerkt = false
@@ -158,6 +160,7 @@ func _beende(s: Node) -> void:
 	_vorgemerkt = false
 	ziel = null
 	if s != null:
+		s.waffe.visible = not s._weggesteckt and not s.schwimmt
 		var g = s._gang
 		g.pose = ""
 		g.bremse = 1.0

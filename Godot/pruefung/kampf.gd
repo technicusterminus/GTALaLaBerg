@@ -110,6 +110,13 @@ func _lauf() -> void:
 	welt.drehbuch.automatisch = false
 	await _sek(1.5)
 	welt.polizei.set_physics_process(false)
+	if not konto._pruefung:
+		_check("testkonto", false, "Die Inventarprobe braucht das Testkonto.")
+		quit(1)
+		return
+	# Nur für die Sperrprobe ein Inventar mit fehlendem linken Feld anlegen.
+	var ausruestung: int = konto._stand.waffen
+	konto._stand.waffen = 1
 	# Gekauft: die Felder rechts und unten, nicht das linke.
 	for art in [_feld(Vector2.RIGHT), _feld(Vector2.DOWN), 4]:
 		konto.gib_waffe(art)
@@ -123,6 +130,7 @@ func _lauf() -> void:
 	s.waehle_waffe(0)
 	await _sek(0.3)
 	await _rad_tastatur(s)
+	konto._stand.waffen = ausruestung
 	await _rad_pad(s)
 	await _sperren(s)
 	await _bilder()

@@ -1,5 +1,5 @@
 extends "res://pruefung/alltagstest.gd"
-## Die Figur geht zum Laden, anschließend zur Karolinenbrücke. Nur die
+## Zuerst das volle Waffenrad auf der Brücke zeigen, dann den Laden prüfen. Nur die
 ## Wegstrecken werden abgekürzt. Alle Bedieneingaben laufen durch das Spiel.
 var waffe
 var anzahl := 0
@@ -61,21 +61,10 @@ func _lauf() -> void:
 	welt.drehbuch.automatisch = false
 	while welt.auto == null: await physics_frame
 	waffe = welt.spieler.waffe
-	var laden = welt.laeden
-	# Der Laden wird erst mit seinem Sektor eingerichtet.
-	await welt._gehe_zu(Vector3(-376.3, 0, 260))
-	await welt._gehe_zu(laden.ort_von(laden.Ladenart.WAFFEN))
 	var konto = root.get_node("Konto")
-	konto.gutschrift(1600)
-	var geld: int = konto.geld()
-	_pruefe("Laden", laden.offen == laden.Ladenart.WAFFEN, laden.offen)
-	var kauf: bool = laden.kaufe(6)
-	_pruefe("Kauf", kauf and konto.hat_waffe(7) and konto.geld() == geld - 540, konto.geld())
-	_pruefe("Doppelkauf", not laden.kaufe(6) and konto.geld() == geld - 540, konto.geld())
-	_pruefe("Gewehr", laden.kaufe(3) and konto.hat_waffe(4) and konto.geld() == geld - 1490, konto.geld())
-	if fehler:
-		quit(1)
-		return
+	_pruefe("Start", konto.geld() == 0 and waffe.magazin.size() == 8, waffe.magazin)
+	# Die Sektoren für Laden und Brücke laden. Noch keinen Kauf auslösen.
+	await welt._gehe_zu(Vector3(-376.3, 0, 260))
 	# Nördlicher Fußweg der Karolinenbrücke, Blick Richtung Wehr.
 	await welt._gehe_zu(Vector3(-151.7, 7.0, 232.0))
 	welt.kamera.folge_yaw = NAN
@@ -94,12 +83,41 @@ func _lauf() -> void:
 	await _wahl()
 	await _optik()
 	await _serie()
+	await _ladenprobe()
 	_pruefe("MausFrei", Input.mouse_mode != Input.MOUSE_MODE_CAPTURED, Input.mouse_mode)
 	print("SPORTSTAND Ende Proben=", anzahl, " Fehler=", fehler)
 	quit(0 if fehler == 0 else 1)
 
 
+func _ladenprobe() -> void:
+	var laden = welt.laeden
+	await welt._gehe_zu(laden.ort_von(laden.Ladenart.WAFFEN))
+	var konto = root.get_node("Konto")
+	# Die Kaufprobe braucht unabhängig von der Startausrüstung ein
+	# eingeschränktes Inventar. Der flüchtige Teststand bleibt erhalten.
+	var start: Dictionary = konto._stand
+	konto._stand = start.duplicate(true)
+	konto.gutschrift(1600)
+	var geld: int = konto.geld()
+	_pruefe("Laden", laden.offen == laden.Ladenart.WAFFEN, laden.offen)
+	_pruefe("ImRad", laden.menue_text().contains("im Waffenrad") and not laden.menue_text().contains("€"), laden.offen)
+	_pruefe("KeinAbzug", not laden.kaufe(6) and konto.geld() == geld, konto.geld())
+	konto._stand.waffen = 1
+	var kauf: bool = laden.kaufe(6)
+	_pruefe("Kauf", kauf and konto.hat_waffe(7) and konto.geld() == geld - 540, konto.geld())
+	_pruefe("Doppelkauf", not laden.kaufe(6) and konto.geld() == geld - 540, konto.geld())
+	_pruefe("Gewehr", laden.kaufe(3) and konto.hat_waffe(4) and konto.geld() == geld - 1490, konto.geld())
+	konto._stand = start
+
+
 func _wahl() -> void:
+	var konto = root.get_node("Konto")
+	var tasten := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8]
+	for i in tasten.size():
+		await _tippe(tasten[i])
+		_pruefe("Startplatz" + str(i+1), konto.hat_waffe(i) and waffe.art == i and waffe.magazin[i] == waffe.kapazitaet(i), waffe.art_name())
+	await _tippe(KEY_0)
+	_pruefe("Wegstecken", not waffe.visible, waffe.visible)
 	await _tippe(KEY_8)
 	_pruefe("Taste8", waffe.art == 7 and waffe.kapazitaet() == 20, waffe.art_name())
 	await _tippe(KEY_1)
@@ -115,6 +133,10 @@ func _wahl() -> void:
 	Input.parse_input_event(maus)
 	await _warte(6)
 	_pruefe("Rad", rad.offen and rad.gewaehlt == 7 and rad.munitionsstand(waffe, 7) == "20/20" and rad._bilder.size() == 8, [rad.gewaehlt, rad._bilder.size()])
+	var belegung: Array[String] = []
+	for i in 8:
+		belegung.append(rad.munitionsstand(waffe, i))
+	_pruefe("Startbild", not belegung.has("") and konto.geld() == 0, belegung)
 	await _foto("Rad")
 	_taste(KEY_TAB, false)
 	await _warte(6)

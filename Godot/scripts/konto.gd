@@ -1,12 +1,13 @@
 extends Node
 ## Was ueber das Spielende hinaus bleibt (Autoload "Konto"). Ort, Fahndung und
 ## laufender Auftrag fangen beim naechsten Start neu an. Gespeichert wird nach
-## jeder Aenderung. Im Rauchtest beginnt das Konto leer und schreibt in eine
+## jeder Aenderung. Der Rauchtest startet mit der Grundausstattung und schreibt in eine
 ## eigene Datei, der echte Spielstand bleibt unberuehrt.
 
 enum Wert { AUSDAUER, ZIELSICHERHEIT, FAHREN, RUF }
 enum Fund { WERKSTATT, ROTOR, ZUENDUNG }
 
+const STARTWAFFEN := (1 << 8) - 1  # Plätze 1 bis 8 im Waffenrad
 const WERT_SCHLUESSEL := ["ausdauer", "zielsicherheit", "fahren", "ruf"]
 const ART_SCHLUESSEL := ["lieferungen", "taxifahrten", "rennen", "verfolgungen",
 		"krankenfahrten", "streifen"]
@@ -29,24 +30,26 @@ func _ready() -> void:
 
 
 func _lade(pfad: String) -> void:
-	_stand = _leer()
-	if pfad.is_empty() or not FileAccess.file_exists(pfad):
-		return
-	var gelesen = JSON.parse_string(FileAccess.get_file_as_string(pfad))
-	if gelesen is Dictionary:
-		for k in gelesen:
-			_stand[k] = gelesen[k]
+	var gelesen: Variant = null
+	if not pfad.is_empty() and FileAccess.file_exists(pfad):
+		gelesen = JSON.parse_string(FileAccess.get_file_as_string(pfad))
+	_stand = _spielstand(gelesen if gelesen is Dictionary else {})
 
 
-func _leer() -> Dictionary:
-	return {
-		"version": 1, "geld": 0, "waffen": 1, "hat_lack": false, "lack": [1.0, 1.0, 1.0],
+## Auch ältere Spielstände erhalten alle acht Plätze. Andere Besitzbits,
+## Fortschritt und Guthaben bleiben erhalten. Gespeichert wird wie bisher.
+func _spielstand(gelesen: Dictionary = {}) -> Dictionary:
+	var stand := {
+		"version": 1, "geld": 0, "waffen": STARTWAFFEN, "hat_lack": false, "lack": [1.0, 1.0, 1.0],
 		"erledigt": 0, "ausdauer": 0.0, "zielsicherheit": 0.0, "fahren": 0.0, "ruf": 0.0,
 		"reviere": 0, "kapitel": 0, "funde": 0,
 		"lieferungen": 0, "taxifahrten": 0, "rennen": 0, "verfolgungen": 0,
 		"krankenfahrten": 0, "streifen": 0,
 		"missionen": {}, "flags": {}, "dosen": [], "beste_bude": 0, "sender": 1,
 	}
+	stand.merge(gelesen, true)
+	stand["waffen"] = int(stand["waffen"]) | STARTWAFFEN
+	return stand
 
 
 func speichere() -> void:

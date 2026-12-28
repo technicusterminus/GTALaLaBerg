@@ -269,7 +269,7 @@ func waehle_waffe(art: int) -> void:
 		Schaden.rueckmeldung(get_tree(), "%s gehört dir noch nicht – gibt es im Laden" % Waffe.NAMEN[art])
 		return
 	_weggesteckt = false
-	waffe.visible = not schwimmt
+	waffe.visible = not schwimmt and Nahkampf.schlag < 0
 	waffe.setze_art(art)
 	Schaden.rueckmeldung(get_tree(), Waffe.NAMEN[art])
 
@@ -392,7 +392,7 @@ func _gelandet(aufprall: float) -> void:
 ## Die Waffe zeigt dorthin, wo die Bildmitte hintrifft; bei gedrueckter
 ## Feuertaste (und eingefangener Maus) schiesst sie.
 func _ziele_und_feuere() -> void:
-	if kamera == null:
+	if kamera == null or Nahkampf.schlag >= 0:
 		return
 	if _weggesteckt:
 		if not _zielt() or gesperrt:
@@ -429,7 +429,7 @@ func _ziele_und_feuere() -> void:
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
-	if schwimmt or _weggesteckt:
+	if schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
 		return false
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()

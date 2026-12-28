@@ -213,6 +213,13 @@ func verwische() -> void:
 		_einstellen("lackiert")
 
 
+## Ladenszenen liegen oberhalb der Spielkarte. Die Streifen fahren
+## zum Eingang auf Straßenhöhe, die laufende Fahndung bleibt bestehen.
+func ladenalarm(eingang: Vector3) -> void:
+	_erhoehe(4.0)
+	_letzter_ort = eingang
+
+
 func setze_sterne(anzahl: int) -> void:
 	_punkte = float(anzahl * anzahl)
 	var vorher := sterne

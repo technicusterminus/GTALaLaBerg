@@ -26,6 +26,7 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 | Strg oder linker Stickdruck (L3) | ducken und aufstehen, in der Hocke mit WASD oder dem Stick schleichen |
 | Alt oder Steuerkreuz ↓ halten | aufrecht leise gehen |
 | 0 | Waffe wegstecken oder wieder hervorholen |
+| C oder am Gamepad B / Kreis | Nahkampf zu Fuß. Am Gamepad ohne Gegenüber nachladen |
 | H oder linker Stickdruck (L3) im Auto | hupen |
 | Maus | Kamera; linke Maustaste schießt |
 | Shift, Leertaste | rennen, springen (im Auto: Handbremse) |
@@ -37,9 +38,35 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 | F | ein- und aussteigen; ein KI-Auto zu nehmen ist Diebstahl |
 | E | am Hauptplatz einen Passanten in Blickrichtung ansprechen |
 | ↑ ↓ Enter | im Laden wählen und kaufen |
+| B oder Y / Dreieck halten | an der Kasse im Spiel einen Überfall starten |
+| B I N I tippen | 10.000.000 € Spielgeld erhalten |
 | Enter, Leertaste, Klick | im Film zur nächsten Zeile |
 | 1 bis 3 | im Film eine Entscheidung treffen |
 | Esc | Maus freigeben |
+
+### Spielcode BINI
+
+Tippe beim Spielen **B I N I** nacheinander. Du musst kein Menü öffnen
+und nicht auf Enter drücken. Nach dem letzten I stehen 10.000.000 €
+mehr auf dem Spielkonto. Der Bonus wird gespeichert. Er funktioniert
+wiederholt, auch im Auto. Groß- und Kleinbuchstaben zählen gleich.
+Lass zwischen zwei Buchstaben höchstens fünf Sekunden vergehen.
+N allein schaltet den Regen weiterhin um.
+
+### Ausrüstung und Geschäfte
+
+Alle acht Plätze im Waffenrad sind ab Spielbeginn gefüllt. Das gilt auch
+für ältere Spielstände. Der Laden zeigt bereits vorhandene Ausrüstung an
+und zieht dafür kein Geld ab. Beim Schießen fliegen die leeren Hülsen
+heraus, springen auf dem Boden auf und bleiben kurz liegen. Beim Revolver
+fallen sie erst beim Nachladen heraus. Der Werfer hat keine Hülsen.
+
+Mit E betrittst du den Markt, den Waffenladen am Bahnhof oder
+„Lech & Leinen“ am Hauptplatz. Halte an der Kasse B oder die obere
+Gamepad-Taste zwei Sekunden lang. Vorher loslassen oder weggehen
+bricht den Überfall ab. Bei Erfolg gibt es Spielgeld und mindestens
+zwei Fahndungssterne. Die Kasse dieses Geschäfts bleibt dann
+100 Spielsekunden gesperrt. Du kannst jederzeit wieder hinausgehen.
 
 ### Auf leisen Sohlen
 
