@@ -794,7 +794,7 @@ func _foto_ablauf() -> void:
 		if arg.begins_with("--nur="):
 			nur = arg.substr(6)
 	for name: String in FOTOS:
-		if nur != "" and not name.begins_with(nur):
+		if nur != "" and not Array(nur.split(",")).any(func(n: String) -> bool: return name.begins_with(n)):
 			continue
 		var f: Array = FOTOS[name]
 		var auge2: Vector2 = f[0]
@@ -803,6 +803,12 @@ func _foto_ablauf() -> void:
 		stadt.fokus = blick
 		# Sektoren laden lassen; die Kollision steht erst nach Physikschritten.
 		await get_tree().create_timer(7.0).timeout
+		# Auf einem ausgelasteten Rechner genügen feste Sekunden nicht: der Sektor muss stehen.
+		var ladefrist := Time.get_ticks_msec() + 40000
+		var hier: String = stadt.eintrag_fuer(blick.global_position).get("id", "")
+		while hier != "" and not stadt.ist_geladen(hier) and Time.get_ticks_msec() < ladefrist:
+			await get_tree().create_timer(0.25).timeout
+		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
 		while (siedlungshof.offen > 0 or fassaden.beschaeftigt()) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout

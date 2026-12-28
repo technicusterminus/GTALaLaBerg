@@ -25,7 +25,7 @@ vec3 tiefennormale(vec3 n, vec3 dpdx, vec3 dpdy, float dhdx, float dhdy, float s
 void putzschaden(vec2 m, float haus, float alter, float bildpunkt, float sicht, inout vec3 c, inout float hoehe) {
 	// Verwitterung gilt jeder Wand, auch in der Ferne: Sonne bleicht in grossen Feldern aus,
 	// Regen zieht unter jedem Geschossband Schmutzfahnen, Ecken bleiben stumpf und grau.
-	float wetter = 0.40 + 0.60 * alter;
+	float wetter = 0.10 + 0.75 * alter;
 	float feld = rauschen(m * vec2(0.17, 0.21) + haus * 53.0);
 	float bleich = smoothstep(0.45, 0.80, feld) * wetter;
 	c = mix(c, vec3(dot(c, vec3(0.33, 0.50, 0.17))) * vec3(1.16, 1.09, 0.95), 0.30 * bleich);

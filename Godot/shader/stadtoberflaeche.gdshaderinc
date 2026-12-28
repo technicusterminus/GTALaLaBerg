@@ -19,6 +19,12 @@ uniform int fassade = 0;
 uniform sampler2D torbild : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D dachstruktur : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail_putz : filter_linear_mipmap_anisotropic, repeat_enable;
+// Selbst gerechnete Materialkarten (Tools/baue_innenstadttexturen.py):
+// RG Gefaelle, B Helligkeit um 0,5, A Fuge.
+uniform sampler2D putzkarte : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D bogenkarte : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D reihenkarte : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+const float KARTENGEFAELLE = 1.2;
 uniform sampler2D inselkarte : hint_default_black, filter_linear, repeat_disable;
 
 // Die Altstadt als Kreis um den Hauptplatz, vom Lechufer bis zum Bayertor
@@ -71,6 +77,34 @@ float kasten(vec2 f, vec2 a, vec2 b, vec2 w) {
 	return lo.x * lo.y * hi.x * hi.y;
 }
 
+// Hausanstriche nach Fotos (sRGB): Creme, Ocker, Blassgruen, Lachs, Graublau, Altrosa,
+// Weiss, Hellgrau und selten Ziegelrot. Der letzte Faktor haelt die Glanzlichter offen.
+vec3 anstrich(vec3 srgb) { return pow(srgb/255.0,vec3(2.2))*0.90; }
+
+vec3 altstadtfarbe(float t) {
+	if (t<0.18) { return anstrich(vec3(236.0,222.0,180.0)); }
+	if (t<0.30) { return anstrich(vec3(222.0,190.0,126.0)); }
+	if (t<0.42) { return anstrich(vec3(184.0,203.0,172.0)); }
+	if (t<0.54) { return anstrich(vec3(221.0,174.0,152.0)); }
+	if (t<0.63) { return anstrich(vec3(178.0,189.0,200.0)); }
+	if (t<0.79) { return anstrich(vec3(234.0,231.0,222.0)); }
+	if (t<0.82) { return anstrich(vec3(184.0,174.0,196.0)); }
+	if (t<0.90) { return anstrich(vec3(204.0,201.0,192.0)); }
+	if (t<0.96) { return anstrich(vec3(204.0,158.0,150.0)); }
+	if (t<0.98) { return anstrich(vec3(176.0,92.0,70.0)); }
+	return anstrich(vec3(128.0,126.0,92.0));
+}
+
+vec3 wohnfarbe(float t) {
+	if (t<0.32) { return anstrich(vec3(238.0,236.0,229.0)); }
+	if (t<0.52) { return anstrich(vec3(240.0,231.0,207.0)); }
+	if (t<0.66) { return anstrich(vec3(240.0,221.0,172.0)); }
+	if (t<0.76) { return anstrich(vec3(236.0,209.0,180.0)); }
+	if (t<0.84) { return anstrich(vec3(209.0,218.0,198.0)); }
+	if (t<0.94) { return anstrich(vec3(214.0,214.0,210.0)); }
+	return anstrich(vec3(222.0,182.0,152.0));
+}
+
 // --- Segmentbogenpflaster ------------------------------------------------------
 // Der Landsberger Hauptplatz ist im Segmentbogen gepflastert: Boegen aus kleinen
 // Granitwuerfeln, Reihe ueber Reihe versetzt, wie Fischschuppen. Je Punkt der
@@ -113,6 +147,20 @@ bool am_hauptplatz(vec2 p) {
 			&& p.y > -52.5 + 0.46 * p.x && p.y < 21.0 - p.x * 0.91;
 }
 
+// Farbe und Relief aus einer Pflasterkarte. e1, e2: Richtungen der Texturachsen auf dem Boden.
+vec3 pflasterkarte(vec4 karte, vec3 granit, float mittel, vec2 p, vec2 e1, vec2 e2, float abstand,
+		inout vec3 feinrelief, out float rauheit_stein) {
+	float nah_relief = 1.0-smoothstep(22.0,80.0,abstand);
+	vec2 g = (karte.rg*2.0-1.0)*KARTENGEFAELLE*nah_relief;
+	feinrelief -= vec3(e1.x*g.x+e2.x*g.y,0.0,e1.y*g.x+e2.y*g.y);
+	rauheit_stein = mix(0.93,0.70,karte.a);
+	// Befahrene Bahnen sind heller poliert, Raender behalten Staub und Moos in den Fugen.
+	float feld = rauschen(p*0.17);
+	vec3 c = granit*(karte.b/mittel)*(0.90+0.20*feld);
+	float moos = (1.0-karte.a)*smoothstep(0.56,0.78,rauschen(p*0.31+9.0));
+	return mix(c,vec3(0.060,0.066,0.036),0.55*moos);
+}
+
 vec3 hauptplatz_granit(vec2 p, float abstand) {
 	vec2 raster = vec2(dot(p, vec2(0.97, 0.24)), dot(p, vec2(-0.24, 0.97))) / vec2(0.19, 0.12);
 	vec2 aa = clamp(fwidth(raster) * 0.55, vec2(0.012), vec2(0.30));
@@ -123,7 +171,7 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 	float quer = smoothstep(0.047 - aa.y, 0.047 + aa.y, rand.y);
 	float detail = (1.0 - smoothstep(12.0, 43.0, abstand)) * (1.0 - smoothstep(0.12, 0.30, max(aa.x, aa.y)));
 	float stein = hash21(zelle + vec2(9.0, 23.0));
-	vec3 grund = vec3(0.236, 0.222, 0.200) * (0.87 + 0.20 * rauschen(p * 0.19));
+	vec3 grund = vec3(0.226, 0.221, 0.210) * (0.90 + 0.14 * rauschen(p * 0.19));
 	return grund * (1.0 + detail * (0.11 * (stein - 0.5) - 0.27 * (1.0 - neben * quer)));
 }
 
@@ -271,6 +319,7 @@ void fragment() {
 	// ausgebleicht.
 	vec3 c = pow(max(grundton, vec3(0.0)), vec3(2.2));
 	float rau = rauheit;
+	vec3 feinrelief = vec3(0.0);
 	if (gebaeudeblock) {
 		if (art==4 || art==10) { rau=0.75; }
 		else if (art==11) { rau=0.95; }
@@ -581,14 +630,14 @@ void fragment() {
 		// Der Farbton haengt nur am Haus, nicht an der Wandrichtung: sonst traegt jede
 		// Seite desselben Hauses einen anderen Anstrich.
 		float ton = fract(dot(pigmente,vec3(0.217,0.437,0.317)));
-		vec3 kalk = ton < 0.20 ? vec3(0.72,0.40,0.29) :
-			(ton < 0.42 ? vec3(0.39,0.52,0.47) :
-			(ton < 0.60 ? vec3(0.82,0.59,0.31) :
-			(ton < 0.78 ? vec3(0.47,0.56,0.64) : vec3(0.84,0.75,0.57))));
+		// Anstriche nach Fotos vom Hauptplatz und aus den Wohnvierteln.
+		// Eigener Schluessel: Tools/farbschluessel.py verteilt damit die Wandflaechen so,
+		// dass Nachbarn verschiedene Toene tragen und kein Ton die Stadt beherrscht.
+		vec3 stufen = floor(grundton*255.0+0.5);
+		float farbton = fract(mod(dot(stufen,vec3(217.0,437.0,317.0)),1000.0)*549.0/1000.0+0.0002);
+		vec3 kalk = distance(welt.xz,ALTSTADT_MITTE)<ALTSTADT_R ? altstadtfarbe(farbton) : wohnfarbe(farbton);
 		// Kalkfarben bleiben an der gesamten Hausfront zusammenhaengend.
-		float individuell = (1.0-max(rathaus,turm))*mix(0.39,0.68,altstadt);
-		// Helle Mineralfarbe in der Vorstadt, waermere Erdtoene in der Altstadt.
-		kalk = mix(kalk,vec3(0.78,0.512,0.271),altstadt*0.47*step(0.5,ton));
+		float individuell = (1.0-max(rathaus,turm))*0.86;
 		c = mix(c,kalk,individuell);
 		// Kalklasur, Scheibenputz und feiner Reibeputz. Die Aufnahme ist
 		// sehr hell (Mittelwert 236/255, Streuung nur 2.6/255).
@@ -607,33 +656,41 @@ void fragment() {
 		float schlag = clamp((schicht-0.925)*36.0,-1.7,1.7);
 		relief = relief*0.81 + 0.47*schlag;
 		float tiefe = mix(0.052,0.103,grob)*nahe_wand;
-		c *= 0.92 + 0.19*(putz-0.5) + 0.14*(kalkwolke-0.5) + relief*tiefe;
+		// Gestrichener Putz ist ruhig: nur ein Hauch Wolkigkeit, das Korn traegt die Naehe.
+		// Kornputz aus der Karte, je Haus anders verschoben und gespiegelt.
+		vec2 drall = vec2(fract(ton*7.0)<0.5 ? 1.0 : -1.0,1.0);
+		vec4 kornbild = texture(putzkarte,meter*drall/2.4+vec2(ton*3.7,ton*1.9));
+		float kornnah = 1.0-smoothstep(18.0,70.0,abstand);
+		vec2 korngefaelle = (kornbild.rg*2.0-1.0)*KARTENGEFAELLE*drall*kornnah*mix(0.65,1.15,grob);
+		vec3 putzrelief = -(vec3(t.x,0.0,t.y)*korngefaelle.x+vec3(0.0,1.0,0.0)*korngefaelle.y);
+		c *= 0.97 + 0.055*(putz-0.5) + 0.05*(kalkwolke-0.5) + (kornbild.b-0.5)*1.5 + relief*tiefe*0.25;
 		float laeufe = rauschen(vec2(u * 3.5, welt.y * 0.25));
 		float handwerk = (1.0-max(turm,rathaus))*(1.0-smoothstep(54.0,135.0,abstand));
-		float alter = smoothstep(0.28,0.83,fract(ton*5.27));
+		// Nur etwa jedes fuenfte Haus wartet auf den Maler; die uebrigen sind gepflegt.
+		float alter = smoothstep(0.76,0.98,fract(ton*5.27));
 		float lasur = (kalkwolke-0.5)*0.28 + (putz-0.5)*0.16;
-		c *= 1.0 + handwerk*lasur*alter - mix(0.045,0.17,alter)*smoothstep(0.55,0.85,laeufe);
+		c *= 1.0 + handwerk*lasur*alter - mix(0.012,0.15,alter)*smoothstep(0.55,0.85,laeufe);
 		// Gezogener Fugenschnitt im Kalkputz vor den Fensterlaibungen.
 		// Feuchte Fließspuren im Putz vor dem Einsetzen der Fenster.
 		float kalkspur = smoothstep(0.55,0.84,laeufe+0.19*(kalkwolke-0.5));
-		float kreide = handwerk*(0.14+0.20*alter);
+		float kreide = handwerk*(0.02+0.26*alter);
 		c *= 1.0+kreide*(0.63*(putz-0.5)-kalkspur*0.65);
 		c = mix(c,c*vec3(1.12,1.035,0.88),kreide*kalkspur);
 		float lage = welt.y / 0.405;
 		float breite = max(0.001,fwidth(lage));
 		float schnitt = abs(fract(lage+0.5)-0.5);
 		float kerbe = 1.0-smoothstep(0.009,0.025+breite*0.5,schnitt);
-		float stuckputz = handwerk*step(0.72,grob)*mix(0.42,1.0,altstadt);
+		float stuckputz = handwerk*step(0.90,grob)*altstadt;
 		c *= 1.0-0.29*kerbe*stuckputz*min(1.0,0.045/breite)*(1.0-smoothstep(0.25,0.65,breite));
 		// Putzkorn, von Hand abgezogene Flaeche und Fugenschnitt als Relief.
-		float putzhoehe = relief*mix(0.0008,0.0024,grob) + putz*mix(0.004,0.014,altstadt)*alter - 0.009*stuckputz
+		float putzhoehe = relief*mix(0.0002,0.0006,grob) + putz*mix(0.004,0.014,altstadt)*alter - 0.009*stuckputz
 				*(1.0-smoothstep(0.006,0.03+breite*2.2,schnitt))*(1.0-smoothstep(0.10,0.30,breite));
 		// Hausweise Materialwechsel, an die Pigmente aller Wandseiten
 		// gebunden. Der Bestand am Rathaus und Turm bleibt erhalten.
 		float materialwahl = fract(ton*8.463);
 		float fussabdruck=max(fwidth(u),fwidth(welt.y));
 		float ausbau = (1.0-max(turm,rathaus))*(1.0-smoothstep(110.0,235.0,abstand));
-		if (materialwahl<0.22 && altstadt<0.5) {
+		if (materialwahl<0.03 && altstadt<0.5) {
 			// Bretter mit schmaler Schattenfuge und wettergrauen Fasern.
 			float x = u*6.5;
 			float faser = rauschen(vec2(u*49.0,welt.y*0.88));
@@ -643,16 +700,6 @@ void fragment() {
 			holz *= (0.72+0.28*brett+0.25*faser)*(1.0-0.63*fuge);
 			c=mix(c,holz,ausbau*0.86);
 			putzhoehe+=ausbau*(0.003*faser-0.009*fuge);
-		} else if (materialwahl>0.72) {
-			// Versetzte Werksteinlagen mit leicht ausgewaschenen Kanten.
-			vec2 block = meter/vec2(0.83,0.36);
-			block.x+=0.5*mod(floor(block.y),2.0);
-			vec2 rand = abs(fract(block)-0.5)*vec2(0.83,0.36);
-			float rille = (1.0-smoothstep(0.003,0.013+fussabdruck*0.75,min(0.415-rand.x,0.18-rand.y)));
-			float stein = hash21(floor(block)+ton);
-			float fugen = ausbau*(1.0-smoothstep(0.025,0.14,fussabdruck));
-			c*=1.0+fugen*(0.14*(stein-0.5)-0.34*rille);
-			putzhoehe+=fugen*(0.004*stein-0.009*rille);
 		}
 		putzschaden(meter, ton, alter*altstadt*(1.0-max(turm,rathaus)), fwidth(u)+fwidth(welt.y), sicht, c, putzhoehe);
 
@@ -759,7 +806,7 @@ void fragment() {
 		float band = kasten(f,vec2(-1.0,0.065),vec2(2.0,0.10),aa);
 		float kante = kasten(f,vec2(-1.0,0.043),vec2(2.0,0.065),aa);
 		float sturz = kasten(f,vec2(fa.x-0.087,fb.y+0.028),vec2(fb.x+0.087,fb.y+0.066),aa);
-		float stuckanteil = (1.0-zu_fein)*max(altstadt,step(0.73,hausart))*(1.0-max(turm,rathaus));
+		float stuckanteil = (1.0-zu_fein)*max(altstadt*step(0.42,hausart),step(0.94,hausart))*(1.0-max(turm,rathaus));
 		// Abtropfspuren beginnen an den beiden Enden der Fensterbank.
 		float unter_bank = (fa.y-f.y)*3.25;
 		float tropfen = abs(abs(f.x-0.5)-bx)*achse;
@@ -775,12 +822,13 @@ void fragment() {
 		float h_grob = 1.0-smoothstep(0.02,0.06,max(aa.x,aa.y));
 		hoehe = (1.0-oeffnung)*(putzhoehe*(1.0-0.75*fasche) + h_grob*(0.022*h_fasche*(1.0-turm)
 				+ stuckanteil*(0.030*h_band+0.045*h_sturz)));
+		feinrelief += putzrelief*(1.0-oeffnung)*(1.0-0.8*fasche)*(1.0-turm);
 		wand = mix(wand,vec3(0.89,0.83,0.69),stuckanteil*(0.55*band+0.75*sturz));
 		wand = mix(wand, mix(wand, vec3(0.78, 0.76, 0.72), 0.45), fasche);
 		// Schmale Natursteinrahmen, helle Kalkfaschen oder getönter Reibeputz.
-		vec3 einfassung = ton<0.32 ? vec3(0.42,0.40,0.35) :
-			(ton<0.68 ? vec3(0.93,0.885,0.77) : c*vec3(0.70,0.75,0.78));
-		wand = mix(wand,einfassung,0.62*fasche*stilanteil);
+		vec3 einfassung = ton<0.14 ? vec3(0.50,0.48,0.43) :
+			(ton<0.78 ? vec3(0.84,0.82,0.76) : c*vec3(0.74,0.72,0.70));
+		wand = mix(wand,einfassung,0.80*fasche*stilanteil);
 		float bruestung = kasten(f,vec2(fa.x-fasche_d.x,0.115),vec2(fb.x+fasche_d.x,0.24),aa);
 		wand = mix(wand,c*vec3(0.73,0.68,0.59),bruestung*stilanteil*step(0.79,ton)*(1.0-altstadt));
 		wand = mix(wand, mix(vec3(0.55,0.55,0.54),vec3(0.29,0.31,0.30),stilanteil*step(0.68,ton)), bank);
@@ -799,11 +847,11 @@ void fragment() {
 				vec3 kalkstein = vec3(0.86,0.786,0.64)*(0.95+0.1*putz);
 				vec3 grund = mix(kalkstein,c*0.72,innen*(1.0-reliefband));
 				grund *= 1.0-0.22*step(0.106,feld.y)*innen;
-				wand = mix(wand,grund,detailgrad*aussen*(hausart<0.52 ? 0.88 : 0.0));
+				wand = mix(wand,grund,detailgrad*aussen*(hausart<0.18 ? 0.88 : 0.0));
 				float h_aussen = kasten(feld,vec2(-1.0,-0.19),vec2(breite_feld,0.19),weich*3.0+0.01);
 				float h_innen = kasten(feld,vec2(-1.0,-0.142),vec2(breite_feld-0.052,0.142),weich*3.0+0.01);
-				hoehe += (hausart<0.52 ? h_grob : 0.0)*(0.020*h_aussen-0.016*h_innen*(1.0-reliefband));
-			} else if (wohnung>0 || ton>0.57) {
+				hoehe += (hausart<0.18 ? h_grob : 0.0)*(0.020*h_aussen-0.016*h_innen*(1.0-reliefband));
+			} else if (wohnung>0 || ton>0.95) {
 				// Wohnzeilen: schmale Laerchenbretter oder farbige Keramikfelder.
 				float schirm = kasten(feld,vec2(-1.0,-0.31),vec2(bx*achse+0.108,0.231),weich);
 				float brett = (f.x-0.5)*achse/0.116;
@@ -954,29 +1002,22 @@ void fragment() {
 		float nah = 1.0 - smoothstep(70.0, 170.0, abs(abstand));
 		vec3 granit = vec3(0.17, 0.165, 0.155);
 		if (am_hauptplatz(welt.xz)) {
-			c = hauptplatz_granit(welt.xz, abstand);
-			rau = 0.83;
+			vec2 e1 = vec2(0.97,0.24), e2 = vec2(-0.24,0.97);
+			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/2.88);
+			c = pflasterkarte(karte,vec3(0.226,0.224,0.217),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
 		} else if (altstadt > 0.5) {
 			// Bei flachem Blick über die Brücke deckt ein Pixel mehrere
 			// Granitsteine ab. Dann nur die gemittelte Steinfarbe zeichnen.
-			float footprint = max(length(dFdx(welt.xz)),length(dFdy(welt.xz)));
-			float detail = nah * (1.0-smoothstep(0.018,0.115,footprint));
-			vec3 mittel = granit * (0.74 + 0.12*wert(welt.xz*0.35));
-			c = mittel;
-			rau = 0.83;
-			if (detail > 0.001) {
-				float stein, fuge;
-				segmentbogen(welt.xz,stein,fuge);
-				vec3 einzel = granit*(0.73+0.39*stein)*mix(0.58,1.0,fuge);
-				c = mix(mittel,einzel,detail);
-				rau = mix(rau,0.91-0.22*fuge*stein,detail);
-			}
+			// (das uebernehmen die Mipstufen der Karte).
+			vec4 karte = texture(bogenkarte,welt.xz/3.0);
+			c = pflasterkarte(karte,vec3(0.134,0.137,0.141),0.410,welt.xz,vec2(1.0,0.0),vec2(0.0,1.0),
+					abstand,feinrelief,rau);
 		} else {
 			vec2 p = welt.xz / 0.30;
 			vec2 fs = fract(p);
 			float platte = hash21(floor(p));
 			float fuge = smoothstep(0.0, 0.04, fs.x) * smoothstep(0.0, 0.04, fs.y);
-			c = vec3(0.36, 0.35, 0.33) * (0.88 + 0.16 * platte) * mix(0.6, 1.0, mix(1.0, fuge, nah));
+			c = vec3(0.300, 0.296, 0.283) * (0.88 + 0.16 * platte) * mix(0.6, 1.0, mix(1.0, fuge, nah));
 			rau = 0.85;
 		}
 	} else if (art == 6) {
@@ -1020,9 +1061,20 @@ void fragment() {
 		float sorte = streckenkorn(floor(block));
 		vec3 fels = mix(vec3(0.255,0.265,0.27),vec3(0.39,0.345,0.275),sorte);
 		float ader = rauschen(vec2(u*1.6,welt.y*7.0+u*0.83)+sorte);
+		// Wohnhaeuser stehen auf einem grau gestrichenen Putzsockel. Gequaderter
+		// Naturstein bleibt der Altstadt vorbehalten, dort in grossen Hausabschnitten.
+		float naturstein = altstadt*step(0.62,hash21(floor(welt.xz/17.0)+5.0));
+		vec3 sockelputz = mix(vec3(0.27,0.265,0.25),vec3(0.36,0.345,0.315),hash21(floor(welt.xz/23.0)));
+		vec4 sockelkorn = texture(putzkarte,vec2(u,welt.y)/2.4);
+		float korn_s = (sockelkorn.b-0.5)*18.0;
+		vec2 sockelgefaelle = (sockelkorn.rg*2.0-1.0)*KARTENGEFAELLE*(1.0-smoothstep(18.0,70.0,abstand))*(1.0-naturstein);
+		feinrelief -= vec3(t.x,0.0,t.y)*sockelgefaelle.x+vec3(0.0,1.0,0.0)*sockelgefaelle.y;
+		float spritzer = smoothstep(0.42,0.80,rauschen(vec2(u*1.9,welt.y*3.1)));
+		sockelputz *= (1.0+0.055*korn_s*nah)*(1.0-0.13*spritzer);
 		c = mix(vec3(0.30,0.292,0.26),fels*(0.76+0.36*ader)*(0.65+0.35*stein.x*stein.y),nah);
+		c = mix(sockelputz,c,naturstein);
 		rau = 0.9;
-		if (sicht>0.0) {
+		if (sicht>0.0 && naturstein>0.5) {
 			hoehe = steinhoehe(kante,vec2(u,welt.y),sorte,ader)*nah;
 			// Moos und Schmutz sitzen in den Fugen, abgestossene Kanten sind heller.
 			float tal = 1.0-smoothstep(0.0,0.12,min(kante.x*2.0,kante.y));
@@ -1259,7 +1311,7 @@ void fragment() {
 	if (platzraster && gitterpunkt>0.999 && !am_hauptplatz(welt.xz)) {
 		float gruen = gruenanteil(welt.xz);
 		if (altstadt < 0.5) {
-			c = mix(c,vec3(0.235,0.214,0.181)*(0.84+0.23*wert(welt.xz*0.51)),0.62);
+			c = mix(c,vec3(0.232,0.226,0.212)*(0.86+0.19*wert(welt.xz*0.51)),0.70);
 		}
 		if (gruen>0.0) {
 			c = mix(c,rasen(vec3(0.105,0.158,0.058),welt.xz,abstand),gruen);
@@ -1269,6 +1321,8 @@ void fragment() {
 	if (streckenfahrbahn) {
 		if (altstadt<0.5) { c = deckschicht(c,welt.xz); }
 		c = strassenbelag(c,welt.xz);
+	}
+	if (streckenfahrbahn && altstadt<=0.5) {
 		// Polierte Bindemittelflächen zwischen den matten Splittkörnern.
 		float koernung = texture(asphaltkorn,welt.xz/2.8).r;
 		float freier_stein = smoothstep(0.36,0.53,koernung);
@@ -1355,7 +1409,7 @@ void fragment() {
 	if (abs(wn.y)>0.88) {
 		c=viertelbelag(c,welt,art==1,platzraster || art==5 || streckenfahrbahn,length(VERTEX));
 	}
-	if (art==5 || (art==6 && streckenfahrbahn)) {
+	if (altstadt<=0.5 && (art==5 || (art==6 && streckenfahrbahn))) {
 		nutzung(c,rau,welt,wn,abstand,art==6);
 	}
 	if (art != 2) {
@@ -1371,12 +1425,14 @@ void fragment() {
 	SPECULAR = spek;
 	METALLIC = 0.0;
 	EMISSION = leuchten;
-	if (!(deckung && reliefart==3 && (art==4 || grundton.r-grundton.b>0.075)) && !(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
+	bool kartenpflaster = altstadt>0.5 && (art==5 || art==6);
+	if (!kartenpflaster && !(deckung && reliefart==3 && (art==4 || grundton.r-grundton.b>0.075)) && !(vorstadt && deckung && katharinenvorstadt(welt.xz)>0.5) && (!gebaeudeblock || ((art==4 || art==10) && grundton.r-grundton.b>0.075))) {
 		belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
 	}
 #ifndef STADTBODEN
 	n = tiefennormale(n, dFdx(VERTEX), dFdy(VERTEX), dFdx(hoehe), dFdy(hoehe), sicht);
 #endif
+	if (dot(feinrelief,feinrelief)>0.0) { n = normalize(n+mat3(VIEW_MATRIX)*feinrelief); }
 	NORMAL = n;
 }
 #endif

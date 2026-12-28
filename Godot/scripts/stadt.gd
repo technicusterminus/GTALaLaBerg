@@ -1355,6 +1355,11 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 		m.set_shader_parameter("torbild", preload("res://texturen/bayertor_ost.jpg"))
 	if art in ["Wall","Giebel","Gesims","WandModern"]:
 		m.set_shader_parameter("detail_putz",preload("res://texturen/putz.jpg"))
+	if art in ["Wall","Giebel","Gesims","WandModern","Sockel"]:
+		m.set_shader_parameter("putzkarte",preload("res://texturen/innenstadt_putz.png"))
+	if art in ["Road","Sidewalk","Gehweg","Plaza"]:
+		m.set_shader_parameter("bogenkarte",preload("res://texturen/innenstadt_segmentbogen.png"))
+		m.set_shader_parameter("reihenkarte",preload("res://texturen/innenstadt_granitreihen.png"))
 	if art in ["Ground", "Road", "Sidewalk", "Gehweg", "Plaza", "Rail", "Water", "Roof"]:
 		m.set_shader_parameter("oben", true)
 	# Welche Oberflaeche der Shader daraus macht (siehe shader/stadt.gdshader):

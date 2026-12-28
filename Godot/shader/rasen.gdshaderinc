@@ -112,6 +112,6 @@ void nutzung(inout vec3 c, inout float rau, vec3 p, vec3 wn, float d, bool stras
 			kalk -= 0.12+0.38*fuge*min(1.0,0.025/max(0.001,fwidth(uv.x)));
 		}
 		c *= 1.0+nah*kalk;
-		c = mix(c,vec3(0.18,0.146,0.105),nah*0.32*smoothstep(0.60,0.91,staub));
+		c = mix(c,vec3(0.172,0.160,0.142),nah*0.22*smoothstep(0.60,0.91,staub));
 	}
 }
