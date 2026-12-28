@@ -16,6 +16,7 @@ var kontakte := 0
 var _figur: Figur
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _stolpert_bis := 0.0
+var _ausfallschritt := Vector3.ZERO
 var _griff := 0.0
 var _bis := 0.0
 
@@ -60,23 +61,34 @@ var leben := 100.0
 func ist_ausgeschaltet() -> bool:
 	return leben<=0
 
-func verletze(schaden:float,richtung:Vector3,art:Schaden.Art) -> void:
-	if ist_ausgeschaltet(): return
-	if art==Schaden.Art.BESCHUSS:
-		Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
-	leben=maxf(0,leben-schaden)
-	_griff=0.0
-	_stolpert_bis=_jetzt()+0.68
-	if leben>0: return
+func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
+	if ist_ausgeschaltet() or schaden <= 0.0:
+		return
+	if art == Schaden.Art.BESCHUSS:
+		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
+	leben = maxf(0.0, leben - schaden)
+	_griff = 0.0
+	if leben > 0.0:
+		# Ein kurzer Ausfallschritt in Trefferrichtung. Die normale Physik
+		# hält den Beamten dabei vor Wänden und abgestellten Wagen.
+		_stolpert_bis = _jetzt() + 0.68
+		_ausfallschritt = Vector3(richtung.x, 0, richtung.z).limit_length() * clampf(schaden * 0.035, 0.8, 2.0)
+		var reaktion := "HitRecieve_2" if richtung.dot(global_basis.x) > 0.25 else "HitRecieve"
+		if _figur != null:
+			_figur.spiele(reaktion, 1.25)
+		return
+	velocity = Vector3.ZERO
 	remove_from_group("fusspolizei")
 	remove_from_group("verletzbar")
-	set_deferred("collision_layer",0)
-	set_deferred("collision_mask",0)
+	set_deferred("collision_layer", 0)
+	set_deferred("collision_mask", 0)
 	set_physics_process(false)
-	if _figur!=null:
+	if _figur != null:
 		_figur.spiele("Death")
-		if _figur.echt: _figur.ragdoll(richtung*3.0)
+		if _figur.echt:
+			_figur.ragdoll(richtung * 3.0)
 	get_tree().create_timer(19).timeout.connect(queue_free)
+
 
 func _uniform() -> void:
 	var schwer := polizei!=null and polizei.sterne>=4
@@ -121,14 +133,18 @@ func _physics_process(delta: float) -> void:
 	var flach := Vector3(weg.x, 0, weg.z)
 	var strauchelt := jetzt < _stolpert_bis
 	var richtung := flach.normalized() if flach.length() > 0.2 and not strauchelt else Vector3.ZERO
-	velocity.x = richtung.x * TEMPO
-	velocity.z = richtung.z * TEMPO
+	var schritt := richtung * TEMPO
+	if strauchelt:
+		schritt = _ausfallschritt
+		_ausfallschritt = _ausfallschritt.move_toward(Vector3.ZERO, 9.0 * delta)
+	velocity.x = schritt.x
+	velocity.z = schritt.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - _schwerkraft * delta
 	move_and_slide()
 	if richtung != Vector3.ZERO:
 		rotation.y = lerp_angle(rotation.y, atan2(-richtung.x, -richtung.z), minf(10.0 * delta, 1.0))
-	if _figur != null:
-		_figur.spiele("Run" if richtung != Vector3.ZERO else "HitRecieve")
+	if _figur != null and not strauchelt:
+		_figur.spiele("Run" if richtung != Vector3.ZERO else "Idle")
 	# Zuvor löste schon die erste Berührung in 1,70 m Entfernung die Festnahme
 	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
 	var abstand := ziel - global_position

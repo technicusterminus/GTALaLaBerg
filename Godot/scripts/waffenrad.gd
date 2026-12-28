@@ -218,7 +218,7 @@ func _zeichne() -> void:
 		var mitte := m + Vector2(cos(_winkel(i, n)), sin(_winkel(i, n))) * (aussen + innen) / 2.0
 		var bild: Texture2D = _bilder.get(i)
 		if bild != null:
-			# So breit, wie das Feld auf halber Hoehe Bogen hat (bei sieben Waffen schmaler).
+			# So breit, wie das Feld auf halber Hoehe Bogen hat (abhängig von der Zahl der Plätze).
 			var breit := minf(220.0 * s, TAU * (aussen + innen) / 2.0 / n * 0.8)
 			var b := Vector2(breit, breit / 2.0)
 			var ton := Color("#11202b") if hell else Color(1, 1, 1, 0.95 if besitzt else 0.28)

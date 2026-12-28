@@ -132,7 +132,9 @@ func _rauchtest_ablauf() -> void:
 	hud.zoom=vorheriger_zoom
 	var rad := get_node("/root/Waffenrad")
 	ok = _pruefe("rad_magazin",rad.munitionsstand(spieler.waffe,0)=="%d/12" % spieler.waffe.magazin[0]) and ok
-	ok = _pruefe("waffen_auswahl", Waffe.NAMEN.size()==7 and Waffe.KAPAZITAET.min()>0 and Waffe.KENNZAHLEN.size()==7) and ok
+	ok = _pruefe("waffen_auswahl", Waffe.NAMEN.size()==8 and Waffe.KAPAZITAET.min()>0 and Waffe.KENNZAHLEN.size()==8 and Waffe.KAPAZITAET.size()==8) and ok
+	ok = _pruefe("waffen_plaetze", Waffe.NAMEN.slice(0,7) == ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver"] and Waffe.Art.SCHNELLPISTOLE == 7) and ok
+	ok = _pruefe("fernrohr_stufen", Kamera.BILDWINKEL == [23.0,13.0,7.0] and kamera.zoomstufe == Kamera.NORMALSTUFE) and ok
 	var probe := Waffe.new()
 	add_child(probe)
 	probe.magazin[0] = 0
@@ -140,6 +142,8 @@ func _rauchtest_ablauf() -> void:
 	var blockiert := probe.ladeende > 0 and not probe.feuern(spieler.global_position, Vector3.FORWARD, spieler)
 	await get_tree().create_timer(1.3).timeout
 	ok = _pruefe("nachladen", blockiert and probe.magazin[0] == probe.kapazitaet()) and ok
+	probe.setze_art(Waffe.Art.SCHNELLPISTOLE)
+	ok = _pruefe("schnellpistole", InputMap.has_action("waffe8") and probe.kapazitaet()==20 and probe._modell.has_node("Schnellpistole") and Waffe.KENNZAHLEN[probe.art].feuerrate < Waffe.KENNZAHLEN[0].feuerrate) and ok
 	probe.queue_free()
 	ok = _pruefe("haus_102_eingang", innen.angebot(Vector3(-1598.45,22,-49.48)).contains("102")) and ok
 	ok = _pruefe("kirche_eingang", innen.angebot(innen.KIRCHE).contains("Himmelfahrt")) and ok
@@ -221,6 +225,7 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe_annahme() and ok
 	ok = (await _pruefe_haus()) and ok
 	ok = (await _pruefe_schule()) and ok
+	ok = _pruefe_ruhe() and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -265,6 +270,8 @@ func _pruefe_kontakt() -> bool:
 	# Der vorherige Helikopterflug kann auf einem Dach oder hinter einem Zaun enden.
 	# Für den Laufkontakt starten beide Figuren auf derselben freien Platzfläche.
 	await _gehe_zu(Vector3(-10.0, 8.5, 1.0))
+	var hocke := await _pruefe_hocke()
+	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
 	# Den tatsächlichen Trefferpfad vor der unveränderten Kontaktprobe ausführen.
@@ -279,6 +286,9 @@ func _pruefe_kontakt() -> bool:
 	kampf._treffe(spieler,kampf.SCHLAEGE[0])
 	kampf.ziel=vorher
 	var getroffen:=_pruefe("polizei_nahkampf",beamter.leben<leben_vorher and beamter._griff==0.0)
+	for merkmal in streife:
+		getroffen = _pruefe("streife_" + merkmal, streife[merkmal]) and getroffen
+	getroffen = hocke and getroffen
 	beamter.queue_free()
 	var p := Polizist.new()
 	p.polizei = polizei
@@ -550,6 +560,9 @@ func _pruefe_wirtschaft() -> bool:
 	spieler.waehle_waffe(1)
 	ok = _pruefe("waffe_gewaehlt", spieler.waffe.art == Waffe.Art.MASCHINE) and ok
 	ok = _pruefe("laden_nicht_doppelt", not laeden.kaufe(0)) and ok
+	var vor_kauf := Konto.geld()
+	var achte := laeden.kaufe(6)
+	ok = _pruefe("laden_achte", achte and not laeden.kaufe(6) and Konto.hat_waffe(Waffe.Art.SCHNELLPISTOLE) and Konto.geld() == vor_kauf-540) and ok
 
 	# --- Lackiererei: mit dem Wagen hinein, umlackieren
 	# Die Figur steht ausserhalb des Rings (so ist der Boden geladen); der Wagen
@@ -912,4 +925,69 @@ func _pruefe_schule() -> bool:
 	var probe:Dictionary=await weg.besuch(self,schule)
 	for eintrag in probe:
 		ok=_pruefe("schule_"+eintrag,probe[eintrag]) and ok
+	return ok
+
+
+## Der Arm muss unter einer niedrigen Decke unten bleiben, auch im Anschlag.
+func _pruefe_hocke() -> bool:
+	var form := spieler._spielform.shape as CapsuleShape3D
+	var hoch := form.height
+	var auge := spieler.augenhoehe
+	var vorher := spieler.global_position
+	# Eine 1,32 m hohe Mauer direkt vor der Figur unterbricht nur die
+	# niedrige Sichtlinie. Der Streifenwagen steht 4 m weit weg.
+	var streife := Verkehrsauto.new()
+	streife._lage = vorher + Vector3.RIGHT * 4.0
+	var mauer := StaticBody3D.new()
+	var seite := CollisionShape3D.new()
+	var stein := BoxShape3D.new()
+	stein.size = Vector3(0.10, 1.32, 1.8)
+	seite.shape = stein
+	mauer.add_child(seite)
+	add_child(mauer)
+	mauer.global_position = vorher + Vector3(0.8, 0.66, 0.0)
+	for i in 2: await get_tree().physics_frame
+	var sichtbar := polizei._sieht(streife)
+	var ok := _pruefe("hocke", spieler.ducke(true) and spieler.schleicht() and form.height < hoch * 0.7)
+	ok = _pruefe("hocke_sichtschutz", sichtbar and not polizei._sieht(streife)) and ok
+	streife.free()
+	mauer.queue_free()
+	ok = _pruefe("hocke_kamera", kamera.hoehe < auge and spieler._anschlag(Vector3.FORWARD).y < vorher.y + form.height) and ok
+	var balken := StaticBody3D.new()
+	var decke := CollisionShape3D.new()
+	var kasten := BoxShape3D.new()
+	kasten.size = Vector3(1.2, 0.12, 1.2)
+	decke.shape = kasten
+	balken.add_child(decke)
+	add_child(balken)
+	balken.global_position = vorher + Vector3.UP * (hoch * 0.80 + 0.06)
+	for i in 3: await get_tree().physics_frame
+	ok = _pruefe("hocke_kopf", not spieler.ducke(false) and spieler.geduckt) and ok
+	balken.queue_free()
+	for i in 2: await get_tree().physics_frame
+	ok = _pruefe("hocke_auf", spieler.ducke(false) and is_equal_approx(form.height, hoch) and is_equal_approx(spieler.augenhoehe, auge)) and ok
+	return ok
+
+
+func _pruefe_ruhe() -> bool:
+	var r = innen.ruhe
+	if not is_instance_valid(r.chor): r._stellen()
+	if not _pruefe("ruhe_gruppe", is_instance_valid(r.chor) and r.chor.leute.size() == 3):
+		return false
+	var betrag := Konto.geld()
+	var ok := _pruefe("ruhe_ort", not r._vor_ort())
+	r._antwort()
+	r._antwort()
+	r._antwort()
+	ok = _pruefe("ruhe_fehler", r.phase == "fehler" and Konto.geld() == betrag) and ok
+	r._frist_abgelaufen()
+	for i in 2:
+		if i == 1:
+			r._frist_abgelaufen()
+			r._antwort()
+		for n in [1, 3, 2]:
+			for j in n: r._antwort()
+			r._frist_abgelaufen()
+			if r.phase == "treffer": r._frist_abgelaufen()
+		ok = _pruefe("ruhe_preis_%d" % i, r.phase == "sieg" and r.bezahlt == (i == 0) and Konto.geld() == betrag + 73) and ok
 	return ok

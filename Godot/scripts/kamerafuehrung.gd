@@ -150,7 +150,7 @@ func _arm(k: Node, delta: float) -> void:
 ## Bildwinkel: enger im Anschlag (ausser mit Fernrohr), weiter im Sprint.
 func _bild(k: Node, s: Node, zu_fuss: bool, delta: float) -> void:
 	var cam: Camera3D = k._kamera
-	var fernrohr: bool = String(Waffe.NAMEN[s.waffe.art]).begins_with("Präzision")
+	var fernrohr: bool = s.waffe.art == Waffe.Art.PRAEZISION
 	if fernrohr and zielt:
 		_aus_fernrohr = true
 		return
@@ -187,9 +187,7 @@ var _arm_faktor := 1.0
 var _aus_fernrohr := false
 
 func _im_fernrohr(k: Node, s: Node, zu_fuss: bool) -> bool:
-	var art: int = s.waffe.art
-	var name := String(Waffe.NAMEN[art]) if art >= 0 and art < Waffe.NAMEN.size() else ""
-	_fernrohr = zu_fuss and zielt and name.begins_with("Präzision") and (k._kamera as Camera3D).fov < 45.0
+	_fernrohr = zu_fuss and zielt and s.waffe.art == Waffe.Art.PRAEZISION and (k._kamera as Camera3D).fov < 45.0
 	return _fernrohr
 
 

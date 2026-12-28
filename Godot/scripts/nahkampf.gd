@@ -72,6 +72,8 @@ func schlage() -> void:
 	var s := _spieler()
 	if not _darf(s):
 		return
+	if not s.ducke(false):
+		return
 	if schlag >= 0:
 		_vorgemerkt = true   # im Fenster gedrueckt: der naechste Schlag folgt
 		return

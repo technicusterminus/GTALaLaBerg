@@ -10,6 +10,11 @@ var schule
 var letzter_wagen:Auto
 var _nah:=false
 
+var ruhe:=preload("res://scripts/ruhe.gd").new()
+
+func _ready() -> void:
+	add_child(ruhe)
+
 func sektor_bereit(id:String) -> void:
 	if id=="S_N3_N2":
 		var hof:Node3D=get_parent().stadt.wurzel_von(id)
@@ -396,7 +401,7 @@ func _kammer() -> void:
 		var x:float=(j-2.5)*0.73
 		_box(Vector3(x,0.51,-4.75),Vector3(0.712,0.86,0.043),"4b6058",false)
 		_box(Vector3(x,0.84,-4.71),Vector3(0.23,0.029,0.042),"b29c71",false)
-	for i in 7:
+	for i in Waffe.NAMEN.size():
 		var w:=Waffe.new()
 		w.art=i as Waffe.Art
 		raum.add_child(w)

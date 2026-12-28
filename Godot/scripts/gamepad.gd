@@ -13,14 +13,15 @@ const KUENSTLICH := 77              ## Geraetenummer der Ereignisse, die von hie
 const TOTZONE := 0.18
 const ZIEL_WEIT := 45.0
 const ZIEL_KEGEL := 12.0            ## Grad neben der Bildmitte, in denen die Zielhilfe greift
-const AKTIONEN := ["links", "rechts", "vorwaerts", "rueckwaerts", "rennen", "springen", "handbremse", "feuer",
+const AKTIONEN := ["links", "rechts", "vorwaerts", "rueckwaerts", "rennen", "springen", "handbremse", "feuer", "ducken", "schleichen",
 	"einsteigen", "ansprechen", "radio", "cockpit", "karte", "menue"]
 
 const GEHEN := {"links": ["a", 0, -1], "rechts": ["a", 0, 1], "vorwaerts": ["a", 1, -1], "rueckwaerts": ["a", 1, 1]}
 const FAHREN := {"links": ["a", 0, -1], "rechts": ["a", 0, 1], "vorwaerts": ["a", 5, 1], "rueckwaerts": ["a", 4, 1],
 	"handbremse": ["b", JOY_BUTTON_RIGHT_SHOULDER]}
 const IMMER := {"menue": ["b", JOY_BUTTON_START], "karte": ["b", JOY_BUTTON_BACK]}
-const ZU_FUSS := {"rennen": ["b", JOY_BUTTON_A], "springen": ["b", JOY_BUTTON_X], "einsteigen": ["b", JOY_BUTTON_Y],
+const ZU_FUSS := {"ducken": ["b", JOY_BUTTON_LEFT_STICK], "schleichen": ["b", JOY_BUTTON_DPAD_DOWN],
+	"rennen": ["b", JOY_BUTTON_A], "springen": ["b", JOY_BUTTON_X], "einsteigen": ["b", JOY_BUTTON_Y],
 	"radio": ["b", JOY_BUTTON_B], "feuer": ["a", 5, 1], "ansprechen": ["b", JOY_BUTTON_DPAD_RIGHT]}
 const IM_WAGEN := {"einsteigen": ["b", JOY_BUTTON_Y], "radio": ["b", JOY_BUTTON_DPAD_RIGHT], "cockpit": ["b", JOY_BUTTON_DPAD_UP]}
 
@@ -29,19 +30,19 @@ const KNOPF := {
 	JOY_BUTTON_A: ["A", "ps_kreuz"], JOY_BUTTON_B: ["B", "ps_kreis"], JOY_BUTTON_X: ["X", "ps_quadrat"], JOY_BUTTON_Y: ["Y", "ps_dreieck"],
 	JOY_BUTTON_LEFT_SHOULDER: ["LB", "L1"], JOY_BUTTON_RIGHT_SHOULDER: ["RB", "R1"],
 	JOY_BUTTON_BACK: ["bild_ansicht", "Create"], JOY_BUTTON_START: ["bild_menue", "Options"],
-	JOY_BUTTON_RIGHT_STICK: ["R3", "R3"],
+	JOY_BUTTON_LEFT_STICK: ["L3", "L3"], JOY_BUTTON_RIGHT_STICK: ["R3", "R3"],
 	JOY_BUTTON_DPAD_UP: ["kreuz_hoch", "kreuz_hoch"], JOY_BUTTON_DPAD_DOWN: ["kreuz_runter", "kreuz_runter"],
 	JOY_BUTTON_DPAD_LEFT: ["kreuz_links", "kreuz_links"], JOY_BUTTON_DPAD_RIGHT: ["kreuz_rechts", "kreuz_rechts"],
 }
 const TRIGGER := {4: ["LT", "L2"], 5: ["RT", "R2"]}
-const TASTEN := {"einsteigen": "F", "ansprechen": "E", "cockpit": "V", "karte": "M", "radio": "R", "menue": "Esc",
+const TASTEN := {"ducken": "Strg", "schleichen": "Alt", "einsteigen": "F", "ansprechen": "E", "cockpit": "V", "karte": "M", "radio": "R", "menue": "Esc",
 	"rennen": "Shift", "springen": "Leertaste", "handbremse": "Leertaste", "feuer": "Maus links", "zielen": "Maus rechts",
-	"bewegen": "WASD", "schauen": "Maus", "waffe": "1–7", "gas": "W", "bremse": "S", "lenken": "A D",
+	"bewegen": "WASD", "schauen": "Maus", "waffe": "1–8", "gas": "W", "bremse": "S", "lenken": "A D",
 	"waehlen": "↑ ↓", "ok": "Enter", "zurueck": "Esc", "loeschen": "Maus rechts", "setzen": "Maus links",
 	"fuss_radio": "R", "wagen_radio": "R", "nahkampf": "C", "deckung": "Q", "waffenrad": "Tab halten"}
 ## Vibration je Waffe: schwacher und starker Motor, Dauer.
 const RUECKSTOSS := [[0.35, 0.15, 0.09], [0.25, 0.12, 0.07], [0.6, 0.85, 0.17], [0.8, 1.0, 0.30], [0.5, 0.9, 0.2],
-	[0.35, 0.25, 0.08], [0.5, 0.55, 0.13]]
+	[0.35, 0.25, 0.08], [0.5, 0.55, 0.13], [0.24, 0.14, 0.06]]
 
 ## Einstellungen (Pausenmenue, Steuerung).
 var kamera_tempo := 5.0             ## 1 bis 10
@@ -146,6 +147,10 @@ func speichere() -> void:
 func _welt() -> Node:
 	var w := get_tree().current_scene
 	return w if w != null and "spieler" in w and "karte" in w and w.get("hud") != null else null
+
+
+func zu_fuss() -> bool:
+	return lage == Lage.FUSS and _bestimme_lage(_welt()) == Lage.FUSS
 
 
 func _bestimme_lage(w: Node) -> Lage:
@@ -265,7 +270,7 @@ func _input(event: InputEvent) -> void:
 			for wort: String in ["ps4", "ps5", "dualsense", "dualshock", "sony", "playstation"]:
 				playstation = playstation or name.contains(wort)
 		_setze_aktiv(true)
-		# Ohne gefangene Maus schiesst die Figur nicht (spieler.gd).
+		# Im regulären Spiel auch beim Wechsel zum Pad die Kamera übernehmen.
 		if lage in [Lage.FUSS, Lage.WAGEN, Lage.PANZER, Lage.HELI] and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Kamera.mausfang(true)
 	elif event is InputEventKey or event is InputEventMouseButton \
@@ -405,7 +410,7 @@ func blicke(delta: float) -> void:
 	var tempo := lerpf(1.1, 4.3, (kamera_tempo - 1.0) / 9.0) * (kraft * kraft * 0.75 + kraft * 0.25)
 	tempo *= 1.0 + 0.35 * smoothstep(0.15, 0.5, _voll_seit)
 	if _zielt:
-		tempo *= 0.5
+		tempo *= 0.5 * kamera.zoomempfindlichkeit()
 		# Die Suche kostet in der Menge eine halbe Millisekunde: zehnmal je Sekunde genuegt.
 		_reibung_takt -= delta
 		if _reibung_takt <= 0.0:

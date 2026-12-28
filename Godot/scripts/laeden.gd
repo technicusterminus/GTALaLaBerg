@@ -29,7 +29,8 @@ func _ready() -> void:
 		{"name": "Raketenwerfer", "preis": 1500, "art": "waffe", "waffe": 3},
 		{"name": "Präzisionsgewehr", "preis": 950, "art": "waffe", "waffe": 4},
 		{"name": "Karabiner", "preis": 800, "art": "waffe", "waffe": 5},
-		{"name": "Revolver", "preis": 450, "art": "waffe", "waffe": 6}
+		{"name": "Revolver", "preis": 450, "art": "waffe", "waffe": 6},
+		{"name": Waffe.NAMEN[Waffe.Art.SCHNELLPISTOLE], "preis": 540, "art": "waffe", "waffe": Waffe.Art.SCHNELLPISTOLE}
 	]})
 	var lacke := [
 		["Tiefschwarz", Color(0.02, 0.02, 0.025)], ["Alpinweiss", Color(0.85, 0.86, 0.86)],

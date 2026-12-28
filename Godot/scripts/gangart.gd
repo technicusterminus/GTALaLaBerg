@@ -111,7 +111,7 @@ static func eigentempo(clip: String, mass: float) -> float:
 
 
 ## Clip und Abspieltempo passend zum Tempo ueber Grund; Sprungpose in der Luft.
-func animiere(f: Figur, am_boden: bool, v: Vector3, vor: Vector3, zielt: bool, groesse: float, delta: float) -> void:
+func animiere(f: Figur, am_boden: bool, v: Vector3, vor: Vector3, zielt: bool, groesse: float, delta: float, geduckt := false) -> void:
 	if f == null:
 		return
 	var jetzt := Time.get_ticks_msec() / 1000.0
@@ -131,6 +131,17 @@ func animiere(f: Figur, am_boden: bool, v: Vector3, vor: Vector3, zielt: bool, g
 			f.spiele("Jump_Land", 2.6)
 			f._anim.seek(0.35, true)
 	var lauf := Vector2(v.x, v.z).length()
+	if geduckt:
+		# Beim Zielen bleibt die Hüfte tief. Nur der Oberkörper wechselt
+		# in den Anschlag, die Beine folgen der Bewegungsrichtung.
+		f.ziele_im_gehen(zielt)
+		if lauf > 0.18:
+			var vorzeichen := -1.0 if zielt and v.dot(vor) < -0.35 * lauf else 1.0
+			f.spiele("Crouch_Fwd", clampf(lauf / (1.3 * groesse), 0.25, 1.9) * vorzeichen)
+		else:
+			f.spiele("Crouch_Idle")
+		_gang = "Idle"
+		return
 	if pose != "" and not zielt:
 		f.ziele_im_gehen(false)
 		if pose_gehen != "" and lauf > 0.4:

@@ -301,7 +301,9 @@ func _sieht(auto: Verkehrsauto) -> bool:
 	if auto.ist_ausgeschaltet(): return false
 	if d > SICHT_WEIT:
 		return false
-	var abfrage := PhysicsRayQueryParameters3D.create(von, nach + Vector3(0, 1.0, 0))
+	# Beim Ducken kann die Kopfposition hinter einer niedrigen Mauer verschwinden.
+	var hoehe := (fokus as Spieler).augenhoehe if fokus is Spieler else 1.0
+	var abfrage := PhysicsRayQueryParameters3D.create(von, nach + Vector3.UP * hoehe)
 	abfrage.exclude = _ausnahmen(auto)
 	abfrage.collision_mask = 25
 	return fokus.get_world_3d().direct_space_state.intersect_ray(abfrage).is_empty()

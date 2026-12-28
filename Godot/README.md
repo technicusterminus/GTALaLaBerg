@@ -23,15 +23,40 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 | Taste | Aktion |
 |---|---|
 | WASD / Pfeile | gehen bzw. fahren |
+| Strg oder linker Stickdruck (L3) | ducken und aufstehen, in der Hocke mit WASD oder dem Stick schleichen |
+| Alt oder Steuerkreuz ↓ halten | aufrecht leise gehen |
+| 0 | Waffe wegstecken oder wieder hervorholen |
+| H oder linker Stickdruck (L3) im Auto | hupen |
 | Maus | Kamera; linke Maustaste schießt |
 | Shift, Leertaste | rennen, springen (im Auto: Handbremse) |
-| 1 bis 4 | Waffe wählen (Pistole, MP, Schrotflinte, Werfer; Letztere zu kaufen) |
+| 1 bis 8 | Pistole, MP, Schrotflinte, Werfer, Präzisionsgewehr, Karabiner, Revolver, Schnellfeuerpistole |
+| Tab oder LB halten | Waffenrad öffnen, beim Loslassen Auswahl übernehmen |
+| Rechte Maustaste oder LT | zielen, mit dem Präzisionsgewehr durchs Fernrohr schauen |
+| Mausrad oder Steuerkreuz ↑ im Fernrohr | Zoom in drei Stufen verstellen |
+| Linke Maustaste oder RT halten | im Spiel eine Serie abgeben, zum Beenden loslassen |
 | F | ein- und aussteigen; ein KI-Auto zu nehmen ist Diebstahl |
 | E | am Hauptplatz einen Passanten in Blickrichtung ansprechen |
 | ↑ ↓ Enter | im Laden wählen und kaufen |
 | Enter, Leertaste, Klick | im Film zur nächsten Zeile |
 | 1 bis 3 | im Film eine Entscheidung treffen |
 | Esc | Maus freigeben |
+
+### Auf leisen Sohlen
+
+Eine niedrige Öffnung lässt sich in der Hocke durchqueren. Erst bei
+genügend Platz richtet sich die Figur mit Strg oder L3 wieder auf.
+Ein Sprung richtet sie ebenfalls nur bei freiem Platz auf.
+In der Hocke bleiben Kamera und Zielhöhe unten. Aufrecht und geduckt
+entfallen beim Schleichen die normalen Schrittgeräusche. Die Streifenwagen
+prüfen die Sicht bis zur aktuellen Augenhöhe der Figur.
+
+### Bürgerinitiative „Ruhe jetzt!“
+
+Am Fliederweg stehen drei Leute mit Schildern. Halte in ihrer Nähe an,
+hupe einmal zum Start und folge den Zurufen. Ein Versehen kostet nur
+die laufende Runde. Die drei Runden ergeben zusammen eine einmalige
+Prämie von 73 €. Wer aussteigt oder wegfährt, beendet die Begegnung.
+Andere Aufträge laufen dabei weiter.
 
 ## Was drin ist
 

@@ -12,7 +12,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Claude | 6 Straßen: Schilder, Gullys, Papierkörbe, Laub, Flickstellen | neu `strassendetail.gd`, `pruefung/strassen.gd`, `welt.gd` (eine Zeile Einbindung) | 21.12.2026 |
-| Codex | Haus 102 und Platanenschule auf Wiederkehr geprüft | Keine Dateien reserviert | 21.12.2026 |
+| Codex | Herunterfallende Hülsen | huelsen.gd, huelsenklang.gd, pruefung/huelsen.gd, waffe.gd, welt_rauchtest.gd, Godot/README.md, Qualitätsplan | 28.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -912,3 +912,84 @@ Abnahme am 21.12.2026
 - 8. Neue Messreihe am Spielstart beim Klinikum, gleiche Quelle für alt wie im ersten Vergleich. Je zwölf Sekundenwerte pro Lauf, abwechselnd alt 32,83, neu 43,25, alt 44,42, neu 45,83 FPS. Alt im Mittel 38,63 und neu 44,54 FPS. Erhebliche Streuung schon zwischen den alten Läufen bei unterschiedlicher Verkehrsszene und Dreieckszahl. Daraus lässt sich kein sicherer Gewinn ableiten. Neu 28–50 FPS, einer von 24 Werten unter 30. Das ist keine Messfahrt durch die Stadt. Stabile 60 FPS bleiben offen. Vollständiger verdeckter Rauchtest mit 190 erfolgreichen Prüfungen, Exit 0, ok=true, keine ERROR-Meldung, 47 FPS am Schluss. Unter anderem haus_kamera_haut, haus_serien, haus_vordach, schule_eindeutig, schule_hofkamera und schule_fernkamera bestanden.
 
 Noch offen bleiben die gesonderte Rückkehr nach Klinik und Festnahme aus der Schule, die Ausgestaltung des Schultags und weitere Gebäude. Die Aufnahmen zeigen weiterhin starre Garderoben, wiederholte Bodenplatten, unbesetzte Klassen, fehlende Sitzanimationen und eine gleichmäßige Beleuchtung. Für den nächsten Durchgang die übrigen Schulzugänge auf durchgehende Wege prüfen, dann Kirchen und Klinikum. Die Kundenannahme bei Euromaster ist bereits begehbar.
+
+## Rückkehr zur Schule und die Initiative „Ruhe jetzt!“ am 28.12.2026
+
+Ausgangslage 7d5a793. Der bestehende Schullauf geht über beide Etagen. Rückkehr nach einer Versetzung aus den Klassen fehlt. Die Verkehrshupe reagiert bisher nur bei blockierten KI-Wagen. Ziel ist eine eigene satirische Nebenbegegnung mit direkter Rückmeldung wie in einer belebten offenen Spielwelt. Die Demonstration ist frei erfunden. Es werden keine Inhalte anderer Spiele übernommen.
+
+Abnahme vor Änderungen
+1. Klinik und Festnahme aus der Schule über echte Spielereignisse prüfen. Am Ziel Bodenkontakt, keine Fahndung, korrekte Kosten, Außenkamera.
+2. Nach beiden Ereignissen normal durch den Hofeingang zurücklaufen. Beide Schiebetüren wieder offen, eine Schule, vier Räume.
+3. Die neue Gruppe aus mindestens drei Erwachsenen blockiert weder den Hofweg noch die Tür. Die bestehende Schulprüfung bleibt grün.
+4. Eine einzelne Eingabe H oder linker Stickdruck hupt einmal im Wagen. Wiederholungsereignisse, Kartenansicht und Pause starten keine Runde.
+5. Die Kundgebung reagiert nur vor Ort bei niedrigem Tempo. Wegfahren und Aussteigen brechen ab, Entfernen lässt keine Gruppe zurück.
+6. Drei unterschiedliche Aufrufe, passende Reaktionen auf Treffer und Fehler, erneuter Versuch nach Fehler und Zeitablauf.
+7. Richtige Antwortfolge bringt einmalig eine Gutschrift. Kein doppelter Betrag bei Wiederholung. Andere Aufträge bleiben erhalten.
+8. Echte Bilder vom Ort, Ablauf und der Pointe. Geräusche im Spiel, Test ausschließlich stumm und ohne Mausfang.
+9. Neue Tests im Rauchtest. Keine parallelen Messläufe. Vorher und nachher --fpsmessung im Wechsel.
+
+## Freie Hocke, Schleichen und Polizeitreffer am 28.12.2026
+
+Ausgangslage 7d5a793. Spieler.deckungshaltung verkleinert die Kapsel nur automatisch in Deckung. Freies Schleichen gibt es nicht. Polizist.verletze besitzt bereits Lebenspunkte und einen Ausfallzustand. Die direkte Schussverbindung im Spiel und ihre Rückmeldung sind gesondert nachzuweisen. Ziel sind klar erkennbare Haltungen und Reaktionen wie bei GTA V, ohne Blutdarstellung.
+
+Abnahme Bewegung vor Änderungen
+1. Freies Ducken und Aufstehen per Taste, je ein Wechsel pro Druck. Kein Umschalten im Menü.
+2. Gamepad erlaubt beide Haltungen, ohne Hupen, Zielen oder die Deckung zu blockieren.
+3. Sichtbar gebeugte Knie und tieferer Oberkörper. Füße bleiben auf gleicher Bodenhöhe, Kapselhöhe höchstens 70 Prozent.
+4. Schleichen in der Hocke mit höchstens 2 m/s, kein Sprint und keine normalen Laufgeräusche.
+5. Zusätzlich leises langsames Gehen im Stehen. Nach Loslassen normales Tempo.
+6. Unter 1,4 m hoher Öffnung durchlaufen, Aufstehen blockiert, im Freien wieder möglich.
+7. Kamera und Zielhöhe folgen der Hocke, Blick und Waffe nach dem Aufstehen wieder oben.
+8. Nach Versetzen, Fahrzeugwechsel oder Schwimmen keine klebende Duckhaltung. Niedrige Deckung weiterhin funktionsfähig.
+9. Spielbilder, Bewegungs- und Rauchtest mit freier Hocke und Stehhindernis.
+10. Mit 0 beim Erkunden die Hände frei machen. Erneute Waffenwahl hebt das Wegstecken auf.
+11. Alle vier Figuren können sich ducken. Die Sichtprüfung der Streifenwagen richtet sich nach der Höhe der jeweiligen Figur.
+
+Abnahme Streife vor Änderungen
+1. Eine normale Spielwaffe trifft eine aktive Streife über die reguläre Schussabfrage.
+2. Eine undurchsichtige Wand schützt die Figur vor dem Direkttreffer.
+3. Ein schwacher Treffer senkt die Lebenspunkte, unterbricht einen Griff und beendet die Verfolgung noch nicht.
+4. Sichtbare Trefferreaktion ohne Metallfunken und Blut an der Figur.
+5. Wiederholte Treffer beenden bei null Punkten die Verfolgung dieser Figur.
+6. Keine weitere Kollision, Festnahme oder Treffer an der ausgefallenen Figur.
+7. Die Fahndung reagiert, weitere aktive Beamte bleiben handlungsfähig.
+8. Nachweis durch eigenen verdeckten Test und dauerhafte Prüfung im Rauchtest.
+
+## Schnellfeuerpistole und Zielfernrohr am 28.12.2026
+
+Ausgangslage 7d5a793. Sieben Waffen mit festen Nummern, Präzisionsgewehr auf Platz 5 mit einem festen Bildwinkel von 13°. Kein eigener Platz für eine Schnellfeuerpistole, die Maschinenpistole ist eine andere Spielfigurenausrüstung. Ziel wie bei der Referenz sind unterscheidbare Modelle, schnelle Auswahl und ein verstellbares Visier. Prüfmotiv sind unbewohnte Spielobjekte.
+
+Abnahme vor Änderungen
+1. Alle bisherigen sieben Plätze, Besitzbits und Magazine bleiben erhalten. Platz 8 erhält ein eigenes Modell und Magazin.
+2. Kauf im Laden über das Spielkonto. Bereits gekaufte Waffen werden kein zweites Mal berechnet.
+3. Taste 8, Gamepad-Wechsel und Waffenrad erlauben Auswahl und zeigen richtigen Namen und Füllstand.
+4. Eine gehaltene Eingabe erzeugt mehrere Schüsse in einer Sekunde. Loslassen beendet die Serie.
+5. Leeres Magazin löst Nachladen aus, währenddessen keine Schüsse, anschließend wieder voller Vorrat.
+6. Taste 5 behält das Präzisionsgewehr. Im Fernrohr drei deutlich unterschiedliche Bildwinkel per Mausrad oder Pad, Normalstellung 13°.
+7. Keine Hinweise mitten im Absehen. Beim Loslassen wieder freie Sicht und normales Blickfeld. Kein Zoomwechsel im Wagen.
+8. Geräteeingaben im Spiel mit Testkonto und ohne Mausfang. Eigene Bildnachweise und Rauchprüfung. Keine Änderung der Geometrie, Helligkeit oder Auflösung der Spielwelt.
+
+### Belege vom 28.12.2026
+
+* Die Schulprüfung schulWieder bestand 34 von 34 Proben. Nach Klinik und Festnahme öffneten sich beide Türen. Beide Wege führten zu Fuß in den Klassenraum. Größter Schritt 6,52 cm. Die Hauptprüfung kontrolliert weiter beide Etagen.
+* ru2 bestand zwei komplette Durchgänge mit H und Stickdruck. Drei Figuren, Tastenwiederholung und Menü ignoriert, falsche Antwort und Fristüberschreitung mit Neustart, 73 € beim ersten Gewinn und unverändert 73 € nach der Wiederholung. Wegfahren, Aussteigen und Entladen geprüft. Bilder ruVorFlieder, ru2Strasse, ru2Einspruch und ru2Preis.
+* schleichweg.gd (duck3) bestand 37 von 37 Proben. Geduckt 1,30 m/s, leise 1,60 m/s, normal 4,50 m/s. Tobi 1,17 m, Kamera 0,975 m. In 1,399 m Durchgangshöhe stehend gestoppt, geduckt 3,14 m gegangen, Aufstehen darunter gesperrt. Kein Höhenversatz am Fußpunkt. Die Kontrolle lief auch mit Susn, Bini und Basti, über Strg, Alt und L3, mit Menü, Versetzen und freigegebenem Mauszeiger. Bilder duck3Stand und duck3Hocke jeweils tags, abends, nachts und im Regen.
+* streife.gd (streife2) bestand 12 von 12 Proben. Wand schützt. Lebenspunkte 100, 48, 0. Griff unterbrochen, Ausfallschritt, Fahndungspunkte 9 auf 13, zweite Figur bleibt aktiv. Kein weiterer Zugriff, keine Restkollision. Der erste Bildlauf hatte beim Schließen einen Prozessfehler. Nach dem Warten auf die laufenden Sektoranfragen Exit 0.
+* sportstand.gd (sport1) bestand 35 von 35 Proben. Kauf für 540 und 950 €, Doppelkauf gesperrt. 8 Radbilder, Platz 8 per Taste, Steuerkreuz und Rad. 8 Schüsse in der ersten kurzen Serie, anschließend 20 bis zum automatischen Nachladen, volle 20 nach Ladeende. Sichtwinkel mit Maus und Gamepad 23°, 13°, 7°, Rückkehr auf 70°. Kein Hinweis im Zentrum. Bilder sport1Rad, sport1Normal, sport1Nah und sport1Weit.
+* Rauchtest ruAbnahme1 mit 215 bestandenen Prüfungen, Exit 0, ok=true, ohne ERROR, Schlusswert 38 FPS. Die Sichtprüfung der Streifenwagen unterscheidet den Stand und die Hocke an einer 1,32-m-Mauer.
+* --fpsmessung vor Erweiterung des Rads, zwölf Werte pro Lauf. 7fdc5e4 alt 25,67 / Zwischenstand 43,83 / alt 42,25 / Zwischenstand 39,50 FPS. Die Streuung ist zu hoch für eine Aussage über Leistungsgewinn. 60 FPS bleiben offen.
+* Drei Prüfrunden. Zuerst fehlten Typen bei zwei Eingaben und eine sofortige Menüsperre. Dann waren Modellhöhe und Teststart ohne geladene Figurenwahl zu korrigieren. Schließlich Sichtprüfung, Griffunterbrechung und bestehende Hinweise mit dem erweiterten Rad und Zoom geprüft. Gegenüber dem Vergleich bleiben das kantige Streifenmodell, der einfache Wechsel in die Hocke, fehlende Fußanpassung an Stufen, eingeschränkte Reaktionen der Gruppe und zu geringe Bildrate. Fahrzeugwechsel, Schwimmen und alle Hanglagen wurden in Kombination mit der neuen Hocke noch nicht einzeln abgenommen. Die umfassende Abnahme bleibt offen.
+
+## Herunterfallende Hülsen am 28.12.2026
+
+Ausgangslage 7d5a793 und aktuelle Zwischenfassung. Waffe.feuern erzeugt Licht, Treffer und Ton, keine ausgeworfenen Hülsen. Ziel ist eine kurz sichtbare Reaktion auf die Eingabe mit räumlichem Klang und überschaubarem Aufwand wie in einer dichten offenen Spielwelt.
+
+Abnahme vor Änderungen
+1. Pro ausgelöstem Spielschuss genau eine Hülse bei Pistole, MP, Schnellfeuerpistole, Schrotflinte, Karabiner und Präzisionsgewehr.
+2. Keine Hülse bei blockiertem Schuss oder Rakete. Beim Revolver fällt die vorhandene Zahl erst beim Nachladen heraus.
+3. Der Ursprung folgt der Waffe und bleibt in der Hocke unten. Seitlicher Schwung und Rotation sichtbar, Schwerkraft ergibt einen fallenden Bogen.
+4. Unterschiedliche Größen und Materialfarben, dunkle Öffnung und metallischer Rand. Spielbilder im Flug und am Boden.
+5. Bodenprüfung gegen echte Geometrie, auch am Hang. Mindestens ein Abpraller auf hartem Boden, danach ruhige Endlage ohne Spielerkollision.
+6. Kurzes räumliches Geräusch, gedämpftes Auftreffen auf Gras, kein Klingeln auf Wasser.
+7. Begrenzter Vorrat, automatischer Abbau alter Hülsen und keine Physikarbeit nach dem Aufräumen. Serienfeuer mit Testkonto prüfen.
+8. Neue Rauchprüfungen, getrennte Messungen, kein Mausfang.

@@ -1,8 +1,8 @@
 class_name Waffe
 extends Node3D
-enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER }
+enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE }
 
-const NAMEN := ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver"]
+const NAMEN := ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver","Schnellfeuerpistole"]
 const KENNZAHLEN := [
 	{"feuerrate":0.28,"kugeln":1,"streuung":0.0,"muendung":0.35},
 	{"feuerrate":0.09,"kugeln":1,"streuung":2.2,"muendung":0.5},
@@ -10,7 +10,8 @@ const KENNZAHLEN := [
 	{"feuerrate":1.4,"kugeln":1,"streuung":0.0,"muendung":0.5},
 	{"feuerrate":1.15,"kugeln":1,"streuung":0.0,"muendung":0.96},
 	{"feuerrate":0.15,"kugeln":1,"streuung":0.95,"muendung":0.71},
-	{"feuerrate":0.54,"kugeln":1,"streuung":0.0,"muendung":0.38}
+	{"feuerrate":0.54,"kugeln":1,"streuung":0.0,"muendung":0.38},
+	{"feuerrate":0.105,"kugeln":1,"streuung":1.55,"muendung":0.22}
 ]
 const MODELLE := {
 	Art.PISTOLE: {"datei": "Pistol", "laenge": 0.26, "drehung": -90.0},
@@ -21,6 +22,7 @@ const MODELLE := {
 
 
 const SCHUSSKLANG := {
+	Art.SCHNELLPISTOLE: "SFX_Schuss_Pistole",
 	Art.PRAEZISION:"SFX_Schuss_Schrot",Art.KARABINER:"SFX_Schuss_Maschine",Art.REVOLVER:"SFX_Schuss_Pistole",
 	Art.PISTOLE: "SFX_Schuss_Pistole", Art.MASCHINE: "SFX_Schuss_Maschine",
 	Art.SCHROTFLINTE: "SFX_Schuss_Schrot", Art.RAKETENWERFER: "SFX_Schuss_Rakete",
@@ -71,7 +73,8 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 		return false
 	magazin[art]-=1
 	_letzter_schuss = jetzt
-	Ton.einmal(get_tree(), SCHUSSKLANG[art], ort, -3.0, randf_range(0.96, 1.04))
+	var klang := 1.22 if art == Art.SCHNELLPISTOLE else 1.0
+	Ton.einmal(get_tree(), SCHUSSKLANG[art], ort, -3.0, klang * randf_range(0.96, 1.04))
 	_blitz(ort, richtung.normalized())
 	get_tree().call_group("passanten", "hoere_schuss", ort)
 	get_tree().call_group("verkehrsauto", "hoere_schuss", ort)
@@ -88,7 +91,7 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 			rakete.global_position=ort
 			rakete.abschiessen(richtung,52.0)
 		else:
-			_direkt(ort,richtung if i==0 and art not in [Art.MASCHINE,Art.KARABINER] else kegel,halter)
+			_direkt(ort,richtung if i==0 and art not in [Art.MASCHINE,Art.KARABINER,Art.SCHNELLPISTOLE] else kegel,halter)
 	if magazin[art]==0: nachladen()
 	schuesse += 1
 	return true
@@ -210,6 +213,8 @@ func _baue_modell() -> void:
 			if lang:
 				_rohr(0.033,0.31,Vector3(0,0.10,-0.14),metall)
 				_rohr(0.046,0.09,Vector3(0,0.10,-0.29),oliv)
+		Art.SCHNELLPISTOLE:
+			_schnellpistole()
 		Art.REVOLVER:
 			_rohr(0.049,0.083,Vector3(0,0,-0.077),metall)
 			_rohr(0.019,0.24,Vector3(0,0.028,-0.23),metall)
@@ -240,13 +245,13 @@ func _kasten(groesse: Vector3, ort: Vector3, material: Material) -> void:
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_modell.add_child(m)
 
-const KAPAZITAET := [12,30,6,1,5,24,6]
-var magazin := [12,30,6,1,5,24,6]
+const KAPAZITAET := [12,30,6,1,5,24,6,20]
+var magazin := KAPAZITAET.duplicate()
 var ladeende := 0.0
 
 func nachladen() -> void:
 	if ladeende>0 or magazin[art]>=kapazitaet(): return
-	ladeende = Time.get_ticks_msec()*0.001+[1.1,1.55,1.9,2.4,2.2,1.8,1.7][art]
+	ladeende = Time.get_ticks_msec()*0.001+[1.1,1.55,1.9,2.4,2.2,1.8,1.7,1.25][art]
 	Schaden.rueckmeldung(get_tree(),"Nachladen …")
 
 func _process(_delta: float) -> void:
@@ -255,7 +260,9 @@ func _process(_delta: float) -> void:
 		ladeende=0.0
 
 func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
-	var brust := halter.global_position+Vector3.UP*1.35
+	# Das kurze Stück bis zur Mündung folgt auch in der Hocke dem Oberkörper.
+	var hoehe := (halter as Spieler).augenhoehe * 0.9 if halter is Spieler else 1.35
+	var brust := halter.global_position + Vector3.UP * hoehe
 	var q := PhysicsRayQueryParameters3D.create(brust,ort,17,[halter.get_rid()])
 	var raum := get_world_3d().direct_space_state
 	var hit := raum.intersect_ray(q)
@@ -284,10 +291,10 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 		Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
 	if ziel is Auto or ziel is Verkehrsauto or ziel is Sonderfahrzeug:
 		Einschuss.setze(ziel,hit.position,hit.normal)
-	elif not ziel is Passant:
+	elif not (ziel is Passant or ziel is Polizist):
 		Einschuss._funken(ziel,hit.position,hit.normal)
 	if ziel.has_method("verletze") and (not ziel.has_method("ist_ausgeschaltet") or not ziel.ist_ausgeschaltet()):
-		var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0][art]
+		var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0,22.0][art]
 		if ziel is Auto or ziel is Verkehrsauto:
 			Auto.Technik.beschuss(ziel,hit.position,schaden,dir)
 		else:
@@ -306,3 +313,54 @@ func _rohr(radius:float,laenge:float,ort:Vector3,mat:Material) -> void:
 	m.rotation.x=PI*0.5
 	m.position=ort
 	_modell.add_child(m)
+
+
+## Eigene Silhouette mit abgesetzten, angeschrägten Farbflächen. Die Teile
+## teilen sich ein Netz, auch die Miniatur im Waffenrad benutzt dieses Modell.
+func _schnellpistole() -> void:
+	var flaechen := SurfaceTool.new()
+	flaechen.begin(Mesh.PRIMITIVE_TRIANGLES)
+	flaechen.set_smooth_group(-1)
+	# Die Konturen liegen in der Seitenansicht. Die Farben unterscheiden
+	# sich auch im Schatten von der silbernen Startpistole.
+	_farbflaeche(flaechen, "233744", 0.027, [Vector2(-56,24),Vector2(-36,45),Vector2(196,45),Vector2(220,28),Vector2(220,-9),Vector2(-56,-9)])
+	_farbflaeche(flaechen, "137579", 0.028, [Vector2(-47,30),Vector2(187,30),Vector2(205,16),Vector2(45,16),Vector2(25,1),Vector2(-47,1)])
+	_farbflaeche(flaechen, "18242e", 0.024, [Vector2(-48,-3),Vector2(189,-3),Vector2(171,-35),Vector2(46,-35),Vector2(18,-140),Vector2(-39,-140),Vector2(-21,-37)])
+	_farbflaeche(flaechen, "324354", 0.025, [Vector2(-14,-42),Vector2(36,-42),Vector2(13,-132),Vector2(-33,-132)])
+	_farbflaeche(flaechen, "d99a45", 0.028, [Vector2(-44,-136),Vector2(25,-136),Vector2(24,-149),Vector2(-45,-149)])
+	_farbflaeche(flaechen, "17242d", 0.015, [Vector2(31,-65),Vector2(94,-65),Vector2(111,-29),Vector2(102,-29),Vector2(88,-57),Vector2(31,-57)])
+	for i in 5:
+		var x := 113 + 12*i
+		_farbflaeche(flaechen, "152f34", 0.029, [Vector2(x,17),Vector2(x+6,17),Vector2(x+14,32),Vector2(x+8,32)])
+	_farbflaeche(flaechen, "dbac59", 0.013, [Vector2(181,42),Vector2(191,42),Vector2(191,54),Vector2(183,54)])
+	flaechen.generate_normals()
+	var stoff := StandardMaterial3D.new()
+	stoff.vertex_color_use_as_albedo = true
+	stoff.metallic = 0.42
+	stoff.roughness = 0.35
+	var bild := MeshInstance3D.new()
+	bild.name = "Schnellpistole"
+	bild.mesh = flaechen.commit()
+	bild.material_override = stoff
+	_modell.add_child(bild)
+
+
+func _farbflaeche(st: SurfaceTool, farbe: String, breite: float, kontur: PackedVector2Array) -> void:
+	var dreiecke := Geometry2D.triangulate_polygon(kontur)
+	st.set_color(Color(farbe))
+	for seite in [-1, 1]:
+		for i in dreiecke.size():
+			var punkt := kontur[dreiecke[i if seite == -1 else dreiecke.size()-1-i]]
+			st.add_vertex(Vector3(breite*seite, punkt.y*0.001, -punkt.x*0.001))
+	# Einheitlicher Umlaufsinn für die schmalen Außenflächen.
+	if Geometry2D.is_polygon_clockwise(kontur):
+		kontur.reverse()
+	for i in kontur.size():
+		var a := kontur[i] * 0.001
+		var b := kontur[(i+1) % kontur.size()] * 0.001
+		var links := Vector3(-breite,a.y,-a.x)
+		var rechts := Vector3(breite,a.y,-a.x)
+		var weiter := Vector3(-breite,b.y,-b.x)
+		var ende := Vector3(breite,b.y,-b.x)
+		for p in [links,rechts,weiter, rechts,ende,weiter]:
+			st.add_vertex(p)

@@ -71,7 +71,7 @@ func umschalten() -> void:
 	if nk != null and nk.schlag >= 0:
 		return
 	var fund := suche(s)
-	if fund.is_empty():
+	if fund.is_empty() or not s.ducke(false):
 		return
 	_spieler = s
 	normale = fund["normale"]

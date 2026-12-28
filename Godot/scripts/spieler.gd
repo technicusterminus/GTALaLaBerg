@@ -45,6 +45,7 @@ func kann_interagieren() -> bool:
 func _ready() -> void:
 	add_to_group("verletzbar")
 	collision_mask = FUSS_MASKE
+	_zusatztasten()
 	_gang.richte_ein(self)
 	var kapsel := _spielform
 	var form := CapsuleShape3D.new()
@@ -85,6 +86,61 @@ func _ready() -> void:
 		nase.visible = false
 
 
+## Freie Hocke und langsames Auftreten. Die automatische Deckung nutzt
+## dieselbe Kapsel, verwaltet ihre eigene Bewegung aber weiterhin selbst.
+var geduckt := false
+var _weggesteckt := false
+var _augen_im_stand := 1.5
+var _kamera_im_stand := 1.5
+
+func _zusatztasten() -> void:
+	if not InputMap.has_action("waffe8"):
+		InputMap.add_action("waffe8")
+		var acht := InputEventKey.new()
+		acht.physical_keycode = KEY_8
+		InputMap.action_add_event("waffe8", acht)
+	for paar: Array in [["ducken", KEY_CTRL], ["schleichen", KEY_ALT]]:
+		if not InputMap.has_action(paar[0]):
+			InputMap.add_action(paar[0])
+			var taste := InputEventKey.new()
+			taste.keycode = paar[1]
+			InputMap.action_add_event(paar[0], taste)
+
+
+func schleicht() -> bool:
+	return geduckt or (Input.is_action_pressed("schleichen") and _freie_bewegung())
+
+
+func _freie_bewegung() -> bool:
+	# Die gespeicherte Gamepad-Belegung kann beim Öffnen der Karte
+	# noch einen Physikschritt lang auf Fußbetrieb stehen.
+	return kann_interagieren() and Gamepad.zu_fuss() and not get_tree().paused \
+			and not Deckung.aktiv() and Nahkampf.schlag < 0 and not Waffenrad.offen
+
+
+func _platz_zum_aufstehen() -> bool:
+	# Die ganze Kapsel bis zur Stehhöhe nach oben führen. So werden
+	# auch schräge Decken und seitlich überstehende Kanten erfasst.
+	var hub := _standhoehe - (_spielform.shape as CapsuleShape3D).height
+	return hub <= 0.001 or not test_move(global_transform, Vector3.UP * hub, null, 0.001)
+
+
+func ducke(drunter: bool, versetzt := false) -> bool:
+	if drunter == geduckt:
+		return true
+	if not drunter and not versetzt and not _platz_zum_aufstehen():
+		return false
+	if drunter:
+		_augen_im_stand = augenhoehe
+		_kamera_im_stand = kamera.hoehe if kamera != null else augenhoehe
+	geduckt = drunter
+	deckungshaltung(geduckt)
+	augenhoehe = _augen_im_stand * (0.65 if geduckt else 1.0)
+	if kamera != null and kamera.ziel == self:
+		kamera.hoehe = augenhoehe if geduckt else _kamera_im_stand
+	return true
+
+
 ## In niedriger Deckung muss auch die Trefferfläche in die Hocke gehen.
 ## Füße und Radius bleiben dabei unverändert.
 func deckungshaltung(geduckt: bool) -> void:
@@ -96,6 +152,7 @@ func deckungshaltung(geduckt: bool) -> void:
 
 
 func aktiv(an: bool) -> void:
+	ducke(false, true)
 	if schwimmt:
 		_schwimmende()
 	_aktiv = an
@@ -164,6 +221,7 @@ func ins_krankenhaus() -> void:
 ## Setzt die Figur auf den Boden unter (x, z). Steht dort noch keine
 ## Kollision (der Sektor laedt erst), bleibt sie in der Luft stehen und wartet.
 func setze_auf_boden(ziel: Vector3) -> void:
+	ducke(false, true)
 	if schwimmt:
 		_schwimmende()
 	wird_versetzt.emit()
@@ -194,6 +252,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if gesperrt:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_0 and _freie_bewegung():
+		_weggesteckt = not _weggesteckt
+		waffe.visible = not _weggesteckt
+		_zielt_bis = 0.0
+		return
 	if event.is_action_pressed("radio"):
 		waffe.nachladen()
 	for art in Waffe.NAMEN.size():
@@ -205,6 +268,8 @@ func waehle_waffe(art: int) -> void:
 	if not Konto.hat_waffe(art):
 		Schaden.rueckmeldung(get_tree(), "%s gehört dir noch nicht – gibt es im Laden" % Waffe.NAMEN[art])
 		return
+	_weggesteckt = false
+	waffe.visible = not schwimmt
 	waffe.setze_art(art)
 	Schaden.rueckmeldung(get_tree(), Waffe.NAMEN[art])
 
@@ -249,14 +314,19 @@ func _physics_process(delta: float) -> void:
 		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			global_position=_ufer+Vector3.UP*0.08
 			velocity=Vector3.ZERO
-	var tempo := (RENNEN if Input.is_action_pressed("rennen") else GEHEN) * faktor
 	if _schwimmen(delta, richtung):
+		ducke(false, true)
 		_zielt_bis = 0.0
 		return
+	if Input.is_action_just_pressed("ducken") and is_on_floor() and _freie_bewegung():
+		ducke(not geduckt)
+	var tempo := (RENNEN if Input.is_action_pressed("rennen") else GEHEN) * faktor
+	if schleicht():
+		tempo = 1.30 if geduckt else 1.60
 	velocity = _gang.beschleunige(velocity, richtung * tempo, delta, is_on_floor(), GEHEN * faktor)
 	var war_am_boden := is_on_floor()
 	if war_am_boden:
-		if Input.is_action_just_pressed("springen") and not gesperrt:
+		if Input.is_action_just_pressed("springen") and not gesperrt and ducke(false):
 			velocity.y = SPRUNG
 	else:
 		velocity.y -= _schwerkraft * delta
@@ -287,7 +357,7 @@ func _physics_process(delta: float) -> void:
 
 ## Alle halbe Sekunde (schneller beim Rennen) ein Schritt, solange man am Boden geht.
 func _schritte(lauf: float) -> void:
-	if lauf < 1.5 or not is_on_floor() or gesperrt:
+	if lauf < 1.5 or not is_on_floor() or gesperrt or schleicht():
 		_schritt_uhr = 0.0
 		return
 	_schritt_uhr -= get_physics_process_delta_time() * lauf / GEHEN
@@ -301,7 +371,7 @@ func _schritte(lauf: float) -> void:
 func _animiere(lauf: float) -> void:
 	_schritte(lauf)
 	var vor := Vector3(-sin(_koerper.rotation.y), 0, -cos(_koerper.rotation.y))
-	_gang.animiere(_figur, is_on_floor(), velocity, vor, _zielt(), augenhoehe / 1.5, get_physics_process_delta_time())
+	_gang.animiere(_figur, is_on_floor(), velocity, vor, _zielt(), (_augen_im_stand if geduckt else augenhoehe) / 1.5, get_physics_process_delta_time(), geduckt)
 
 
 func _zielt() -> bool:
@@ -324,6 +394,12 @@ func _gelandet(aufprall: float) -> void:
 func _ziele_und_feuere() -> void:
 	if kamera == null:
 		return
+	if _weggesteckt:
+		if not _zielt() or gesperrt:
+			if waffe.visible: waffe.hide()
+			return
+		_weggesteckt = false
+		waffe.show()
 	var strahl := kamera.blick_strahl()
 	var von: Vector3 = strahl["von"]
 	var r: Vector3 = strahl["richtung"]
@@ -331,7 +407,7 @@ func _ziele_und_feuere() -> void:
 	abfrage.exclude = [get_rid()]
 	var treffer := get_world_3d().direct_space_state.intersect_ray(abfrage)
 	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 520.0
-	var brust := global_position + Vector3(0, 1.35, 0)
+	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
 	# In Ruhestellung zeigt die Mündung neben dem Bein zum Boden.
 	var ruhe := Vector3.DOWN+_koerper.global_basis.x*0.30-_koerper.global_basis.z*0.28
@@ -345,17 +421,17 @@ func _ziele_und_feuere() -> void:
 			var hand := _figur.hand_ort()
 			if not is_nan(hand.x):
 				waffe.global_position = hand
-	if Input.is_action_pressed("feuer") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
-			and not gesperrt:
+	if Input.is_action_pressed("feuer") and not gesperrt and not Waffenrad.offen \
+			and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Gamepad.aktiv and Gamepad.zu_fuss())):
 		_koerper.rotation.y = atan2(-dir.x, -dir.z)
 		feuere_auf(ziel)
 
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
-	if schwimmt:
+	if schwimmt or _weggesteckt:
 		return false
-	var brust := global_position + Vector3(0, 1.35, 0)
+	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
 	var muendung := brust + dir * (0.45 + waffe.muendung_abstand())
 	# Mit Figur: die Waffe geht in den Anschlag, die Kugel kommt aus der Muendung vor der
@@ -404,6 +480,7 @@ func _anschlag(dir: Vector3) -> Vector3:
 
 
 func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
+	ducke(false, true)
 	var neu := Figur.mensch(nr)
 	if neu == null:
 		return
@@ -556,7 +633,7 @@ func _schwimmende() -> void:
 	_ausstieg=Vector3.INF
 	schwimmt = false
 	if _zug != null: _zug.active=false
-	waffe.show()
+	waffe.visible = not _weggesteckt
 	if _figur!=null:
 		_figur.rotation = Vector3.ZERO
 		_figur.position = Vector3.ZERO

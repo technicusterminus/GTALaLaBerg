@@ -4,6 +4,10 @@ extends Node3D
 ## nur das Ziel und der Abstand wechseln.
 
 const EMPFINDLICHKEIT := 0.0025
+const BILDWINKEL := [23.0, 13.0, 7.0]
+const NORMALSTUFE := 1
+
+var zoomstufe := NORMALSTUFE
 
 var ziel: Node3D
 var hoehe := 1.5
@@ -49,19 +53,48 @@ func ausnehmen(koerper: CollisionObject3D) -> void:
 	_arm.add_excluded_object(koerper.get_rid())
 
 
+func _fernrohr() -> bool:
+	return ziel is Spieler and Kamerafuehrung.zielt and ziel.waffe.art == Waffe.Art.PRAEZISION
+
+
+## Der gleiche Weg mit Maus oder Stick soll im engen Bild nicht quer
+## durch den ganzen Ausschnitt springen. Auch beim Einzoomen weich folgen.
+func zoomempfindlichkeit() -> float:
+	if not _fernrohr():
+		return 1.0
+	return clampf(tan(deg_to_rad(_kamera.fov * 0.5)) / tan(deg_to_rad(Kamerafuehrung.FOV_ZIEL * 0.5)), 0.1, 1.0)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * EMPFINDLICHKEIT
-		pitch = clampf(pitch - event.relative.y * EMPFINDLICHKEIT, -1.2, 0.6)
+		var tempo := EMPFINDLICHKEIT * zoomempfindlichkeit()
+		yaw -= event.relative.x * tempo
+		pitch = clampf(pitch - event.relative.y * tempo, -1.2, 0.6)
 		_ruhe = 0.0
+		return
+	if not event.is_pressed() or not _fernrohr() or not _kamera.current:
+		return
+	if not Gamepad.zu_fuss() or not ziel.kann_interagieren() or Waffenrad.offen:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		zoomstufe = mini(zoomstufe + 1, BILDWINKEL.size() - 1)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		zoomstufe = maxi(zoomstufe - 1, 0)
+	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_DPAD_UP:
+		zoomstufe = (zoomstufe + 1) % BILDWINKEL.size()
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	if ziel == null:
 		return
 	# Die Kameraführung übernimmt sofort wieder, sobald der Anschlag endet.
-	if ziel is Spieler and Kamerafuehrung.zielt and ziel.waffe.art == Waffe.Art.PRAEZISION:
-		_kamera.fov = lerpf(_kamera.fov, 13.0, 1.0-exp(-16.0*delta))
+	if _fernrohr():
+		_kamera.fov = lerpf(_kamera.fov, BILDWINKEL[zoomstufe], 1.0 - exp(-16.0 * delta))
+	elif not ziel is Spieler or ziel.waffe.art != Waffe.Art.PRAEZISION:
+		zoomstufe = NORMALSTUFE
 	_ruhe += delta
 	if not is_nan(folge_yaw) and _ruhe > 1.0:
 		yaw = lerp_angle(yaw, folge_yaw, minf(2.0 * delta, 1.0))

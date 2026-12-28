@@ -60,6 +60,7 @@ var _rueck_bis := 0.0
 
 
 var zoom := false
+var _zoomstufe := -1
 var _visier := Control.new()
 var _trefferzeit := 0.0
 
@@ -82,6 +83,15 @@ func _zeichne_visier() -> void:
 			_visier.draw_line(d*r*0.61,d*r,Color.BLACK,5,true)
 			for k in range(1,6): _visier.draw_circle(d*k*r*0.09,2,Color.BLACK)
 		_visier.draw_circle(Vector2.ZERO,2,Color.RED)
+		# Die Stufe bleibt auf dem schwarzen Rand unter der Linse.
+		var mass := groesse.y / 900.0
+		var basis := groesse.y * 0.465
+		var schrift := maxi(11, roundi(17.0 * mass))
+		_visier.draw_string(ThemeDB.fallback_font, Vector2(-72.0 * mass, basis + schrift * 0.35),
+				"ZOOM", HORIZONTAL_ALIGNMENT_LEFT, -1, schrift, Color("d5dfe6"))
+		for i in Kamera.BILDWINKEL.size():
+			var farbe := Color("ffc46e") if i == _zoomstufe else Color("50616c")
+			_visier.draw_rect(Rect2(i * 25.0 * mass, basis - 3.0 * mass, 21.0 * mass, 6.0 * mass), farbe)
 		if _trefferzeit<=0: return
 	var getroffen := _trefferzeit > 0.0
 	for i in 4:
@@ -265,8 +275,10 @@ func _aktualisiere_tafeln() -> void:
 func _process(delta: float) -> void:
 	_visier.position = get_viewport().get_visible_rect().size * 0.5
 	var neu:bool = ziel is Spieler and ziel.kann_interagieren() and not ziel.schwimmt and ziel.waffe.art==Waffe.Art.PRAEZISION and Kamerafuehrung.zielt
-	if zoom!=neu:
-		zoom=neu
+	var stufe: int = ziel.kamera.zoomstufe if neu else -1
+	if zoom != neu or _zoomstufe != stufe:
+		zoom = neu
+		_zoomstufe = stufe
 		_visier.queue_redraw()
 	_visier.visible = ziel is Spieler and not ziel.schwimmt and ziel.kann_interagieren() and laden_text.is_empty()
 	if _trefferzeit > 0.0:
