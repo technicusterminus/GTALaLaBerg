@@ -513,3 +513,36 @@ und dem Argument `--bild=` samt Ausgabepfad und Dateipräfix. Der vollständige
 Lauf fotografiert vier Licht- und Wetterlagen und geht ab dem Nachbarsektor
 durch beide Stockwerke. `--nur-gehen` überspringt die festen Kameras,
 `--nur-bilder` den Gehtest und `--vorher` fotografiert die Außenansichten.
+
+## Streetball am Klinikum
+
+Im Westen des Klinikums, hinter dem Parkplatz am Rasenplatz, liegt das blaue Feld mit zwei Körben. Auf **M** den orangefarbenen Ball bei „Streetball“ auswählen. Die Markierung führt zum offenen Tor im Südosten. Zu Fuß dort oder auf dem Spielfeld **E** drücken. Alternativ in der Figurenwahl **F8** oder **Y / △** drücken. Nach der Partie geht es zur ursprünglichen Ansicht zurück.
+
+Im Menü mit den Pfeiltasten oder dem Steuerkreuz zwischen Duell, Mannschaft, Schwierigkeit und Geräten wechseln. **Tab / X** zeigt die Belegung. Mit Enter oder A starten. Für zwei Menschen eine Tastatur mit Maus und ein Gamepad oder zwei Gamepads verwenden. Im Team spielen die beiden Menschen gemeinsam gegen die KI.
+
+| Aktion | Tastatur und Maus | Gamepad |
+|---|---|---|
+| Laufen und zielen | WASD und Maus | Linker und rechter Stick |
+| Werfen | Linke Maustaste halten und im grünen Bereich lösen | RT / R2 |
+| Passen | E | A / × |
+| Springen | Leertaste | Y / △ |
+| Block und Ball stehlen | Q und F | RB / R1 und X / □ |
+| Crossover und Dribbeltrick | C und R | B / ○ und LB / L1 |
+| Wurf antäuschen | Rechte Maustaste | LT / L2 |
+| Pause | Esc | Start |
+
+Der erste Spieler oder das erste Team mit 11 Punkten gewinnt. Außerhalb des Bogens zählt ein Treffer doppelt.
+
+## Weitere Wege in der Stadt
+
+- **Hauptplatz** – Durch die offene Tür bei „Lech & Leinen“ zwischen den beiden Schaufenstern gehen. Das Sortiment erscheint am Tresen. Mit den Pfeilen wählen und mit Enter kaufen. Das Geschäft über denselben Weg zu Fuß verlassen.
+- **Klinikum** – An der Dachleiter mit E hinauf- oder hinuntersteigen. Erneut E kehrt die Richtung um. Zum Fliegen wird weiter der Rotorschlüssel benötigt.
+- **Fuchstalbahn** – Am westlichen Bahnsteig in Landsberg auf die Sonderfahrt nach Unterdießen achten. Mit F an einer offenen Tür einsteigen. Zum Aussteigen am Halt erneut F drücken. Die Sonderfahrt über Ellighofen ist eine Spielidee. Die RB 69 bleibt separat.
+
+Für die Entwicklung laufen die Prüfungen im separaten, stummen Testkonto ohne Mausfang. Mit einem gesetzten Pfad zur Godot-Programmdatei in `$exe` wird z. B. das Spiel am Platz aus der Projektwurzel wie folgt geprüft.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/streetball.gd -- --spielbeginn=frei "--bild=$env:TEMP/Streetball"
+```
+
+Weitere Prüfungen im selben Ordner sind `ballhaltung.gd`, `trikots.gd`, `ballspiel.gd`, `geraete.gd`, `klinikweg.gd`, `ladenraub.gd`, `startverkehr.gd`, `altstadtkamera.gd`, `bodenkontakt.gd` und `fuchstalbahn.gd`.

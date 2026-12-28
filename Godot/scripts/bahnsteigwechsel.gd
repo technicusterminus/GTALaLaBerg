@@ -14,11 +14,11 @@ var einstieg_start := Vector3.ZERO
 var eingestiegen := false
 var ausgestiegen := false
 
-func aufstellen(body: Node3D, lagen: Array[Transform3D], index: int) -> void:
+func aufstellen(body: Node3D, lagen: Array[Transform3D], index: int, bahnsteigseite: int = 1) -> void:
 	wagen = body
-	seite = 1 if wagen.basis.x.x > 0 else -1
+	seite = bahnsteigseite if wagen.basis.x.x > 0 else -bahnsteigseite
 	versatz = index * 0.4
-	for i in 2:
+	for i in lagen.size():
 		var gast := Figur.mensch(3 + index*3+i)
 		add_child(gast)
 		gast.passe_an()

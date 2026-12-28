@@ -67,7 +67,7 @@ func _ready() -> void:
 
 
 func _jetzt() -> float:
-	return Time.get_ticks_msec() / 1000.0
+	return preload("res://scripts/minispiele/spielzeit.gd").jetzt()
 
 
 func _waagerecht(a: Vector3, b: Vector3) -> float:

@@ -63,6 +63,7 @@ var ampeln: Array[Ampel] = []
 var passanten: Array[Passant] = []
 var geparkt := 0
 var _start_auto := Vector3.ZERO
+var startverkehr := {}
 
 
 func _ready() -> void:
@@ -195,6 +196,7 @@ func _ready() -> void:
 	_stelle_geparkte(d["geparkt"].filter(func(g): return not besetzt.has(Vector2i(g.x,g.y))))
 	if not autos.is_empty():
 		_start_auto = autos[0].weg.ort
+		startverkehr = preload("res://scripts/startverkehr.gd").verteile(self)
 	print("LALABERG_VERKEHR autos=%d passanten=%d geparkt=%d ampeln=%d kreuzungen=%d"
 			% [autos.size(), passanten.size(), geparkt, ampeln.size(),
 			Verkehrsauto.kreuzung_orte.size()])
@@ -551,6 +553,8 @@ func _parker_erden(p: Dictionary) -> bool:
 	y/=raeder.size()
 	if absf(t.origin.y-y)>0.12: korrigiert+=1
 	t.origin.y=y+0.008
+	if raeder.size() == 2 and Wagenmesh.ist_einspurig(p.modell):
+		t = _zweirad_am_rand(t, raeder, raum)
 	p.lage=t
 	p.geprueft=true
 	p.ziel.transform=t
@@ -558,6 +562,34 @@ func _parker_erden(p: Dictionary) -> bool:
 	for mm in [p.nah,p.fern]:
 		if mm!=null: mm.set_instance_transform(p.id,t)
 	return true
+
+
+# Am Bordstein wandert der Radpunkt beim Neigen manchmal von der höheren
+# Auflage auf die Fahrbahn. Die fertige Lage prüfen, nicht den alten Strahl.
+func _radluft(t: Transform3D, raeder: Array, raum: PhysicsDirectSpaceState3D) -> Vector2:
+	var luft := Vector2.ZERO
+	for i in 2:
+		var rad: Vector4 = raeder[i]
+		var fuss := t * Vector3(rad.x, rad.y - rad.w, rad.z)
+		var frage := PhysicsRayQueryParameters3D.create(fuss + Vector3.UP * 0.4, fuss - Vector3.UP * 0.4, 1)
+		var treffer := raum.intersect_ray(frage)
+		if treffer.is_empty() or not treffer.collider is StaticBody3D or treffer.normal.y < 0.7:
+			return Vector2.INF
+		luft[i] = fuss.y - treffer.position.y
+	return luft
+
+
+func _zweirad_am_rand(t: Transform3D, raeder: Array, raum: PhysicsDirectSpaceState3D) -> Transform3D:
+	var luft := _radluft(t, raeder, raum)
+	if not luft.is_finite() or maxf(luft.x, luft.y) <= 0.15:
+		return t
+	# Nur die Gier ändern. Beide Aufstandspunkte müssen danach tragen.
+	for grad in [-2.0, 2.0]:
+		var probe := Transform3D(t.basis.rotated(Vector3.UP, deg_to_rad(grad)), t.origin)
+		var neu := _radluft(probe, raeder, raum)
+		if neu.is_finite() and minf(neu.x, neu.y) >= 0.0 and maxf(neu.x, neu.y) <= 0.03:
+			return probe
+	return t
 
 func _parkhuelle(p:Dictionary) -> void:
 	# Nur die Bodenanpassung ist kameraabhängig. Alle Karosserien stehen von

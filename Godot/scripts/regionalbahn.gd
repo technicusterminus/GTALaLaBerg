@@ -23,6 +23,12 @@ var _innenanzeigen: Array[Label3D] = []
 var _anzeigen: Array[Label3D]=[]
 var _stoffe := {}
 var _wuerfel := BoxMesh.new()
+var linie := "RB 69"
+var wagenanschrift := "RB 69   ·   Regionalbahn"
+var streckenplan := PackedStringArray(["Kaufering", "Landsberg Schule", "Landsberg (Lech)"])
+var bahnsteigseite := 1
+var bahnsteige := 2
+var radhoehe := 0.09
 
 func _ready() -> void:
 	name="Regionalbahn"
@@ -40,22 +46,30 @@ func _ready() -> void:
 			schule=laenge
 	halte=PackedFloat32Array([HALB*2+1,schule,gleis.get_baked_length()-HALB*2-1])
 	strecke=schule+53.0
+	_zug_bauen()
+
+func _zug_bauen() -> void:
 	for i in 2:
 		wagen.append(_wagen(i))
 	_setze_wagen()
 	for i in wagen.size():
 		var gruppe := Wechsel.new()
 		add_child(gruppe)
-		var lagen: Array[Transform3D] = [wagenlage(i,halte[0]),wagenlage(i,halte[1])]
-		gruppe.aufstellen(wagen[i],lagen,i)
+		var lagen: Array[Transform3D] = []
+		for halt in bahnsteige:
+			lagen.append(wagenlage(i,halte[halt]))
+		gruppe.aufstellen(wagen[i],lagen,i,bahnsteigseite)
 		gruppen.append(gruppe)
+
+func _am_bahnsteig() -> bool:
+	return letztes_ziel >= 0 and letztes_ziel < bahnsteige and wartezeit > 0
 
 func _physics_process(delta: float) -> void:
 	_fahrt(delta)
 	_setze_wagen()
 	_tuerstellung()
 	for gruppe in gruppen:
-		if wartezeit > 0 and letztes_ziel in [0,1]:
+		if _am_bahnsteig():
 			gruppe.wechsel(letztes_ziel,AUFENTHALT-wartezeit)
 		else:
 			gruppe.halt = -1
@@ -73,7 +87,7 @@ func _fahrt(delta: float) -> void:
 		strecke=halte[station]
 		tempo=0.0
 		letztes_ziel=station
-		wartezeit=AUFENTHALT if station in [0,1] else 12.0
+		wartezeit=AUFENTHALT if station < bahnsteige else 12.0
 		if station==halte.size()-1 or station==0:
 			richtung=-richtung
 		station+=richtung
@@ -86,7 +100,7 @@ func wagenlage(index: int, bei: float) -> Transform3D:
 	var basis := Basis.looking_at(hinten.direction_to(vorne),Vector3.UP)
 	if index == 1:
 		basis = basis.rotated(basis.y,PI)
-	return Transform3D(basis,(vorne+hinten)*0.5+Vector3.UP*0.09)
+	return Transform3D(basis,(vorne+hinten)*0.5+Vector3.UP*radhoehe)
 
 
 func _setze_wagen() -> void:
@@ -95,12 +109,12 @@ func _setze_wagen() -> void:
 
 
 func offen() -> bool:
-	return letztes_ziel in [0,1] and wartezeit >= 2.0 and wartezeit <= AUFENTHALT-1.75
+	return _am_bahnsteig() and wartezeit >= 2.0 and wartezeit <= AUFENTHALT-1.75
 
 
 func _tuerstellung() -> void:
 	var anteil := 0.0
-	if wartezeit > 0 and letztes_ziel in [0,1]:
+	if _am_bahnsteig():
 		anteil = minf(smoothstep(0.35,1.75,AUFENTHALT-wartezeit),smoothstep(0.40,2.0,wartezeit))
 	if is_equal_approx(anteil,_letzte_oeffnung):
 		return
@@ -108,8 +122,8 @@ func _tuerstellung() -> void:
 	for tuer: Dictionary in tueren:
 		var seite: int = tuer.seite
 		var body: Node3D = tuer.wagen
-		# Beide Bahnsteige liegen östlich des Gleises. Die Triebköpfe sind gegeneinander gedreht.
-		var weg := anteil if body.basis.x.x * seite > 0 else 0.0
+		# Die Triebköpfe sind gegeneinander gedreht.
+		var weg := anteil if body.basis.x.x * seite * bahnsteigseite > 0 else 0.0
 		for i in 2:
 			var blatt: Node3D = tuer.blaetter[i]
 			blatt.position.x = seite*(1.415+0.10*smoothstep(0.0,0.20,weg))
@@ -126,7 +140,7 @@ func einstieg(ort: Vector3) -> Dictionary:
 	for tuer: Dictionary in tueren:
 		var body: Node3D = tuer.wagen
 		var seite: int = tuer.seite
-		if body.global_basis.x.x*seite < 0:
+		if body.global_basis.x.x*seite*bahnsteigseite < 0:
 			continue
 		var p := body.to_local(ort)
 		var d := absf(p.z-float(tuer.z))
@@ -240,7 +254,7 @@ func _wagenseite(body: AnimatableBody3D, seite: int) -> void:
 				_teil(fluegel,Vector3(seite*0.039,1.53,vorzeichen*0.22),Vector3(0.026,0.09,0.07),"#c4db77")
 				blatt.append(fluegel)
 			var sperre := _kollision(body,Vector3(x,1.76,z),Vector3(0.08,1.90,1.50))
-			tueren.append({"wagen":body,"seite":seite,"z":z,"blaetter":blatt,"sperre":sperre})
+			tueren.append({"zug":self,"wagen":body,"seite":seite,"z":z,"blaetter":blatt,"sperre":sperre})
 			_teil(body,Vector3(seite*1.40,0.775,z),Vector3(0.27,0.09,1.50),"#dabb65")
 		else:
 			for tiefe: float in [1.412,1.329]:
@@ -336,7 +350,7 @@ func _fuehrerstand(body: Node3D) -> void:
 	_teil(body,Vector3(-1.03,1.90,-7.68),Vector3(0.012,0.23,0.009),"#407b88")
 	for i in 3:
 		_teil(body,Vector3(-1.03,2.01-i*0.11,-7.674),Vector3(0.028,0.028,0.010),"#254d67")
-		_anzeige(body,Vector3(-0.87,2.01-i*0.11,-7.674),0,["Kaufering","Landsberg Schule","Landsberg (Lech)"][i],0.025,Color("#314853"))
+		_anzeige(body,Vector3(-0.87,2.01-i*0.11,-7.674),0,streckenplan[i],0.025,Color("#314853"))
 
 
 func _innenraum(body: AnimatableBody3D) -> void:
@@ -439,7 +453,7 @@ func _wagen(index: int) -> AnimatableBody3D:
 		var strebe := _teil(body,Vector3(seite*0.98,2.10,-9.51),Vector3(0.16,1.41,0.087),"#345888")
 		strebe.rotation.z=-seite*0.06
 		_wagenseite(body,seite)
-		_anzeige(body,Vector3(seite*1.443,2.98,-5.93),seite*PI/2,"RB 69   ·   Regionalbahn",0.15,Color.WHITE)
+		_anzeige(body,Vector3(seite*1.443,2.98,-5.93),seite*PI/2,wagenanschrift,0.15,Color.WHITE)
 		for z: float in [-3.91,4.26]:
 			_anzeige(body,Vector3(seite*1.417,2.32,z),seite*PI/2,"2",0.24,Color("#374858"))
 		_anzeige(body,Vector3(seite*1.425,1.25,-1.23),seite*PI/2,"LaLaBerg  /  Regio",0.115,Color("#314e69"))

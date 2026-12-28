@@ -45,6 +45,9 @@ func _bild(titel: String, nah := false) -> void:
 	if bild.is_empty(): return
 	var her := Vector3(-2.46, 1.65, -3.32)
 	var hin := Vector3(-0.15, 1.25, -5.57)
+	if innen.ort==5:
+		her = Vector3(1.02,1.63,-3.91)
+		hin = Vector3(-0.64,1.37,-5.53)
 	if nah:
 		her = Vector3(-1.34, 1.53, -4.47)
 		hin = Vector3(-0.63, 1.27, -5.31)
@@ -61,11 +64,75 @@ func _bild(titel: String, nah := false) -> void:
 	welt.kamera.aktivieren()
 
 
+func _blick(titel: String, von: Vector3, nach: Vector3) -> void:
+	if bild.is_empty(): return
+	augen.global_position = von
+	augen.look_at(nach)
+	augen.make_current()
+	for i in 4: await process_frame
+	await RenderingServer.frame_post_draw
+	var ok := root.get_texture().get_image().save_png(bild + titel + ".png") == OK
+	_pruefe(titel,ok,augen.global_position)
+	welt.kamera.aktivieren()
+
+
+func _laufen(rein: bool) -> void:
+	var laden = innen.modehaus
+	var taste := "vorwaerts" if rein else "rueckwaerts"
+	welt.kamera.yaw = 0.0
+	welt.kamera.pitch = -0.07
+	welt.kamera.folge_yaw = NAN
+	var von: Vector3 = figur.global_position
+	var zuletzt := von
+	var maximal := 0.0
+	Input.action_press(taste)
+	for i in 270:
+		await physics_frame
+		var jetzt: Vector3 = figur.global_position
+		maximal = maxf(maximal,zuletzt.distance_to(jetzt))
+		zuletzt = jetzt
+		var z: float = laden.to_local(jetzt).z
+		if i in [51,140,246]:
+			print("LADENGANG ",i," ",jetzt," gedrückt ",Input.is_action_pressed(taste)," Tempo ",figur.velocity," Boden ",figur.is_on_floor()," Kamera ",welt.kamera.yaw)
+			for j in figur.get_slide_collision_count():
+				print("LADENGANG Kontakt ",figur.get_slide_collision(j).get_collider()," ",figur.get_slide_collision(j).get_normal())
+		if (rein and z < -3.72) or (not rein and z > 1.65): break
+	Input.action_release(taste)
+	await _warte(15)
+	_pruefe("Durchgang_"+taste,maximal<0.24 and zuletzt.distance_to(von)>4.85 and figur.is_on_floor(),[maximal,von,zuletzt])
+	if rein:
+		_pruefe("Tresen",innen.ort==5 and welt.laeden.offen==2 and raub._am_tresen(),[innen.ort,welt.laeden.offen])
+	else:
+		_pruefe("Kasse_verlassen",innen.ort==0 and welt.laeden.offen<0 and is_instance_valid(laden) and not is_instance_valid(raub.lade),innen.ort)
+
+
+func _modehaus() -> bool:
+	var laden = innen.modehaus
+	if not is_instance_valid(laden):
+		_pruefe("Pavillon",false,"fehlt")
+		return false
+	var angebot: String = innen.angebot(figur.global_position)
+	_pruefe("Offener_Eingang",innen.ort==0 and angebot.contains("Lech & Leinen") and not angebot.begins_with("E  ") and welt.laeden._laeden[2].marke == null,angebot)
+	_pruefe("Keine_Strassenkasse",not welt.laeden.kaufe(1) and not raub._am_tresen(),welt.laeden.offen)
+	for x in [-2.0,0.0,2.0]:
+		var ab := Vector3(x,1.3,1.1)
+		var bis := Vector3(x,1.3,-0.5)
+		var q := PhysicsRayQueryParameters3D.create(laden.to_global(ab),laden.to_global(bis),1,[figur.get_rid()])
+		var hit: Dictionary = welt.get_world_3d().direct_space_state.intersect_ray(q)
+		_pruefe("Fenster_Tuer_"+str(x),hit.is_empty()==is_zero_approx(x),hit.get("position","frei"))
+	await _blick("Modehaus",Vector3(-10.9,10.36,-2.9),Vector3(-13,10.36,-10.8))
+	await _blick("Laden",Vector3(-12.7,10.18,-11.6),Vector3(-13.4,10.05,-16.13))
+	await _laufen(true)
+	_pruefe("Eintritt_5",innen.ort==5 and figur.is_on_floor(),[innen.ort,figur.global_position])
+	return innen.ort==5
+
+
 func _betreten(nr: int) -> bool:
 	var ort: Vector3 = innen.MARKT
 	if nr != 1:
 		ort = welt.laeden.ort_von(welt.laeden.Ladenart.WAFFEN if nr == 4 else welt.laeden.Ladenart.MODE)
 	await welt._gehe_zu(ort)
+	if nr == 5: return await _modehaus()
 	print("LADENRAUB Eingang_", nr, " ", figur.global_position, " ", innen.angebot(figur.global_position))
 	innen.wechsle(figur)
 	await _warte(15)
@@ -74,8 +141,11 @@ func _betreten(nr: int) -> bool:
 
 
 func _verlassen() -> void:
-	await _platz(Vector3(0, 0, 6.70))
-	innen.wechsle(figur)
+	if innen.ort == 5:
+		await _laufen(false)
+	else:
+		await _platz(Vector3(0, 0, 6.70))
+		innen.wechsle(figur)
 	await _warte(8)
 	_pruefe("Ausgang", innen.ort == 0, innen.ort)
 
@@ -205,7 +275,6 @@ func _lauf() -> void:
 		await _abbruch()
 		await _abschluss(4)
 	if await _betreten(5):
-		await _zur_kasse()
 		var geld: int = konto.geld()
 		_pruefe("Kaufen", welt.laeden.kaufe(1) and konto.geld() == geld - 45, [geld, konto.geld()])
 		_pruefe("GetrennteKassen", raub.blockiert(4) and not raub.blockiert(5), raub.sperren)

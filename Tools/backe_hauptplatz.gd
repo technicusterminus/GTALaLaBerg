@@ -11,7 +11,10 @@ func _backe() -> void:
 		printerr("Für die Schaufenster und Beschriftungen wird ein Grafiktreiber benötigt.")
 		quit(1)
 		return
-	var stadt := Stadt.new()
+	# Erst im fertigen Szenenbaum laden, damit Konto und Spielereingaben
+	# auch über die Abhängigkeiten der Stadt bereitstehen.
+	var stadt = load("res://scripts/stadt.gd").new()
+	var platz_typ = load("res://scripts/platz.gd")
 	root.add_child(stadt)
 	stadt.baeume_als_modell = true
 	stadt.brunnen_als_modell = true
@@ -20,7 +23,7 @@ func _backe() -> void:
 	mitte.position = Vector3(-15,10,-20)
 	stadt.fokus = mitte
 	var frist := Time.get_ticks_msec() + 60000
-	for id: String in Platz.SEKTOREN:
+	for id: String in platz_typ.SEKTOREN:
 		while not stadt.ist_geladen(id) and Time.get_ticks_msec() < frist:
 			await process_frame
 		if not stadt.ist_geladen(id):
@@ -29,12 +32,12 @@ func _backe() -> void:
 			return
 	await physics_frame
 	await physics_frame
-	var platz := Platz.new()
+	var platz = platz_typ.new()
 	platz.stadt = stadt
 	var gruppe := Node3D.new()
 	root.add_child(gruppe)
-	var fronten := HauptplatzFronten.new()
-	var anzahl := await fronten.baue(gruppe,platz.boden)
+	var fronten = load("res://scripts/hauptplatz_fronten.gd").new()
+	var anzahl: int = await fronten.baue(gruppe,platz.boden)
 	platz.free()
 	if anzahl != HauptplatzDaten.FRONTEN.size() + 3 or fronten.schaufenster.is_empty():
 		quit(1)
@@ -61,13 +64,13 @@ func _backe() -> void:
 	paket.set_meta("teile",teile)
 	paket.set_meta("fronten",anzahl)
 	paket.set_meta("schaufenster",fronten.schaufenster)
-	var ordner := Platz.MODELLORDNER
+	var ordner: String = platz_typ.MODELLORDNER
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--ziel="):
 			ordner = arg.trim_prefix("--ziel=")
 	var fehler := DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ordner))
 	if fehler == OK:
-		fehler = ResourceSaver.save(paket,ordner.path_join(Platz.MODELLPFAD.get_file()),ResourceSaver.FLAG_COMPRESS)
+		fehler = ResourceSaver.save(paket,ordner.path_join(platz_typ.MODELLPFAD.get_file()),ResourceSaver.FLAG_COMPRESS)
 	if fehler == OK:
 		fehler = Vorlagen.verzeichne(ordner,Vorlagen.PLATZ,{"platz":true})
 	print("PLATZMODELL Fronten=",anzahl," Ziele=",fronten.schaufenster.size()," Teile=",teile.size()," Fehler=",fehler)

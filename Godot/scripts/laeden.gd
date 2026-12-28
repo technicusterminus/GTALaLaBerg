@@ -50,13 +50,12 @@ func _ready() -> void:
 
 ## Von der Welt gerufen, sobald die Stadt steht.
 func stelle(laden: int, ort: Vector3) -> void:
-	# Höhe des Pflasters am Hauptplatz laut Kollision. Der Kartenpunkt
-	# für Lech & Leinen liefert nur die Lage, der Sektor lädt erst später.
-	if laden == Ladenart.MODE and Vector2(ort.x, ort.z).is_equal_approx(Vector2(-6,-12)):
-		ort.y = 8.759
 	var l := _laeden[laden]
-	l["ort"] = ort
 	l["aufgestellt"] = true
+	if laden == Ladenart.MODE:
+		l["ort"] = load("res://scripts/modehaus.gd").VORPLATZ
+		return
+	l["ort"] = ort
 	# Niedriger als die Auftragssaeulen (20 m statt 60 m): ein Laden ist kein Ziel,
 	# das man ueber die Stadt hinweg suchen muss. Am Rand des Rings, nicht in der
 	# Mitte: im Laden steht man ja drin, und die Kamera steckte sonst in der Saeule.
@@ -84,6 +83,8 @@ func _kasse_gesperrt() -> bool:
 	if offen < 0 or offen == Ladenart.LACKIEREREI:
 		return false
 	var innen = get_tree().current_scene.get("innen")
+	if offen == Ladenart.MODE and (innen==null or innen.ort!=5 or not innen.raub._am_tresen()):
+		return true
 	return innen != null and innen.raub.blockiert(5 if offen == Ladenart.MODE else 4)
 
 
@@ -188,7 +189,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var innen = get_tree().current_scene.get("innen")
 	if innen!=null and innen.ort in [4,5]:
-		var bei_kasse:bool=fokus.global_position.distance_to(innen.raum.position+Vector3(0,0,-3.9))<3.6
+		var bei_kasse:bool=innen.raub._am_tresen() if innen.ort==5 else fokus.global_position.distance_to(innen.raum.to_global(Vector3(0,0,-3.9)))<3.6
 		var art := Ladenart.MODE if innen.ort==5 else Ladenart.WAFFEN
 		if offen!=art: auswahl=0
 		offen=art if bei_kasse else -1

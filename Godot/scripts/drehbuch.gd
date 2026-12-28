@@ -125,7 +125,7 @@ func spieler_sichtbar() -> bool:
 
 
 func _jetzt() -> float:
-	return Time.get_ticks_msec() / 1000.0
+	return preload("res://scripts/minispiele/spielzeit.gd").jetzt()
 
 
 func _melde(text: String) -> void:

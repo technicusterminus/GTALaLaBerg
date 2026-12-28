@@ -7,6 +7,7 @@ var takt:=0.0
 var direkt:=false
 var welt
 var weite:=preload("res://scripts/flurferne.gd").new()
+var bahn := preload("res://scripts/fuchstalbahn.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
 
@@ -24,6 +25,7 @@ var rueckflug := 0.0
 func _ready() -> void:
 	welt=get_parent()
 	add_child(weite)
+	add_child(bahn)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self
 	schirm.feld=self
@@ -256,7 +258,7 @@ func _lade(e:Vector2i) -> void:
 	weite.vorbereiten()
 	weite.nah(e,true)
 	var mat:=weite.material(ImageTexture.create_from_image(bild))
-	preload("res://scripts/flurholz.gd").baue(gruppe,e)
+	preload("res://scripts/flurholz.gd").baue(gruppe,e,bahn)
 	_baue(gruppe,st.commit(),mat)
 	if FileAccess.file_exists(pfad+".geo"):
 		var v:=FileAccess.get_file_as_bytes(pfad+".geo").to_float32_array()

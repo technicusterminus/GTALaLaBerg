@@ -34,10 +34,13 @@ func _ready() -> void:
 
 
 func aufstellen(ort: int, raum: Node3D, personal: Figur = null) -> void:
-	lade = preload("res://scripts/kassenlade.gd").new()
-	raum.add_child(lade)
-	lade.position = Vector3(-2.2,1.06,5.2) if ort == 1 else Vector3(-0.65,1.13,-5.48)
-	lade.baue(ort)
+	if ort == 5:
+		lade = raum.get("ladentheke")
+	else:
+		lade = preload("res://scripts/kassenlade.gd").new()
+		raum.add_child(lade)
+		lade.position = Vector3(-2.2,1.06,5.2) if ort == 1 else Vector3(-0.65,1.13,-5.48)
+		lade.baue(ort)
 	verkauf = personal
 	if _meldung == null:
 		_anzeige()
@@ -67,7 +70,9 @@ func _am_tresen() -> bool:
 	var s: Spieler = _welt.spieler
 	if not s.kann_interagieren() or _welt.kamera.ziel != s or _welt.karte.voll or _welt.karte.menue_offen or Waffenrad.offen:
 		return false
-	var abstand: Vector3 = s.global_position - lade.global_position
+	var abstand: Vector3 = lade.to_local(s.global_position)
+	if _innen.ort == 5 and not _innen.raum.innen(s.global_position):
+		return false
 	return absf(abstand.x) < 1.65 and abstand.z > 0.35 and abstand.z < 2.25 and absf(abstand.y) < 1.65
 
 

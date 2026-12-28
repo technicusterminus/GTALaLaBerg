@@ -13,6 +13,7 @@ const ORTE := {
 	"Flugplatz Geratshof": FLUGPLATZ,
 	"Unterdießen": Vector3(-3593, 0, 7720),
 }
+const BASKETBALL := preload("res://scripts/minispiele/platz.gd").ZUGANG
 const MINI_PX := 200.0
 const MINI_SICHT_M := 420.0
 const RAND := Color(0.05, 0.05, 0.07, 0.9)
@@ -376,6 +377,9 @@ func _setze_marke(punkt: Vector2) -> void:
 	# schließt genau diese aus. Erst im Bild prüfen, dann zurückrechnen.
 	if not r.has_area() or not punkt.is_finite() or punkt != punkt.clamp(r.position, r.end):
 		return
+	if punkt.distance_squared_to(_auf_vollkarte(BASKETBALL)) <= 13.0*13.0:
+		markierung = Vector3(BASKETBALL.x,0,BASKETBALL.z)
+		return
 	var pixel := (punkt - r.position) / r.size * _bild.get_size()
 	# Das Ende der Vorlage liegt bereits außerhalb der letzten Pixelzelle.
 	pixel = pixel.min(_bild.get_size() - Vector2(0.5, 0.5))
@@ -440,6 +444,9 @@ func _zeichne_mini() -> void:
 	_mini.draw_colored_polygon(_kreis, Color.WHITE, _uvs, _bild)
 	var faktor := _mini.size.x / (halb * 2.0)
 	var mitte_mini := _mini.size / 2.0
+	var sport := (atlaspunkt(BASKETBALL)-mitte)*faktor
+	if sport.length_squared() < (radius-10.0)*(radius-10.0):
+		_ballzeichen(_mini,mitte_mini+sport,7.0)
 	if markierung.is_finite():
 		var punkt := (atlaspunkt(markierung)-mitte)*faktor
 		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
@@ -461,6 +468,17 @@ func _markiere(event: InputEvent) -> void:
 	_gross.queue_redraw()
 
 
+func _ballzeichen(karte: Control, punkt: Vector2, r: float) -> void:
+	karte.draw_circle(punkt, r+2.0, RAND, true,-1,true)
+	karte.draw_circle(punkt, r, Color("ffa342"), true,-1,true)
+	for richtung in [Vector2.RIGHT, Vector2.UP]:
+		var d: Vector2 = richtung.rotated(0.45)*r
+		karte.draw_line(punkt-d,punkt+d,RAND,1.3,true)
+	for seite in [-1,1]:
+		var m := 0.45 + (PI if seite < 0 else 0.0)
+		karte.draw_arc(punkt-Vector2.from_angle(m)*r*1.35,r*0.91,m-0.8,m+0.8,14,RAND,1.2,true)
+
+
 func _zeichne_gross() -> void:
 	if _bild == null:
 		return
@@ -470,6 +488,12 @@ func _zeichne_gross() -> void:
 	if not rahmen.has_area():
 		return
 	_gross.draw_texture_rect(_bild, rahmen, false)
+	var zugang := _auf_vollkarte(BASKETBALL)
+	var schrift := ThemeDB.fallback_font
+	var textort_sport := zugang + Vector2(17,-13)
+	_ballzeichen(_gross,zugang,11.0)
+	_gross.draw_string_outline(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,5,RAND)
+	_gross.draw_string(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("ffb762"))
 	if _atlas_aktiv:
 		for ort: String in ORTE:
 			var punkt := _auf_vollkarte(ORTE[ort])

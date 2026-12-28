@@ -7,6 +7,7 @@ const HAUS:=Vector2(-1598.45,-49.48)
 var zuhause
 var werkstatt
 var schule
+var modehaus
 var letzter_wagen:Auto
 var _nah:=false
 
@@ -14,11 +15,25 @@ var ruhe:=preload("res://scripts/ruhe.gd").new()
 
 var raub := preload("res://scripts/ladenraub.gd").new()
 
+var sport := preload("res://scripts/minispiele/runde.gd").new()
+var leiter := preload("res://scripts/dachleiter.gd").new()
+
 func _ready() -> void:
+	add_child(leiter)
+	add_child(sport)
 	add_child(ruhe)
 	add_child(raub)
 
 func sektor_bereit(id:String) -> void:
+	sport.sektor(id)
+	if id == "S_N1_N1":
+		var platz: Node3D = get_parent().stadt.wurzel_von(id)
+		if not is_instance_valid(platz) or (is_instance_valid(modehaus) and modehaus.get_parent()==platz):
+			return
+		modehaus = load("res://scripts/modehaus.gd").new()
+		platz.add_child(modehaus)
+		modehaus.baue()
+		return
 	if id=="S_N3_N2":
 		var hof:Node3D=get_parent().stadt.wurzel_von(id)
 		if is_instance_valid(schule) and schule.get_parent()==hof and not schule.is_queued_for_deletion():
@@ -39,6 +54,17 @@ func _process(dt:float) -> void:
 	var w=get_parent()
 	if not is_instance_valid(w.spieler) or not w.kamera.is_inside_tree():return
 	var p:Vector3=w.spieler.global_position
+	# Innenstatus nur für Kasse und Interaktion. Der Laden bleibt im
+	# Sektor, die Spielfigur durchläuft normal die offene Ladentür.
+	if ort in [0,5]:
+		var drinnen: bool = is_instance_valid(modehaus) and w.kamera.ziel==w.spieler and modehaus.innen(p)
+		if drinnen and ort==0:
+			ort=5
+			raum=modehaus
+			rueckweg=modehaus.VORPLATZ
+			raub.aufstellen(ort,raum,modehaus.verkauf)
+		elif not drinnen and ort==5:
+			leeren()
 	var aktiv:bool=is_instance_valid(zuhause) and ort==0 and w.kamera.ziel==w.spieler
 	var nah:=false
 	if is_instance_valid(zuhause):
@@ -57,10 +83,13 @@ func _process(dt:float) -> void:
 		if zu_fuss:
 			aktiv=true
 			nah=nah or schule.innen(p)
+	if ort==5 or (is_instance_valid(modehaus) and w.kamera.ziel==w.spieler and p.distance_squared_to(modehaus.EINGANG)<3.4):
+		aktiv=true
+		nah=true
 	if nah!=_nah:
 		_nah=nah
-		w.kamera._kamera.near=0.075 if nah else 0.5
-		if aktiv:
+		w.kamera.nahgrenze = 0.075 if nah else 0.5
+		if aktiv or (ort==0 and w.kamera.ziel==w.spieler):
 			w.kamera.abstand_setzen(1.47 if nah else 4.5)
 
 var training_bis:=0.0
@@ -72,6 +101,9 @@ var materialien := {}
 
 func angebot(p:Vector3) -> String:
 	if ort==0:
+		if sport.nah(p): return "E  Streetball spielen"
+		var aufstieg := leiter.angebot(p)
+		if not aufstieg.is_empty(): return aufstieg
 		var xz:=Vector2(p.x,p.z)
 		if is_instance_valid(zuhause):
 			var hinweis:String=zuhause.angebot(p)
@@ -85,11 +117,11 @@ func angebot(p:Vector3) -> String:
 			if xz.distance_to(tor)<2.6:return "E  Garage betreten"
 		if laden!=null:
 			if p.distance_to(laden.ort_von(Laeden.Ladenart.WAFFEN))<5: return "E  Waffenladen betreten"
-			if p.distance_to(laden.ort_von(Laeden.Ladenart.MODE))<6: return "E  Lech & Leinen betreten"
+			if is_instance_valid(modehaus) and p.distance_to(modehaus.VORPLATZ)<2.7: return "Lech & Leinen · Durch die offene Tür zur Kasse"
 		if p.distance_to(MARKT)<6: return "E  REWE Lischka betreten"
 		if Vector2(p.x,p.z).distance_to(Vector2(KIRCHE.x,KIRCHE.z))<12 and p.y<17: return "E  Mariä Himmelfahrt betreten"
 	if ort==3: return "E  Zurück ins Kirchenschiff"
-	if ort in [1,2,4,5,7]:
+	if ort in [1,2,4,7]:
 		var lokal := p-raum.position
 		if ort==1 and not raub.blockiert(1) and lokal.distance_to(Vector3(-3.4,0,5.2))<2.0:return "E  Brot und Obst kaufen · 5 €"
 		if lokal.z>5.4 and (ort!=1 or absf(lokal.x)<1.65): return "E  Nach draußen"
@@ -98,6 +130,11 @@ func angebot(p:Vector3) -> String:
 
 func wechsle(spieler:Spieler) -> void:
 	var p := spieler.global_position
+	if ort == 0:
+		if leiter.wechsle(spieler): return
+		if sport.nah(p):
+			sport.oeffnen()
+			return
 	var aktion:=angebot(p)
 	if not aktion.begins_with("E  "):return
 	if aktion.contains("Reifenservice"):
@@ -145,7 +182,6 @@ func wechsle(spieler:Spieler) -> void:
 		ziel=1 if p.distance_to(MARKT)<6 else 2
 		if laden!=null:
 			if p.distance_to(laden.ort_von(Laeden.Ladenart.WAFFEN))<5: ziel=4
-			if p.distance_to(laden.ort_von(Laeden.Ladenart.MODE))<6: ziel=5
 		if aktion.contains("Garage"):ziel=7
 	elif ort==3: ziel=2
 	elif ort==2 and p.z-raum.position.z<0: ziel=3
@@ -202,8 +238,14 @@ func wechsle(spieler:Spieler) -> void:
 	spieler.kamera.yaw=PI if oben else 0.0
 
 func leeren() -> void:
+	if ort == 5:
+		if is_instance_valid(raub.lade): raub.lade.stelle(0,false)
+		if is_instance_valid(raub.verkauf): raub.verkauf.spiele("Idle")
+		if laden != null: laden.offen = -1
+	elif is_instance_valid(raum):
+		raum.queue_free()
 	raub.verlassen()
-	if is_instance_valid(raum): raum.queue_free()
+	raum=null
 	kunden.clear()
 	ort=0
 
@@ -274,14 +316,13 @@ func _box(p:Vector3,d:Vector3,c:String,fest:=true) -> void:
 		m.add_child(koerper)
 
 func _geschaeft() -> void:
-	var mode := ort==5
-	var ton := "254c50" if mode else "393c3f"
+	var ton := "393c3f"
 	_box(Vector3(0,2.1,-8.72),Vector3(13.5,4.2,0.18),ton)
-	_text("LECH   &   LEINEN" if mode else "WAFFENHANDEL",Vector3(0,3.38,-8.56),0)
+	_text("WAFFENHANDEL",Vector3(0,3.38,-8.56),0)
 	_box(Vector3(0,0.53,-5.45),Vector3(6,1.06,0.83),"854b31")
 	_box(Vector3(0,1.09,-5.45),Vector3(6.14,0.08,0.96),"d7c7a6")
 	_text("Zur Kasse",Vector3(0,0.67,-4.99),0)
-	var verkauf := Figur.mensch(3 if mode else 2)
+	var verkauf := Figur.mensch(2)
 	if verkauf!=null:
 		raum.add_child(verkauf)
 		verkauf.position=Vector3(0,0,-6.6)
@@ -293,23 +334,13 @@ func _geschaeft() -> void:
 		for i in 3:
 			var z:float=3.3-i*2.9
 			_box(Vector3(4.5*s,0.1,z),Vector3(1.2,0.2,2.6),ton)
-			if mode:
-				for k in [-1,1]:
-					_box(Vector3(4.5*s,1.05,z+1.18*k),Vector3(0.04,2,0.04),"665141",false)
-				_box(Vector3(4.5*s,2.03,z),Vector3(0.06,0.06,2.43),"aa9161",false)
-				for k in 6:
-					var f:String=Spieler.STOFFE[(i+k)%6][1]
-					_box(Vector3(4.5*s,1.86,z-0.98+k*0.39),Vector3(0.05,0.3,0.04),"bc9657",false)
-					_box(Vector3(4.5*s,1.31,z-0.98+k*0.39),Vector3(0.49,0.89,0.13),f,false)
-					_box(Vector3(4.5*s,1.58,z-0.98+k*0.39),Vector3(0.77,0.3,0.13),f,false)
-			else:
-				_box(Vector3(4.5*s,0.67,z),Vector3(1.1,1.13,2.54),"604b36")
-				_box(Vector3(4.5*s,1.26,z),Vector3(1.18,0.08,2.58),"b6a883")
-				var muster := Waffe.new()
-				muster.art=(i+(3 if s>0 else 0)) as Waffe.Art
-				raum.add_child(muster)
-				muster.position=Vector3(4.5*s,1.55,z+0.27)
-				muster.rotation.z=PI/2
+			_box(Vector3(4.5*s,0.67,z),Vector3(1.1,1.13,2.54),"604b36")
+			_box(Vector3(4.5*s,1.26,z),Vector3(1.18,0.08,2.58),"b6a883")
+			var muster := Waffe.new()
+			muster.art=(i+(3 if s>0 else 0)) as Waffe.Art
+			raum.add_child(muster)
+			muster.position=Vector3(4.5*s,1.55,z+0.27)
+			muster.rotation.z=PI/2
 
 func _zuhause(tiere:Array) -> void:
 	for j in 3:

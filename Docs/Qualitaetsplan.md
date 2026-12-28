@@ -12,8 +12,6 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*` | 28.12.2026 |
-| Codex | Karte und Minispiele | Docs/Bodenkontakt.md, Tools/pruefe_bodenkontakt.py, Godot/pruefung/bodenkontakt.gd, Docs/Minispielgeraete.md, Godot/scripts/minispiele/, Godot/pruefung/geraete.gd, Godot/pruefung/streetball.gd, figurenwahl.gd, innenraeume.gd, welt_rauchtest.gd, Godot/README.md | 28.12.2026 |
-| Codex | Klinikum, Belebung und Bahn | verkehr.gd, startverkehr.gd, pruefung/startverkehr.gd, Docs/Startverkehr.md, dachleiter.gd, pruefung/dachleiter.gd, Docs/Dachleiter.md, regionale Bahnstrecke und Tests, auftraege.gd, drehbuch.gd, polizei.gd, konto.gd | 28.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1102,3 +1100,87 @@ nichts übernommen).
 
 **Offen:** Turmhelm des Schmalzturms (Form weicht vom Foto ab), Verkehrs- und Straßennamensschilder, Gullys, Kanaldeckel,
 Papierkörbe, Verteilerkästen, Kisten, Kabel; die Hindernisprüfung über 20 Straßenzüge.
+
+## Hauptplatz und Altstadt – erste Begehung geprüft
+Vor dem Umbau lag der Modekauf auf einem grünen Marker und der Kassenraum über der Welt. Ziel ist ein erkennbarer Laden am Platz und ungestörter Blick entlang verschiedener Fassaden.
+1. Am früheren Modepunkt weder Leuchtsäule noch kaufbares Freiluftangebot.
+2. Sichtbar beschrifteter Zugang vom öffentlichen Weg ohne Tastendruck.
+3. Durchgang in beide Richtungen mit laufender Figur ohne Versetzen.
+4. Keine Kaufaktion durch die Außenwand oder vor dem Laden.
+5. An der Kasse kaufen und rauben, einmal abrechnen, Rückkehr zur Straße.
+6. Andere Läden und laufende Aufträge behalten ihre Bedienung.
+7. Keine Durchdringung des Schaufensters oder der Rückwand auf Höhe der Spielfigur.
+8. Sichtschutz gegen Wanddurchdringung im Kameratest an den Altstadtfassaden.
+9. Putz, Fenstereinfassungen, Schaufenster und Materialwechsel bei identischem Blick prüfen.
+10. Vorher und nachher tagsüber, abends, bei Regen und nachts untersuchen. Leistung separat und ohne Parallelmessung ausweisen.
+
+## Streetball – Bildprüfung
+Im ersten Duell verdeckt die Krone rechts ein Drittel des Bildes. Die Registrierprobe erkennt keinen von vier Trikotaufdrucken. Ball und Abwehr verlieren bei tiefen Pässen den Angriffskorb, weil die Kamera nach dem Vorzeichen der Ballposition wechselt.
+1. Jeder Spielkörper erhält das farbige, nummerierte Mannschaftstrikot.
+2. Vier echte Skelette über 3600 Bilder. Keine ungültige Transformation, Maßfehler unter 0,002.
+3. Abweichung der Ober- und Unterarmlänge vom Ruhezustand unter 1 mm.
+4. Greifabstand Handgelenk zu Ballmitte im kontrollierten Wurfansatz ab 0,2 s höchstens 36 cm.
+5. Dasselbe beim oberen Dribbelkontakt höchstens 32 cm.
+6. Sicht auf Köpfe, Füße, Ball und Angriffskorb auch bei Freiflug und Pass in beiden Richtungen.
+7. Keine stehen gebliebene Stadtfigur mitten auf dem Platz. Sichtbarkeit bei Rückkehr wie zuvor.
+8. Markierung des Zugangs auf Karte M und Miniatur, Anwahl landet am Tor.
+9. Die 51 bisherigen Ablaufprüfungen einschließlich beider Rückkehrwege bestehen weiterhin.
+
+### Ergebnis der Bildprüfung am 28.12.2026
+
+Der frühere Test `pose1` zeigte nach 500 Schritten eine Abweichung der Knochenskalierung von 0,28813 und nach 1.500 Schritten eine Längenabweichung am Arm von 88,24 mm. Beim globalen Setzen der Pose wurden Skalierungsfehler der Eltern an die Kinder weitergegeben. Der nächste Animationsschritt ersetzte nur die Drehung. Jetzt setzen Brust, Arme und Hände ausschließlich normierte lokale Drehungen. Ein eigener Test prüft die vier Modelle über 3.600 Schritte bei 60 Hz. Das ist eine Simulationszeit von einer Minute und keine Bildratenmessung.
+
+| Kriterium | Beleg |
+|---|---|
+| 1 | `stoffe1` erkannte 0 von 4 Trikots. `stoffe3` erkennt 4 von 4 nach Wechsel zum tatsächlich sichtbaren Material. |
+| 2 | `pose4` meldet keine ungültige Transformation. Größter Maßfehler an den Armen 0,0000012461, an der Kugel 0,0000004381. |
+| 3 | Größte Längenabweichung eines Armsegments 0,00021 mm. |
+| 4 | Bei 490 Wurfproben betrug der größte Abstand vom näheren Handgelenk zur Ballmitte 30,48 cm. |
+| 5 | Im oberen Dribbelkontakt höchstens 28,39 cm. Eine exakte Berührung jedes Fingers ist damit nicht belegt. |
+| 6 | 0 Bildausschnittfehler für Ball, Angriffskorb, Fußpunkt und Kopfhöhe aller vier Figuren über 3.600 Schritte. Zusätzlich echte Bilder in `feld5` bei Tag, Abend, Nacht und Regen geprüft. |
+| 7 | `Figur_ausgeblendet` und `Figur_wieder_da` in `feld5` bestanden. |
+| 8 | `Ziel_am_Tor` und `Foto_Karte` bestanden. Die große Karte und die Miniatur verwenden denselben Zugang. |
+| 9 | `feld5` meldet 60 von 60 Prüfungen, einschließlich der Rückkehr zur Figurenauswahl und ins laufende Spiel. Konto, Figur, Ort, Lebenspunkte, Magazin, Kamerainstanz, Anzeige und Zeit blieben erhalten. |
+
+**Prüfrunden**
+
+1. In `feld1` verdeckte eine Krone das rechte Drittel. Nach dem Wechsel zur anderen Längsseite zeigte `feld2` noch Grashalme im Belag und flimmernde Zaunmaschen. Die Spielfläche schließt Bewuchs aus und die Maschen werden nach Pixelgröße gefiltert.
+2. Trikots fehlten, Arme verzogen sich mit der Zeit und die Ballnähte flimmerten. Nach Korrektur des Materials, der Gelenke und der Kugeloberfläche liefen die Einzelprüfungen durch. `feld3` deckte ein zu frühes Laden vor dem Spielkonto auf.
+3. `feld4` bestand 59 von 60 Prüfungen. Bei einem Block schwenkte der Blick zum anderen Korb. Erst tatsächlicher Ballbesitz ändert nun die Angriffsrichtung. Die Wiederholung `feld5` enthält den geblockten Wurf und einen Pass. Der Rauchtest prüft zusätzlich 600 Schritte mit beiden Figuren am echten Platz.
+
+Die Spielbilder stammen aus verdeckten Testläufen mit stummem Ton und freier Maus. 46 von 46 simulierten Geräteprüfungen bestanden. Eine Partie mit zwei echten Controllern und eine Hörprüfung stehen aus. Die Griffstellung der zweiten Hand, der Übergang vom Sprung in die Landung und die individuelle Reaktion der Finger erreichen den angestrebten Detailgrad noch nicht.
+
+### Begleitende Wege und Stadt
+
+- `mode2` bestand 54 von 54 Prüfungen. Die Figur ging 5,60 m bis in den Laden und 5,83 m zurück. Der größte Schritt maß 7,56 cm. Am Hauptplatz entfällt die grüne Kaufmarke. [Modehaus](Modehaus.md)
+- Die [Altstadtkamera](Altstadtkamera.md) lag beim Drehen zuvor an 33 von 33 Fronten hinter der Wand. In `altkamera2` und `altkamera3` lagen 0 von 33 hinter der Wand und 0 von 66 geprüften Ecken in der Wand. Alle 33 Körperkollisionen blieben erhalten. Die vollständige Wetterserie für jede Ladenfront ist offen.
+- `anfahrten2` prüfte neun Fahrten an vier Orten, darunter acht Autos und ein Rad. `klinik1` meldete 12 von 12 Prüfungen der Leiter, 4,37 s Aufstieg und maximal 3,23 cm je Schritt. [Anfahrten](Startverkehr.md) und [Dachleiter](Dachleiter.md)
+- `bahn2` meldete 42 von 42 Prüfungen der fiktiven Sonderfahrt über 7.922,5 m. Der Test beschleunigte die Fahrzeit. [Fuchstalbahn](Fuchstalbahn.md)
+- 90 Sektoren untersucht, 355 Laufzeitproben in `boden2`, bei 220 geprüften Rädern geparkter Fahrzeuge höchstens 6,08 cm Abstand. Das Zweirad Park/1035 wurde ausgerichtet. Die erhöhten Fahrbahnen an der Augsburger Straße bleiben ein offener Befund der Linien 13, 26 und 62. [Bodenkontakt](Bodenkontakt.md)
+
+### Gemeinsame Prüfung nach dem Einbinden der Innenstadt
+
+Die drei neuen Innenstadttexturen von `77cad1c` wurden lokal importiert. Das geänderte Stadtmaterial machte das Verzeichnis der Bodenpakete ungültig. Im ersten Durchlauf `sportRauch1` lud das Spiel deshalb 0 Boden- und 0 Wandpakete. `Tools/backe_bodenpakete.gd` erstellte alle 30 Paare und das Wandverzeichnis erneut. Der entpackte Vergleich aller 61 Dateien war nach Abzug der erzeugten Knotenkennungen und lokalen Namen identisch. Nur das Quellenverzeichnis musste übernommen werden. Der zweite Durchlauf auf Grundlage von `777cf8d` meldete 30 Boden- und 30 Wandpakete.
+
+`sportRauch1` deckte außerdem auf, dass der Wandschutz die Nahgrenze auf 50 cm zurückstellte, obwohl die Platanenschule 7,5 cm verlangt. Der Schutz verwendet jetzt die vom jeweiligen Raum vorgegebene Grenze. Die Armlänge der Kamera blieb am Tor und im Gebäude bei 1,47 m. Beide unveränderten Schulprüfungen bestanden im erneuten Lauf.
+
+`Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` ergab im Lauf `sportRauch2` mit Godot 4.7.2 auf dem Testdesktop `exit=0`, `ok=true`, 254 bestandene Prüfungen, kein `ERROR` und kein `ok=false`. Darin bestanden 54 Regelprüfungen, 46 Eingabeprüfungen und 600 zusätzliche Schritte zur Stabilität von Ball und Armen. Drei Warnungen zur Szenenzuordnung von Rumpf, Rotor und Heckrotor des Hubschraubers bleiben bestehen. Die 43 FPS am Testende sind eine Momentaufnahme.
+
+### Leistung
+
+Erste Vergleichsreihe vor Übernahme der neuen Innenstadtmaterialien gegen `5212057`. Je zwölf Werte aus `--fpsmessung`. Mittelwerte im Wechsel 20,67 / 25,17 / 22,58 / 21,25 FPS. Eigene Läufe nacheinander. In der zweiten Hälfte liefen weitere Godot-Prozesse auf dem Rechner. Der Vergleich eignet sich deshalb nur zur Orientierung.
+
+Zweite Reihe nach dem Einbinden der neuen Materialien, mit identischen Stadt- und Importdaten und getrennten Programmständen. Messung der offenen Welt auf dem Testdesktop mit `--fpsmessung`, jeweils 12 Sekundenwerte. Die ältere Version von `777cf8d` lud 0 vorbereitete Pakete, die neue 30 je Art. Die Tests messen das gesamte Paket einschließlich des neuen Verkehrs und der Kamera. Die Bildrate während einer Basketballpartie wurde nicht separat gemessen.
+
+| Lauf | Mittel in FPS | Median in FPS | Minimum bis Maximum in FPS |
+|---|---:|---:|---:|
+| SpielAlt1 | 29,00 | 27,5 | 24 bis 34 |
+| SpielNeu1 | 21,42 | 21,5 | 13 bis 31 |
+| SpielAlt2 | 29,17 | 29,5 | 21 bis 39 |
+| SpielNeu2 | 35,33 | 35,0 | 33 bis 38 |
+
+Alle vier eigenen Prozesse liefen nacheinander. Vor jedem Start wurde auf das Ende laufender Godot-Prozesse gewartet. Fremde Prozesse starteten zwischendurch erneut. Über je 24 Messwerte sank das arithmetische Mittel von 29,08 auf 28,38 FPS. Der Median stieg von 28,5 auf 32,0 FPS. Die Streuung ist größer als der Unterschied. Weder Leistungsneutralität noch stabile 30 oder 60 FPS sind nachgewiesen. Die Leistung bleibt offen.
+
+Die erneute integrierte Platzprüfung `feld6` nach dem Einbinden der Stadtmaterialien bestand alle 60 Prüfungen und lieferte 18 Bilder. Der letzte Wurf blieb diesmal frei. Zusammen mit dem geblockten Wurf aus `feld5` sind beide Abläufe dokumentiert.
+
+Nach der Korrektur der Nahgrenze erreichte der Lauf `altkamera4` 34 Fassaden. Die Figur stieß an allen 34 an. Keine Wand zwischen Kamera und Figur, kein seitlicher Durchtritt und keine angeschnittene Bildecke. Bei der Rückkehr aus dem Schulgebäude stellte die Kamera den vorgesehenen Abstand von 4,50 m wieder her.

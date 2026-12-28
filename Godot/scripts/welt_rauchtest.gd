@@ -10,11 +10,50 @@ func _pruefe(name: String, bedingung: bool) -> bool:
 
 ## Laeuft nur mit --rauchtest: prueft die Spielsysteme der Reihe nach und beendet
 ## das Spiel mit Exit-Code 0, wenn alles stimmt.
+# Eine kurze Partie am echten Standort. Die verzerrten Ärmel wurden erst
+# nach mehreren hundert Posen sichtbar, das Startbild allein genügt nicht.
+func _pruefe_ballhaltung(feld) -> bool:
+	if feld == null or feld.figuren.size() != 2 or not feld.spiel.neu([], 1, 1, 1471):
+		return false
+	for takt in 600:
+		feld.spiel.schritt(1.0 / 60.0)
+		feld._bild(1.0 / 60.0)
+		if takt % 10 != 9:
+			continue
+		var kugel: Transform3D = feld.ball.transform
+		if not kugel.is_finite() or kugel.basis.get_scale().distance_to(Vector3.ONE) >= 0.00001:
+			return false
+		for person in feld.figuren:
+			var sk: Skeleton3D = person._sk
+			if sk == null or person._arme.size() != 2:
+				return false
+			for arm in person._arme:
+				if arm.size() != 3 or arm.has(-1):
+					return false
+				for nr in arm:
+					var pose := sk.get_bone_global_pose(nr)
+					if not pose.is_finite() or pose.basis.get_scale().distance_to(Vector3.ONE) >= 0.002:
+						return false
+	return true
+
+
 func _rauchtest_ablauf() -> void:
 	var ok := true
 	while auto == null:
 		await get_tree().process_frame
 	await get_tree().create_timer(6.0).timeout
+
+	var anfahrt := preload("res://scripts/startverkehr.gd").pruefe(verkehr)
+	ok = _pruefe("anfahrten=%s" % [anfahrt],anfahrt.ok) and ok
+	var fb = sued.bahn
+	ok = _pruefe("zwei_bahnen",is_instance_valid(fb) and fb != bahn and bahn.linie == "RB 69" and bahn.bahnsteigseite == 1 and fb.bahnsteigseite == -1 and fb.wagen.size() == 2 and fb.tueren.size() == 8) and ok
+	if is_instance_valid(fb):
+		ok = _pruefe("fuchstal_halte",fb.halte.size() == 3 and absf(fb.halte[1]-fb.halte[0]-5300)<2 and absf(fb.halte[2]-fb.halte[0]-7922.5)<1 and fb.halte[0]>=28 and fb.gleis.get_baked_length()-fb.halte[2]>=28) and ok
+		ok = _pruefe("fuchstal_steige",fb.gruppen.size() == 2 and fb.gruppen[0].wartende.size() == 3 and fb._steige.size() == 3) and ok
+	var leiter = innen.leiter
+	ok = _pruefe("klinik_leiter",leiter.angebot(leiter.to_global(leiter.UNTEN)).contains("Dachleiter hoch") and leiter.angebot(leiter.to_global(leiter.OBEN)).contains("hinunter")) and ok
+	ok = _pruefe("streetball_regeln",preload("res://pruefung/ballspiel.gd").pruefe()) and ok
+	ok = _pruefe("streetball_eingaben",preload("res://pruefung/geraete.gd").pruefe()) and ok
 
 	# Vom ersten Bild an alle acht Plätze, ohne Kauf oder Missionsfortschritt.
 	var ausruestung := spieler.waffe
@@ -205,6 +244,14 @@ func _rauchtest_ablauf() -> void:
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()
 	add_child(auswahl)
 	auswahl.zeigen(spieler)
+	var sport = innen.sport
+	var sichtbar := spieler.visible
+	ok = _pruefe("streetball_zugang",sport.nah(karte.BASKETBALL) and sport.oeffnen(auswahl) and sport.offen and not spieler.visible) and ok
+	if sport.offen:
+		ok = _pruefe("streetball_match",sport.starten() and sport.feld.spiel.feld.size()==2) and ok
+		ok = _pruefe("streetball_proportionen",_pruefe_ballhaltung(sport.feld)) and ok
+		sport.ausstieg()
+		ok = _pruefe("streetball_ausstieg",get_tree().paused and auswahl.visible and spieler.visible == sichtbar and not sport.offen) and ok
 	ok = _pruefe("vier_namen",auswahl.NAMEN == ["Susn","Tobi","Bini","Basti"] and auswahl.index == 0) and ok
 	ok = _pruefe("susn_statur",spieler._figur.statur.x < 1.0 and spieler._figur.statur.y > 1.0 and is_equal_approx(spieler.augenhoehe,1.41)) and ok
 	var rechts := InputEventKey.new()
@@ -295,6 +342,8 @@ func _pruefe_kontakt() -> bool:
 	var mode := laeden.ort_von(Laeden.Ladenart.MODE)
 	var mode_tuer := _boden(mode)
 	var mode_offen := _pruefe("mode_pflaster", absf(mode_tuer.y - mode.y) < 0.3 and innen.angebot(mode_tuer).contains("Lech & Leinen"))
+	var laden_ort := _pruefe("mode_laden",is_instance_valid(innen.modehaus) and not innen.angebot(mode_tuer).begins_with("E  ") and laeden._laeden[Laeden.Ladenart.MODE].marke == null)
+	mode_offen = mode_offen and laden_ort
 	var hocke := await _pruefe_hocke()
 	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
 	var vor := polizei.festnahmen
@@ -413,6 +462,8 @@ func _pruefe_karte() -> bool:
 	var rand:Vector2=karte._kartenrahmen().end
 	karte._setze_marke(rand)
 	ok = _pruefe("karte_atlasrand",karte.markierung.is_finite() and karte._auf_vollkarte(karte.markierung).distance_to(rand)<1.5) and ok
+	karte._setze_marke(karte._auf_vollkarte(karte.BASKETBALL)+Vector2.RIGHT*6.0)
+	ok = _pruefe("karte_streetball",karte.markierung.is_finite() and karte._auf_vollkarte(karte.markierung).distance_to(karte._auf_vollkarte(karte.BASKETBALL))<0.1) and ok
 	karte.markierung=alte_marke
 	karte.schalte_vollkarte(false)
 	await get_tree().process_frame

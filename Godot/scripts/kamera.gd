@@ -18,6 +18,12 @@ var _ruhe := 0.0
 
 var _arm := SpringArm3D.new()
 var _kamera := Camera3D.new()
+# Der Raum legt die normale Nahgrenze fest. Der Wandschutz darf sie
+# für ein einzelnes Bild weiter verringern.
+var nahgrenze := 0.5:
+	set(wert):
+		nahgrenze = wert
+		_kamera.near = wert
 
 
 static func mausfang(aktiv: bool) -> void:
@@ -33,9 +39,10 @@ func _ready() -> void:
 	add_child(_arm)
 	# Strassen liegen nur Zentimeter ueber dem Boden: eine enge Near-Plane
 	# macht den Tiefenpuffer dort zu grob (Ringe durch Z-Fighting).
-	_kamera.near = 0.5
+	_kamera.near = nahgrenze
 	_kamera.far = 3000.0
 	_kamera.fov = 70.0
+	add_child(preload("res://scripts/kamerawand.gd").new())
 	_kamera.current = true
 
 
@@ -101,7 +108,8 @@ func _process(delta: float) -> void:
 	var soll := ziel.global_position + Vector3(0, hoehe, 0)
 	# Am Fensterplatz bewegt sich der Innenraum mit. Eine nachlaufende Kamera
 	# würde beim Beschleunigen durch die Sitzlehne wandern.
-	if is_zero_approx(_arm.spring_length):
+	var versetzt := ziel is Spieler and global_position.distance_squared_to(soll) > 4.5 * 4.5
+	if versetzt or is_zero_approx(_arm.spring_length):
 		global_position = soll
 	else:
 		global_position = global_position.lerp(soll, minf(20.0 * delta, 1.0))

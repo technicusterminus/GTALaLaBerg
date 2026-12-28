@@ -87,6 +87,8 @@ func _zeige(pad: bool) -> void:
 		zeile.add_theme_color_override("font_color", Color("112131") if aktiv else Color("c8d7e5"))
 		zeile.text = ("  ›  " if aktiv else "     ") + NAMEN[i] + "    ·    " + ROLLEN[i]
 	hilfe.text = "Steuerkreuz   Wechseln     A   Start" if pad else "←  →   Wechseln    Enter   Start"
+	if is_instance_valid(get_parent().innen.sport.platz):
+		hilfe.text += "\n" + ("Y / △   Streetball" if pad else "F8   Streetball")
 	spieler._koerper.rotation.y = -1.08 if index==0 else -1.25
 	spieler.waehle_modell(PROFILE[index], HOEHEN[index], index)
 	if index == 0:
@@ -101,6 +103,11 @@ func _zeige(pad: bool) -> void:
 
 func _input(e: InputEvent) -> void:
 	if _bestaetigt:
+		return
+	if (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F8) or \
+			(e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y):
+		if get_parent().innen.sport.oeffnen(self):
+			get_viewport().set_input_as_handled()
 		return
 	var schritt := 0
 	var start := false

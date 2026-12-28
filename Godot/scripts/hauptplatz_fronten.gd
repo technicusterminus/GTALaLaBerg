@@ -111,6 +111,10 @@ func _front(eltern: Node3D, titel: String, a: Vector2, b: Vector2, bodenhoehe: C
 func _buergerhaus(b: float, h: float, putz: String, rahmen: String, reihen: int, achsen: int,
 		art: String, titel: String) -> void:
 	var erd := minf(3.20, h * 0.37)
+	# Die Achsen der Häuser bleiben ortsfest. Die Holzfarben werden je
+	# Haus gewählt und kehren in Klappläden, Sprossen und Portalen wieder.
+	var sorte := posmod(hash(_haus.name),6)
+	var lack: String = ["#ebe4d6","#c0cfc8","#977663","#ece1bf","#8a999b","#efeade"][sorte]
 	var ladentiefe := art not in ["Wohnung", "Tor"]
 	_wand(b, h, putz, erd - 0.76 if ladentiefe else -0.61)
 	if ladentiefe:
@@ -123,7 +127,13 @@ func _buergerhaus(b: float, h: float, putz: String, rahmen: String, reihen: int,
 		var y := erd + absatz * (float(k) + 0.53)
 		for i in achsen:
 			var x := (float(i) - (achsen - 1) * 0.5) * abstand
-			_fenster(x, y, fenster_b, fenster_h, rahmen, 2 if art not in ["Bank", "Apotheke"] else 3)
+			_fenster(x, y, fenster_b, fenster_h, rahmen, 3 if art in ["Bank", "Apotheke"] or sorte==2 else 2,lack)
+			if sorte in [1,4] and abstand-fenster_b > 0.85 and k == 0:
+				for s in [-1,1]:
+					var bx: float = x + s*(fenster_b*0.5+0.23)
+					_kasten(Vector3(bx,y,0.42),Vector3(0.34,fenster_h,0.064),"#456657")
+					for j in 8:
+						_kasten(Vector3(bx,y+(j-3.5)*fenster_h*0.105,0.462),Vector3(0.267,0.036,0.041),"#668974")
 			if art in ["Eis", "Hotel", "Buch"] and (k == 0 or art == "Hotel" and k == 1):
 				_verdachung(x, y + fenster_h * 0.5 + 0.15, fenster_b + 0.14, rahmen, k == 1)
 			if art in ["Wohnung", "Cafe"] and k == 0 and i % 2 == 0:
@@ -136,6 +146,15 @@ func _buergerhaus(b: float, h: float, putz: String, rahmen: String, reihen: int,
 	_rohr(b * (0.45 if art in ["Wohnung", "Cafe"] else -0.47), h)
 
 
+func _anschlag(koerper: StaticBody3D, links: float, rechts: float, tiefe: float, h: float) -> void:
+	var form := BoxShape3D.new()
+	form.size = Vector3(rechts-links,h+0.1,tiefe)
+	var kollision := CollisionShape3D.new()
+	kollision.shape = form
+	kollision.position = Vector3((links+rechts)*0.5,h*0.5-0.25,tiefe*0.5)
+	koerper.add_child(kollision)
+
+
 func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: String) -> void:
 	var holz: String = {
 		"Baeckerei": "#654338", "Cafe": "#3f6a56", "Konditorei": "#774343",
@@ -143,6 +162,17 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 		"Bank": "#514d43", "Optik": "#354d58", "Hotel": "#674637", "Metzgerei": "#663e43",
 	}.get(art, "#55736b")
 	if art == "Wohnung" or art == "Tor":
+		# Die Rohwand reicht nur bis z=0. Das Portal und die Fensterbank
+		# stehen gut einen halben Meter vor und brauchen einen Anschlag.
+		var front := StaticBody3D.new()
+		front.name = "Erdgeschoss"
+		_haus.add_child(front)
+		_anschlag(front,-b*0.5+0.02,b*0.5-0.02,0.365,hoehe)
+		var tuer_x := 0.0 if art == "Tor" else b * 0.23
+		var halbe_tuer := minf(b * 0.345,1.05) if art == "Tor" else 0.67
+		_anschlag(front,tuer_x-halbe_tuer,tuer_x+halbe_tuer,0.568,hoehe)
+		if art == "Wohnung":
+			_anschlag(front,-b*0.23-0.68,-b*0.23+0.68,0.565,hoehe)
 		_portal(0.0 if art == "Tor" else b * 0.23, hoehe - 0.20,
 				minf(b * 0.69, 2.1) if art == "Tor" else 1.34, 0.52, holz, rahmen, false)
 		if art == "Wohnung":
@@ -162,12 +192,7 @@ func _schaufenster(b: float, hoehe: float, art: String, titel: String, rahmen: S
 	koerper.name = "Ladenfront"
 	_haus.add_child(koerper)
 	for teil: Vector3 in [Vector3(-rand,mitte-halbe,0.85),Vector3(mitte-halbe,mitte+halbe,TUER_Z+0.04),Vector3(mitte+halbe,rand,0.85)]:
-		var form := BoxShape3D.new()
-		form.size = Vector3(teil.y-teil.x,hoehe-0.20,0.10)
-		var kollision := CollisionShape3D.new()
-		kollision.shape = form
-		kollision.position = Vector3((teil.x+teil.y)*0.5,form.size.y*0.5-0.02,teil.z-0.05)
-		koerper.add_child(kollision)
+		_anschlag(koerper,teil.x,teil.y,teil.z,hoehe)
 	for i in felder:
 		var x := (float(i) - (felder - 1) * 0.5) * feld
 		var w := feld - 0.19
@@ -579,14 +604,44 @@ func _rund(pos: Vector3, groesse: Vector3, farbe: String) -> void:
 
 
 func _hemd(x: float, y: float, w: float, farbe: String, tiefe: float) -> void:
-	var punkte := PackedVector2Array()
-	for p: Vector2 in [Vector2(-0.27, 0), Vector2(0.27, 0), Vector2(0.25, 0.47),
-			Vector2(0.42, 0.35), Vector2(0.52, 0.57), Vector2(0.25, 0.80), Vector2(0.14, 0.79),
-			Vector2(0.09, 0.69), Vector2(-0.09, 0.69), Vector2(-0.14, 0.79), Vector2(-0.25, 0.80),
-			Vector2(-0.52, 0.57), Vector2(-0.42, 0.35), Vector2(-0.25, 0.47)]:
-		punkte.append(Vector2(x + p.x * w, y + p.y * w * 1.70))
-	_polygon(punkte, tiefe, _ton(farbe))
-	_stab(Vector3(x, y + w * 1.32, tiefe), Vector3(x, y + w * 1.54, tiefe), 0.013, "#9b8d72")
+	# Die Bügel hängen an der durchgehenden Stange. Vorder- und Rückenteil
+	# wölben sich um dieselbe Schulterlinie, der Saum fällt locker aus.
+	var oben := 1.616
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for seite: float in [1.0,-1.0]:
+		var vorige := PackedVector3Array()
+		for zeile in 9:
+			var t := zeile/8.0
+			var reihe := PackedVector3Array()
+			for i in 17:
+				var u := i/8.0-1.0
+				var a := absf(u)
+				var breite := w*(0.324-0.058*sin(t*PI)+0.167*smoothstep(0.52,0.64,t))
+				var hals := (1.0-smoothstep(0.13,0.37,a))*(0.072 if seite>0 else 0.024)
+				var fall := lerpf(y-0.22+0.009*sin(u*8.0),oben-0.126*a*a-hals,t)
+				var falte := (0.009*sin(u*12.0+x)+0.006*sin(u*17.0+t))*(1.0-t*0.68)
+				var z := tiefe+seite*(0.014+0.045*(1.0-a*a))+falte
+				reihe.append(Vector3(x+u*breite,fall,z))
+			if zeile:
+				for i in 16:
+					var links := i if seite>0 else i+1
+					var rechts := i+1 if seite>0 else i
+					for punkt in [vorige[links],reihe[links],reihe[rechts],vorige[links],reihe[rechts],vorige[rechts]]:
+						st.add_vertex(punkt)
+			vorige = reihe
+	st.generate_normals()
+	st.index()
+	_modell._modell(_haus,st.commit(),_ton(farbe))
+	var haken := Vector3(x,oben+0.015,tiefe)
+	_stab(haken,Vector3(x,1.738,0.31),0.012,"#a4845c")
+	for s: float in [-1.0,1.0]:
+		_stab(haken,Vector3(x+s*w*0.35,oben-0.079,tiefe),0.013,"#a4845c")
+		_stab(Vector3(x,oben-0.071,tiefe+0.062),Vector3(x+s*w*0.143,oben-0.02,tiefe+0.049),0.014,ECRU)
+	if tiefe>0.38:
+		_stab(Vector3(x,y-0.17,tiefe+0.067),Vector3(x,oben-0.08,tiefe+0.067),0.012,farbe)
+		for i in 4:
+			_kasten(Vector3(x,oben-0.13-i*0.095,tiefe+0.075),Vector3(0.014,0.014,0.006),ECRU)
 
 
 func _brille(x: float, y: float, w: float, farbe: String, tiefe: float) -> void:
@@ -852,4 +907,5 @@ func _putz(farbe: String) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = PUTZ
 	mat.set_shader_parameter("farbe", Color(farbe))
+	mat.set_shader_parameter("sockel", _haus.global_position.y)
 	return mat

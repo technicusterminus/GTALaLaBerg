@@ -206,9 +206,14 @@ func _belegung(l: Lage) -> Dictionary:
 
 
 ## Tauscht die Pad-Ereignisse aller Spielaktionen aus; Tasten und Maus bleiben stehen.
-func _belege(l: Lage) -> void:
+func _belege(l: Lage, vorher := Lage.KEINE) -> void:
 	var neu := _belegung(l)
+	var tresen := vorher in [Lage.FUSS,Lage.LADEN] and l in [Lage.FUSS,Lage.LADEN]
 	for aktion: String in AKTIONEN:
+		# Beim Verlassen der Kasse bleibt der linke Stick ein Gehstick.
+		# Ein künstliches Loslassen stoppt die Figur mitten im Durchgang.
+		if tresen and GEHEN.has(aktion):
+			continue
 		if not InputMap.has_action(aktion):
 			continue
 		for e in InputMap.action_get_events(aktion):
@@ -599,11 +604,12 @@ func _process(delta: float) -> void:
 	var w := _welt()
 	var neu := _bestimme_lage(w)
 	if neu != lage:
+		var vorher := lage
 		lage = neu
 		wechsel += 1
 		_rueckblick_aus()
 		if neu != Lage.KEINE:
-			_belege(neu)
+			_belege(neu,vorher)
 		if neu != Lage.FUSS:
 			_ziel_aus()
 	if w == null:

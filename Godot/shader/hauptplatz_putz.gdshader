@@ -2,6 +2,7 @@ shader_type spatial;
 
 global uniform float naesse;
 uniform vec4 farbe : source_color = vec4(0.8, 0.75, 0.67, 1.0);
+uniform float sockel = 0.0;
 varying vec3 punkt;
 
 float korn(vec2 p) {
@@ -37,7 +38,7 @@ void fragment() {
 	float zug = korn(p*mix(vec2(8.0,1.2),vec2(2.1,9.4),sorte))-0.5;
 	float hoehe = (struktur*0.0027+zug*0.0028-poren*0.0017)*nah;
 	// Horizontale Putzquader an ausgewählten historischen Fronten.
-	float reihe = p.y*2.24;
+	float reihe = (p.y-sockel)*2.24;
 	float abstand = abs(fract(reihe)-0.5);
 	float schatten = (1.0-smoothstep(0.009,0.028+fwidth(reihe)*0.6,abstand))*smoothstep(0.57,0.74,sorte)*nah;
 	patina += 0.14*wolke*sorte-0.22*schatten;
@@ -49,7 +50,11 @@ void fragment() {
 	float det = dot(a,dx);
 	vec3 gefaelle = (a*dFdx(hoehe)+b*dFdy(hoehe))*sign(det)/max(abs(det),1e-8);
 	NORMAL = normalize(NORMAL-gefaelle/max(1.0,3.0*length(gefaelle)));
+	// Spritzwasser und Kalkspuren folgen dem jeweiligen Gebäudefuß.
+	float rand = (1.0-smoothstep(0.11,0.83+0.35*wolke,p.y-sockel))*nah;
+	float staub = rand*clamp(0.32+0.48*lasur+lauf*0.3,0.0,1.0);
+	patina -= staub*0.39;
 	float film = naesse*(0.12+0.36*lauf+0.44*max(0.0,normal_welt.y));
-	ALBEDO = farbe.rgb*(0.971+nah*(patina+0.064*zug-0.16*poren)+0.23*struktur)*(1.0-0.29*film);
+	ALBEDO = mix(farbe.rgb,farbe.rgb*vec3(0.83,0.73,0.61),staub)*(0.971+nah*(patina+0.064*zug-0.16*poren)+0.23*struktur)*(1.0-0.29*film);
 	ROUGHNESS = clamp(0.86+0.085*struktur+0.055*lasur-0.42*film,0.32,1.0);
 }
