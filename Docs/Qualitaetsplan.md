@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Papierkörbe, Laub, Flickstellen | neu `strassendetail.gd`, `pruefung/strassen.gd`, `welt.gd` (eine Zeile Einbindung) | 21.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`) | 28.12.2026 |
 | Codex | Karte und Minispiele | Docs/Bodenkontakt.md, Tools/pruefe_bodenkontakt.py, Godot/pruefung/bodenkontakt.gd, Docs/Minispielgeraete.md, Godot/scripts/minispiele/, Godot/pruefung/geraete.gd, Godot/pruefung/streetball.gd, figurenwahl.gd, innenraeume.gd, welt_rauchtest.gd, Godot/README.md | 28.12.2026 |
 | Codex | Klinikum, Belebung und Bahn | verkehr.gd, startverkehr.gd, pruefung/startverkehr.gd, Docs/Startverkehr.md, dachleiter.gd, pruefung/dachleiter.gd, Docs/Dachleiter.md, regionale Bahnstrecke und Tests, auftraege.gd, drehbuch.gd, polizei.gd, konto.gd | 28.12.2026 |
 
