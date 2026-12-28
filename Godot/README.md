@@ -546,3 +546,15 @@ python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --
 ```
 
 Weitere Prüfungen im selben Ordner sind `ballhaltung.gd`, `trikots.gd`, `ballspiel.gd`, `geraete.gd`, `klinikweg.gd`, `ladenraub.gd`, `startverkehr.gd`, `altstadtkamera.gd`, `bodenkontakt.gd` und `fuchstalbahn.gd`.
+
+## Klinikum am Karl-Mohrenweis-Platz
+
+Unter dem gelben Band der Glasgalerie gerade auf die Schiebetüren zugehen. Beide Flügel öffnen sich von selbst. Die Kamera rückt näher, wenn du den Eingang erreichst. Hinter der grauen Matte liegt die Anmeldung, rechts der Wartebereich. Zum Verlassen wieder zum Schild „Ausgang“ gehen. Du bleibst mit derselben Figur in der Stadt. Personal und Wartebereich sind Teil der Kulisse. Der öffentlich zugängliche Bereich endet an der Anmeldung.
+
+Der Zugang folgt der vorhandenen Nordfassade. Die Inneneinrichtung ist ein eigener Spielentwurf. Die Simulation bildet dort keine Behandlung und keine weiteren Stationen ab.
+
+Der folgende verdeckte Test läuft mit Testkonto und freier Maus. Er stellt die Figur einmal auf den Vorplatz und geht dann zehnmal zum Tresen und zurück. `--nur-gehen` überspringt die festen Fotoansichten. `--kurz` prüft einen Besuch bei Tag.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/klinikbesuch.gd -- --spielbeginn=frei "--bild=$env:TEMP/Klinik"
+```

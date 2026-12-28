@@ -1184,3 +1184,57 @@ Alle vier eigenen Prozesse liefen nacheinander. Vor jedem Start wurde auf das En
 Die erneute integrierte Platzprüfung `feld6` nach dem Einbinden der Stadtmaterialien bestand alle 60 Prüfungen und lieferte 18 Bilder. Der letzte Wurf blieb diesmal frei. Zusammen mit dem geblockten Wurf aus `feld5` sind beide Abläufe dokumentiert.
 
 Nach der Korrektur der Nahgrenze erreichte der Lauf `altkamera4` 34 Fassaden. Die Figur stieß an allen 34 an. Keine Wand zwischen Kamera und Figur, kein seitlicher Durchtritt und keine angeschnittene Bildecke. Bei der Rückkehr aus dem Schulgebäude stellte die Kamera den vorgesehenen Abstand von 4,50 m wieder her.
+
+## Klinikum vom Vorplatz bis zur Anmeldung – 28.12.2026
+
+Ausgang auf 5919a60. Am Portal (Klinikum.EINGANG, Drehung 0,322 rad) sperren ein Quader aus dunklem Glas von 7,2 × 2,9 × 2,8 m und eine durchgehende Fensterscheibe die Sicht. Die Sektordaten enthalten hier zusätzlich Schuppen- und Wandflächen. Es fehlt eine durchgehende spielbare Rezeption. Ziel ist ein ohne Ladewechsel zugänglicher öffentlicher Raum wie bei begehbaren Geschäften in GTA V. Der Innenausbau bleibt eine Spielinterpretation am vermessenen Eingang.
+
+Abnahme vor Änderungen
+1. Standort und Drehrichtung der bestehenden Fassade, Obergeschoss, Schriftzug und Dachleiter bleiben erhalten. Vorher und nachher dieselben Blickachsen.
+2. Nur die tatsächlich verdeckenden Dreiecke am Eingang entfernen. Kollisions- und Sichtmodell zusammen prüfen, keine Öffnung zum leeren Gebäudekörper.
+3. Zwei selbsttätige Türflügel öffnen bei Annäherung von beiden Seiten, lichte Breite mindestens 2,2 m. Kein Schließen auf der Figur.
+4. Vom Vorplatz bis vor den Empfang und zurück zu Fuß ohne E, Sprung, Ortswechsel oder Versetzen, zehn Durchgänge, kein Positionsschritt über 15 cm bei 60 Physikschritten je Sekunde.
+5. Mindestens 1,5 m breiter Hauptweg, feste seitliche Scheiben, Rückwand und Tresen, kein Durchlaufen oder Feststecken. Bestehende Außenwege bleiben benutzbar.
+6. Erkennbare Anmeldung mit Personal, Warteplätzen, Orientierungsschildern, beleuchtetem Inneren und lesbarem Ausgang. Rückblick zum Vorplatz bei Tag, Abend, Nacht und Regen.
+7. Nahgrenze innen unter 10 cm, nach Verlassen 50 cm bei freier Sicht. Kamera folgt bei der Rückkehr ohne Sprung.
+8. Nach erneuter Sektormeldung weiterhin genau ein Empfang. Keine Änderung von Kontostand, Fahndung, Lebenspunkten oder gewählter Figur durch den Besuch.
+9. Bestehende Dachleiter, Streetball und Außenbetrieb bleiben verfügbar. Neue Klinikeingangsprüfung im vollständigen Rauchtest. Keine Fehler oder fehlgeschlagenen Prüfungen im Protokoll.
+10. Bildrate verdeckt ohne Ton und Mausfang im Wechsel mit 5919a60 vergleichen. Laufende Prüfungen nicht überlagern und Einschränkungen festhalten.
+
+### Ergebnis des Wegtests am Klinikum
+
+Belege aus `klinVor` (18/18, 16 Fotos) und `klin5` (159/159, 18 Fotos). Der Test lief in Godot 4.7.2 mit Vulkan, Testkonto, freier Maus und stumm auf dem getrennten Desktop. Er setzt die Figur einmal auf den Vorplatz und benutzt anschließend nur die Bewegungsaktionen. Wiederholung und Tasten stehen in [Godot/README.md](../Godot/README.md).
+
+1. Unverändertes Portal bei (−1613,6 / 28,73 / 122,0) und Drehung 0,322 rad. Feste Ansichten aus vier Richtungen mit identischen Koordinaten vor und nach dem Umbau. Die Bilder zeigen auch den Altbestand hinter der früheren dunklen Front.
+2. Die 16 Eckpunkte des eingeschlossenen Anbaus in S_N4_P0 gehören zu sechs Dach- und 16 Wanddreiecken. Aus der Kollision entfallen dieselben 22 von 31.663 Dreiecken. Die bestehende höhere Rückwand und die beiden Galerien bleiben erhalten. Die neu berechneten 30 Bodenpakete und Wanddaten ergaben 61 gleiche Inhalte nach Bereinigung von laufenden Namen und Kennungen. Das Verzeichnis wurde aktualisiert. Der Eingang liegt außerhalb dieser Pakete.
+3. Zwei bewegliche Kollisionskörper. In allen 20 Durchgängen mindestens 2,48 m Öffnung. Die Figur blieb 96 Physikschritte, also 1,6 Sekunden, in der Schwelle stehen. Die freie Breite blieb dabei erhalten. Beide Flügel schlossen nach jeder Passage wieder vollständig.
+4. Zehn Hin- und Rückwege in 3.094 gemessenen Bewegungsschritten bei 60 Hz. Größter Schritt 7,63 cm, größte seitliche Abweichung 6,23 mm. Kein Versetzen, Sprung, Raumwechsel oder Tastendruck zum Öffnen.
+5. Die 288 Bodenstrahlen entlang dreier Gehlinien trafen lückenlos. Größter Höhenunterschied zwischen Nachbarproben 1,42 cm. Die Strahlen auf Seitenscheiben, Seitenwände, Personal, Rückwand und Tresen trafen. Der Weg zum Tresen war auf vier Höhen über mindestens 1,50 m Breite frei.
+6. Anmeldung, Schild zum Ausgang, Empfangskraft, Wartesitze, Leuchten und Kollisionen geladen. Der sitzende Gast hat sein Becken auf 54,8 cm über dem fertigen Boden. Tag, Abend, Nacht und Regen aus den Blickrichtungen Vorplatz, Portal, Anmeldung und Ausgang. Zusätzlich Aufnahmen der tatsächlichen Spielkamera an der Schwelle und am Empfang.
+7. Kameragrenze an der Anmeldung 7,5 cm, zurück auf dem Platz 50 cm. In 1.967 gerenderten Bildern keine Wand zwischen Figur und Kamera. Die größte Änderung zwischen Bildern betrug 36,02 cm hinein und 35,10 cm zurück. Im Physikschritt höchstens 23,04 cm.
+8. Nach erneuter Sektormeldung weiterhin dieselbe einzelne Halle. Geld, Fahndung, Leben, Kleidung, Figur, Szeneninstanz, Kamera und Besuchszustand stimmten am Ende mit dem Ausgangszustand überein.
+9. Der verdeckte Rauchtest über `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` bestand in `klinikRauch` alle 261 Prüfungen mit `exit=0`, `ok=true`, ohne ERROR und ohne Fehlprobe. Sieben neue Prüfungen am Eingang, die Dachleiter, Streetball und die Schulübergänge sind grün. Die drei bekannten Warnungen am Hubschraubermodell bleiben. Die 47 FPS am Ende sind ein Einzelwert.
+10. Ergebnisse der vier Läufe im Abschnitt „Messung zur Klinik“.
+
+**Korrekturen anhand der Bilder und Laufdaten**
+
+- `klin1` zeigte die zu tief im Stuhl sitzende Figur, einen grellen Lichtfleck unter dem Vordach und einen harten 3,03-m-Wechsel des Kameraabstands. Die Sitzhöhe folgt jetzt nach jeder Animation dem Becken. Lichtquellen und Abstandsübergang sind versetzt. Der erste Wandstrahl begann in der Empfangskraft und die ersten Bodenstrahlen im geschlossenen Türblatt. Die Personalprobe bleibt erhalten. Die Wand wird zusätzlich über und neben der Person gemessen, der Boden bei offener Tür.
+- `klin2` zeigte trotz ruhigem Bild noch 1,47 m Sprung am Federarm zwischen Physikschritten. Der geführte Abstand wird am Portal nur einmal geglättet. Hindernisse und Höchstgeschwindigkeit bleiben wirksam. Die Empfangskraft stand im Bild genau hinter dem Kopf des Spielers und steht nun seitlich am Tresen. `klin3` bestand 57/57 Einzelprüfungen.
+- Im ersten Dauertest `klin4` erreichte die Figur alle 20 Ziele. Bei sechs Querungen standen Gesprächspartner im Zugang und die Kamera wich abrupt aus. Die Begegnung findet nun zwischen Tür und Handlauf neben dem Mittelgang statt. Die Rollstuhlgruppe startet auf der anderen Seite der Rampe. Ein gerichtetes Licht unter dem Vordach verbessert die Sicht bei Nacht. Der Wiederholungslauf `klin5` hatte keinen Fehlversuch.
+
+Die Lage folgt der vorhandenen Außenfassade. Die Rezeption ist frei gestaltet. Die Stationen sind noch nicht zugänglich. Die Empfangskraft bietet keine Behandlung an. Einige Personen bleiben im Gegenlicht des Vorplatzes dunkel, die Tür reagiert auf die Spielfigur und der Abholvorgang des Krankentransports hat hier keine eigene vollständige Wiederholungsprüfung erhalten.
+
+### Messung zur Klinik
+
+Je zwölf Sekundenwerte über den eingebauten Modus `--fpsmessung` im Wechsel, ohne gleichzeitige eigene Spieltests. Der Ausgangsstand war 5919a60 mit denselben lokalen Importdaten. Die Messung gilt für den Vergleich am Spielstart in der offenen Stadt. Der Gehtest selbst läuft mit festem Zeitschritt und liefert keinen Leistungsnachweis.
+
+| Lauf | Mittel in FPS | Median in FPS | Minimum bis Maximum in FPS |
+|---|---:|---:|---:|
+| EmpfangAlt1 | 33,67 | 34 | 29 bis 39 |
+| EmpfangNeu1 | 42,33 | 42,5 | 37 bis 46 |
+| EmpfangAlt2 | 42,42 | 42 | 41 bis 45 |
+| EmpfangNeu2 | 42,67 | 42,5 | 40 bis 47 |
+
+Über 24 Werte je Stand stieg das Mittel von 38,04 auf 42,50 FPS. Der erste alte Lauf war deutlich langsamer als der zweite. Im zweiten Paar ist der Unterschied mit 0,25 FPS gering. Es ist kein Einbruch im Messbereich erkennbar. Daraus folgt weder eine gesicherte allgemeine Beschleunigung noch eine stadtweite Freigabe für 60 FPS.
+
+Der öffentliche Weg vom Vorplatz zur Anmeldung ist damit geprüft. Als nächster Zugang ist die Katharinenschule offen. In `katharinenschule.gd` baut `_eingang` am Hof noch eine durchgehende Metallplatte mit drei Glasflächen. Der Kirchenzugang mit Turm und die Werkstatthalle von Euromaster sind ebenfalls noch offen.

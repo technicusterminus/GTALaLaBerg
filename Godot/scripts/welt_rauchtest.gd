@@ -37,6 +37,39 @@ func _pruefe_ballhaltung(feld) -> bool:
 	return true
 
 
+# Kurzer Schutz gegen den geschlossenen Altbau. Der vollständige Lauf
+# mit echten Bewegungsaktionen und Bildern steht in pruefung/klinikbesuch.gd.
+func _pruefe_klinikportal() -> bool:
+	var portal = innen.klinik
+	if not is_instance_valid(portal):
+		return _pruefe("klinik_empfang", false)
+	var empfang: Node3D = portal.get_node_or_null("Empfangshalle")
+	var ok := _pruefe("klinik_empfang", is_instance_valid(empfang) and empfang.has_node("Anmeldung") and empfang.has_node("Empfangskraft"))
+	var physik := get_world_3d().direct_space_state
+	var vorne: Vector3 = portal.to_global(Vector3(0,0.2,-11.65))
+	var drinnen: Vector3 = portal.to_global(Vector3(0,0.2,-2.30))
+	ok = _pruefe("klinik_bereich",not portal.innen(vorne) and portal.innen(drinnen)) and ok
+	var probe := PhysicsRayQueryParameters3D.create(drinnen+Vector3.UP,drinnen-Vector3.UP,1)
+	var boden := physik.intersect_ray(probe)
+	ok = _pruefe("klinik_anmeldung_boden",not boden.is_empty() and drinnen.distance_to(boden.position)<0.02) and ok
+	probe.from = portal.to_global(Vector3(0,1.64,-6.18))
+	probe.to = portal.to_global(Vector3(0,1.64,-2.10))
+	probe.hit_from_inside = true
+	ok = _pruefe("klinik_lichtraum",physik.intersect_ray(probe).is_empty()) and ok
+	probe.from = portal.to_global(Vector3(0.52,1.44,-7.0))
+	probe.to = portal.to_global(Vector3(0.52,1.44,-6.0))
+	var glas := physik.intersect_ray(probe)
+	ok = _pruefe("klinik_schiebetuer",not glas.is_empty() and glas.collider is AnimatableBody3D and is_zero_approx(portal.breite)) and ok
+	var ort: Vector3 = portal.to_global(Vector3(0,0.20,-6.66))
+	for i in 30:
+		portal.aktualisieren(ort,ort,1.0/60)
+	ok = _pruefe("klinik_oeffnung",portal.breite>=2.2) and ok
+	for i in 90:
+		portal.aktualisieren(drinnen,drinnen,1.0/60)
+	ok = _pruefe("klinik_schliesst",is_zero_approx(portal.breite)) and ok
+	return ok
+
+
 func _rauchtest_ablauf() -> void:
 	var ok := true
 	while auto == null:
@@ -50,6 +83,7 @@ func _rauchtest_ablauf() -> void:
 	if is_instance_valid(fb):
 		ok = _pruefe("fuchstal_halte",fb.halte.size() == 3 and absf(fb.halte[1]-fb.halte[0]-5300)<2 and absf(fb.halte[2]-fb.halte[0]-7922.5)<1 and fb.halte[0]>=28 and fb.gleis.get_baked_length()-fb.halte[2]>=28) and ok
 		ok = _pruefe("fuchstal_steige",fb.gruppen.size() == 2 and fb.gruppen[0].wartende.size() == 3 and fb._steige.size() == 3) and ok
+	ok = _pruefe_klinikportal() and ok
 	var leiter = innen.leiter
 	ok = _pruefe("klinik_leiter",leiter.angebot(leiter.to_global(leiter.UNTEN)).contains("Dachleiter hoch") and leiter.angebot(leiter.to_global(leiter.OBEN)).contains("hinunter")) and ok
 	ok = _pruefe("streetball_regeln",preload("res://pruefung/ballspiel.gd").pruefe()) and ok

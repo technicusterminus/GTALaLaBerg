@@ -85,12 +85,9 @@ func _stationsglas() -> ShaderMaterial:
 
 func _eingang(eltern: Node3D) -> void:
 	# Zurückliegende Türzone und auskragende, zum Vorplatz geneigte Glasfront.
-	_quader(eltern, Vector3(0, 1.45, -5.23), Vector3(7.2, 2.90, 2.80), _glas_dunkel)
+	# Der durchgehende Empfang mit Schiebetüren wird am selben Sektor befestigt.
 	_quader(eltern, Vector3(0, 2.95, -6.13), Vector3(8.1, 0.24, 1.67), _metall)
 	_quader(eltern, Vector3(0, 2.84, -6.94), Vector3(5.3, 0.14, 0.07), _gelb)
-	for x in [-2.62, -1.31, 0.0, 1.31, 2.62]:
-		_quader(eltern, Vector3(x, 1.48, -6.66), Vector3(0.078, 2.65, 0.08), _aluminium)
-	_quader(eltern, Vector3(0, 2.58, -6.67), Vector3(5.3, 0.065, 0.08), _aluminium)
 	_quader(eltern, Vector3(0, 3.20, -4.7), Vector3(13.15, 0.66, 8.24), _aluminium)
 	_quader(eltern, Vector3(0, 5.35, -3.20), Vector3(12.96, 3.58, 5.70), _blech)
 	_quader(eltern, Vector3(0, 7.37, -4.95), Vector3(13.55, 0.25, 9.0), _aluminium)
@@ -147,12 +144,8 @@ func _foyer(eltern: Node3D) -> void:
 		_quader(eltern, Vector3(x, 6.75, -7.22), Vector3(1.70, 0.075, 0.25), licht)
 		_quader(eltern, Vector3(x, 4.21, -8.0), Vector3(0.05, 1.30, 0.05), _aluminium)
 	_quader(eltern, Vector3(0, 4.85, -8.0), Vector3(12.96, 0.06, 0.06), _aluminium)
-	_fensterglas(eltern, Vector3(0, 1.37, -6.64), Vector2(5.21, 2.42))
 	for s: float in [-1.0, 1.0]:
-		_quader(eltern, Vector3(s * 1.97, 1.44, -6.70), Vector3(0.54, 0.75, 0.025), _blech)
-		_quader(eltern, Vector3(s * 1.97, 1.64, -6.72), Vector3(0.54, 0.19, 0.025), _blau)
 		_quader(eltern, Vector3(s * 2.68, 1.59, -6.77), Vector3(0.074, 1.78, 0.06), licht)
-		_quader(eltern, Vector3(s * 0.65, 1.13, -6.68), Vector3(1.23, 0.052, 0.022), _blech)
 	_quader(eltern, Vector3(0, 2.69, -6.79), Vector3(2.68, 0.23, 0.05), _blech)
 	_text(eltern, "Haupteingang", Vector3(0, 2.69, -6.83), 48, 0.0038)
 

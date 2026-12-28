@@ -7,9 +7,11 @@ const HAUS:=Vector2(-1598.45,-49.48)
 var zuhause
 var werkstatt
 var schule
+var klinik
 var modehaus
 var letzter_wagen:Auto
 var _nah:=false
+var _am_klinikportal := false
 
 var ruhe:=preload("res://scripts/ruhe.gd").new()
 
@@ -26,6 +28,14 @@ func _ready() -> void:
 
 func sektor_bereit(id:String) -> void:
 	sport.sektor(id)
+	if id == "S_N4_P0":
+		var sektor_klinik: Node3D = get_parent().stadt.wurzel_von(id)
+		if not is_instance_valid(sektor_klinik) or (is_instance_valid(klinik) and klinik.get_parent() == sektor_klinik and not klinik.is_queued_for_deletion()):
+			return
+		klinik = preload("res://scripts/klinikportal.gd").new()
+		sektor_klinik.add_child(klinik)
+		klinik.baue()
+		return
 	if id == "S_N1_N1":
 		var platz: Node3D = get_parent().stadt.wurzel_von(id)
 		if not is_instance_valid(platz) or (is_instance_valid(modehaus) and modehaus.get_parent()==platz):
@@ -76,6 +86,13 @@ func _process(dt:float) -> void:
 	if is_instance_valid(werkstatt) and w.kamera.ziel==w.spieler and ort==0:
 		aktiv=true
 		nah=nah or werkstatt.innen(p)
+	if is_instance_valid(klinik):
+		var klinikblick := get_viewport().get_camera_3d()
+		var besucht: bool = w.kamera.ziel == w.spieler and ort == 0
+		klinik.aktualisieren(p if besucht else Vector3.ZERO, klinikblick.global_position if klinikblick != null else p, dt)
+		if besucht:
+			aktiv = true
+			nah = nah or klinik.innen(p)
 	if is_instance_valid(schule):
 		var blick:=get_viewport().get_camera_3d()
 		var zu_fuss:bool=w.kamera.ziel==w.spieler and ort==0
@@ -86,10 +103,19 @@ func _process(dt:float) -> void:
 	if ort==5 or (is_instance_valid(modehaus) and w.kamera.ziel==w.spieler and p.distance_squared_to(modehaus.EINGANG)<3.4):
 		aktiv=true
 		nah=true
+	# Die 3,03 m Unterschied zwischen Vorplatz und Innenraum über die
+	# Annäherung verteilen. Auch seitlich am Türrahmen sanft überblenden.
+	var anteil := 0.0
+	if is_instance_valid(klinik) and ort==0 and w.kamera.ziel==w.spieler:
+		anteil = klinik.annaeherung(p)
+	if anteil > 0.0 or _am_klinikportal:
+		if ort==0 and w.kamera.ziel==w.spieler:
+			Kamerafuehrung.raumabstand(w.kamera, lerpf(4.5,1.47,anteil) if not nah else 1.47)
+		_am_klinikportal = anteil > 0.0
 	if nah!=_nah:
 		_nah=nah
 		w.kamera.nahgrenze = 0.075 if nah else 0.5
-		if aktiv or (ort==0 and w.kamera.ziel==w.spieler):
+		if not _am_klinikportal and (aktiv or (ort==0 and w.kamera.ziel==w.spieler)):
 			w.kamera.abstand_setzen(1.47 if nah else 4.5)
 
 var training_bis:=0.0

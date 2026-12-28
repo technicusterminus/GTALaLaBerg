@@ -25,10 +25,12 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var wege := [
-		[Vector2(-0.71,-7.27),Vector2(-0.89,-9.77),Vector2(-1.91,-11.08)],
-		[Vector2(-1.74,-7.22),Vector2(-2.33,-8.34),Vector2(-1.86,-9.89)],
-		[Vector2(1.68,-20.9),Vector2(1.68,-14.1),Vector2(1.70,-10.7),Vector2(1.15,-7.43)],
-		[Vector2(0.51,-7.4),Vector2(0.78,-10.9),Vector2(0.88,-15.3),Vector2(1.0,-22.8)],
+		# Die Begleitung bleibt am Rand der Rampe. Der Dialog des
+		# Besucherpaars findet neben der Lichtschranke am Handlauf statt.
+		[Vector2(-1.38,-7.78),Vector2(-1.50,-9.77),Vector2(-1.91,-11.08)],
+		[Vector2(-2.19,-7.52),Vector2(-2.33,-8.34),Vector2(-1.86,-9.89)],
+		[Vector2(1.68,-20.9),Vector2(1.77,-14.1),Vector2(1.95,-10.7),Vector2(1.94,-7.70)],
+		[Vector2(1.22,-8.12),Vector2(1.21,-10.9),Vector2(1.24,-15.3),Vector2(1.0,-22.8)],
 		[Vector2(-5.19,-21.9),Vector2(-5.17,-17.9),Vector2(-5.68,-15.88),Vector2(-6.68,-14.28)],
 		[Vector2(-7.62,-13.29),Vector2(-5.42,-14.92),Vector2(-4.65,-18.9),Vector2(-4.49,-22.7)],
 	]

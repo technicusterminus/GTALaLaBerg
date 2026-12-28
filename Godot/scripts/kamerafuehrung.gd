@@ -29,6 +29,7 @@ var _kronen_ort := Vector3.INF
 var _letzte_figur: Node
 var _figur_alpha := -1.0
 var _kamera_alt: Object
+var _raumfahrt := -1
 # Kronen: alle MultiMesh-Instanzen mit Laubmaterial, je Instanz Mitte und Halbachsen.
 var _pruefen: Array = []        ## neu eingehaengte Netze: [Knoten, pruefen ab (ms), Versuche]
 var _lese := 0
@@ -110,6 +111,13 @@ func _wagen(k: Node) -> Node:
 	return z if z != null and z is VehicleBody3D and "tempo_ms" in z else null
 
 
+## Der Abstand ist auf dem Weg zum Eingang bereits weich abgestuft.
+## Die normale Federung würde beim Verlassen ein zweites Mal verzögern.
+func raumabstand(k: Node, meter: float) -> void:
+	k.abstand_setzen(meter)
+	_raumfahrt = Engine.get_process_frames()
+
+
 ## Der Federarm misst das Hindernis; die Kamera steht nie dahinter, faehrt aber weich aus.
 func _arm(k: Node, delta: float) -> void:
 	var arm: SpringArm3D = k._arm
@@ -141,6 +149,9 @@ func _arm(k: Node, delta: float) -> void:
 		laenge = soll
 	elif soll < laenge:
 		laenge = soll
+	elif _raumfahrt == Engine.get_process_frames():
+		# Das aktuelle Hindernis und die Höchstgeschwindigkeit gelten weiter.
+		laenge = minf(soll,laenge + AUSFAHREN_MAX * delta)
 	else:
 		laenge = minf(lerpf(laenge, soll, 1.0 - exp(-AUSFAHREN * delta)), laenge + AUSFAHREN_MAX * delta)
 	_alt_ort = ort
