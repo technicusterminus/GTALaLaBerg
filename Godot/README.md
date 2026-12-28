@@ -558,3 +558,15 @@ Der folgende verdeckte Test läuft mit Testkonto und freier Maus. Er stellt die 
 ```powershell
 python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/klinikbesuch.gd -- --spielbeginn=frei "--bild=$env:TEMP/Klinik"
 ```
+
+## Katharinenschule an der Waldheimer Straße
+
+Auf dem Hof zwischen den Basketballkörben und dem Altbau das rote Vordach links von der großen Uhr suchen. Das helle Pflasterband führt bis zur automatischen Glastür. Geradeaus geht es durch die Garderobe zur Lernwerkstatt mit zwölf Arbeitsplätzen, der Lechtafel und dem Modell des Flusstals. Zum Verlassen dem Schild „Ausgang“ folgen. Du gehst den gesamten Weg in der Stadt, ohne Tastendruck an der Tür und ohne Szenenwechsel.
+
+Der Eingang ist in die bestehende Gebäudewand eingelassen. Hinter der Tür ist ein eigener Spielgrundriss für das Erdgeschoss eingerichtet. Die übrigen Flügel und Obergeschosse sind geschlossen.
+
+Nach einer Änderung am Zuschnitt von S_N2_P2 die Pakete für Boden und Wände mit `Tools/backe_bodenpakete.gd` neu berechnen. Die Wegprüfung benutzt ein Testkonto auf dem separaten Desktop. `--kurz` beschränkt sie auf einen Besuch bei Tag. Der normale Lauf fotografiert alle vier Licht- und Wetterlagen und geht zehnmal hinein und wieder hinaus.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/katharinenbesuch.gd -- --spielbeginn=frei "--bild=$env:TEMP/Katharinenschule"
+```

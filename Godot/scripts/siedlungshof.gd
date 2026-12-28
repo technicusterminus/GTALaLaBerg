@@ -90,6 +90,10 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 				return
 			raum = wurzel.get_world_3d().direct_space_state
 			beginn = Time.get_ticks_usec()
+		# Unter dem Altbau liegt noch die Rasenfläche aus dem Gelände.
+		# Sie ist auch vor dem Laden der einzelnen Innenwände kein Hof.
+		if k == Katharinenschule.SEKTOR and Katharinenschule.befestigt(Vector3(p.x,0,p.y)):
+			continue
 		var boden := _rasen(raum, wurzel, p)
 		if not is_finite(boden.y):
 			continue

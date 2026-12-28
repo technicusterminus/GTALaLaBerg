@@ -329,6 +329,7 @@ func _rauchtest_ablauf() -> void:
 	ok = (await _pruefe_schule()) and ok
 	ok = _pruefe_ruhe() and ok
 	ok = _pruefe("huelsen_abgebaut", is_instance_valid(fall) and fall.teile.is_empty() and not fall.is_physics_processing()) and ok
+	ok = (await _pruefe_katharina()) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -1030,6 +1031,52 @@ func _pruefe_annahme() -> bool:
 	ok=_pruefe("werkstatt_reifen",service.contains("gewechselt") and not wagen.loch.has(true) and is_equal_approx(wagen.reifen[0],1.0) and is_equal_approx(wagen._raeder[0].wheel_radius,wagen._radius) and wagen.motorzustand==57 and wagen.leben==83) and ok
 	wagen.queue_free()
 	return ok
+
+# Im Originalsektor prüfen, damit ein veraltetes Bodenpaket, ein wieder
+# geschlossener Sockel und fehlende Unterrichtsmöbel im Rauchtest auffallen.
+func _pruefe_katharina() -> bool:
+	var lage := Katharinenschule.PORTAL
+	var start := lage*Vector3(0,0,8.2)
+	var rueckkehr := spieler.global_position
+	await _gehe_zu(start)
+	var frist := Time.get_ticks_msec()+30000
+	while not is_instance_valid(innen.katharina) and Time.get_ticks_msec()<frist:
+		await get_tree().process_frame
+	var flur = innen.katharina
+	var ok := _pruefe("katharina_sektor",is_instance_valid(flur) and stadt.ist_geladen("S_N2_P2"))
+	if ok:
+		await get_tree().physics_frame
+		ok = _pruefe("katharina_klasse",flur.has_node("Lernraum/Tafel") and flur.has_node("Lernraum/Kollision/Tisch12") and flur.has_node("Garderobe")) and ok
+		var birke := Vector3(-737.8782,25.9,1060.1161)
+		ok = _pruefe("katharina_bewuchs",Katharinenschule.befestigt(birke) and Katharinenschule.befestigt(start) and not Katharinenschule.befestigt(lage*Vector3(6,0,2))) and ok
+		var raum := lage*Vector3(0,0,-9.6)
+		var sensor := lage*Vector3(0,0,0.18)
+		ok = _pruefe("katharina_bereich",not flur.innen(start) and flur.innen(raum)) and ok
+		var physik := get_world_3d().direct_space_state
+		var probe := PhysicsRayQueryParameters3D.create(raum+Vector3.UP,raum-Vector3.UP,1)
+		var grund := physik.intersect_ray(probe)
+		ok = _pruefe("katharina_boden",not grund.is_empty() and raum.distance_to(grund.position)<0.02) and ok
+		probe.hit_from_inside = true
+		probe.from = lage*Vector3(0.52,1.35,0.78)
+		probe.to = lage*Vector3(0.52,1.35,-0.65)
+		var tuer := physik.intersect_ray(probe)
+		ok = _pruefe("katharina_fluegel",not tuer.is_empty() and tuer.collider is AnimatableBody3D and is_zero_approx(flur.breite)) and ok
+		for i in 30:
+			flur.aktualisieren(sensor,sensor,1.0/60)
+		await get_tree().physics_frame
+		var frei: bool = flur.breite>=1.8
+		for x: float in [-0.9,0.0,0.9]:
+			for y: float in [0.26,1.35,1.91]:
+				probe.from = lage*Vector3(x,y,0.78)
+				probe.to = lage*Vector3(x,y,-9.60)
+				frei = physik.intersect_ray(probe).is_empty() and frei
+		ok = _pruefe("katharina_weg_frei",frei) and ok
+		for i in 90:
+			flur.aktualisieren(raum,raum,1.0/60)
+		ok = _pruefe("katharina_schliesst",is_zero_approx(flur.breite)) and ok
+	await _gehe_zu(rueckkehr)
+	return ok
+
 
 func _pruefe_schule() -> bool:
 	var schule=innen.schule

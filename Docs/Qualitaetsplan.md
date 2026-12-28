@@ -1238,3 +1238,73 @@ Je zwölf Sekundenwerte über den eingebauten Modus `--fpsmessung` im Wechsel, o
 Über 24 Werte je Stand stieg das Mittel von 38,04 auf 42,50 FPS. Der erste alte Lauf war deutlich langsamer als der zweite. Im zweiten Paar ist der Unterschied mit 0,25 FPS gering. Es ist kein Einbruch im Messbereich erkennbar. Daraus folgt weder eine gesicherte allgemeine Beschleunigung noch eine stadtweite Freigabe für 60 FPS.
 
 Der öffentliche Weg vom Vorplatz zur Anmeldung ist damit geprüft. Als nächster Zugang ist die Katharinenschule offen. In `katharinenschule.gd` baut `_eingang` am Hof noch eine durchgehende Metallplatte mit drei Glasflächen. Der Kirchenzugang mit Turm und die Werkstatthalle von Euromaster sind ebenfalls noch offen.
+
+## Katharinenschule vom Hof zum Lernraum – 28.12.2026
+
+Ausgang auf 3ed554d. Der Altbau an der Waldheimer Straße in S_N2_P2 hat in `katharinenschule.gd` vor der amtlichen Außenwand ein geschlossenes Metallbrett und drei dunkle Glasquader. `innenraeume.gd` kennt bislang nur die Platanenschule. Ziel wie bei durchgehenden Spielorten in GTA V ist ein zu Fuß betretbarer Flügel mit Bezug zum Hof. Die Ausstattung und der Grundriss hinter dem vermessenen Portal sind ein eigener Entwurf für das Spiel.
+
+Abnahme vor Änderungen
+1. Gleiche Blickwinkel vom Hof vor und nach dem Einbau. Dachgauben, Uhr, Stützen, Ziegeldach und Sportplatz bleiben erhalten.
+2. Tatsächlicher Wanddurchgang im sichtbaren und festen Stadtmodell, mindestens 1,80 m lichte Breite, beide Seiten und Sturz geschlossen. Nur die betroffene Fassadenfläche ändern.
+3. Zwei selbsttätige Türflügel von innen und außen, offen bei mindestens 1,5 s Stillstand auf der Schwelle, nach dem Verlassen wieder geschlossen.
+4. Vom Hof durch das Foyer in einen eingerichteten Lernraum und zurück ohne E, Sprung, Orts- oder Figurenwechsel. Zehn Rundgänge, höchstens 15 cm je Physikschritt, Rückkehr innerhalb 25 cm.
+5. Mindestens 1,5 m freie Gehbreite auf dem Hauptweg, Boden ohne Lücken oder Sprungkante, feste Seitenscheiben, Wände und Mobiliar.
+6. Eigene Gestaltung des Altbaus mit erkennbarer Schulnutzung, mindestens zwölf Arbeitsplätzen, Tafel, Garderobe, Wegweisung und beleuchtetem Innenraum.
+7. Begleitkamera bleibt frei, Nahgrenze unter 10 cm im Gebäude und 50 cm zurück auf dem Hof. Wetter bleibt außen. Prüfung bei Tag, Abend, Nacht und Regen, auch aus der Spielkamera.
+8. Nach erneuter Sektormeldung weiterhin genau ein Zugang. Geld, Leben, Kleidung und Fahndung beim Verlassen unverändert.
+9. Neue Proben im vollständigen verdeckten Rauchtest, ohne ERROR oder negative Einzelprobe. Alle bisherigen Prüfungen erhalten.
+10. Bildrate bei identischen Einstellungen im Wechsel alt, neu, alt, neu ohne parallele Spieltests messen. Einschränkungen offen angeben.
+
+Zusatzprüfung direkt vor der Katharinenschule. Die erste Vergleichsreihe ergab 47,63 FPS alt und 44,92 FPS neu. Vor der Abnahme die Zeichenlast des Altbaus verringern, ohne die sichtbare Ausstattung zu reduzieren. Nochmals alt, neu, alt, neu am selben Hofpunkt messen. Die 56 Scheiben an den vier Gauben, zwölf Stundenmarken, sechs Leuchten, die Sicht durch die Türen und alle Bewegungsprüfungen müssen bleiben.
+
+### Befunde und Nachprüfung am Schulhof
+
+- Vorher war selbst der obere Teil der Tür unter dem Vordach kaum sichtbar. In der früheren Öffnung lag der Sockel 33,2 cm über dem neuen Boden. Beim Herangehen traf man erst Gras, dann eine undurchsichtige Scheibe und dahinter die massive Wand. Weite und nahe Ansichten des alten Standes in `WaldVor` (26/26, 24 Bilder).
+- In den ersten beiden Läufen verhinderten zwei mehrdeutige Typangaben den Aufbau. Nach der ersten Korrektur zeigten die Bilder bereits die fehlende Klasse, Grashalme im Foyer, einen hellen Fußbodenstreifen außen und den abgeschnittenen Ausgangsschriftzug. Rechenwerte explizit typisiert, Platte an die Türbreite angepasst, Bewuchs ausgespart und Schild höher gesetzt.
+- `Wald3` bestand 68/68 Proben. Im seitlichen Bild stand trotzdem eine Birke zwischen den Tischen. Der Hofbord war bis zu 12,37 cm hoch und die dunklen Querstreifen auf dem Ziegeldach zu kräftig. Das Dach bekam feinere Fugen, der Zugang eine gepflasterte Querung mit beidseitigen Rampen. Der Generator für Wohnhöfe spart jetzt den Altbau aus.
+- `Wald4` bestand 191/191 Proben. Die Birke blieb im Bild. Sie stammt aus der separaten Kronenliste der Stadt. Beide Bäume aus dem Gebäude stehen nun auf dem Grünstreifen am Sportplatz. Die Prüfung kontrolliert zusätzlich die tatsächlichen Stammkollisionen im Raum und an den beiden neuen Standorten.
+
+- `Wald5` bestand 193/193 Proben. Im seitlichen Bild verlief eine Leuchte durch einen Holzbalken. Die Leuchten sind jetzt unter den drei Trägern montiert und beziehen ihre Lage vom selben Grundriss wie die Wandlampen.
+
+- `Wald6` bestätigte die sechs Leuchten unter den Balken bei 194/194 Einzelproben. Die Bildratenmessung direkt am Hof zeigte dennoch eine Mehrlast. Die 56 Gaubenfenster und zwölf Stundenstriche verwenden jetzt je ein gemeinsames Netz. Die festen Innenwände und die Decke verdecken den dahinterliegenden Teil der Stadt. Im überdachten Zimmer werden die Einrichtungsgegenstände nicht mehr in die Schattenberechnung für die Sonne einbezogen. Wände, Dach und die Flügel bleiben Schattenwerfer.
+
+Endlauf `Wald7` in Godot 4.7.2 mit Vulkan, Testkonto, getrennter Desktop, freie Maus und stumm. 196/196 Proben, 33 Spielbilder.
+
+1. Unveränderter Uhrmittelpunkt, vier Gaubendächer und zwei Körbe im Sektor geprüft. Das Vordach und seine zwei Stützen sind auf den um 1,22 m höheren Bezugspunkt des fertigen Bodens gesetzt.
+2. Fünf der alten Dreiecke wurden lokal geteilt. Die Sicht- und Kollisionsdaten übernehmen dieselben 21 Restdreiecke. Öffnung im Rohbau 5,68 × 3,16 m. Beide festen Seitenteile, Bestand links und rechts, Sturz und die Wand zur Klasse per Strahl geprüft. Nach zwei vollständigen Backläufen nur S_N2_P2, Wandpaket und Quellenverzeichnis ersetzt.
+3. Kleinste gemessene Türöffnung 2,40 m, bei allen 20 Durchgängen freie Strahlen bei ±0,90 m. 96 Physikschritte Stillstand im Sensorbereich, danach 20/20 geschlossene Türen an den Zielen.
+4. Zehn Hin- und Rückwege mit normalen Bewegungsaktionen, höchstens 7,65 cm pro Schritt und 10,19 cm Abweichung vom Start. Kein Sprung, keine Aktionstaste und kein Versetzen nach dem Aufstellen im Hof.
+5. Bei 537 Bodenproben keine Lücke, höchste Differenz 3,12 cm am Anschluss zur Hofseite. Foyer und Klasse eben. Drei freie Linien in 1,50 m Breite bei vier Höhen. Vorder- und Seitenkante des ersten Tisches, Garderobenschrank und Raumgrenzen fest.
+6. Zwölf Tische mit zwölf Stühlen, Tafel zum Lech, Aushänge, Garderobe, Wegweiser und vier Lichtquellen geprüft. Keine Stammkollision im Raum, beide versetzten Bäume außen wiedergefunden.
+7. Nahgrenze 7,5 cm innen und 50 cm draußen. In 2757 Bildern kein Hindernis zwischen Figur und Kamera. Größter Bildschritt beim Hineingehen 33,26 cm, beim Hinausgehen 33,31 cm. Zwei Regenschutzbereiche, Bildvergleich bei Tag, Abend, Nacht und Regen. Der Zeitschritt ist für diese Prüfung fest eingestellt.
+8. Nach erneuter Sektormeldung weiterhin genau derselbe Flur. Keine Änderung an Figur, Welt, Kamera, Kleidung, Leben, Fahndung, Geld und Besuchszustand am Ende der Rundgänge.
+9. `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` bestand in `WaldRauch2` 269/269 Prüfungen, darunter acht neue zur Katharinenschule. Rückgabewert 0, `ok=true`, kein ERROR. Drei ältere Warnungen am Rettungshubschrauber bleiben. Direkt nach der Rückversetzung im letzten Rauchtest wurden 33 FPS gemeldet. Die folgenden Vergleichsreihen messen jeweils nach dem Vorlauf.
+10. Vergleichswerte am Stadtstart und am Schulhof folgen unten.
+
+### Bildrate am Stadtstart vor der letzten Optimierung
+
+Je zwölf Sekundenwerte nach 25 Sekunden Vorlauf mit `--fpsmessung`, Vulkan, gleiche Importdaten und 30 geladene Boden- und Wandpakete. Nacheinander auf dem getrennten Desktop. Ausgangsstand 3ed554d. Zwischen den neuen Läufen wurde die Montage der sechs Leuchten im weit entfernten Klassenzimmer korrigiert.
+
+| Lauf | Mittel in FPS | Median in FPS | Minimum bis Maximum in FPS |
+|---|---:|---:|---:|
+| HofAlt1 | 38,75 | 39,50 | 33 bis 43 |
+| HofNeu1 | 41,00 | 41,00 | 37 bis 45 |
+| HofAlt2 | 41,08 | 42,00 | 33 bis 44 |
+| HofNeu2 | 42,00 | 43,00 | 38 bis 44 |
+
+Über beide Paare im Mittel 39,92 FPS vorher und 41,50 FPS nachher. In diesem Abschnitt ist kein Einbruch erkennbar. Aus der Stichprobe ergibt sich keine gesicherte Beschleunigung. Die Messung gilt für den Spielstart am Klinikum. Die Bildrate im Klassenzimmer und stabile 60 FPS in der ganzen Stadt sind damit nicht nachgewiesen.
+
+### Bildrate auf dem Schulhof
+
+Zusatzmessung am Standort der Spielfigur, 8,20 m vor dem Eingang. Die Kamera blickt zum Schulhaus (Drehung −1,309, Neigung −0,07). 14 Uhr, trocken, kein erzwungener Zeitschritt. Der Messmodus läuft unverändert über `--fpsmessung`. Der Standort wurde mit einem separaten Testskript in beiden Ständen gleich eingestellt und vor dem ersten Messwert protokolliert.
+
+| Lauf | Mittel in FPS | Median in FPS | Minimum bis Maximum in FPS |
+|---|---:|---:|---:|
+| AltbauAlt1 | 51,67 | 51,00 | 47 bis 57 |
+| AltbauNeu1 | 50,17 | 50,00 | 48 bis 54 |
+| AltbauAlt2 | 49,75 | 50,00 | 47 bis 51 |
+| AltbauNeu2 | 52,92 | 53,00 | 48 bis 58 |
+
+24 Werte je Stand, im Mittel 50,71 FPS vorher und 51,54 FPS nachher. In beiden Messpaaren wurden dieselben Pakete und Importdaten verwendet. Das erste Paar fiel um 1,50 FPS und das zweite stieg um 3,17 FPS. Die Streuung der Einzelwerte liegt bei 2,18 und 2,62 FPS. Im Mittel sank die Zahl der Zeichenaufrufe von 688 auf 680 und die Zahl der Dreiecke von 1,359 Mio. auf 1,347 Mio. Damit ist am Hof kein durchgehender Nachteil erkennbar. Die 60-FPS-Grenze bleibt offen. Der Wegtest prüft Bewegung und Sicht unabhängig davon mit fester Schrittweite.
+
+Der Weg vom Hof bis zur Tafel und zurück ist abgenommen. Die Lernwerkstatt ist ein Spielentwurf. Die geschlossenen Obergeschosse, das fehlende Tageslicht durch Außenfenster im Lernraum und der fehlende Unterrichtsbetrieb bleiben Einschränkungen. Der nächste nahtlose Zugang ist Mariä Himmelfahrt. In `innenraeume.gd` führen dort noch Aktionstasten zum getrennten Kirchenraum und zum Turm. Die Werkstatthalle von Euromaster ist weiterhin nicht begehbar.

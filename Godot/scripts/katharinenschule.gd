@@ -5,6 +5,10 @@ extends RefCounted
 const SEKTOR := Vector2i(-2, 2)
 const FRONT := Vector3(-744.20, 24.72, 1068.75)
 const WINKEL := -1.309
+# 1,22 m über dem alten Bezugspunkt, bündig mit dem neuen Eingangspodest.
+const PORTAL := Transform3D(Basis(Vector3.UP,WINKEL),FRONT+Basis(Vector3.UP,WINKEL)*Vector3(-3.2,1.22,-1.6))
+
+const GRUNDRISS := Rect2(-21.6,-16.5,50.7,16.9)
 
 var _putz := _material("#d8cdbc")
 var _stein := _material("#af9f88")
@@ -12,6 +16,12 @@ var _weiss := _material("#e6ddc9")
 var _ziegel := _material("#9c492b")
 var _glas := _material("#3a5861")
 var _metall := _material("#68635b")
+
+
+static func befestigt(p: Vector3) -> bool:
+	var ort := PORTAL.affine_inverse() * p
+	return GRUNDRISS.has_point(Vector2(ort.x,ort.z)) or (
+			absf(ort.x) < 3.06 and ort.z >= 0.18 and ort.z < 8.86)
 
 
 func baue(sektor: Node3D) -> void:
@@ -33,6 +43,7 @@ func _gauben(schule: Node3D) -> void:
 	var bau := Node3D.new()
 	bau.position = Vector3(0.5, 3.45, -0.35)
 	schule.add_child(bau)
+	var scheiben: Array[Transform3D] = []
 	for x in [-18.6, -7.0, 3.65, 14.8]:
 		_quader(bau, Vector3(x, 10.30, -2.56), Vector3(3.63, 2.41, 2.56), _putz)
 		var gaubendach := _quader(bau, Vector3(x, 11.53, -2.62), Vector3(3.91, 0.18, 3.18), _ziegel)
@@ -40,17 +51,13 @@ func _gauben(schule: Node3D) -> void:
 		_quader(bau, Vector3(x, 10.24, -1.24), Vector3(3.24, 1.48, 0.09), _weiss)
 		for s in range(7):
 			for r in [9.94, 10.54]:
-				_quader(bau, Vector3(x - 1.34 + s * 0.445, r, -1.18),
-						Vector3(0.35, 0.49, 0.038), _glas)
+				scheiben.append(Transform3D(Basis.IDENTITY, Vector3(x - 1.34 + s * 0.445, r, -1.18)))
+	_reihe(bau,"Gaubenfenster",scheiben,Vector3(0.35,0.49,0.038),_glas)
 
 
 func _eingang(bau: Node3D) -> void:
-	for x in [-5.8, -0.55]:
-		_quader(bau, Vector3(x, 1.18, 2.06), Vector3(0.32, 2.38, 0.34), _stein)
-	_quader(bau, Vector3(-3.20, 1.30, 0.18), Vector3(5.75, 2.60, 0.15), _metall)
-	for x in [-4.95, -3.18, -1.41]:
-		_quader(bau, Vector3(x, 1.39, 0.30), Vector3(1.54, 2.42, 0.09), _glas)
-	var vordach := _quader(bau, Vector3(-3.2, 2.90, 1.10), Vector3(8.98, 0.19, 2.41), _ziegel)
+	# Das Ziegeldach bleibt an derselben Stelle über der nivellierten Schwelle.
+	var vordach := _quader(bau, Vector3(-3.2, 4.12, 1.10), Vector3(8.98, 0.19, 2.41), _ziegel)
 	vordach.rotation.x = 0.40
 
 
@@ -70,11 +77,12 @@ func _uhr(bau: Node3D) -> void:
 	uhr.rotation.x = PI / 2.0
 	uhr.material_override = _weiss
 	bau.add_child(uhr)
+	var marken: Array[Transform3D] = []
 	for i in 12:
 		var winkel := i * TAU / 12.0
-		var strich := _quader(bau, mitte + Vector3(sin(winkel), cos(winkel), 0.06) * 0.96,
-				Vector3(0.052, 0.17, 0.04), _metall)
-		strich.rotation.z = -winkel
+		var p := mitte + Vector3(sin(winkel),cos(winkel),0.06) * 0.96
+		marken.append(Transform3D(Basis(Vector3.BACK,-winkel),p))
+	_reihe(bau,"Stundenmarken",marken,Vector3(0.052,0.17,0.04),_metall)
 	for zeiger in [Vector2(-0.23, 0.39), Vector2(0.28, -0.68)]:
 		var v := Vector3(zeiger.x, zeiger.y, 0)
 		var teil := _quader(bau, mitte + v * 0.50 + Vector3(0, 0, 0.09),
@@ -96,6 +104,23 @@ func _sportplatz(sektor: Node3D) -> void:
 		instanz.position = ort + Vector3(0, 2.74, 0.34)
 		instanz.material_override = _ziegel
 		sektor.add_child(instanz)
+
+
+# Identische Bauteile zusammen zeichnen, auch im Schatten der Gauben.
+static func _reihe(ort: Node3D, titel: String, lagen: Array[Transform3D], masse: Vector3, stoff: Material) -> void:
+	var netz := BoxMesh.new()
+	netz.size = masse
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = netz
+	mm.instance_count = lagen.size()
+	for i in lagen.size():
+		mm.set_instance_transform(i,lagen[i])
+	var gruppe := MultiMeshInstance3D.new()
+	gruppe.name = titel
+	gruppe.multimesh = mm
+	gruppe.material_override = stoff
+	ort.add_child(gruppe)
 
 
 func _quader(eltern: Node3D, ort: Vector3, masse: Vector3, material: Material) -> MeshInstance3D:

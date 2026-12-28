@@ -208,6 +208,14 @@ func _baumkrone(mitte: Vector3, masse: Vector3, nadelbaum: bool) -> void:
 	if mitte.distance_squared_to(Vector3(-998.249,27.643,781.805)) < 0.01:
 		wurzel = Vector3(-982.55,24.81,787.58)
 		mitte = wurzel + Vector3.UP * masse.y * 0.44
+	# Im Geländemodell standen zwei Kronen unter dem Schuldach. Die
+	# Stammfüße stehen jetzt im Grünstreifen neben dem Sportfeld.
+	elif mitte.distance_squared_to(Vector3(-736.866,29.302,1058.585)) < 0.01:
+		wurzel = Vector3(-766.235,25.55,1053.742)
+		mitte = wurzel + Vector3.UP * masse.y * 0.44
+	elif mitte.distance_squared_to(Vector3(-736.293,28.607,1074.45)) < 0.01:
+		wurzel = Vector3(-758.025,25.62,1051.542)
+		mitte = wurzel + Vector3.UP * masse.y * 0.44
 	var name_art: String = ["Baum_Ahorn","Baum_Birke","Baum_Linde","Baum_Fichte"][art]
 	var modell := Moebel.modell(name_art)
 	if modell != null:
