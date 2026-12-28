@@ -680,7 +680,7 @@ func _berechne_bremse() -> void:
 	_bremse_objekt = minf(Verkehrsbremse.vor_auto(self, _ueberholt),
 			Verkehrsbremse.vor_spieler(self, _ueberholt))
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
-	var ampel := 1.0 if polizei else Verkehrsbremse.vor_ampel(self)
+	var ampel := minf(1.0 if polizei else Verkehrsbremse.vor_ampel(self), Bahnuebergang.bremse(self))
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
 	if weg.index != _kurve_index or weg.richtung != _kurve_richtung:
 		_kurve_index = weg.index

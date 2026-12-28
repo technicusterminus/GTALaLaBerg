@@ -484,6 +484,9 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 				t = 0.55 if t>0.62 else t
 		if preload("res://scripts/fahrbahnbaeume.gd").ORTE.has(Vector2i(floori(stammfuss.x*10),floori(stammfuss.z*10))):
 			continue
+		# Lichtraum der Fuchstalbahn: Stämme näher als gut 4 m an der Gleisachse fallen weg.
+		if preload("res://scripts/gleisbau.gd").im_lichtraum(stammfuss,2.5):
+			continue
 		var groesse: float = b[3] * (0.85 + t * 0.3)
 		var basis := Basis(Vector3.UP, t * 37.0).scaled(Vector3.ONE * groesse)
 		var lage := Transform3D(basis, stammfuss)

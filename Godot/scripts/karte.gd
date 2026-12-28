@@ -12,6 +12,9 @@ const ORTE := {
 	"Ellighofen": Vector3(-3371, 0, 5362),
 	"Flugplatz Geratshof": FLUGPLATZ,
 	"Unterdießen": Vector3(-3593, 0, 7720),
+	"Bahnhof Landsberg": Vector3(-405, 0, 262),
+	"Haltepunkt Geratshof": Vector3(-1895, 0, 6346),
+	"Bahnhof Unterdießen": Vector3(-2240, 0, 7545),
 }
 const MINI_PX := 200.0
 const MINI_SICHT_M := 420.0

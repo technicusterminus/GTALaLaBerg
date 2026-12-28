@@ -4,6 +4,7 @@ const PFAD := "res://strecke/flurweite.bin"
 const FLUR := preload("res://shader/fuchstal.gdshader")
 var bodenlicht: ImageTexture
 var schlaege: ImageTexture
+var ostkarte: ImageTexture
 var flaechen := {}
 var kronen := 0
 var _baum := SphereMesh.new()
@@ -21,6 +22,7 @@ func material(karte:ImageTexture, fern:bool=false) -> ShaderMaterial:
 	mat.set_shader_parameter("flurstueck",karte)
 	mat.set_shader_parameter("schlaege",schlaege)
 	mat.set_shader_parameter("fern",fern)
+	mat.set_shader_parameter("ostkarte",ostkarte)
 	mat.set_shader_parameter("bodenlicht",bodenlicht)
 	mat.set_shader_parameter("wiese",preload("res://texturen/wiese.jpg"))
 	mat.set_shader_parameter("korn",preload("res://texturen/putz.jpg"))
@@ -72,6 +74,7 @@ func vorbereiten() -> void:
 	if schlaege!=null:return
 	bodenlicht=_karte("res://strecke/flurlicht.bin")
 	schlaege=_karte("res://strecke/flurschlaege.bin")
+	ostkarte=_karte("res://strecke/flurost.bin")
 	var mat:=material(_karte("res://strecke/flurferne.bin"),true)
 	_baum.radius=1.0
 	_baum.height=2.0

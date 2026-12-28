@@ -45,6 +45,8 @@ var stadtklang := Stadtklang.new()
 var auto: Auto
 const Regionalbahn := preload("res://scripts/regionalbahn.gd")
 var bahn: Regionalbahn
+var fuchstalbahn := preload("res://scripts/fuchstalbahn.gd").new()
+var zug: Regionalbahn          ## der Zug, in dem der Spieler sitzt oder einsteigen kann
 var zugtuer := {}
 var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
@@ -88,6 +90,9 @@ func _ready() -> void:
 
 	add_child(stadt)
 	bahn = stadt.get_node_or_null("Regionalbahn")
+	zug = bahn
+	fuchstalbahn.welt = self
+	add_child(fuchstalbahn)
 	moebel.stadt = stadt
 	moebel.rasen = gras
 	add_child(moebel)
@@ -354,16 +359,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("springen") and not zugtuer.is_empty() and zug == fuchstalbahn:
+		fuchstalbahn.spulen()
 	elif event.is_action_pressed("einsteigen") and auto != null:
 		if karte.menue_offen or karte.voll or spieler.gesperrt:
 			return
 		if not zugtuer.is_empty():
-			if bahn.offen():
+			if zug.offen():
 				var ziel := _bahnsteig_ausgang()
 				if ziel.is_finite():
 					_zug_verlassen(ziel)
 		elif aktuelles_auto == null and aktuelles_sonder == null:
-			var tuer := bahn.einstieg(spieler.global_position) if bahn and spieler.kann_interagieren() else {}
+			var tuer := _zug_am_bahnsteig()
 			if tuer.is_empty():
 				_einsteigen()
 			else:
@@ -471,15 +478,31 @@ func _zug_einsteigen(tuer: Dictionary) -> void:
 	kamera.yaw = atan2(-blick.x,-blick.z)
 	kamera.pitch = -0.06
 	kamera.global_position = spieler.global_position+Vector3.UP*kamera.hoehe
-	Schaden.rueckmeldung(get_tree(),"Fensterplatz · RB 69 nach "+bahn.fahrtziel())
+	Schaden.rueckmeldung(get_tree(),"Fensterplatz · "+zug.linie+" nach "+zug.fahrtziel())
+
+
+## Offene Tür in Reichweite; merkt sich den zugehörigen Zug.
+func _zug_am_bahnsteig() -> Dictionary:
+	if not spieler.kann_interagieren():
+		return {}
+	for z: Regionalbahn in [bahn,fuchstalbahn]:
+		if z == null:
+			continue
+		var tuer := z.einstieg(spieler.global_position)
+		if not tuer.is_empty():
+			zug = z
+			return tuer
+	return {}
 
 
 func _bahnsteig_ausgang() -> Vector3:
 	var wagen: Node3D = zugtuer.wagen
-	var ost := 1 if wagen.global_basis.x.x > 0 else -1
+	var ost := (1 if wagen.global_basis.x.x > 0 else -1)*zug.bahnsteigseite
 	var p := wagen.to_global(Vector3(ost*2.95,0.52,float(zugtuer.z)))
 	# Die feste Ausstiegsfläche liegt auf beiden modellierten Bahnsteigen 58 cm
 	# über dem Gleis. Ein Dach oder ein anderer Fahrgast darf sie nicht verdecken.
+	if zug == fuchstalbahn:
+		return p+Vector3.UP*0.10 if fuchstalbahn.boden_bereit(p) else Vector3.INF
 	var id := String(stadt.eintrag_fuer(p).get("id",""))
 	return p+Vector3.UP*0.10 if stadt.ist_geladen(id) else Vector3.INF
 
@@ -589,10 +612,12 @@ func _process(delta: float) -> void:
 	var fahrt := aktuelles_auto != null or aktuelles_sonder != null or not zugtuer.is_empty()
 	_bildtempo.aktualisiere(get_viewport(), wetter, fahrt and not is_instance_valid(cockpit))
 	if not zugtuer.is_empty():
-		var vorwaerts: Vector3 = -bahn.wagen[0].global_basis.z
-		spieler.velocity = vorwaerts * bahn.richtung * bahn.tempo
-		hud.tempo_ms = bahn.tempo
-		hud.hinweis = "F  aussteigen · "+bahn.haltestelle() if bahn.offen() else "RB 69  ·  Richtung "+bahn.fahrtziel()
+		var vorwaerts: Vector3 = -zug.wagen[0].global_basis.z
+		spieler.velocity = vorwaerts * zug.richtung * zug.tempo
+		hud.tempo_ms = zug.tempo
+		hud.hinweis = "F  aussteigen · "+zug.haltestelle() if zug.offen() else zug.linie+"  ·  Richtung "+zug.fahrtziel()
+		if zug == fuchstalbahn and fuchstalbahn.kann_spulen():
+			hud.hinweis += "     Leertaste  bis zum nächsten Halt vorspulen"
 	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"
@@ -605,8 +630,8 @@ func _process(delta: float) -> void:
 			hud.hinweis += "   V  Ansicht   M  Navi"
 			if not fahrschule.aktiv and aktuelles_auto.tempo_ms < 0.4 and not drehbuch.laeuft() and polizei.sterne == 0:
 				hud.hinweis += "   F6/F7  Fahrschule"
-	elif bahn and spieler.kann_interagieren() and not bahn.einstieg(spieler.global_position).is_empty():
-		hud.hinweis = "F  einsteigen · RB 69 nach "+bahn.fahrtziel()
+	elif not _zug_am_bahnsteig().is_empty():
+		hud.hinweis = "F  einsteigen · "+zug.linie+" nach "+zug.fahrtziel()
 	elif auto != null and (spieler.global_position.distance_to(auto.global_position) < EINSTEIGEN_M or not verkehr.parkplatz(spieler.global_position,EINSTEIGEN_M).is_empty()):
 		hud.hinweis = "F  einsteigen"
 	else:

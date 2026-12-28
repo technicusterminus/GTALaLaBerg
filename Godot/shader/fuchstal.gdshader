@@ -5,6 +5,7 @@ uniform sampler2D wiese : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D korn : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D schlaege : filter_linear, repeat_disable;
 uniform sampler2D bodenlicht : filter_linear, repeat_disable;
+uniform sampler2D ostkarte : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform bool fern = false;
 
 varying vec3 p;
@@ -32,11 +33,13 @@ vec3 saatfarbe(int art) {
 void fragment() {
 	vec2 v = p.xz;
 	vec2 uv = (v+vec2(5355.0,-1780.0))/vec2(4000.0,7200.0);
-	vec3 karte = texture(flurstueck,fern ? uv : UV).rgb;
+	// Östlich der alten Kartengrenze (Bahn und B 17) gibt es keine Schlagkarte.
+	bool osten = v.x>-1355.0;
+	vec3 karte = fern && osten ? texture(ostkarte,(v-vec2(-1355.0,2180.0))/vec2(800.0,2400.0)).rgb : texture(flurstueck,fern ? uv : UV).rgb;
 	vec4 daten = texelFetch(schlaege,clamp(ivec2(uv*vec2(2000,3600)),ivec2(0),ivec2(1999,3599)),0);
 	float abstand = texture(schlaege,uv).a;
-	float kontakt = texture(bodenlicht,uv).r;
-	int art = int(round(daten.r*12.75));
+	float kontakt = osten ? 0.0 : texture(bodenlicht,uv).r;
+	int art = osten ? 0 : int(round(daten.r*12.75));
 	float winkel = daten.g*PI;
 	vec2 achse = vec2(cos(winkel),sin(winkel));
 	vec2 feld = vec2(dot(v,achse),dot(v,vec2(-achse.y,achse.x)));

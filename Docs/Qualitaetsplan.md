@@ -12,6 +12,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Claude | 6 Straßen: Schilder, Gullys, Papierkörbe, Laub, Flickstellen | neu `strassendetail.gd`, `pruefung/strassen.gd`, `welt.gd` (eine Zeile Einbindung) | 21.12.2026 |
+| Claude | Fuchstalbahn und Segelflugplatz Geratshof, Branch `claude/fuchstalbahn` | neu `fuchstalbahn.gd`, `gleisbau.gd`, `bahnuebergang.gd`, `segelflug.gd`; Anschlüsse in `regionalbahn.gd`, `welt.gd`, `fuchstal.gd`, `flurferne.gd`, `fuchstal.gdshader`, `rueckweg.gd`, `moebel.gd`, `verkehrsauto.gd`, `karte.gd` | 28.12.2026 |
 | Codex | Haus 102 und Platanenschule auf Wiederkehr geprüft | Keine Dateien reserviert | 21.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
@@ -912,3 +913,47 @@ Abnahme am 21.12.2026
 - 8. Neue Messreihe am Spielstart beim Klinikum, gleiche Quelle für alt wie im ersten Vergleich. Je zwölf Sekundenwerte pro Lauf, abwechselnd alt 32,83, neu 43,25, alt 44,42, neu 45,83 FPS. Alt im Mittel 38,63 und neu 44,54 FPS. Erhebliche Streuung schon zwischen den alten Läufen bei unterschiedlicher Verkehrsszene und Dreieckszahl. Daraus lässt sich kein sicherer Gewinn ableiten. Neu 28–50 FPS, einer von 24 Werten unter 30. Das ist keine Messfahrt durch die Stadt. Stabile 60 FPS bleiben offen. Vollständiger verdeckter Rauchtest mit 190 erfolgreichen Prüfungen, Exit 0, ok=true, keine ERROR-Meldung, 47 FPS am Schluss. Unter anderem haus_kamera_haut, haus_serien, haus_vordach, schule_eindeutig, schule_hofkamera und schule_fernkamera bestanden.
 
 Noch offen bleiben die gesonderte Rückkehr nach Klinik und Festnahme aus der Schule, die Ausgestaltung des Schultags und weitere Gebäude. Die Aufnahmen zeigen weiterhin starre Garderoben, wiederholte Bodenplatten, unbesetzte Klassen, fehlende Sitzanimationen und eine gleichmäßige Beleuchtung. Für den nächsten Durchgang die übrigen Schulzugänge auf durchgehende Wege prüfen, dann Kirchen und Klinikum. Die Kundenannahme bei Euromaster ist bereits begehbar.
+
+## Fuchstalbahn und Segelflugplatz (Claude, 28.12.2026)
+
+Auftrag des Nutzers: Flugplatz bei Unterdießen möglichst realistisch, Fuchstalbahn als Verbindung zwischen LaLaBerg und Unterdießen.
+
+### Kriterien und Nachweise
+
+`pruefung/fuchstalbahn.gd` prüft beide Teile, `--nur=bahn` oder `--nur=platz` einen davon, `--bild=ORDNER/` legt Bilder ab.
+
+| Kriterium | Ergebnis |
+|---|---|
+| Trasse auf der echten Achse der Strecke 5365 | OSM-Achse und vorhandene Gleisfläche der Stadt weichen im Mittel 4 cm ab, höchstens 2,1 m; das Gleis liegt auf der Fläche |
+| Steigung | höchstens 41 ‰ in der Stadt (gebautes Gelände), 22 ‰ im Fuchstal |
+| Gelände schließt an das Gleis an | keine von rund 570 Proben außerhalb −0,05 bis 1,05 m |
+| Hin- und Rückfahrt mit F | Landsberg, Geratshof, Unterdießen und zurück; an allen Halten fester Boden |
+| Wartezeit | Zug steht nach 43 s in Landsberg, wenn er vorher weit weg war |
+| Verkehr hält | KI-Autos stehen vor dem geschlossenen Übergang und räumen das Gleis |
+| Segelflug | Windenstart auf 345 m, höchster Punkt 384 m, höchstens 43° Schräglage, kein Sprung, nie im Boden |
+| Flugschule | Messwerte vor und nach dem Umbau identisch |
+
+Bildrate in `pruefung/querfahrt.gd` (1600 × 900, Etappen Westrand/Klinik/REWE, FPS), alt und neu im Wechsel:
+
+| Lauf | alt (7d5a7932) | neu |
+|---|---|---|
+| 2 | 48,6 / 49,2 / 40,3 | 47,2 / 48,4 / 38,2 |
+| 3 | 34,4 / 47,6 / 34,2 | 46,0 / 48,0 / 37,4 |
+| 4 | 42,2 / 47,2 / 37,3 | 47,4 / 47,1 / 36,2 |
+
+Lauf 1 ist ungültig, weil nebenher andere Befehle liefen. Nach Lauf 2 kamen Sichtweiten und abgeschaltete Lampen dazu. Kein Verlust messbar, die Streuung gleicher Läufe ist größer als der Unterschied. 60 FPS sind weiterhin nicht erreicht. Die Messung deckt nur den Westen der Stadt ab, nicht die Bahnfahrt selbst.
+
+### Echt und gestaltet
+
+- Echt: Achse, Lage und Sicherung der Übergänge, Höhen, 50 km/h im Stadtbereich, Segelfluggelände mit Windenbetrieb.
+- Gestaltet: Der Personenverkehr (in Wirklichkeit seit 1984 eingestellt), Lage und Aussehen der drei Bahnsteige, der Haltepunkt Geratshof, 80 km/h im Fuchstal, der Fußweg durch den Wald sowie Halle, Fliegerstüberl, Winde und Segler. Für die Gebäude am Platz lag keine Vermessung vor.
+- Die zwölf neuen Kacheln (x −1355 bis −555, z 2180 bis 4580) enthalten vereinfachte Häuser aus OSM-Grundrissen, keine LoD2-Gebäude.
+
+### Neu erzeugen
+
+`python Tools/baue_fuchstalbahn.py KACHELORDNER`, danach `Tools/erzeuge_flurweite.py`. Der Ordner enthält Terrarium-Kacheln der Stufe 14 als `x_y.png`. Die Kacheln vor dem Umbau liegen in `Tools/fuchstal_quellen/original`, deshalb darf man das Werkzeug beliebig oft starten. Nach `Tools/erzeuge_flurholz.py` muss es erneut laufen.
+
+### Offen
+
+- `pruefung/mitfahrt.gd` meldet ohne Bildausgabe „Vier freie Durchgänge“ als nicht erfüllt. Das war auf 7d5a7932 genauso.
+- Güterverkehr fehlt.

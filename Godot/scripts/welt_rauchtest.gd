@@ -771,7 +771,7 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("fahrschule_richtung",fahrschule.durchfahrt(links,rechts,tor,1.0) and not fahrschule.durchfahrt(rechts,links,tor,1.0)) and ok
 	ok = _pruefe("fahrschule_bremsen",fahrschule.bremspunkt(Vector2(90,0),0.2) and not fahrschule.bremspunkt(Vector2(90,0),1.0) and not fahrschule.bremspunkt(Vector2(94,0),0.2)) and ok
 	var ort:=sued.piste(0,0)
-	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and sued.weite.kronen==49624 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==188 and sued.weite.kronen==50548 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	ok = _pruefe("feldkarten",sued.weite.schlaege.get_size()==Vector2(2000,3600) and sued.weite.bodenlicht.get_size()==Vector2(2000,3600)) and ok
 	var wege:Dictionary=preload("res://scripts/weganschluss.gd").daten
 	var wege_ok:bool=wege.size()>=7 and wege.has("S_N1_P3") and wege["S_N1_P3"].punkte.size()>=3500
@@ -784,6 +784,12 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("lechwald",anzahl>1000 and rand.get_child_count()>3 and rand.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	rand.free()
 	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
+	var bahnpunkte:=preload("res://scripts/gleisbau.gd").achse()
+	var steil:=0.0
+	# Höchstens 42 Promille in der Stadt (gebautes Gelände), 22 Promille im Fuchstal.
+	for i in range(1,bahnpunkte.size()):
+		steil=maxf(steil,(1.0 if i>600 else 0.022/0.042)*absf(bahnpunkte[i].y-bahnpunkte[i-1].y)/bahnpunkte[i].distance_to(bahnpunkte[i-1]))
+	ok = _pruefe("fuchstalbahn_trasse",bahnpunkte.size()>2200 and steil<0.0225 and fuchstalbahn.halte.size()==3 and fuchstalbahn.uebergaenge.size()==12) and ok
 	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
 	for typ in 2:
 		var maschine:=preload("res://scripts/flugzeug.gd").new()

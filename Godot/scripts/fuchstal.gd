@@ -13,6 +13,7 @@ var laeuft:=false
 var flugzeuge := []
 var maschine
 var bereit := false
+var segelflug
 var kurs := preload("res://scripts/flugschule.gd").new()
 var schirm := preload("res://scripts/fallschirm.gd").new()
 const GIER := 0.104
@@ -103,6 +104,10 @@ func aufbauen() -> void:
 	var flugfeld:=preload("res://scripts/flugfeld.gd").new()
 	add_child(flugfeld)
 	flugfeld.baue(self)
+	segelflug=preload("res://scripts/segelflug.gd").new()
+	segelflug.name="Segelflug"
+	add_child(segelflug)
+	segelflug.baue(self)
 	for i in 2:
 		var p:=preload("res://scripts/flugzeug.gd").new()
 		p.feld=self

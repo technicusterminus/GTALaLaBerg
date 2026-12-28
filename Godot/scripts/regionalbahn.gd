@@ -6,6 +6,11 @@ const BREMSUNG := 0.92
 const AUFENTHALT := 18.0
 const GLAS := "#60879342"
 const Wechsel := preload("res://scripts/bahnsteigwechsel.gd")
+var linie := "RB 69"
+var betreiber := "LaLaBerg  /  Regio"
+var plan := ["Kaufering","Landsberg Schule","Landsberg (Lech)"]
+var tuerhalte := [0,1]          ## Halte mit Bahnsteig
+var bahnsteigseite := 1         ## +1 Osten, -1 Westen
 var tueren: Array[Dictionary] = []
 var gruppen: Array[Wechsel] = []
 var _letzte_oeffnung := -1.0
@@ -25,8 +30,16 @@ var _stoffe := {}
 var _wuerfel := BoxMesh.new()
 
 func _ready() -> void:
-	name="Regionalbahn"
 	_dichtung = _fensterrahmen()
+	_strecke_laden()
+	for i in 2:
+		wagen.append(_wagen(i))
+	_setze_wagen()
+	_fahrgaeste()
+
+
+func _strecke_laden() -> void:
+	name="Regionalbahn"
 	var daten: Dictionary=DATEN.data
 	var laenge := 0.0
 	var schule := 0.0
@@ -40,9 +53,9 @@ func _ready() -> void:
 			schule=laenge
 	halte=PackedFloat32Array([HALB*2+1,schule,gleis.get_baked_length()-HALB*2-1])
 	strecke=schule+53.0
-	for i in 2:
-		wagen.append(_wagen(i))
-	_setze_wagen()
+
+
+func _fahrgaeste() -> void:
 	for i in wagen.size():
 		var gruppe := Wechsel.new()
 		add_child(gruppe)
@@ -65,7 +78,7 @@ func _fahrt(delta: float) -> void:
 		wartezeit=maxf(0.0,wartezeit-delta)
 		return
 	var entfernt := absf(halte[station]-strecke)
-	var soll := minf(15.0,sqrt(2.0*BREMSUNG*entfernt))
+	var soll := minf(_hoechsttempo(),sqrt(2.0*BREMSUNG*entfernt))
 	tempo=move_toward(tempo,soll,delta*(BREMSUNG if soll<tempo else 0.72))
 	var schritt := minf(entfernt,tempo*delta)
 	strecke+=richtung*schritt
@@ -73,11 +86,15 @@ func _fahrt(delta: float) -> void:
 		strecke=halte[station]
 		tempo=0.0
 		letztes_ziel=station
-		wartezeit=AUFENTHALT if station in [0,1] else 12.0
+		wartezeit=AUFENTHALT if station in tuerhalte else 12.0
 		if station==halte.size()-1 or station==0:
 			richtung=-richtung
 		station+=richtung
 		_beschriften()
+
+func _hoechsttempo() -> float:
+	return 15.0
+
 
 func wagenlage(index: int, bei: float) -> Transform3D:
 	var s := bei + (HALB if index == 0 else -HALB)
@@ -95,12 +112,12 @@ func _setze_wagen() -> void:
 
 
 func offen() -> bool:
-	return letztes_ziel in [0,1] and wartezeit >= 2.0 and wartezeit <= AUFENTHALT-1.75
+	return letztes_ziel in tuerhalte and wartezeit >= 2.0 and wartezeit <= AUFENTHALT-1.75
 
 
 func _tuerstellung() -> void:
 	var anteil := 0.0
-	if wartezeit > 0 and letztes_ziel in [0,1]:
+	if wartezeit > 0 and letztes_ziel in tuerhalte:
 		anteil = minf(smoothstep(0.35,1.75,AUFENTHALT-wartezeit),smoothstep(0.40,2.0,wartezeit))
 	if is_equal_approx(anteil,_letzte_oeffnung):
 		return
@@ -108,8 +125,8 @@ func _tuerstellung() -> void:
 	for tuer: Dictionary in tueren:
 		var seite: int = tuer.seite
 		var body: Node3D = tuer.wagen
-		# Beide Bahnsteige liegen östlich des Gleises. Die Triebköpfe sind gegeneinander gedreht.
-		var weg := anteil if body.basis.x.x * seite > 0 else 0.0
+		# Nur die Bahnsteigseite öffnet. Die Triebköpfe sind gegeneinander gedreht.
+		var weg := anteil if body.basis.x.x * seite * bahnsteigseite > 0 else 0.0
 		for i in 2:
 			var blatt: Node3D = tuer.blaetter[i]
 			blatt.position.x = seite*(1.415+0.10*smoothstep(0.0,0.20,weg))
@@ -126,7 +143,7 @@ func einstieg(ort: Vector3) -> Dictionary:
 	for tuer: Dictionary in tueren:
 		var body: Node3D = tuer.wagen
 		var seite: int = tuer.seite
-		if body.global_basis.x.x*seite < 0:
+		if body.global_basis.x.x*seite*bahnsteigseite < 0:
 			continue
 		var p := body.to_local(ort)
 		var d := absf(p.z-float(tuer.z))
@@ -336,7 +353,7 @@ func _fuehrerstand(body: Node3D) -> void:
 	_teil(body,Vector3(-1.03,1.90,-7.68),Vector3(0.012,0.23,0.009),"#407b88")
 	for i in 3:
 		_teil(body,Vector3(-1.03,2.01-i*0.11,-7.674),Vector3(0.028,0.028,0.010),"#254d67")
-		_anzeige(body,Vector3(-0.87,2.01-i*0.11,-7.674),0,["Kaufering","Landsberg Schule","Landsberg (Lech)"][i],0.025,Color("#314853"))
+		_anzeige(body,Vector3(-0.87,2.01-i*0.11,-7.674),0,plan[i],0.025,Color("#314853"))
 
 
 func _innenraum(body: AnimatableBody3D) -> void:
@@ -439,10 +456,10 @@ func _wagen(index: int) -> AnimatableBody3D:
 		var strebe := _teil(body,Vector3(seite*0.98,2.10,-9.51),Vector3(0.16,1.41,0.087),"#345888")
 		strebe.rotation.z=-seite*0.06
 		_wagenseite(body,seite)
-		_anzeige(body,Vector3(seite*1.443,2.98,-5.93),seite*PI/2,"RB 69   ·   Regionalbahn",0.15,Color.WHITE)
+		_anzeige(body,Vector3(seite*1.443,2.98,-5.93),seite*PI/2,linie if linie=="Fuchstalbahn" else "RB 69   ·   Regionalbahn",0.15,Color.WHITE)
 		for z: float in [-3.91,4.26]:
 			_anzeige(body,Vector3(seite*1.417,2.32,z),seite*PI/2,"2",0.24,Color("#374858"))
-		_anzeige(body,Vector3(seite*1.425,1.25,-1.23),seite*PI/2,"LaLaBerg  /  Regio",0.115,Color("#314e69"))
+		_anzeige(body,Vector3(seite*1.425,1.25,-1.23),seite*PI/2,betreiber,0.115,Color("#314e69"))
 	for z: float in [-6.64,6.70]:
 		_teil(body,Vector3(0,0.55,z),Vector3(2.41,0.56,2.35),"#3a3e40")
 		for seite: int in [-1,1]:

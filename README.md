@@ -77,6 +77,12 @@ Straßen, Plätze, Namen, Gebäudeumrisse und Bäume stammen aus OpenStreetMap.
 - Lizenz: [ODbL 1.0](https://opendatacommons.org/licenses/odbl/)
 - Abgeleitete Daten in `Content/SourceData` und die daraus erzeugten Godot-Daten stehen ebenfalls unter ODbL.
 
+- Fuchstalbahn: Achse, Bahnübergänge und Flächen an der Strecke stehen als Auszug in `Tools/fuchstal_quellen/osm.json`.
+
+### Gelände an der Fuchstalbahn
+
+Höhen aus den [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Terrarium), bearbeitet mit `Tools/baue_fuchstalbahn.py`. [Nachweise der Ausgangsdaten](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+
 ### Amtliche LoD2-Gebäude
 
 Gebäudehöhen und Dachformen basieren auf LoD2-Daten der Bayerischen Vermessungsverwaltung.

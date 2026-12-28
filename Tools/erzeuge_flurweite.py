@@ -93,7 +93,9 @@ def erzeuge():
                 tri=np.array([0,1,2,1,3,2],dtype="<i4")
             ys = []
             for u,v in zip(xs,zs):
-                a,b = min(X+4000,max(X,u)),min(Z+7200,max(Z,v))
+                b = min(Z+7200,max(Z,v))
+                # Zwischen Stadtrand und Lech reicht das Gelände 800 m weiter nach Osten.
+                a = min(X+(4800 if 2180<=b<=4580 and u>=X+4800 else 4000),max(X,u))
                 if b<2180:
                     a=min(-2155,max(-4555,a))
                 if (a,b) not in rand and b<2180:
