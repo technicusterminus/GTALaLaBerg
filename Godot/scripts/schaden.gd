@@ -20,8 +20,11 @@ enum Tat { PASSANT_BESCHOSSEN, PASSANT_ANGEFAHREN, AUTO_GESTOHLEN, POLIZEI_BESCH
 
 
 ## Meldet eine Tat; ohne Polizei im Spiel passiert nichts.
-static func melde(baum: SceneTree, tat: Tat) -> void:
+static func melde(baum: SceneTree, tat: Tat, radio := true) -> void:
 	baum.call_group("polizei", "melde", tat)
+	# Schläge zählen für die Polizei wie Schüsse, die Eilmeldung spricht aber von Farbkugeln.
+	if radio:
+		baum.call_group("radio", "tat", tat)
 
 
 ## Kurze Meldung unten im Bild; ohne HUD passiert nichts.

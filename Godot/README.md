@@ -140,6 +140,10 @@ Autoradio: R schaltet Aus, Blasmusik, Klassik, Lech. Die Musik erzeugt
 `Tools/erzeuge_radio.py` mit Googles Lyria 3 über OpenRouter (Schlüssel
 `OPENROUTER_API_KEY`, ein Song etwa 0,08 USD) nach `Godot/daten/radio`; ohne die Dateien
 laufen die gerechneten Schleifen.
+Zwischen den Titeln sprechen vier Moderatoren, dazu Werbung und Nachrichten. Taten des Spielers
+unterbrechen die Musik nach 14 Sekunden als Eilmeldung. Texte: `Tools/radio_texte.json`, Stimmen:
+`Tools/erzeuge_radio_sprache.py`. Prüfungen ohne Stadt: `pruefung/radio.gd` (Ablauf) und
+`pruefung/radio_pegel.gd` (alle Clips ladbar, gleich laut; `--schreibe` legt `audio/radio_pegel.json` neu an).
 
 **Schießbude.** `schiessbude.gd`: wer zu Fuß in den orangen Ring tritt, startet eine Runde
 von 30 Sekunden. Sechs Scheiben klappen hoch (höchstens drei zugleich); jede Paintball-Kugel,

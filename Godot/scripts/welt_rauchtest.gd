@@ -349,6 +349,44 @@ func _rauchtest_ablauf() -> void:
 	get_tree().quit(0 if ok else 1)
 
 
+## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
+## Nachrichten des Senders (wenn die Sprachdateien da sind).
+func _pruefe_radiosprache() -> bool:
+	var vorher := radio.nummer
+	# Frühere Prüfungen (Panzerfahrt, Schüsse) haben selbst Meldungen ausgelöst; sie sperren Wiederholungen.
+	print("LALABERG_RADIOSTAND wartet=%s gemeldet=%s kino=%s" % [radio._ereignis, radio._gemeldet, drehbuch.kino.laeuft()])
+	radio._ereignis = ""
+	radio._gemeldet.clear()
+	radio.nummer = 3   # Lech
+	radio.tat(Schaden.Tat.AUTO_GESTOHLEN)
+	var eins := radio.waehle_zwischen()
+	var zwei := radio.waehle_zwischen()
+	# Eine Eilmeldung unterbricht den laufenden Titel, danach geht er an derselben Stelle weiter.
+	radio.fahrt(true)
+	if radio._zwischen:
+		radio._fertig()
+	var titel := radio._player.stream
+	radio._player.seek(30.0)
+	radio.ereignis("panzer")
+	var zu_frueh := radio.unterbrich()
+	radio._ereignis_zeit -= Radio.EREIGNIS_NACH
+	radio.ereignis("panzer")   # derselbe Panzer darf die Meldung nicht hinausschieben
+	var unterbrochen := radio.unterbrich() and radio._player.stream != titel
+	var stelle := radio._titel_ab
+	radio._fertig()
+	var zurueck := radio._player.stream == titel and radio.laeuft() and stelle > 29.0
+	radio.fahrt(false)
+	radio.nummer = vorher
+	print("LALABERG_RADIOSPRACHE gruppen=%d eins=%s zwei=%s" % [radio._sprache.size(),
+			eins[0] if eins.size() == 2 else "-", zwei[0] if zwei.size() == 2 else "-"])
+	if radio._sprache.is_empty():
+		return _pruefe("radiosprache_ohne_dateien", true)
+	var meldung_ok := _pruefe("radio_eilmeldung_unterbricht=%s_zurueck=%s" % [unterbrochen, zurueck],
+			not zu_frueh and unterbrochen and zurueck and radio._sprache.size() == 13)
+	return meldung_ok and _pruefe("radiosprache", eins.size() == 2 and eins[0] == "ereignis_autodiebstahl"
+			and zwei.size() == 2 and zwei[0] in ["Lech_an", "alle_werbung", "alle_nachrichten"])
+
+
 func _pruefe_dosen() -> bool:
 	var vor_dosen := Konto.dosen()
 	var vor_geld := Konto.geld()
@@ -574,6 +612,9 @@ func _pruefe_radio() -> bool:
 	radio.fahrt(true)
 	radio.weiter()
 	var an := radio.laeuft()
+	# Beim Einschalten spricht manchmal zuerst der Moderator, danach muss Musik kommen.
+	if radio._zwischen:
+		radio._fertig()
 	var erster := radio.sender_name()
 	var nachtstueck := radio._player.stream == Radio.LECH_BEI_NACHT and radio._player.stream.get_length() > 140
 	var sender_ok := Konto.sender() == Radio.NACHTFAHRT
@@ -1003,6 +1044,7 @@ func _pruefe_steuerung() -> bool:
 			vorn0.dot(auto.linear_velocity)])
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
+	ok = _pruefe_radiosprache() and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
 	return ok

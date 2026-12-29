@@ -96,8 +96,14 @@ void sky() {
 		COLOR=himmel.rgb;
 		ALPHA=himmel.a;
 	} else {
-		vec3 c=HALF_RES_COLOR.rgb;
-		float frei=1.0-HALF_RES_COLOR.a;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		// Dort gibt es keinen Durchgang in halber Auflösung, HALF_RES_COLOR bliebe weiß.
+		vec4 wolken=wolkenhimmel(d);
+#else
+		vec4 wolken=HALF_RES_COLOR;
+#endif
+		vec3 c=wolken.rgb;
+		float frei=1.0-wolken.a;
 		float s=clamp(dot(d,LIGHT0_DIRECTION),0.0,1.0);
 		float nacht=1.0-smoothstep(-0.18,-0.025,sonnenweg.y);
 		if (sonnenweg.y < -0.05234) {
