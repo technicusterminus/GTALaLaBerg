@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd` | 28.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe) | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1324,5 +1324,15 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
 - **Rauchtest:** erst `hocke_sichtschutz` ok=false, im zweiten Lauf mit demselben Stand alles ok. Die Prüfung schwankt;
   Ursache nicht untersucht.
 
-**Offen nach dem Video:** gestreifte Fahrbahnkante und Gehwegplatten am Hauptplatz, Poller, Blumenkübel und
-Fahrradbügel, rote Klinkergehwege in der Bergstraße, Nasenschilder, Mauergrün am Hausfuß.
+### Teil C: Hauptplatz und Alte Bergstraße (Claude, 29.12.2026)
+
+- **Bergstraße:** Reihenpflaster, Rinne, Granitbord und Klinkergehwege. `Tools/baue_gassenkarte.py` leitet die Lage aus
+  den Hausfluchten ab, gezeichnet wird in `innenstadtbelag.gdshaderinc`. Der Boden bleibt eben.
+- **Hauptplatz:** größere Platten, gestreifte Kante, Kiesel und Granitstufe am Brunnen, Rinne vor der Westzeile.
+- **Ausstattung** (`innenstadt.gd`): Poller, Steinkugeln, Geranienkübel, Parkstelen, Radbügel, Fahnen, Seilleuchten,
+  Kletterrosen, Holzkästen, Gras am Hausfuß.
+- **`pruefung/strassen.gd`:** 303 Stellen auf den Fahrbahnen, 0 Hindernisse, 0 schwebende Teile.
+- **Rauchtest:** ok=true, aber mit Skriptfehlern aus einer Änderung an `passant.gd`. Diese ist nicht eingecheckt; der
+  Rauchtest ohne sie steht aus.
+- **Offen:** Bildrate am Platz nicht gemessen. Passanten nahe der Kamera bleiben Silhouetten, wenn alle 30 Figuren
+  vergeben sind.

@@ -368,6 +368,9 @@ static func _berechne(k: Vector2i, tris: Array, harte: Array, baeume: Array, pla
 			var p := Vector2(stueck.position.x + rng.randf() * stueck.size.x, stueck.position.y + rng.randf() * stueck.size.y)
 			if am_platz and _hauszugang(p):
 				continue
+			# Der begangene Hauptplatz ist frei, dort wächst nur am Hausfuß etwas.
+			if p.y < 21.0 - p.x * 0.91 and p.y > -52.5 + 0.46 * p.x and absf(p.x) < 48.0 and absf(p.y) < 60.0:
+				continue
 			if _hartmannweg(p) or _gruppe(p / 2.5) < 0.62 or Stadt.auf_danziger_platz(p) or (bei_klinik and Klinikum.auf_vorplatz(Vector3(p.x, 0.0, p.y))):
 				continue
 			var treffer = _hoehe([t], p)

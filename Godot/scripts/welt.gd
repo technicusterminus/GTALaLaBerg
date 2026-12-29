@@ -39,6 +39,7 @@ var moebel := Moebel.new()
 var fassaden := Fassadendetail.new()
 var gras := Gras.new()
 var platz := Platz.new()
+var innenstadt := preload("res://scripts/innenstadt.gd").new()
 var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -97,6 +98,8 @@ func _ready() -> void:
 	add_child(gras)
 	platz.stadt = stadt
 	add_child(platz)
+	innenstadt.stadt = stadt
+	add_child(innenstadt)
 	stadtklang.wetter = wetter
 	stadtklang.stadt = stadt
 	add_child(stadtklang)
@@ -703,7 +706,12 @@ const FOTOS := {
 	"kies_nah": [Vector2(-296, 108), 1.7, Vector2(-287, 101), -1.2],            # Kiesbank am Westufer
 	"dach_nah": [Vector2(-880, 830), 24.0, Vector2(-850, 800), 6.0],          # Falzziegel der Vorstadt
 	"turm_kopf": [Vector2(88, -4), 20.0, Vector2(49.65, -18.6), 11.0],        # Winkeldach und Laterne
-	"turm_gasse": [Vector2(88, -4), 1.7, Vector2(49.65, -18.6), 8.0],        # wie das Foto aus der Bergstrasse
+	"berg_oben": [Vector2(108, 23), 48.0, Vector2(107.6, 22.6), -30.0],       # Alte Bergstrasse von oben
+	"berg_hoch": [Vector2(69, -10.5), 1.7, Vector2(98, 14), 4.0],              # vom Turm bergauf
+	"platz_kante": [Vector2(35, -21), 1.7, Vector2(-8, -22), 3.5],              # vom Turm auf den Platz
+	"platz_brunnen": [Vector2(-11, 3), 1.7, Vector2(8, -14), 2.0],            # Brunnen mit Turm
+	"platz_oben": [Vector2(0, -5), 85.0, Vector2(-0.5, -5.4), -30.0],         # Hauptplatz von oben
+	"turm_gasse": [Vector2(98, 14.5), 1.7, Vector2(62, -14), 5.5],        # wie das Foto aus der Bergstrasse
 	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
@@ -822,6 +830,10 @@ func _foto_ablauf() -> void:
 		var ladefrist := Time.get_ticks_msec() + 40000
 		var hier: String = stadt.eintrag_fuer(blick.global_position).get("id", "")
 		while hier != "" and not stadt.ist_geladen(hier) and Time.get_ticks_msec() < ladefrist:
+			await get_tree().create_timer(0.25).timeout
+		# Auch der Hintergrund im Nachbarsektor gehört ins Bild.
+		var dort: String = stadt.eintrag_fuer(Vector3(ziel2.x, 0, ziel2.y)).get("id", "")
+		while dort != "" and not stadt.ist_geladen(dort) and Time.get_ticks_msec() < ladefrist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
@@ -1014,6 +1026,19 @@ static func _dreiecke(m: Mesh) -> int:
 ## Physikzeit und Zeichenaufrufe ausgeben - der ruhige Zustand nach dem Laden.
 func _fps_messung() -> void:
 	drehbuch.automatisch = false
+	# --fpsort=x,z,zielx,zielz misst an einer festen Stelle der Stadt.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fpsort="):
+			var w := arg.trim_prefix("--fpsort=").split_floats(",")
+			var blick := Camera3D.new()
+			blick.far = 4000.0
+			add_child(blick)
+			blick.global_position = Vector3(w[0], 0, w[1])
+			stadt.fokus = blick
+			blick.make_current()
+			await get_tree().create_timer(14.0).timeout
+			blick.global_position = _boden(blick.global_position) + Vector3.UP * 1.7
+			blick.look_at(_boden(Vector3(w[2], 0, w[3])) + Vector3.UP * 3.5)
 	await get_tree().create_timer(25.0).timeout
 	for i in 12:
 		await get_tree().create_timer(1.0).timeout

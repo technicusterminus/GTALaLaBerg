@@ -165,6 +165,10 @@ vec3 pflasterkarte(vec4 karte, vec3 granit, float mittel, vec2 p, vec2 e1, vec2 
 	return mix(c,vec3(0.060,0.066,0.036),0.55*moos);
 }
 
+#ifdef STADTBODEN
+#include "res://shader/innenstadtbelag.gdshaderinc"
+#endif
+
 vec3 hauptplatz_granit(vec2 p, float abstand) {
 	vec2 raster = vec2(dot(p, vec2(0.97, 0.24)), dot(p, vec2(-0.24, 0.97))) / vec2(0.19, 0.12);
 	vec2 aa = clamp(fwidth(raster) * 0.55, vec2(0.012), vec2(0.30));
@@ -994,8 +998,13 @@ void fragment() {
 		vec3 granit = vec3(0.17, 0.165, 0.155);
 		if (am_hauptplatz(welt.xz)) {
 			vec2 e1 = vec2(0.97,0.24), e2 = vec2(-0.24,0.97);
-			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/2.88);
-			c = pflasterkarte(karte,vec3(0.226,0.224,0.217),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
+			// Betonwerkstein im Format 38 x 24 cm, warmgrau und nur leicht gescheckt.
+			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/5.6);
+			karte.b = mix(0.460,karte.b,mix(0.55,1.0,1.0-karte.a));
+			c = pflasterkarte(karte,vec3(0.248,0.242,0.229),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
+#ifdef STADTBODEN
+			platzdetails(welt.xz,abstand,c,rau,feinrelief);
+#endif
 		} else if (altstadt > 0.5) {
 			// Bei flachem Blick über die Brücke deckt ein Pixel mehrere
 			// Granitsteine ab. Dann nur die gemittelte Steinfarbe zeichnen.
@@ -1322,6 +1331,9 @@ void fragment() {
 		spek = mix(spek,0.35-0.14*freier_stein,nah);
 		c *= 1.0+nah*(freier_stein-0.46)*0.28;
 	}
+#ifdef STADTBODEN
+	if (altstadt>0.5 && (art==5 || art==6)) { gassenbelag(welt.xz,abstand,c,rau,feinrelief); }
+#endif
 	// Am Vorplatz treffen sich mehrere schmale Wege, die der Import als Asphalt
 	// über einen weißen Platz gelegt hat. Unter den Baumkronen bleibt die
 	// Achse vom Vortor zur östlichen Straße frei; die seitlichen Wiesen folgen dem DOP.
