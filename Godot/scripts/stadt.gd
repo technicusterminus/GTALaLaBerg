@@ -45,6 +45,7 @@ class Kollisionsfeld extends RefCounted:
 const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
 const Profil := preload("res://scripts/strassenprofil.gd")
 const Bordkanten := preload("res://scripts/bordkanten.gd")
+const Gehwegwangen := preload("res://scripts/gehwegwangen.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
 const FRONTORDNER := "res://strecke/strassenmodelle"
 var _wandpakete := {}
@@ -420,6 +421,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		# beim nächsten Laden desselben Pakets doppelt angewandt.
 		if mit_bodenpaket and bodenpaket == null:
 			Profil.runde(e.id, flaechen)
+			Gehwegwangen.flaechen(e.id, flaechen)
 		if e.id in ["S_N1_P1","S_N2_N1","S_N2_N2"]:
 			_hanglicht(e,abschnitte)
 		if not pruefmaterial:
@@ -458,7 +460,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		var paket: Dictionary = _wandpakete[e.id]
 		if paket.quelle == bodenpaket.get_meta("quelle"):
 			waende = paket
-	var profile:Array=Profil.formen(e.id,bodenpaket) if bodenpaket!=null else []
+	var profile:Array=Gehwegwangen.formen(e.id,Profil.formen(e.id,bodenpaket)) if bodenpaket!=null else []
 	_sperre.lock()
 	_fertig.append({"profile":profile,"waende":waende,"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
 			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
@@ -951,6 +953,8 @@ func _baue_sektor(d: Dictionary) -> void:
 					var meta: Dictionary = e.abschnitte[netz.get_meta("abschnitt")]
 					if meta.a in ["Road","Gehweg","Sidewalk"] or meta.n=="Bordstein_0":
 						netz.mesh=Profil.netz(id,netz.mesh)
+					if meta.a in ["Gehweg","Sidewalk"]:
+						netz.mesh = Gehwegwangen.netz(id,netz.get_meta("abschnitt"),netz.mesh)
 					if meta.n=="Bordstein_0":
 						netz.mesh = Bordkanten.aus_paket(id,netz.mesh)
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
@@ -1103,6 +1107,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 			Profil.runde(id,felder[Mesh.ARRAY_VERTEX])
 		if im_spiel and meta.n=="Bordstein_0":
 			Bordkanten.schneide(id,felder)
+		if im_spiel and meta.a in ["Gehweg","Sidewalk"]:
+			Gehwegwangen.schneide(id,i,felder)
 		var netz := ArrayMesh.new()
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var material := _material(meta["a"], meta["c"], a.has("uv"), k,

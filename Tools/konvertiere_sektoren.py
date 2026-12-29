@@ -2086,6 +2086,8 @@ def main() -> int:
     # Die Korrektur behält die Indizes der übrigen Importwerkzeuge bei.
     import bordsteine as bordpruefung
     bordpruefung.speichern(bordpruefung.pruefe(ZIEL), ZIEL.parent / "strecke" / "bordsteine.json")
+    import gehwegwangen
+    bordpruefung.speichern(gehwegwangen.pruefe(ZIEL), ZIEL.parent / "strecke" / "gehwegwangen.json")
 
     # Der Gleiseinschnitt zaehlt Abschnitte und Dreiecke der Sektoren ab: nach jeder
     # Umwandlung neu erzeugen, sonst schneidet er in Hauswaende statt ins Gelaende.
