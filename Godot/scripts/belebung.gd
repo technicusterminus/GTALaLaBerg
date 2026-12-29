@@ -118,7 +118,7 @@ func _freier(hier: Vector3) -> Passant:
 			continue
 		var weit := minf(p.global_position.distance_to(hier), p.global_position.distance_to(auge))
 		if weit < FERN or p._figur != null or p.ist_ausgeschaltet() or p.im_gespraech() or p.in_panik() \
-				or p.platzstation >= 0 or not p.is_physics_processing() or not p.is_in_group("passanten"):
+				or p.platzstation >= 0 or not p.ist_unterwegs() or not p.is_in_group("passanten"):
 			continue
 		if weit < 260.0 and kamera != null and kamera.is_position_in_frustum(p.global_position):
 			continue
@@ -148,6 +148,7 @@ func _setze(p: Passant, stelle: Vector2i, hier: Vector3) -> bool:
 	p.weg.ort = route[index]
 	p.weg.index = index
 	p.weg.richtung = 1 if randf() < 0.5 else -1
+	p.wecke_sofort()
 	p._versatz = Vector3.ZERO
 	p._pause_bis = 0.0
 	p._setze_lage(route[index])

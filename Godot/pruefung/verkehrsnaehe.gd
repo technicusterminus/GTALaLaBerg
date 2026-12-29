@@ -20,9 +20,13 @@ func _los() -> void:
 	szene.add_child(welt)
 	welt.drehbuch.automatisch = false
 	var naehe: Node = welt.verkehrsnaehe
-	var frist := Time.get_ticks_msec() + 60000
+	var frist := Time.get_ticks_msec() + 150000
 	while not welt.drehbuch.bereit and Time.get_ticks_msec() < frist:
 		await process_frame
+	print("STADT_BEREIT %s nach %.0f s" % [welt.drehbuch.bereit, Time.get_ticks_msec() / 1000.0])
+	if not welt.drehbuch.bereit:   # langsamer Rechner: lieber abbrechen als eine leere Stadt messen
+		quit(2)
+		return
 	var s: Node3D = welt.spieler
 	s.set_physics_process(false)
 	var orte := RAND if "--rand" in OS.get_cmdline_user_args() else ORTE

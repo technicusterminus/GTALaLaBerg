@@ -45,6 +45,13 @@ var _takt_versatz := 0
 var _fern_takt := 1
 var _tempo_jetzt := 0.0   ## m/s, fuer Schritte (stadtklang.gd)
 var _fern_rest := 0.0   ## gesammelte Zeit fuer weit entfernte Passanten
+## Ferne Gehende warten hier auf ihren nächsten Schritt, statt in jedem Takt aufgerufen zu werden
+## und sofort wieder auszusteigen. Fach = _uhr % 48. Die Uhr steht in der Pause.
+static var _faecher := {}
+static var _zeitgeber: Node
+static var _uhr := 0
+var _faellig := -1      ## Uhrstand, zu dem sie geweckt wird; ältere Einträge im Fach gelten nicht mehr
+var _wartet_seit := -1  ## Uhrstand, seit dem die eigene Schleife ruht; -1 = sie läuft
 const AUSWEICHRADIUS := 9.0
 static var _fahrbare_wagen: Array = []
 static var _autos_schritt := -1
@@ -167,6 +174,11 @@ func _ready() -> void:
 	_takt_versatz = int(get_instance_id() % 48)
 	add_to_group("verletzbar")
 	add_to_group("passanten")
+	if not is_instance_valid(_zeitgeber):
+		_zeitgeber = Node.new()
+		_zeitgeber.name = "Passantentakt"
+		_zeitgeber.set_script(load("res://scripts/passantentakt.gd"))
+		get_tree().root.add_child.call_deferred(_zeitgeber)
 	if _mesh == null:
 		_mesh = _baue_silhouette()
 		for c: Color in KLEIDER:
@@ -602,7 +614,7 @@ func in_panik() -> bool:
 
 ## Naht ein Auto schnell, tritt die Figur zur Seite (weg von seiner Fahrlinie).
 func _weiche_aus() -> void:
-	if (Engine.get_physics_frames() + _takt_versatz) % 4 != 0:
+	if (_uhr + _takt_versatz) % 4 != 0:
 		return
 	if Engine.get_physics_frames() != _autos_schritt:
 		_autos_schritt = Engine.get_physics_frames()
@@ -764,8 +776,6 @@ func _physics_process(delta_ein: float) -> void:
 	_fern_rest += delta_ein
 	# Entfernung erst beim fälligen Schritt prüfen, auch nach einem Kamerawechsel
 	# bleibt die verstrichene Simulationszeit erhalten.
-	if _figur == null and _fern_takt > 1 and (Engine.get_physics_frames()+_takt_versatz)%_fern_takt != 0:
-		return
 	_fern_takt = 1
 	if _figur == null:
 		var distanz := _kameraabstand_quadrat()
@@ -777,6 +787,8 @@ func _physics_process(delta_ein: float) -> void:
 			_fern_takt = 8
 		elif distanz > 80.0*80.0:
 			_fern_takt = 4
+	if _fern_takt > 1:
+		_ruhe()
 	var delta := _fern_rest
 	_fern_rest = 0.0
 	var jetzt := _jetzt()
@@ -894,6 +906,42 @@ func _physics_process(delta_ein: float) -> void:
 		var richtung := atan2(-weg.blick.x, -weg.blick.z)
 		_gier = lerp_angle(_gier, richtung, 1.0 - exp(-9.0 * delta))
 	_setze_lage(weg.ort + _versatz)
+
+
+## Legt den nächsten Schritt in das passende Fach und hält die eigene Schleife bis dahin an.
+func _ruhe() -> void:
+	var bis := _uhr + _fern_takt - (_uhr + _takt_versatz) % _fern_takt
+	_wartet_seit = _uhr
+	_faellig = bis
+	set_physics_process(false)
+	var fach: int = bis % 48
+	if not _faecher.has(fach):
+		_faecher[fach] = []
+	_faecher[fach].append(self)
+
+
+## Nimmt am Leben teil: Die eigene Schleife läuft oder ruht nur bis zum nächsten Fernschritt.
+func ist_unterwegs() -> bool:
+	return _wartet_seit >= 0 or is_physics_processing()
+
+
+## Nach einem Umzug sofort weitermachen, ohne die gewartete Zeit nachzuholen.
+func wecke_sofort() -> void:
+	if _wartet_seit >= 0:
+		_wartet_seit = -1
+		_fern_rest = 0.0
+		set_physics_process(true)
+
+
+## Der eigene Takt ist gekommen: Die Schleife läuft wieder und holt die gewartete Zeit nach.
+func _wecke(dt: float) -> void:
+	if _wartet_seit < 0 or _faellig != _uhr:
+		return
+	_fern_rest += (_uhr - _wartet_seit - 1) * dt
+	_wartet_seit = -1
+	set_physics_process(true)
+	if is_inside_tree() and can_process():
+		_physics_process(dt)
 
 
 ## Fahrzeugkontakt vor dem Physikschritt, auch im Rückwärtsgang.

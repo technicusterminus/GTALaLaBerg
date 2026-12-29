@@ -343,6 +343,9 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe_ruhe() and ok
 	ok = _pruefe("huelsen_abgebaut", is_instance_valid(fall) and fall.teile.is_empty() and not fall.is_physics_processing()) and ok
 	ok = (await _pruefe_katharina()) and ok
+	# Fehlt hier ein Umzug, laufen Gehende oder Wagen nur noch dort, wo sie zu Beginn verteilt wurden.
+	ok = _pruefe("belebung_gehende=%d_wagen=%d" % [belebung.umgezogen, verkehrsnaehe.umgezogen],
+			belebung.umgezogen > 20 and verkehrsnaehe.umgezogen > 5) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])

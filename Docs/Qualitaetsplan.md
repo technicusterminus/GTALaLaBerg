@@ -65,6 +65,10 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Offen:** Rasendreiecke auf dem Asphalt (z. B. −214, 380), lose Bordsteinstummel, 374 Bordsteine quer über Fahrlinien des Netzes, meist wo
   Asphalt in der Wiese endet, obwohl das Straßennetz weiterläuft.
 
+**Radio (Claude, 29.12.2026).** Vier Moderatoren, Werbung, Nachrichten und sieben Arten Eilmeldungen aus dem Zweig
+`claude/serene-fermat-3khtra` übernommen, Lautstärken angeglichen (`pruefung/radio.gd`, `pruefung/radio_pegel.gd`). Offen: Eine Meldung (Schwan am
+Lechwehr) muss neu vertont werden, kostet beim Sprachdienst unter einem Cent.
+
 **Belebung aller Viertel (Claude, 29.12.2026).**
 
 - **Gehende:** 102 km Gehrouten aus den Gehwegflächen (`Tools/baue_gehrouten.py`). Ferne, unsichtbare Passanten ziehen an Routen rund um
@@ -75,8 +79,9 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Fahrende Wagen:** `verkehrsnaehe.gd` holt ferne, unsichtbare Wagen auf Kurse nahe der Spielfigur, im Mittel 12 statt 5 im Umkreis von
   210 m bei gleicher Gesamtzahl. Wo kein Rundkurs verläuft, gibt es 250 Durchfahrten (117 km, `Tools/baue_fahrkurse.py`).
   Prüfung: `pruefung/verkehrsnaehe.gd`, `--rand` für die Außenviertel. Reihenfolge beim Neubau: Gehrouten, Fahrkurse, Straßenparker.
-- **Kosten:** in der Wohnstraße −694, 194 im Median 35,5 statt 37 Bilder/s (je zwei bzw. drei Läufe im Wechsel). Muss noch zurückgeholt werden;
-  `pruefung/zeitanteile.gd` zeigt, welches Skript wie viel Zeit je Bild kostet.
+- **Bildrate:** Die Belebung kostete in der Wohnstraße −694, 194 rund 1,5 Bilder/s. Seit ferne Gehende gebündelt laufen
+  (`passantentakt.gd`, weckt je Takt nur die fälligen statt alle 711 aufzurufen), sind es dort 27 statt 24 (vier Läufe im Wechsel auf
+  Akku, bei gleich voller Straße). Verhalten unverändert: `pruefung/ferntakt.gd`. Anteile je Skript: `pruefung/zeitanteile.gd`.
 - **Puffer für Einzelwerte je Instanz:** in `project.godot` verdreifacht. Bei 4096 Plätzen meldete Godot „Too many instances“, und die
   letzten Figuren und Wagen verloren Licht- und Gesichtswerte.
 - **Für Codex (`polizist.gd`, drei Zeilen):** Beamte liefen geradeaus, blieben an Mauern stehen und kamen keinen Bordstein hoch, den die Kapsel

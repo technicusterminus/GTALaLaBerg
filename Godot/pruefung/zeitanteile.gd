@@ -17,9 +17,13 @@ func _los() -> void:
 	var welt: Node3D = load("res://szenen/welt.tscn").instantiate()
 	szene.add_child(welt)
 	welt.drehbuch.automatisch = false
-	var frist := Time.get_ticks_msec() + 60000
+	var frist := Time.get_ticks_msec() + 150000
 	while not welt.drehbuch.bereit and Time.get_ticks_msec() < frist:
 		await process_frame
+	print("STADT_BEREIT %s nach %.0f s" % [welt.drehbuch.bereit, Time.get_ticks_msec() / 1000.0])
+	if not welt.drehbuch.bereit:   # langsamer Rechner: lieber abbrechen als eine leere Stadt messen
+		quit(2)
+		return
 	var ort := PackedFloat32Array([-694, 194, -660, 150])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ort="):
