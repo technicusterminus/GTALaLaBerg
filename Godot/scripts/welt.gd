@@ -41,6 +41,7 @@ var fassaden := Fassadendetail.new()
 var gras := Gras.new()
 var platz := Platz.new()
 var innenstadt := preload("res://scripts/innenstadt.gd").new()
+var belebung := preload("res://scripts/belebung.gd").new()
 var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -126,6 +127,10 @@ func _ready() -> void:
 	for gast in verkehr.passanten:
 		if gast.is_in_group("stadtspaziergang") and gast.begleitung == null and gast.farbe % 5 < 3 and gast.weg.gueltig() and not gast.weg.rund:
 			gast.tagesplan = preload("res://scripts/stadtalltag.gd").new(gast.weg, gast.farbe, wetter)
+	belebung.spieler = spieler
+	belebung.verkehr = verkehr
+	belebung.wetter = wetter
+	add_child(belebung)
 	hauptplatz_leben.spieler = spieler
 	hauptplatz_leben.platz = platz
 	hauptplatz_leben.karte = karte
