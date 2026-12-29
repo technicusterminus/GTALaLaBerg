@@ -700,6 +700,10 @@ const FOTOS := {
 	"wiese_nah": [Vector2(-1638, 58), 1.5, Vector2(-1633.5, 60.0), -0.7],     # Gras, Blumen schraeg von oben
 	"baum_nah": [Vector2(-1627.5, 57), 1.5, Vector2(-1623.5, 54.4), -0.5],    # Bodendecker unter dem Busch
 	"pflaster_nah": [Vector2(-2, -12), 1.5, Vector2(3, -18), -0.6],           # Fugen am Hauptplatz
+	"kies_nah": [Vector2(-296, 108), 1.7, Vector2(-287, 101), -1.2],            # Kiesbank am Westufer
+	"dach_nah": [Vector2(-880, 830), 24.0, Vector2(-850, 800), 6.0],          # Falzziegel der Vorstadt
+	"turm_kopf": [Vector2(88, -4), 20.0, Vector2(49.65, -18.6), 11.0],        # Winkeldach und Laterne
+	"turm_gasse": [Vector2(88, -4), 1.7, Vector2(49.65, -18.6), 8.0],        # wie das Foto aus der Bergstrasse
 	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],

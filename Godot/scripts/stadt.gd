@@ -88,6 +88,14 @@ func _ready() -> void:
 		_wandpakete = load(wandpfad).get_meta("sektoren",{})
 	print("LALABERG_PAKETE boden=",_bodenbestand.size()," waende=",_wandpakete.size())
 	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
+	# Fototexturen als gemeinsame Vorgabe, auch für die vorgebackenen Materialien.
+	for belag: Shader in [SHADER, SHADER_RAND, preload("res://shader/stadtboden.gdshader"),
+			preload("res://shader/hausblock.gdshader"), preload("res://shader/badmarkierung.gdshader")]:
+		belag.set_default_texture_parameter("bodenfarbe", preload("res://texturen/foto_boden_farbe.jpg"))
+		belag.set_default_texture_parameter("bodenrelief", preload("res://texturen/foto_boden_relief.jpg"))
+		belag.set_default_texture_parameter("dachfoto", preload("res://texturen/foto_dach_farbe.jpg"))
+		belag.set_default_texture_parameter("dachfotorelief", preload("res://texturen/foto_dach_relief.jpg"))
+	preload("res://scripts/schmalzturm.gd").new().baue(self)
 	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
 	_fernmaterial.set_shader_parameter("dachhoehen", preload("res://texturen/lechhoehen.png"))
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")

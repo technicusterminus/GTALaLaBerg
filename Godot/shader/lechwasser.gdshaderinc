@@ -24,7 +24,7 @@ void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
 	neigung += (vec2(band,wirbel)-0.5)*vec2(0.052,0.061);
 	normale = normalize(ansicht*vec3(-neigung.x,1,-neigung.y));
 	float flach = 1.0-clamp(dot(normale,blick),0.0,1.0);
-	grund = mix(vec3(0.024,0.076,0.063),vec3(0.050,0.130,0.107),band);
+	grund = mix(vec3(0.021,0.050,0.044),vec3(0.044,0.086,0.076),band);
 	grund *= 1.0-0.20*flach;
 	rau = mix(0.17,0.255,wirbel);
 	wasserglanz = 0.46;
@@ -33,7 +33,7 @@ void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
 	float tiefe = texture(ufermaske,(ort.xz+vec2(800.0,1160.0))/vec2(1024.0,3340.0)).r;
 	float saum = 1.0-smoothstep(0.52,0.98,tiefe+0.07*riff.x);
 	// Kies scheint unter dem bewegten Flachwasser durch. Glanz bleibt erhalten.
-	vec3 kies = mix(vec3(0.068,0.138,0.088),vec3(0.155,0.244,0.161),wirbel);
+	vec3 kies = mix(vec3(0.088,0.108,0.072),vec3(0.176,0.188,0.136),wirbel);
 	grund=mix(grund,kies,saum*(0.62-0.42*flach));
 	float kamm = 1.0-smoothstep(0.01,0.058,abs(tiefe-0.61-0.065*w.z));
 	grund+=vec3(0.09,0.13,0.116)*kamm*smoothstep(-0.2,0.43,riff.y)*(1.0-smoothstep(0.12,0.60,fuss));

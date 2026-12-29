@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*` | 28.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd` | 28.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1098,7 +1098,7 @@ nichts übernommen).
 - **Bildrate** (abwechselnd, zwei fremde Godot-Läufe liefen mit, beim letzten alten Lauf keiner):
   neu 30, alt 32, neu 34, alt 29 Bilder/s im Median. Kein messbarer Verlust.
 
-**Offen:** Turmhelm des Schmalzturms (Form weicht vom Foto ab), Verkehrs- und Straßennamensschilder, Gullys, Kanaldeckel,
+**Offen:** Verkehrs- und Straßennamensschilder, Gullys, Kanaldeckel,
 Papierkörbe, Verteilerkästen, Kisten, Kabel; die Hindernisprüfung über 20 Straßenzüge.
 
 ## Hauptplatz und Altstadt – erste Begehung geprüft
@@ -1308,3 +1308,21 @@ Zusatzmessung am Standort der Spielfigur, 8,20 m vor dem Eingang. Die Kamera bli
 24 Werte je Stand, im Mittel 50,71 FPS vorher und 51,54 FPS nachher. In beiden Messpaaren wurden dieselben Pakete und Importdaten verwendet. Das erste Paar fiel um 1,50 FPS und das zweite stieg um 3,17 FPS. Die Streuung der Einzelwerte liegt bei 2,18 und 2,62 FPS. Im Mittel sank die Zahl der Zeichenaufrufe von 688 auf 680 und die Zahl der Dreiecke von 1,359 Mio. auf 1,347 Mio. Damit ist am Hof kein durchgehender Nachteil erkennbar. Die 60-FPS-Grenze bleibt offen. Der Wegtest prüft Bewegung und Sicht unabhängig davon mit fester Schrittweite.
 
 Der Weg vom Hof bis zur Tafel und zurück ist abgenommen. Die Lernwerkstatt ist ein Spielentwurf. Die geschlossenen Obergeschosse, das fehlende Tageslicht durch Außenfenster im Lernraum und der fehlende Unterrichtsbetrieb bleiben Einschränkungen. Der nächste nahtlose Zugang ist Mariä Himmelfahrt. In `innenraeume.gd` führen dort noch Aktionstasten zum getrennten Kirchenraum und zum Turm. Die Werkstatthalle von Euromaster ist weiterhin nicht begehbar.
+
+### Teil B: Fototexturen und Schmalzturm (Claude, 29.12.2026)
+
+Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons, beides nur angesehen.
+
+- **Acht Aufnahmen von Poly Haven (CC0, https://polyhaven.com/license):** `leafy_grass`, `withered_grass`, `forest_leaves_02`,
+  `ganges_river_pebbles`, `gravel_floor_02`, `bark_brown_02`, `pine_bark`, `roof_09`. Aufbereitung mit
+  `Tools/baue_cc0texturen.py`; die 2K-Originale liegen nicht im Repo. `clean_asphalt` wurde geladen, aber nicht gebraucht.
+- **Wo:** Wiesen, Hänge, Kies, Baumrinde und Falzziegeldächer. Zwei gedrehte Lagen verdecken die Kachel.
+- **Schmalzturm:** Traufe auf 43,2 statt 35 m, Uhr, buntes Winkeldach, Glockenlaterne, Spitzhelm (`schmalzturm.gd`).
+- **Lech:** graugrün statt türkis; Wasserbausteine als gebrochener Fels.
+- **Bildrate** (abwechselnd, keine fremden Godot-Läufe), Median: neu 34, 44, 43; alt 45, 45, 41. Der erste neue Lauf
+  fiel ab, vermutlich durch die frische Shader-Übersetzung. Danach kein messbarer Unterschied.
+- **Rauchtest:** erst `hocke_sichtschutz` ok=false, im zweiten Lauf mit demselben Stand alles ok. Die Prüfung schwankt;
+  Ursache nicht untersucht.
+
+**Offen nach dem Video:** gestreifte Fahrbahnkante und Gehwegplatten am Hauptplatz, Poller, Blumenkübel und
+Fahrradbügel, rote Klinkergehwege in der Bergstraße, Nasenschilder, Mauergrün am Hausfuß.
