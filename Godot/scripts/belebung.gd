@@ -3,6 +3,8 @@ extends Node
 ## Passanten, in Wohnvierteln einen je Kilometer. Wer weit weg und unsichtbar unterwegs ist,
 ## bekommt deshalb eine Gehroute in der Nähe. Die Zahl der Figuren bleibt gleich.
 const ROUTEN := preload("res://strecke/gehrouten.json")
+## Neben Wagen, die halb auf dem Gehweg stehen, macht die Gehroute einen Bogen.
+const PARKER := preload("res://strecke/strassenparker.json")
 const Tagesplan := preload("res://scripts/stadtalltag.gd")
 const ZELLE := 40.0
 const UMKREIS := 130.0       ## so weit um die Spielfigur wird belebt
@@ -27,6 +29,9 @@ var _schub := 0         ## nach einem Ortswechsel zügig füllen, auch im Blickf
 
 func _ready() -> void:
 	aktiv = not "--ohne-belebung" in OS.get_cmdline_user_args()
+	var boegen: Dictionary = PARKER.data.get("gehrouten", {})
+	for nr: String in boegen:
+		ROUTEN.data.routen[int(nr)].p = boegen[nr]
 	for nr in ROUTEN.data.routen.size():
 		var p: Array = ROUTEN.data.routen[nr].p
 		for i in range(0, p.size(), 2):

@@ -86,7 +86,8 @@ def abtasten(punkte):
     return ort, richtung/np.maximum(np.linalg.norm(richtung, axis=1), 1e-9)[:, None]
 
 
-def main():
+def gehwegmaske():
+    """Raster aller Gehwege; Fahrbahnen sind ausgenommen. Liefert Maske, linke obere Ecke, Größe."""
     geh, strasse = flaechen()
     lo = geh.min(axis=(0, 1))-2
     groesse = np.ceil((geh.max(axis=(0, 1))+2-lo)/RASTER).astype(int)
@@ -95,7 +96,11 @@ def main():
     for t, wert in ((geh, 1), (strasse, 0)):
         for d in ((t-lo)/RASTER).reshape(-1, 6).tolist():
             zeichne.polygon(d, fill=wert)
-    maske = np.asarray(bild)
+    return np.asarray(bild), lo, groesse
+
+
+def main():
+    maske, lo, groesse = gehwegmaske()
     routen, laenge = [], 0.0
     abstaende = np.arange(1.5, 10.0, RASTER)
     netz = json.loads((WURZEL/'netz.json').read_text(encoding='utf8'))
@@ -139,4 +144,5 @@ def main():
     print('Gehrouten', len(routen), 'zusammen', round(laenge/1000, 1), 'km')
 
 
-main()
+if __name__ == '__main__':
+    main()

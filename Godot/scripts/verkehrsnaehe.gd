@@ -1,8 +1,12 @@
 extends Node
 ## Hält den Verkehr dort, wo die Spielfigur ist. 70 Wagen verteilen sich sonst auf 160 km
 ## Rundkurse. Wer weit weg und unsichtbar fährt, wechselt auf einen Kurs in der Nähe und
-## kommt von außerhalb des Blickfelds angefahren. Die Zahl der Wagen bleibt gleich.
+## kommt von außerhalb des Blickfelds angefahren. Die Zahl der Wagen bleibt gleich. Wo kein
+## Rundkurs verläuft, gibt es Durchfahrten: Am Ende hält der Wagen und zieht unbeobachtet weiter.
+const DURCHFAHRTEN := preload("res://strecke/fahrkurse.json")
+const SPUREN := preload("res://strecke/strassenparker.json")
 const ZELLE := 64.0
+const ERSTE_DURCHFAHRT := 70  ## Nummer der ersten Durchfahrt in strassenparker.json
 const SCHRITT := 15.0        ## Abstand der möglichen Einfahrstellen auf einem Kurs (m)
 const UMKREIS := 210.0       ## hier wird gezählt und gefüllt
 const FERN := 320.0          ## ab hier darf ein Wagen umziehen
@@ -44,6 +48,17 @@ func _ready() -> void:
 		# Wagen 0 dient dem Rauchtest als Messpunkt, ob der Verkehr überhaupt fährt.
 		if nr > 0 and not fest.has(nr) and not a.modell in SCHWER:
 			_pool.append(a)
+
+
+	for i in DURCHFAHRTEN.data.kurse.size():
+		var k: Dictionary = DURCHFAHRTEN.data.kurse[i]
+		var sp: Dictionary = SPUREN.data.spuren.get(str(ERSTE_DURCHFAHRT + i), {})
+		var kurs := {"route": verkehr._route(k.p), "breiten": PackedFloat32Array(k.bp), "klassen": PackedInt32Array(k.kp),
+				"klasse": int(k.klasse), "kreuzungen": PackedInt32Array(k.kreuzungen), "offen": true,
+				"sp": PackedFloat32Array(sp.get("sp", [])), "rr": PackedFloat32Array(sp.get("rr", [])),
+				"sg": PackedFloat32Array(sp.get("sg", [])), "rg": PackedFloat32Array(sp.get("rg", []))}
+		_merke_stellen(_kurse.size(), kurs.route)
+		_kurse.append(kurs)
 
 
 func _merke_stellen(nr: int, route: PackedVector3Array) -> void:
@@ -90,6 +105,7 @@ func _physics_process(delta: float) -> void:
 	if _schub > 0:
 		_schub -= 1
 		_uhr = 0.1
+	_ziehe_weiter(hier, kamera)
 	var stellen := _stellen(hier)
 	if stellen.is_empty() or zahl(hier) >= ziel(stellen):
 		return
@@ -102,6 +118,23 @@ func _physics_process(delta: float) -> void:
 			_setze(a, s)
 			umgezogen += 1
 			return
+
+
+## Wer am Ende einer Durchfahrt steht und nicht gesehen wird, fährt anderswo weiter.
+func _ziehe_weiter(hier: Vector3, kamera: Camera3D) -> void:
+	for a in _pool:
+		if not is_instance_valid(a) or not a.weg.am_ende or a.ist_ausgeschaltet() or a.geparkt:
+			continue
+		var ort := a.position_jetzt()
+		if ort.distance_squared_to(hier) < 35.0 * 35.0 or (kamera != null and kamera.is_position_in_frustum(ort) \
+				and ort.distance_to(kamera.global_position) < 500.0 and not _verdeckt(kamera, ort + Vector3.UP * 0.9)):
+			continue
+		for versuch in 8:
+			var feld: Array = _zellen[_zellen.keys()[randi() % _zellen.size()]]
+			var s: Array = feld[randi() % feld.size()]
+			if s[2].distance_squared_to(hier) > FERN * FERN and _passt(s, hier, kamera):
+				_setze(a, s)
+				return
 
 
 func _stellen(hier: Vector3) -> Array:
@@ -173,7 +206,8 @@ func _setze(a: Verkehrsauto, s: Array) -> void:
 		if Verkehrsauto.kreuzung_autos.has(k):
 			Verkehrsauto.kreuzung_autos[k].erase(a)
 	var route: PackedVector3Array = kurs.route
-	a.weg.setze(route, true)
+	a.weg.setze(route, not kurs.has("offen"))
+	a.weg.halten = kurs.has("offen")
 	a.breiten = kurs.breiten
 	a.klassen = kurs.klassen
 	a.klasse = kurs.klasse

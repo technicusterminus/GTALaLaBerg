@@ -76,6 +76,11 @@ func _ready() -> void:
 		return
 	_lade_kreuzungen(d["kreuzungen"])
 	if not "--ohne-strassenparker" in OS.get_cmdline_user_args():
+		# Einige ursprüngliche Wagen standen auf einer Fahrlinie.
+		var weg := {}
+		for o: Array in STRASSENPARKER.data.entfernt:
+			weg[Vector2i(o[0], o[1])] = true
+		d["geparkt"] = d["geparkt"].filter(func(g: Dictionary) -> bool: return not weg.has(Vector2i(g["x"], g["y"])))
 		for g: Dictionary in STRASSENPARKER.data.geparkt:
 			g["strasse"] = true
 			d["geparkt"].append(g)
