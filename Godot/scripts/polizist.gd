@@ -27,6 +27,7 @@ var _stolpert_bis := 0.0
 var _ausfallschritt := Vector3.ZERO
 var _griff := 0.0
 var _bis := 0.0
+var _umgehung := preload("res://scripts/umgehung.gd").new()
 
 
 func _ready() -> void:
@@ -330,6 +331,8 @@ func _physics_process(delta: float) -> void:
 	if not sichert and _anschlag > 0.0:
 		_anschlag = 0.0
 		_fuehre_waffe()
+	if not sichert and _pause <= 0.0:
+		richtung = _umgehung.lenke(self, richtung, flach.length(), delta)
 	var schritt := Vector3.ZERO if sichert or _pause > 0.0 else richtung * TEMPO
 	var weicht := not zugriff and not aufgreifen and polizei.sterne == 2 and polizei.fokus is Spieler and not strauchelt and flach.length_squared() < ABSTAND * ABSTAND
 	if weicht:
@@ -340,6 +343,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = schritt.x
 	velocity.z = schritt.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - _schwerkraft * delta
+	_umgehung.steige(self, schritt * delta)
 	move_and_slide()
 	if richtung != Vector3.ZERO:
 		rotation.y = lerp_angle(rotation.y, atan2(-richtung.x, -richtung.z), minf(10.0 * delta, 1.0))

@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -64,6 +64,18 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
 - **Offen:** Rasendreiecke auf dem Asphalt (z. B. −214, 380), lose Bordsteinstummel, 374 Bordsteine quer über Fahrlinien des Netzes, meist wo
   Asphalt in der Wiese endet, obwohl das Straßennetz weiterläuft.
+
+**Belebung aller Viertel (Claude, 29.12.2026).**
+
+- **Gehende:** 102 km Gehrouten aus den Gehwegflächen (`Tools/baue_gehrouten.py`). Ferne, unsichtbare Passanten ziehen an Routen rund um
+  die Spielfigur um, die Zahl bleibt gleich. Orte mit mindestens fünf Gehenden: 11 von 12 statt 3 (`pruefung/belebung.gd`, `--ohne` misst alt).
+- **Geparkte Wagen:** 2782 weitere am Bordstein (`Tools/baue_strassenparker.py`), 1397 davon mit zwei Rädern auf dem Gehweg, weil viele
+  Wohnstraßen nur 3,8 m breit sind. Abschalten zum Vergleichen: `--ohne-strassenparker`.
+- **Puffer für Einzelwerte je Instanz:** in `project.godot` verdreifacht. Bei 4096 Plätzen meldete Godot „Too many instances“, und die
+  letzten Figuren und Wagen verloren Licht- und Gesichtswerte.
+- **Für Codex (`polizist.gd`, drei Zeilen):** Beamte liefen geradeaus, blieben an Mauern stehen und kamen keinen Bordstein hoch, den die Kapsel
+  frontal trifft. `umgehung.gd` führt sie herum und hinauf. Rund um das Klinikum kommen 10 von 10 an, vorher blieben mehrere stecken
+  (`pruefung/streife_klinik.gd`).
 
 ## Überblick
 

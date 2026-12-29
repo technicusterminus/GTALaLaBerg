@@ -547,7 +547,8 @@ PARKLACKE = ([0.62, 0.64, 0.64], [0.62, 0.64, 0.64], [0.40, 0.42, 0.44], [0.40, 
              [0.19, 0.29, 0.20], [0.55, 0.47, 0.36])
 
 
-def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.55):
+def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.55, schmal=4.4, beidseitig=5.6,
+                   samen=55120, teile=None, rand=1.15, breit=9.0):
     """Parkt Autos längs am Bordstein: Fahrtrichtung so, dass der Bordstein rechts liegt,
     1.15 m vom Rand. Nur wo der Bordstein über die Wagenlänge durchläuft (keine Kreuzung,
     keine Einfahrt) und kein geparktes Auto im Weg ist. Wohnstraßen ohne KI-Verkehr: 4.4-9 m
@@ -555,15 +556,16 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
     zwei Spuren frei, an denen sich zwei Wagen begegnen können (spuren_an_parkern rückt die
     Fahrlinien dafür zurecht). Liefert die Anzahl der neuen Wagen."""
     x0, z0, x1, z1 = gebiet
-    teile = []
-    for sektor in manifest["sectors"]:
-        b = np.asarray(sektor["boundsCm"]) / 100
-        if b[2] < x0 or b[0] > x1 or b[3] < z0 or b[1] > z1:
-            continue
-        for a in json.loads((QUELLE / "Sectors" / sektor["file"]).read_bytes())["sections"]:
-            if art(a["name"]) == "Road":
-                teile.append((nach_godot(np.asarray(a["positions"], dtype=np.float64)),
-                              np.asarray(a["indices"], dtype=np.int32)))
+    if teile is None:
+        teile = []
+        for sektor in manifest["sectors"]:
+            b = np.asarray(sektor["boundsCm"]) / 100
+            if b[2] < x0 or b[0] > x1 or b[3] < z0 or b[1] > z1:
+                continue
+            for a in json.loads((QUELLE / "Sectors" / sektor["file"]).read_bytes())["sections"]:
+                if art(a["name"]) == "Road":
+                    teile.append((nach_godot(np.asarray(a["positions"], dtype=np.float64)),
+                                  np.asarray(a["indices"], dtype=np.int32)))
     if not teile:
         return 0
     raster = Flaechenraster(teile)
@@ -631,17 +633,17 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
             if not raster.enthaelt(*(c + e * s)):
                 return False
         for s in (-7.0, -5.0, -2.6, 0.0, 2.6, 5.0, 7.0):
-            if raster.enthaelt(*(c + e * s + n * 1.75)):
+            if raster.enthaelt(*(c + e * s + n * (0.6 + rand))):
                 return False
         return True
 
     def breite(c, n):
         for t in np.arange(0.5, 11.0, 0.5):
             if not raster.enthaelt(*(c - n * t)):
-                return t + 1.15
+                return t + rand
         return 99.0
 
-    rng = np.random.default_rng(55120)
+    rng = np.random.default_rng(samen)
     neu = []
     for pos, idx in teile:
         tri = idx.reshape(-1, 3)
@@ -668,13 +670,13 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
             # zwischen den Wagen halten die Sperrkreise.
             stellen = [laenge / 2] if laenge < abstand else np.arange(abstand / 2, laenge, abstand)
             for s in stellen:
-                c = pa + e * s - n * 1.15
+                c = pa + e * s - n * rand
                 if rng.random() > anteil or gesperrt(*c):
                     continue
                 b_m = breite(c, n)
                 zur_route = befahren(c)
                 verkehrt = zur_route is not None
-                if not (5.95 <= b_m <= 13.0 if verkehrt else 4.4 <= b_m <= 9.0):
+                if not (5.95 <= b_m <= 13.0 if verkehrt else schmal <= b_m <= breit):
                     continue
                 # Die Route liegt nicht immer mittig: neben dem Wagen muss eine Spur bleiben.
                 if verkehrt and zur_route < 1.85:
@@ -684,7 +686,7 @@ def strassenparker(manifest, verkehr, gebiet=PARKGEBIET, abstand=6.1, anteil=0.5
                 # Schmale Straße: nur eine Seite, gewählt nach der Straßenrichtung, damit sie
                 # über die ganze Länge dieselbe bleibt. An Straßen mit Verkehr gegenüber nie
                 # ein zweiter Wagen, solange die Breite nicht für beide Seiten reicht.
-                einseitig = b_m < (8.1 if verkehrt else 5.6)
+                einseitig = b_m < (8.1 if verkehrt else beidseitig)
                 if einseitig and (n[0] * 0.8 + n[1] * 0.6) < 0.0:
                     continue
                 if verkehrt and einseitig and gegenueber(c, n, b_m + 6.0):

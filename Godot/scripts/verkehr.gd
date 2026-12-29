@@ -5,6 +5,9 @@ extends Node3D
 ## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
 const PARKRASTER := 48.0
+## Parker am Bordstein außerhalb der Katharinenvorstadt, dazu die Fahrspuren neben ihnen
+## (Tools/baue_strassenparker.py).
+const STRASSENPARKER := preload("res://strecke/strassenparker.json")
 ## Fahrzeuge und Geschosse nutzen dieselbe Ebene. Bodenstrahlen bleiben auf 1,
 ## damit das Ausrichten weder das eigene Dach noch einen Nachbarn trifft.
 const PARK_EBENE := 16
@@ -72,6 +75,11 @@ func _ready() -> void:
 		push_warning("daten/verkehr.json fehlt: python3 Tools/konvertiere_sektoren.py ausfuehren")
 		return
 	_lade_kreuzungen(d["kreuzungen"])
+	if not "--ohne-strassenparker" in OS.get_cmdline_user_args():
+		d["geparkt"].append_array(STRASSENPARKER.data.geparkt)
+		for nr: String in STRASSENPARKER.data.spuren:
+			if int(nr) < d["autos"].size():
+				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
 	var breite_route := 0
 	for a: Dictionary in d["autos"]:
 		var route := _route(a["p"])
@@ -406,6 +414,10 @@ func _stelle_geparkte(liste: Array) -> void:
 			var ort := Vector3(g["x"], g["z"], g["y"]) / 100.0
 			# Gier (Grad) dreht in Unreal +X Richtung +Y; auf Godots Achsen heisst das -Y-Drehung.
 			var basis := Basis(Vector3.UP, -deg_to_rad(float(g["gier"])))
+			if g.has("kante"):
+				# Zwei Räder auf dem Bordstein (14 cm hoch), er liegt rechts in Fahrtrichtung.
+				basis = basis * Basis(Vector3.RIGHT, -0.085)
+				ort.y += 0.075
 			var schluessel_ort := Vector2i(int(g["x"]),int(g["y"]))
 			if WERKSTATT_PARKER.has(schluessel_ort):
 				var feld: Vector3 = WERKSTATT_PARKER[schluessel_ort]
