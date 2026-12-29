@@ -1,0 +1,567 @@
+{
+ "objekte": [
+  {
+   "id": "wohnung",
+   "name": "Wohnung am Hauptplatz",
+   "art": "wohnung",
+   "preis": 2500,
+   "ort": [
+    25.3,
+    -4.75
+   ],
+   "hoehe": 10.99,
+   "blick": [
+    -0.456,
+    -0.89
+   ],
+   "rate": 0,
+   "grenze": 0,
+   "auftraege": []
+  },
+  {
+   "id": "eis",
+   "name": "Eis & Espresso",
+   "art": "geschaeft",
+   "preis": 3000,
+   "ort": [
+    7.15,
+    9.3
+   ],
+   "hoehe": 9.8,
+   "blick": [
+    -0.73,
+    -0.68
+   ],
+   "rate": 60,
+   "grenze": 900,
+   "auftraege": [
+    {
+     "id": "eis_1",
+     "name": "Sahne für den Samstag",
+     "lohn": 350,
+     "ruf": 20,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Rosina",
+       "text": "Die Sahne steht noch an der Klosterkirche. Lauf, bevor sie Butter wird!"
+      },
+      {
+       "art": "hin",
+       "ort": "Klosterkirche",
+       "text": "Die Sahne an der Klosterkirche holen",
+       "zeit": 150,
+       "imWagen": false
+      },
+      {
+       "art": "hin",
+       "ort": "Schmalzturm",
+       "text": "Vor der Sonne zurück zum Schmalzturm",
+       "zeit": 150,
+       "imWagen": false
+      }
+     ]
+    },
+    {
+     "id": "eis_2",
+     "name": "Drei Kugeln Vorsprung",
+     "lohn": 550,
+     "ruf": 30,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Rosina",
+       "text": "Hochzeit am Mutterturm. Hundert Gäste, null Eis. Nimm den Wagen."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Bahnhof",
+       "text": "Die Kühlboxen am Bahnhof laden",
+       "zeit": 240
+      },
+      {
+       "art": "bring",
+       "ort": "Mutterturm",
+       "text": "Das Eis zur Hochzeit am Mutterturm bringen",
+       "zeit": 200
+      }
+     ]
+    },
+    {
+     "id": "eis_3",
+     "name": "Das gestohlene Rezept",
+     "lohn": 850,
+     "ruf": 45,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Rosina",
+       "text": "Der im pinken Wagen hat Omas Pistazienrezept! Halt ihn auf!"
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "stelle",
+       "text": "Den pinken Wagen mit dem Rezept stoppen",
+       "zeit": 300
+      },
+      {
+       "art": "bring",
+       "ort": "Schmalzturm",
+       "text": "Das Rezept zurück zum Schmalzturm bringen",
+       "zeit": 300
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roesterei",
+   "name": "Kaffeerösterei",
+   "art": "geschaeft",
+   "preis": 4500,
+   "ort": [
+    -40.65,
+    6.2
+   ],
+   "hoehe": 7.1,
+   "blick": [
+    1.0,
+    0.04
+   ],
+   "rate": 85,
+   "grenze": 1300,
+   "auftraege": [
+    {
+     "id": "roesterei_1",
+     "name": "Probe aufs Exempel",
+     "lohn": 400,
+     "ruf": 20,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Korbinian",
+       "text": "Das Rathaus entscheidet heute über den Bürokaffee. Drei Proben, drei Ämter."
+      },
+      {
+       "art": "hin",
+       "ort": "Historisches Rathaus",
+       "text": "Die erste Probe im Rathaus abgeben",
+       "zeit": 100,
+       "imWagen": false
+      },
+      {
+       "art": "hin",
+       "ort": "Stadttheater",
+       "text": "Die zweite Probe am Stadttheater abgeben",
+       "zeit": 150,
+       "imWagen": false
+      },
+      {
+       "art": "hin",
+       "ort": "Stadtpfarrkirche Mariae Himmelfahrt",
+       "text": "Die dritte Probe an der Stadtpfarrkirche abgeben",
+       "zeit": 120,
+       "imWagen": false
+      }
+     ]
+    },
+    {
+     "id": "roesterei_2",
+     "name": "Grüne Bohnen",
+     "lohn": 650,
+     "ruf": 30,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Korbinian",
+       "text": "Der Rohkaffee liegt am Bahnhof. Und der Zoll liegt auf der Lauer."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Bahnhof",
+       "text": "Die Säcke am Bahnhof laden",
+       "zeit": 240
+      },
+      {
+       "art": "halte",
+       "text": "Die Streife abschütteln oder durchhalten",
+       "zeit": 45,
+       "sterne": 1
+      },
+      {
+       "art": "bring",
+       "ort": "Historisches Rathaus",
+       "text": "Den Rohkaffee zum Hauptplatz bringen",
+       "zeit": 260
+      }
+     ]
+    },
+    {
+     "id": "roesterei_3",
+     "name": "Doppelter Espresso",
+     "lohn": 950,
+     "ruf": 45,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Korbinian",
+       "text": "Die Nachtschicht im Klinikum schläft gleich im Stehen ein. Fahr!"
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Klinikum",
+       "text": "Den Espresso ins Klinikum bringen, solange er heiß ist",
+       "zeit": 300
+      },
+      {
+       "art": "bring",
+       "ort": "Polizeiinspektion",
+       "text": "Und die Wache hat auch bestellt",
+       "zeit": 260
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "backstube",
+   "name": "Backstube",
+   "art": "geschaeft",
+   "preis": 4000,
+   "ort": [
+    -42.8,
+    43.65
+   ],
+   "hoehe": 6.44,
+   "blick": [
+    0.997,
+    0.084
+   ],
+   "rate": 75,
+   "grenze": 1150,
+   "auftraege": [
+    {
+     "id": "backstube_1",
+     "name": "Semmeln vor sechs",
+     "lohn": 380,
+     "ruf": 20,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Walburga",
+       "text": "Oben am Bayertor warten sie auf ihre Semmeln. Den Berg hinauf, zack!"
+      },
+      {
+       "art": "hin",
+       "ort": "Bayertor",
+       "text": "Die Semmeln den Berg hinauf zum Bayertor tragen",
+       "zeit": 300,
+       "imWagen": false
+      },
+      {
+       "art": "hin",
+       "ort": "Heilig-Kreuz-Kirche",
+       "text": "Die Brezen an der Heilig-Kreuz-Kirche abgeben",
+       "zeit": 150,
+       "imWagen": false
+      }
+     ]
+    },
+    {
+     "id": "backstube_2",
+     "name": "Mehlstaub",
+     "lohn": 600,
+     "ruf": 30,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Walburga",
+       "text": "Das Mehl steht drüben bei Sankt Ulrich. Fahr vorsichtig, das staubt."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Sankt Ulrich",
+       "text": "Das Mehl bei Sankt Ulrich laden",
+       "zeit": 300
+      },
+      {
+       "art": "bring",
+       "ort": "Neues Stadtmuseum",
+       "text": "Das Mehl auf den Schlossberg bringen",
+       "zeit": 320
+      }
+     ]
+    },
+    {
+     "id": "backstube_3",
+     "name": "Der Sauerteigkrieg",
+     "lohn": 900,
+     "ruf": 45,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Walburga",
+       "text": "Der pinke Lieferwagen hat meinen Sauerteig. Hundert Jahre alt! Hol ihn dir."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "stelle",
+       "text": "Den Dieb des Sauerteigs stoppen",
+       "zeit": 300
+      },
+      {
+       "art": "halte",
+       "text": "Seine Freunde haben die Polizei gerufen – durchhalten",
+       "zeit": 40,
+       "sterne": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "paketdienst",
+   "name": "Paketdienst",
+   "art": "geschaeft",
+   "preis": 7000,
+   "ort": [
+    -411.28,
+    410.58
+   ],
+   "hoehe": 9.75,
+   "blick": [
+    -0.91,
+    -0.42
+   ],
+   "rate": 130,
+   "grenze": 2000,
+   "auftraege": [
+    {
+     "id": "paketdienst_1",
+     "name": "Bitte nicht werfen",
+     "lohn": 500,
+     "ruf": 25,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Zenzi",
+       "text": "Drei Pakete, drei Unterschriften. Und bitte nicht über den Zaun werfen."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Bahnhof",
+       "text": "Das erste Paket zum Bahnhof",
+       "zeit": 150
+      },
+      {
+       "art": "bring",
+       "ort": "Landratsamt",
+       "text": "Das zweite Paket zum Landratsamt",
+       "zeit": 150
+      },
+      {
+       "art": "bring",
+       "ort": "Stadtverwaltung",
+       "text": "Das dritte Paket zur Stadtverwaltung",
+       "zeit": 150
+      }
+     ]
+    },
+    {
+     "id": "paketdienst_2",
+     "name": "Eilzustellung",
+     "lohn": 800,
+     "ruf": 35,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Zenzi",
+       "text": "Das Paket tickt. Ist bestimmt nur ein Wecker. Bestimmt."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Feuerwehr",
+       "text": "Das tickende Paket schnell zur Feuerwehr",
+       "zeit": 110
+      },
+      {
+       "art": "bring",
+       "ort": "Polizeiinspektion",
+       "text": "Entwarnung – den Wecker zur Wache bringen",
+       "zeit": 150
+      }
+     ]
+    },
+    {
+     "id": "paketdienst_3",
+     "name": "Rücksendung",
+     "lohn": 1200,
+     "ruf": 50,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Zenzi",
+       "text": "Im pinken Wagen sitzt unser alter Fahrer. Mitsamt der Wochenlieferung."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "stelle",
+       "text": "Den alten Fahrer stoppen",
+       "zeit": 320
+      },
+      {
+       "art": "bring",
+       "ort": "Klinikum",
+       "text": "Die Medikamente ins Klinikum bringen",
+       "zeit": 320
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "taxizentrale",
+   "name": "Taxizentrale am Bahnhof",
+   "art": "geschaeft",
+   "preis": 9000,
+   "ort": [
+    -378.5,
+    236.8
+   ],
+   "hoehe": 6.7,
+   "blick": [
+    0.793,
+    -0.61
+   ],
+   "rate": 170,
+   "grenze": 2600,
+   "auftraege": [
+    {
+     "id": "taxizentrale_1",
+     "name": "Erster Gast",
+     "lohn": 600,
+     "ruf": 25,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Ferdl",
+       "text": "Der Tenor muss ins Theater. Und wehe, er redet dir das Radio kaputt."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Stadttheater",
+       "text": "Den Tenor zum Stadttheater fahren",
+       "zeit": 240
+      },
+      {
+       "art": "bring",
+       "ort": "Bahnhof",
+       "text": "Zurück zum Taxistand am Bahnhof",
+       "zeit": 240
+      }
+     ]
+    },
+    {
+     "id": "taxizentrale_2",
+     "name": "Nachtlinie",
+     "lohn": 900,
+     "ruf": 35,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Ferdl",
+       "text": "Schichtwechsel im Klinikum, und der Bus kommt nicht."
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "bring",
+       "ort": "Klinikum",
+       "text": "Die Nachtschicht am Klinikum abholen",
+       "zeit": 300
+      },
+      {
+       "art": "bring",
+       "ort": "Christuskirche",
+       "text": "Alle heim zur Christuskirche bringen",
+       "zeit": 320
+      }
+     ]
+    },
+    {
+     "id": "taxizentrale_3",
+     "name": "Folgen Sie dem Wagen!",
+     "lohn": 1400,
+     "ruf": 55,
+     "stufen": [
+      {
+       "art": "funk",
+       "wer": "Ferdl",
+       "text": "Das wollte ich mein Leben lang sagen: Folgen Sie dem pinken Wagen!"
+      },
+      {
+       "art": "im_wagen",
+       "text": "In einen Wagen steigen"
+      },
+      {
+       "art": "stelle",
+       "text": "Den pinken Wagen stoppen",
+       "zeit": 320
+      },
+      {
+       "art": "halte",
+       "text": "Die Streifen haben zugesehen – durchhalten",
+       "zeit": 60,
+       "sterne": 2
+      },
+      {
+       "art": "bring",
+       "ort": "Bahnhof",
+       "text": "Zurück zum Taxistand am Bahnhof",
+       "zeit": 320
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

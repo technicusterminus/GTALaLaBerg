@@ -16,6 +16,7 @@ const DIREKT := 35.0        ## ab hier geradewegs auf den Spieler zu, nicht uebe
 const VERLOREN := 900.0     ## weiter weg: die Streife hat verloren und wird abgezogen
 const FESTNAHME_ABSTAND := 5.0
 const FESTNAHME_DAUER := 2.5
+const HAENGT_S := 5.0         ## so lange steht eine Streife fest, dann steigt die Besatzung aus
 ## Polizeiinspektion (orte.json "marken"): dort kommt man nach einer Festnahme frei.
 const INSPEKTION := Vector3(-425.9, 0.0, 461.5)
 ## Gewicht der Taten, in der Reihenfolge von Schaden.Tat.
@@ -589,7 +590,7 @@ func _physics_process(delta: float) -> void:
 			return
 	_pflege_sperre(wo, jetzt)
 	_pflege_streifen(wo, jetzt)
-	_pflege_fussstreife(wo, jetzt)
+	_pflege_fussstreife(wo, jetzt, dt)
 	_pruefe_festnahme(wo, dt)
 
 
@@ -613,20 +614,25 @@ func _pflege_sperre(wo: Vector3, jetzt: float) -> void:
 
 
 ## Ab drei Sternen steigen aus einer Streife nahe beim Gesuchten zwei Beamte und laufen
-## auf ihn zu. Eine neue Besatzung erst nach einer Weile.
-func _pflege_fussstreife(wo: Vector3, jetzt: float) -> void:
-	if sterne < 3:
-		_raeume_fuss()
-		return
-	if jetzt < _fuss_bis or get_tree().get_nodes_in_group("fusspolizei").size() >= 2*(sterne-2):
+## auf ihn zu. Eine neue Besatzung erst nach einer Weile. Bei ein und zwei Sternen nur, wenn
+## der Wagen in Sichtweite festsitzt (Mauer, geparkte Autos): sonst stünde er dort ewig.
+func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float) -> void:
+	for s in _streifen:
+		var wagen: Verkehrsauto = s["auto"]
+		var fest: bool = s["im_einsatz"] and is_instance_valid(wagen) and _gesehen and fokus is Spieler \
+				and wagen.geschwindigkeit_ms().length() < 0.6 and _abstand2(wagen.position_jetzt(), wo) > FESTNAHME_ABSTAND
+		s["haengt"] = float(s.get("haengt", 0.0)) + dt if fest else 0.0
+	if jetzt < _fuss_bis or get_tree().get_nodes_in_group("fusspolizei").size() >= 2 * maxi(1, sterne - 2):
 		return
 	for s in _streifen:
 		var a: Verkehrsauto = s["auto"]
 		if not s["im_einsatz"] or not is_instance_valid(a) or a.ist_geparkt():
 			continue
+		if sterne < 3 and s["haengt"] < HAENGT_S:
+			continue
 		if _abstand2(a.position_jetzt(), wo) > 60.0 or a.geschwindigkeit_ms().length() > 4.0:
 			continue
-		_fuss_bis = jetzt + (25.0 if sterne==3 else (16.0 if sterne==4 else 10.0))
+		_fuss_bis = jetzt + (25.0 if sterne<=3 else (16.0 if sterne==4 else 10.0))
 		var seite := a.vorwaerts().cross(Vector3.UP).normalized()
 		for i in 2:
 			var p := Polizist.new()
@@ -637,9 +643,9 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float) -> void:
 		return
 
 
-## Ein Beamter hat den Gesuchten erreicht: ab drei Sternen ist das die Festnahme.
+## Ein Beamter hat den Gesuchten erreicht: Das ist die Festnahme.
 func kontakt() -> void:
-	if sterne >= 3 and not pausiert:
+	if sterne >= 1 and not pausiert:
 		print("LALABERG_KONTAKT festnahme")
 		_festnahme()
 

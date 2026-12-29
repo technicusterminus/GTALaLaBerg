@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `daten/besitz.json`, `pruefung/besitz.gd`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1340,3 +1340,28 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
   Einzelläufe schwankten unter fremder Last zwischen 6 und 28 Bildern je Sekunde und taugen nicht zum Vergleich.
 - **`hocke_sichtschutz`** fiel einmal durch. Die Prüfung wartet jetzt auf freie Sicht und nennt das Hindernis im Log
   (`HOCKE verdeckt durch`). Vermutet werden Passanten auf dem Gehweg, belegt ist es noch nicht.
+
+## Besitz und Aufstieg (Claude, 29.12.2026)
+
+Vergleich mit Vice City: Geld hatte bisher kaum einen Zweck. Jetzt gibt es sechs Objekte (`besitz.gd`, `strecke/besitz.json`).
+
+| Objekt | Ort | Preis | Ertrag je Minute, voll ausgebaut |
+|---|---|---|---|
+| Wohnung am Hauptplatz | Südzeile Rosa | 2.500 € | – (Ausruhen, Startpunkt) |
+| Eis & Espresso | Südzeile Ziegel | 3.000 € | 60 € |
+| Backstube | Westzeile 06 | 4.000 € | 75 € |
+| Kaffeerösterei | Hauptplatz 148 Nord | 4.500 € | 85 € |
+| Paketdienst | Katharinenvorstadt, beim Halt des Lieferwagens | 7.000 € | 130 € |
+| Taxizentrale | Bahnhof | 9.000 € | 170 € |
+
+- **Bedienung:** Aufsteller vor dem Haus, E oder Steuerkreuz rechts kauft, startet Aufträge und leert die Kasse. Haussymbole
+  auf Mini- und Vollkarte, gold zu kaufen, grün im Besitz. Während einer Fahndung gesperrt.
+- **Aufträge:** drei je Geschäft, insgesamt 15, ausgeführt vom Drehbuch. Ertrag ab Kauf ein Viertel, je Auftrag ein Viertel mehr.
+- **Wohnung:** heilt, füllt Magazine, stellt die Uhr 8 Stunden vor. Das nächste Spiel beginnt dort.
+- **Prüfung** `pruefung/besitz.gd` (mit `--testkonto`): Kauf, Doppelkauf, zu wenig Geld, Kassengrenze, Speichern und Laden,
+  alter Spielstand, drei Aufträge im Testmodus, Fristen gegen Entfernung, Fahndung, sechs Schilder mit Bodenkontakt und Platz
+  für die Figur, Heimkehr, Ausruhen.
+- **Festsitzende Streifen:** Im Rauchtest standen zwei Streifen 60 s in Sichtweite still, weil der Weg versperrt war. Jetzt
+  steigt die Besatzung nach 5 s aus und nimmt zu Fuß fest, auch bei ein und zwei Sternen (`pruefung/streife_fest.gd`).
+- **Offen:** Die Aufträge sind nur im Testmodus durchgelaufen, nicht von Hand gespielt. Keine Innenräume, keine Stimmen.
+  Paketdienst und Taxizentrale haben am Haus noch kein passendes Ladenschild.

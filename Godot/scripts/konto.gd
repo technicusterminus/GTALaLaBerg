@@ -46,6 +46,7 @@ func _spielstand(gelesen: Dictionary = {}) -> Dictionary:
 		"lieferungen": 0, "taxifahrten": 0, "rennen": 0, "verfolgungen": 0,
 		"krankenfahrten": 0, "streifen": 0,
 		"missionen": {}, "flags": {}, "dosen": [], "beste_bude": 0, "sender": 1,
+		"besitz": {},   # Kennung -> Euro in der Kasse
 	}
 	stand.merge(gelesen, true)
 	stand["waffen"] = int(stand["waffen"]) | STARTWAFFEN
@@ -243,6 +244,28 @@ func hole_flag(name: String, standard: Variant = 0) -> Variant:
 func setze_flag(name: String, wert: Variant) -> void:
 	_stand["flags"][name] = wert
 	speichere()
+
+
+# --- Haeuser und Geschaefte (besitz.gd) --------------------------------------
+
+func hat_besitz(id: String) -> bool:
+	return _stand["besitz"].has(id)
+
+
+func nimm_besitz(id: String) -> void:
+	if not hat_besitz(id):
+		_stand["besitz"][id] = 0.0
+		speichere()
+
+
+func kasse(id: String) -> float:
+	return float(_stand["besitz"].get(id, 0.0))
+
+
+## Aendert sich jede Sekunde; gesichert wird von besitz.gd in groesseren Abstaenden.
+func setze_kasse(id: String, betrag: float) -> void:
+	if hat_besitz(id):
+		_stand["besitz"][id] = maxf(0.0, betrag)
 
 
 # --- Sammelstuecke und Kleinkram --------------------------------------------

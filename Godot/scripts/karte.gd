@@ -22,6 +22,7 @@ const ZIEL := Color(0.25, 0.85, 1.0)
 
 var fokus: Node3D
 var kamera: Kamera
+var besitz: Node   ## besitz.gd: Haeuser auf beiden Karten
 var auftraege: Auftraege
 var voll := false
 var markierung := Vector3.INF
@@ -447,6 +448,11 @@ func _zeichne_mini() -> void:
 	var sport := (atlaspunkt(BASKETBALL)-mitte)*faktor
 	if sport.length_squared() < (radius-10.0)*(radius-10.0):
 		_ballzeichen(_mini,mitte_mini+sport,7.0)
+	if besitz != null:
+		for o: Dictionary in besitz.objekte:
+			var haus := (atlaspunkt(besitz.ort_von(o)) - mitte) * faktor
+			if haus.length() < radius - 10.0:
+				_hauszeichen(_mini, mitte_mini + haus, 7.0, Konto.hat_besitz(o["id"]))
 	if markierung.is_finite():
 		var punkt := (atlaspunkt(markierung)-mitte)*faktor
 		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
@@ -456,6 +462,20 @@ func _zeichne_mini() -> void:
 		_mini.draw_circle(mitte_mini + d, 6.0, ZIEL)
 	_pfeil(_mini, mitte_mini, 9.0)
 	_mini.draw_arc(_mini.size / 2.0, radius - 1.5, 0.0, TAU, 64, Color(0.65, 0.8, 1.0, 0.9), 3.0, true)
+
+
+## Haus mit Giebel: gold zu kaufen, gruen im eigenen Besitz.
+func _hauszeichen(flaeche: Control, punkt: Vector2, r: float, eigen: bool) -> void:
+	var umriss := PackedVector2Array([Vector2(-0.8, 0.8), Vector2(-0.8, -0.1), Vector2(0, -0.95),
+			Vector2(0.8, -0.1), Vector2(0.8, 0.8)])
+	var gross := PackedVector2Array()
+	var klein := PackedVector2Array()
+	for e in umriss:
+		gross.append(punkt + e * (r + 2.0))
+		klein.append(punkt + e * r)
+	flaeche.draw_colored_polygon(gross, RAND)
+	flaeche.draw_colored_polygon(klein, Color("58c878") if eigen else Color("f2c14e"))
+	flaeche.draw_rect(Rect2(punkt + Vector2(-0.18, 0.2) * r, Vector2(0.36, 0.6) * r), RAND)
 
 
 func _markiere(event: InputEvent) -> void:
@@ -494,6 +514,10 @@ func _zeichne_gross() -> void:
 	_ballzeichen(_gross,zugang,11.0)
 	_gross.draw_string_outline(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,5,RAND)
 	_gross.draw_string(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("ffb762"))
+	if besitz != null:
+		for o: Dictionary in besitz.objekte:
+			var haus := _auf_vollkarte(besitz.ort_von(o))
+			_hauszeichen(_gross, haus, 8.0, Konto.hat_besitz(o["id"]))
 	if _atlas_aktiv:
 		for ort: String in ORTE:
 			var punkt := _auf_vollkarte(ORTE[ort])

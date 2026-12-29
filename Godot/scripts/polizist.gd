@@ -1,6 +1,6 @@
 class_name Polizist
 extends CharacterBody3D
-## Ein Beamter zu Fuss: ab drei Sternen steigen zwei aus einer Streife, die in der Naehe
+## Ein Beamter zu Fuss: ab drei Sternen (oder wenn der Wagen festsitzt) steigen zwei aus einer Streife, die in der Naehe
 ## des Gesuchten steht, und laufen auf ihn zu. Zu Fuß müssen sie kurz ungestört
 ## zugreifen können. Treffer unterbrechen den Griff. Nach einer halben Minute geben sie auf.
 
@@ -149,7 +149,7 @@ func _physics_process(delta: float) -> void:
 	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
 	var abstand := ziel - global_position
 	var zu_fuss := polizei.fokus is Spieler
-	if strauchelt or polizei.pausiert or polizei.sterne < 3 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \
+	if strauchelt or polizei.pausiert or polizei.sterne < 1 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \
 			or abstand.x * abstand.x + abstand.z * abstand.z >= KONTAKT_M * KONTAKT_M:
 		_griff = 0.0
 		return

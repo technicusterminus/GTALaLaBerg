@@ -28,6 +28,7 @@ var verkehr := Verkehr.new()
 var polizei := Polizei.new()
 var auftraege := Auftraege.new()
 var laeden := Laeden.new()
+var besitz := preload("res://scripts/besitz.gd").new()
 var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
@@ -150,6 +151,13 @@ func _ready() -> void:
 	_fotomodus = "--foto" in OS.get_cmdline_user_args()
 	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
 	add_child(drehbuch)
+	besitz.drehbuch = drehbuch
+	besitz.polizei = polizei
+	besitz.stadt = stadt
+	besitz.wetter = wetter
+	add_child(besitz)
+	karte.besitz = besitz
+	innen.besitz = besitz
 	spieler.kamera = kamera
 	spieler.wird_versetzt.connect(_vor_versetzung)
 	spieler.aktiv(false)  # bis unter dem Spawn der Boden steht
@@ -301,6 +309,8 @@ func _stelle_marken(start: Vector3) -> void:
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
 	drehbuch.bereit = true
 	_stelle_sonderfahrzeuge()
+	if drehbuch.automatisch:
+		besitz.heimkehr(self)
 
 
 ## Nichts weist auf sie hin: keine Saeule, kein Eintrag auf der Karte. Der Panzer
@@ -816,10 +826,18 @@ func _foto_ablauf() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--nur="):
 			nur = arg.substr(6)
-	for name: String in FOTOS:
+	# --ansicht=name:x,z,hoehe,zielx,zielz,zielhoehe  (mehrere mit ; getrennt) für freie Standorte
+	var liste := FOTOS.duplicate()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ansicht="):
+			liste = {}
+			for teil in arg.trim_prefix("--ansicht=").split(";"):
+				var w := teil.get_slice(":", 1).split_floats(",")
+				liste[teil.get_slice(":", 0)] = [Vector2(w[0], w[1]), w[2], Vector2(w[3], w[4]), w[5]]
+	for name: String in liste:
 		if nur != "" and not Array(nur.split(",")).any(func(n: String) -> bool: return name.begins_with(n)):
 			continue
-		var f: Array = FOTOS[name]
+		var f: Array = liste[name]
 		var auge2: Vector2 = f[0]
 		var ziel2: Vector2 = f[2]
 		blick.global_position = Vector3(auge2.x, 0, auge2.y)

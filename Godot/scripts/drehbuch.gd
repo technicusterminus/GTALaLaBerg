@@ -265,6 +265,14 @@ func _physics_process(delta: float) -> void:
 		_erst_hinaus = false
 
 
+## Auftrag eines eigenen Geschaefts (besitz.gd): kein Eintrag in der Missionsliste.
+func starte_auftrag(m: Dictionary) -> bool:
+	if laeuft() or kino.laeuft() or not bereit:
+		return false
+	_starte(m)
+	return true
+
+
 ## Fuehrt eine Mission aus; kehrt zurueck, wenn sie geschafft oder gescheitert ist.
 func _starte(m: Dictionary) -> void:
 	_aktiv = m
@@ -295,7 +303,8 @@ func _vollende(m: Dictionary) -> void:
 
 
 func _scheitere(m: Dictionary) -> void:
-	_melde("%s gescheitert – %s. Neuer Versuch an der Säule" % [m["name"], _grund])
+	_melde("%s gescheitert – %s. Neuer Versuch %s" % [m["name"], _grund,
+			"im Geschäft" if m["art_der_mission"] == "besitz" else "an der Säule"])
 	print("LALABERG_MISSION gescheitert %s grund=%s" % [m["id"], _grund])
 	_ende_der_mission()
 
