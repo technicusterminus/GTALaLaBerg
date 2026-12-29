@@ -76,7 +76,9 @@ func _ready() -> void:
 		return
 	_lade_kreuzungen(d["kreuzungen"])
 	if not "--ohne-strassenparker" in OS.get_cmdline_user_args():
-		d["geparkt"].append_array(STRASSENPARKER.data.geparkt)
+		for g: Dictionary in STRASSENPARKER.data.geparkt:
+			g["strasse"] = true
+			d["geparkt"].append(g)
 		for nr: String in STRASSENPARKER.data.spuren:
 			if int(nr) < d["autos"].size():
 				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
@@ -387,7 +389,11 @@ func _stelle_geparkte(liste: Array) -> void:
 				weg.y >= -0.1 and weg.y <= 60.1 and absf(weg.x-0.3146*weg.y)<0.15):
 			continue
 		var k := Vector2i(floori(g["x"] / 100.0 / PARKRASTER), floori(g["y"] / 100.0 / PARKRASTER))
-		var modell := waehle_modell(int(g["x"]) * 31 + int(g["y"]), false)
+		var samen := int(g["x"]) * 31 + int(g["y"])
+		if g.has("strasse"):
+			# Höchstens zwei Modelle je Feld: gleiche Wagen zeichnet die Grafikkarte in einem Zug.
+			samen = hash(k) + posmod(hash(samen), 2)
+		var modell := waehle_modell(samen, false)
 		var schluessel := [k, modell]
 		if not gruppen.has(schluessel):
 			gruppen[schluessel] = []

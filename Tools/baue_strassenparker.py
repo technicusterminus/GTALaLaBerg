@@ -35,6 +35,32 @@ def fahrbahnen():
     return [(pos, np.array(dreiecke, np.int32))]
 
 
+def gehwege_frei(verkehr):
+    """Prüft, ob ein Parker eine Gehroute oder einen Passantenweg überdeckt."""
+    wege = [np.array(r['p'], float).reshape(-1, 2)/100
+            for r in json.loads(Path('Godot/strecke/gehrouten.json').read_text(encoding='utf8'))['routen']]
+    wege += [np.array(p['p'], float).reshape(-1, 3)[:, :2]/100 for p in verkehr['passanten']]
+    zellen = {}
+    for w in wege:
+        for a, b in zip(w[:-1], w[1:]):
+            n = max(1, int(np.hypot(*(b-a))/0.6))
+            for t in range(n):
+                q = a+(b-a)*t/n
+                zellen.setdefault((int(q[0]//4), int(q[1]//4)), []).append(q)
+
+    def frei(g):
+        x, z, w = g['x']/100, g['y']/100, math.radians(g['gier'])
+        c, s = math.cos(w), math.sin(w)
+        for i in range(int(x//4)-1, int(x//4)+2):
+            for j in range(int(z//4)-1, int(z//4)+2):
+                for q in zellen.get((i, j), ()):
+                    dx, dz = q[0]-x, q[1]-z
+                    if abs(dx*c+dz*s) < 2.6 and abs(dz*c-dx*s) < 1.3:
+                        return False
+        return True
+    return frei
+
+
 def main():
     verkehr = json.loads(Path('Godot/daten/verkehr.json').read_text(encoding='utf8'))
     vorher = len(verkehr['geparkt'])
@@ -51,7 +77,11 @@ def main():
     marken = [(m['x']/100, m['y']/100) for m in json.loads(Path('Godot/daten/orte.json').read_text(encoding='utf8'))['marken']]
     marken += [tuple(o['ort'][:2]) for o in json.loads(Path('Godot/strecke/besitz.json').read_text(encoding='utf8'))['objekte']]
 
+    frei = gehwege_frei(verkehr)
+
     def erlaubt(g):
+        if not frei(g):
+            return False
         x, z = g['x']/100, g['y']/100
         p = k.PARKGEBIET
         if p[0] < x < p[2] and p[1] < z < p[3]:

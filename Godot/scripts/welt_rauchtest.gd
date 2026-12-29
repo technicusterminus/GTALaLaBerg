@@ -979,6 +979,18 @@ func _pruefe_steuerung() -> bool:
 	await get_tree().create_timer(1.0).timeout
 	var nach_gas := vorn0.dot(auto.linear_velocity)
 	print("LALABERG_STEUERUNG auto nach 1 s Gas: %.1f m/s vorwaerts" % nach_gas)
+	if nach_gas <= 2.0:
+		# Wer steht im Weg? Der Ausfall kam einmal in drei Läufen vor.
+		print("LALABERG_STEUERUNG auto ort=%s fahrer=%s gang=%s schlaeft=%s laden=%s" % [auto.global_position,
+				auto.fahrer != null, auto.engine_force, auto.sleeping, laeden.offen])
+		var huelle := BoxShape3D.new()
+		huelle.size = Vector3(2.4, 1.2, 5.4)
+		var frage := PhysicsShapeQueryParameters3D.new()
+		frage.shape = huelle
+		frage.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
+		frage.exclude = [auto.get_rid()]
+		for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(frage):
+			print("LALABERG_STEUERUNG beruehrt %s %s" % [t.collider, t.collider.global_position])
 	ok = _pruefe("steuerung_auto_faehrt_vor", nach_gas > 2.0) and ok
 	Input.action_press("links")
 	await get_tree().create_timer(1.2).timeout

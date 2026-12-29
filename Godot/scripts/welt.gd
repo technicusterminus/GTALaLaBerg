@@ -42,6 +42,7 @@ var gras := Gras.new()
 var platz := Platz.new()
 var innenstadt := preload("res://scripts/innenstadt.gd").new()
 var belebung := preload("res://scripts/belebung.gd").new()
+var verkehrsnaehe := preload("res://scripts/verkehrsnaehe.gd").new()
 var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -131,6 +132,10 @@ func _ready() -> void:
 	belebung.verkehr = verkehr
 	belebung.wetter = wetter
 	add_child(belebung)
+	verkehrsnaehe.spieler = spieler
+	verkehrsnaehe.verkehr = verkehr
+	verkehrsnaehe.wetter = wetter
+	add_child(verkehrsnaehe)
 	hauptplatz_leben.spieler = spieler
 	hauptplatz_leben.platz = platz
 	hauptplatz_leben.karte = karte
@@ -328,6 +333,7 @@ func _stelle_marken(start: Vector3) -> void:
 	innen.laden=laeden
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
 	drehbuch.bereit = true
+	verkehrsnaehe.bereit = true
 	_stelle_sonderfahrzeuge()
 	if drehbuch.automatisch:
 		besitz.heimkehr(self)
