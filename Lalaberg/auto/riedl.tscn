@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://auto/riedl.gd" id="1_auto"]
+[ext_resource type="Script" path="res://auto/karosserie.gd" id="2_lack"]
+[ext_resource type="Script" path="res://auto/klang.gd" id="3_ton"]
+
+[sub_resource type="BoxShape3D" id="Box_wagen"]
+size = Vector3(1.86, 1.04, 4.77)
+
+[node name="Riedl26" type="VehicleBody3D"]
+mass = 1650.0
+center_of_mass_mode = 1
+center_of_mass = Vector3(0,0.17,-0.05)
+linear_damp_mode = 1
+linear_damp = 0.0
+angular_damp_mode = 1
+angular_damp = 0.85
+can_sleep = false
+continuous_cd = true
+script = ExtResource("1_auto")
+
+[node name="Schutz" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.38, 0)
+shape = SubResource("Box_wagen")
+
+[node name="Aufbau" type="Node3D" parent="."]
+position = Vector3(0,-0.055,0)
+script = ExtResource("2_lack")
+
+[node name="Motor" type="AudioStreamPlayer" parent="."]
+script = ExtResource("3_ton")
