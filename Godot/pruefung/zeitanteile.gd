@@ -1,9 +1,9 @@
 extends SceneTree
 ## Godot --path Godot -s res://pruefung/zeitanteile.gd -- --testkonto [--ort=x,z,zx,zz]
-## Was kostet welcher Teil des Spiels? Schaltet je Skript die Physik- bzw. Bildschleife im
-## selben Lauf abwechselnd aus und ein und nennt die eingesparte Zeit je Bild (ms).
-const RUNDEN := 5
-const DAUER_MS := 700
+## Was kostet welcher Teil des Spiels? Ruft je Skript die Physik- bzw. Bildschleife selbst auf
+## und stoppt ihre Rechenzeit: Mittel und Spitze je Takt (ms). Bilder schwanken um ±2 ms und
+## taugen für so kleine Anteile nicht.
+const TAKTE := 60
 
 
 func _initialize() -> void:
@@ -23,7 +23,7 @@ func _los() -> void:
 	var ort := PackedFloat32Array([-694, 194, -660, 150])
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--ort="):
-			ort = a.trim_prefix("--ort=").split_floats(",")
+			ort = PackedFloat32Array(Array(a.trim_prefix("--ort=").split_floats(",")))
 	welt.versetze_spieler(Vector3(ort[0], 40, ort[1]))
 	await create_timer(3.0).timeout
 	var blick := Camera3D.new()
@@ -40,23 +40,30 @@ func _los() -> void:
 	for art in [["physik", physik], ["bild", bild]]:
 		var namen: Array = art[1].keys()
 		namen.sort_custom(func(a, b): return art[1][a].size() > art[1][b].size())
-		var rest := []
 		for n: String in namen:
-			if art[1][n].size() >= 20 or n in ["stadtklang", "hauptplatz_leben", "stadt", "belebung", "verkehrsnaehe", "spieler", "hud", "karte", "verkehr"]:
-				teile.append([art[0], n, art[1][n]])
-			else:
-				rest.append_array(art[1][n])
-		teile.append([art[0], "uebrige", rest])
-	print("ZEITANTEILE Bild gesamt %.1f ms" % await _miss())
+			teile.append([art[0], n, art[1][n]])
+	var liste := []
 	for t: Array in teile:
-		var summe := {true: 0.0, false: 0.0}
-		for r in RUNDEN * 2 + 2:
-			# Reihenfolge an-aus-aus-an, damit ein Trend sich heraushebt.
-			var an := r % 4 in [0, 3]
-			_schalte(t, an)
-			summe[an] += await _miss()
+		_schalte(t, false)
+		var summe := 0
+		var spitze := 0
+		for i in TAKTE:
+			if t[0] == "physik": await physics_frame
+			else: await process_frame
+			var dt := 1.0 / 60.0 if t[0] == "physik" else root.get_process_delta_time()
+			var von := Time.get_ticks_usec()
+			for k in t[2]:
+				if is_instance_valid(k):
+					if t[0] == "physik": k._physics_process(dt)
+					else: k._process(dt)
+			var d := Time.get_ticks_usec() - von
+			summe += d
+			spitze = maxi(spitze, d)
 		_schalte(t, true)
-		print("ZEITANTEILE %-7s %-18s %4d Knoten  %5.2f ms je Bild" % [t[0], t[1], t[2].size(), (summe[false] - summe[true]) / -(RUNDEN + 1)])
+		liste.append([summe / 1000.0 / TAKTE, spitze / 1000.0, t])
+	liste.sort_custom(func(a, b): return a[0] > b[0])
+	for l: Array in liste:
+		print("ZEITANTEILE %-7s %-20s %4d Knoten  Mittel %6.3f ms  Spitze %6.2f ms" % [l[2][0], l[2][1], l[2][2].size(), l[0], l[1]])
 	quit(0)
 
 
@@ -79,14 +86,3 @@ func _schalte(t: Array, an: bool) -> void:
 		if is_instance_valid(k):
 			if t[0] == "physik": k.set_physics_process(an)
 			else: k.set_process(an)
-
-
-func _miss() -> float:
-	for i in 3:
-		await process_frame
-	var von := Time.get_ticks_usec()
-	var n := 0
-	while Time.get_ticks_usec() - von < DAUER_MS * 1000:
-		await process_frame
-		n += 1
-	return (Time.get_ticks_usec() - von) / 1000.0 / n
