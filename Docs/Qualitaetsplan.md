@@ -64,6 +64,11 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
 - **Offen:** Rasendreiecke auf dem Asphalt (z. B. −214, 380), lose Bordsteinstummel, 374 Bordsteine quer über Fahrlinien des Netzes, meist wo
   Asphalt in der Wiese endet, obwohl das Straßennetz weiterläuft.
+- **Offen, zuerst:** Straßenbrücken aus den Gebäudedaten sind nackte Betonplatten mit bis zu 1 m hoher Stufe an der Auffahrt, ohne Asphalt,
+  Gehweg und Geländer. Der Spieler kommt mit dem Auto nicht hinauf, der übrige Verkehr fährt hindurch. Belegt mit Bild: nördliche Lechbrücke
+  (−50, −575) und Übergang (20, −492). Noch anzusehen: (−626, −785), (−132, −186), (−1775, 1741), (−2107, −1234), (−245, 92).
+  Vorbild für den Umbau: `lechbruecken.gd` und `Karolinenbruecke.freie_flaechen`.
+- **Asphaltlücken:** 4,1 von 100 km Fahrlinie haben keinen Asphalt, 31 Stellen, davon 25 außerhalb des bebauten Gebiets.
 
 **Radio (Claude, 29.12.2026).** Vier Moderatoren, Werbung, Nachrichten und sieben Arten Eilmeldungen aus dem Zweig
 `claude/serene-fermat-3khtra` übernommen, Lautstärken angeglichen (`pruefung/radio.gd`, `pruefung/radio_pegel.gd`). Offen: Eine Meldung (Schwan am
