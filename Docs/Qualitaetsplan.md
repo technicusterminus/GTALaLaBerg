@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe) | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `daten/besitz.json`, `pruefung/besitz.gd`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1332,7 +1332,11 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
 - **Ausstattung** (`innenstadt.gd`): Poller, Steinkugeln, Geranienkübel, Parkstelen, Radbügel, Fahnen, Seilleuchten,
   Kletterrosen, Holzkästen, Gras am Hausfuß.
 - **`pruefung/strassen.gd`:** 303 Stellen auf den Fahrbahnen, 0 Hindernisse, 0 schwebende Teile.
-- **Rauchtest:** ok=true, aber mit Skriptfehlern aus einer Änderung an `passant.gd`. Diese ist nicht eingecheckt; der
-  Rauchtest ohne sie steht aus.
-- **Offen:** Bildrate am Platz nicht gemessen. Passanten nahe der Kamera bleiben Silhouetten, wenn alle 30 Figuren
-  vergeben sind.
+- **Rauchtest:** 398 Prüfungen bestanden, kein Skriptfehler, sowohl für 801deb5d als auch mit der neuen Figurenvergabe.
+- **Figurenvergabe** (`passant.gd`): Sind alle 30 Figuren vergeben, tritt die fernste ihren Platz ab. `pruefung/figuren.gd`
+  zählt an sechs Orten Silhouetten bis 20 m: vorher 2, jetzt 0. Zwischen 20 und 55 m können weiter welche stehen.
+- **Bildrate:** Ausstattung im selben Lauf wechselnd ein und aus (`--fpsmessung --fpswechsel --fpsort=35,-21,-8,-22`):
+  GPU 49,2 gegen 51,0 ms, Bild 77,4 gegen 79,8 ms. Kein messbarer Aufwand. Der neue Belag ist darin nicht erfasst.
+  Einzelläufe schwankten unter fremder Last zwischen 6 und 28 Bildern je Sekunde und taugen nicht zum Vergleich.
+- **`hocke_sichtschutz`** fiel einmal durch. Die Prüfung wartet jetzt auf freie Sicht und nennt das Hindernis im Log
+  (`HOCKE verdeckt durch`). Vermutet werden Passanten auf dem Gehweg, belegt ist es noch nicht.

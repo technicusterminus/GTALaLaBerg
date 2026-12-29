@@ -19,6 +19,7 @@ const FIGUR_FERN := 80.0
 const FIGUR_MAX := 30
 
 static var _figuren_zahl := 0
+static var _mit_figur: Array[Passant] = []
 static var _letzter_aufbau := -1
 static var _mesh: ArrayMesh
 static var _materialien: Array[StandardMaterial3D] = []
@@ -398,6 +399,8 @@ func _pruefe_figur(delta: float) -> void:
 	var modellnummer := modellwunsch if modellwunsch >= 0 else farbe * 7 + 3
 	if _figur == null and abstand < 135.0 and not Figur.mensch_bereit(modellnummer):
 		return
+	if _figur == null and abstand < 32.0 and _figuren_zahl >= FIGUR_MAX and not _loese_ferne_figur(kam.global_position, abstand):
+		return
 	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
 		# Mehrere Physiktakte können in dasselbe Bild fallen. Große Skelette
@@ -421,18 +424,53 @@ func _pruefe_figur(delta: float) -> void:
 			_figur.setze_in_rollstuhl()
 			tempo_ms = 0.9
 		_figuren_zahl += 1
+		_mit_figur.append(self)
 		_instanz.visible = false
 	elif _figur != null and abstand > FIGUR_FERN:
-		set_process(false)
-		_figur.queue_free()
-		_figur = null
-		_figuren_zahl -= 1
-		_instanz.visible = true
+		_lege_figur_ab()
+
+
+func _lege_figur_ab() -> void:
+	set_process(false)
+	_figur.queue_free()
+	_figur = null
+	_figuren_zahl -= 1
+	_mit_figur.erase(self)
+	_instanz.visible = true
+
+
+## Wer spricht, liegt, sitzt, flieht oder von einer Szene geführt wird, behält sein Modell:
+## Diese Abläufe greifen fest auf die Figur zu.
+func _darf_figur_abgeben() -> bool:
+	if _figur == null or not is_physics_processing() or not is_in_group("passanten"):
+		return false
+	if im_gespraech() or ist_ausgeschaltet() or _bedroher != null or in_panik() or platzstation >= 0:
+		return false
+	return not (_figur.liegt() or _figur._auf_bank or _figur.mensch_name == "Rollstuhlfahrer")
+
+
+## Sind alle Figuren vergeben, tritt die fernste ihren Platz ab: Vor der Kamera
+## darf niemand als bloße Silhouette stehen.
+static func _loese_ferne_figur(auge: Vector3, abstand: float) -> bool:
+	var fernste: Passant = null
+	var weit := maxf(abstand + 14.0, 30.0)
+	for p in _mit_figur:
+		if not p._darf_figur_abgeben():
+			continue
+		var d := p.global_position.distance_to(auge)
+		if d > weit:
+			weit = d
+			fernste = p
+	if fernste == null:
+		return false
+	fernste._lege_figur_ab()
+	return true
 
 
 func _exit_tree() -> void:
 	if _figur != null:
 		_figuren_zahl -= 1
+		_mit_figur.erase(self)
 		_figur = null
 
 

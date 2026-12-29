@@ -1040,15 +1040,45 @@ func _fps_messung() -> void:
 			blick.global_position = _boden(blick.global_position) + Vector3.UP * 1.7
 			blick.look_at(_boden(Vector3(w[2], 0, w[3])) + Vector3.UP * 3.5)
 	await get_tree().create_timer(25.0).timeout
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	if "--fpswechsel" in OS.get_cmdline_user_args():
+		await _fps_wechsel()
+		get_tree().quit(0)
+		return
 	for i in 12:
 		await get_tree().create_timer(1.0).timeout
 		print("LALABERG_TON pegel=%.1f dB" % AudioServer.get_bus_peak_volume_left_db(0, 0))
-		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk" % [25 + i,
+		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk gpu=%.2fms" % [25 + i,
 				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+				RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 	get_tree().quit(0)
+
+
+## Schaltet die Ausstattung der Innenstadt im selben Lauf abwechselnd aus und ein.
+## Fremde Rechnerlast trifft so beide Seiten gleich. Mittlere Zeiten je Bild in ms.
+func _fps_wechsel() -> void:
+	var rid := get_viewport().get_viewport_rid()
+	var summe := {true: [0.0, 0.0, 0.0, 0], false: [0.0, 0.0, 0.0, 0]}
+	for runde in 12:
+		var an := runde % 2 == 0
+		innenstadt._wurzel.visible = an
+		for i in 6:
+			await get_tree().process_frame
+		var bis := Time.get_ticks_msec() + 1500
+		while Time.get_ticks_msec() < bis:
+			await get_tree().process_frame
+			summe[an][0] += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+			summe[an][1] += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			summe[an][2] += get_process_delta_time() * 1000.0
+			summe[an][3] += 1
+	innenstadt._wurzel.visible = true
+	for an: bool in summe:
+		var n := float(maxi(summe[an][3], 1))
+		print("LALABERG_WECHSEL ausstattung=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d" % [
+				an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n])
 
 
 var _tuer_fahrt := false

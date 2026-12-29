@@ -1110,7 +1110,18 @@ func _pruefe_hocke() -> bool:
 	add_child(mauer)
 	mauer.global_position = vorher + Vector3(0.8, 0.66, 0.0)
 	for i in 2: await get_tree().physics_frame
+	# Passanten kreuzen den Gehweg: Erst messen, wenn niemand in der Sichtlinie steht.
 	var sichtbar := polizei._sieht(streife)
+	var gewartet := 0
+	while not sichtbar and gewartet < 600:
+		if gewartet == 0:
+			var strahl := PhysicsRayQueryParameters3D.create(streife.position_jetzt() + Vector3.UP * 1.8,
+					vorher + Vector3.UP * auge, 25, polizei._ausnahmen(streife))
+			var davor := spieler.get_world_3d().direct_space_state.intersect_ray(strahl)
+			print("HOCKE verdeckt durch ", davor.get("collider"), " bei ", davor.get("position"))
+		gewartet += 1
+		await get_tree().physics_frame
+		sichtbar = polizei._sieht(streife)
 	var ok := _pruefe("hocke", spieler.ducke(true) and spieler.schleicht() and form.height < hoch * 0.7)
 	ok = _pruefe("hocke_sichtschutz", sichtbar and not polizei._sieht(streife)) and ok
 	streife.free()
