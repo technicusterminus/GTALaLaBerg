@@ -1,6 +1,7 @@
 class_name Auto
 extends VehicleBody3D
 
+const Kartenkante := preload("res://scripts/kartenkante.gd")
 const RadfahrerModell := preload("res://scripts/zweiradfahrer.gd")
 ## Ein fahrbares Auto. Die Karosserie kommt aus Fahrzeug/wagen.json (Quelle der
 ## Unreal-Version); die Fahrphysik ist Godots VehicleBody3D.
@@ -36,8 +37,17 @@ var uebernommen := false
 
 ## Wer gerade faehrt; solange jemand am Steuer sitzt, zaehlt der Wagen fuer
 ## Anprall und Polizei als "spielerauto".
+var _auslaufzeit := 0.0
 var fahrer: Node3D:
 	set(neu):
+		if fahrer != null and neu == null:
+			# Auch beim Ausstieg zwischen zwei Physiktakten kein Restgas.
+			engine_force = 0.0
+			_auslaufzeit = 0.0
+			_handbremse(false)
+			if _quietschen != null:
+				_quietschen.stop()
+			_rutscht = 0.0
 		fahrer = neu
 		if neu != null:
 			add_to_group("spielerauto")
@@ -223,8 +233,10 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if fahrer!=null and not freeze: _kartenrand()
 	_pruefe_wand()
+	if not freeze and (fahrer != null or not sleeping):
+		_kartenrand()
+	_vorher = linear_velocity
 	_luft(delta)
 	_widerstaende()
 	tempo_ms = linear_velocity.length()
@@ -241,10 +253,7 @@ func _physics_process(delta: float) -> void:
 	_zweirad(delta, vorwaerts_ms)
 	_licht()
 	if fahrer == null:
-		engine_force = 0.0
-		brake = BREMSE * 0.2
-		_bremslicht(0.0)
-		steering = move_toward(steering, 0.0, delta)
+		_ausrollen(delta)
 		return
 	var gas := 0.0 if gesperrt else Input.get_axis("rueckwaerts", "vorwaerts")
 	var lenk := 0.0 if gesperrt else Input.get_axis("rechts", "links")
@@ -275,10 +284,42 @@ func _physics_process(delta: float) -> void:
 	brake = bremse+_widerstand*0.65
 	_handbremse(hand)
 	_rutschen(delta)
-	_bremslicht(1.0 if bremse > 0.0 else 0.0)
+	_bremslicht(1.0 if bremse > 0.0 or _randbremse else 0.0)
 	var maximal := lerpf(0.6, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
 	steering = _lenkung+(_zug+_spur)*smoothstep(0.0,5.0,tempo_ms)
+
+
+## Ein verlassener Wagen rollt zunächst frei und baut dann Bremsdruck auf.
+## VehicleWheel3D dosiert den Bremsimpuls je Rad und Physiktakt. Das hält
+## die Verzögerung von der Bildrate unabhängig, auch bei Rückwärtsfahrt.
+func _ausrollen(delta: float) -> void:
+	engine_force = 0.0
+	_lenkung = move_toward(_lenkung,0.0,delta*1.65)
+	steering = _lenkung + (_zug+_spur)*smoothstep(0.0,5.0,tempo_ms)
+	if sleeping or freeze:
+		_bremslicht(0.0)
+		return
+	if not _auf_boden():
+		brake = 0.0
+		_bremslicht(0.0)
+		return
+	_auslaufzeit = minf(1.0,_auslaufzeit+delta)
+	var tempo := Vector2(linear_velocity.x,linear_velocity.z).length()
+	if tempo < 0.7:
+		brake = BREMSE * 0.65
+		_bremslicht(0.0)
+		return
+	var verzug := auslaufbremsung(tempo,_auslaufzeit)
+	brake = mass*verzug/(Engine.physics_ticks_per_second*_raeder.size()) + _widerstand*0.65
+	_bremslicht(smoothstep(0.1,0.65,_auslaufzeit))
+
+
+static func auslaufbremsung(tempo: float, dauer: float) -> float:
+	var druck := smoothstep(0.0,0.85,dauer)
+	# Bei Schrittgeschwindigkeit übernimmt die Haltebremse sanft.
+	var langsam := 1.0 - smoothstep(0.7,4.0,tempo)
+	return lerpf(0.42,2.85,druck) + langsam*1.4 + 0.85*smoothstep(14.0,35.0,tempo)
 
 
 ## Zweirad: Fahrer zeigen, solange jemand faehrt, treten lassen und den Aufbau in die Kurve
@@ -307,13 +348,16 @@ func _auf_boden() -> bool:
 	return false
 
 
-## Rutschen: Spuren auf der Strasse und quietschende Reifen. Gemessen je Rad am Schlupf
-## (get_skidinfo: 1 haftet, 0 rutscht ganz) und am Winkel zwischen Rad und Bewegung.
+## Spuren je Rad. Für den Klang zählt die tatsächliche Seitwärtsbewegung
+## der Hinterachse auf der Fahrbahn, einschließlich der Drehung des Wagens.
 var _quietschen: AudioStreamPlayer3D
 var _rutscht := 0.0
 func _rutschen(delta: float) -> void:
 	var spur := get_node_or_null("/root/Reifenspur")
-	var staerkste := 0.0
+	var hinten := 0
+	var schlupf := 0.0
+	var v := linear_velocity.slide(Vector3.UP)
+	var tempo := v.length()
 	for k in _raeder.size():
 		var rad := _raeder[k]
 		var id := rad.get_instance_id()
@@ -322,39 +366,48 @@ func _rutschen(delta: float) -> void:
 				spur.ende(id)
 			continue
 		var gleiten := 1.0 - rad.get_skidinfo()
-		var v := linear_velocity
-		v.y = 0.0
 		var richtung := -rad.global_basis.z
 		richtung.y = 0.0
 		var quer := 0.0
-		if v.length() > 3.0 and richtung.length_squared() > 0.01:
+		if tempo > 3.0 and richtung.length_squared() > 0.01:
 			quer = absf(sin(richtung.normalized().angle_to(v.normalized())))
 		var menge := maxf(gleiten, smoothstep(0.14, 0.45, quer))
 		if _hand_an and k >= 2:
 			menge = maxf(menge, 0.8)
-		staerkste = maxf(staerkste, menge)
+		if k >= 2 and tempo > 5.0:
+			var ort := rad.get_contact_point()
+			var boden := rad.get_contact_normal()
+			var achse := global_basis.x.slide(boden).normalized()
+			var am_rad := linear_velocity + angular_velocity.cross(ort-global_position)
+			schlupf += am_rad.dot(achse)
+			hinten += 1
 		if spur != null:
 			if menge > 0.35:
 				spur.markiere(id, rad.get_contact_point(), rad.get_contact_normal(), menge)
 			else:
 				spur.ende(id)
-	_rutscht = lerpf(_rutscht, staerkste, minf(12.0 * delta, 1.0))
+	var reibung := Technik.reifenreibung(tempo, schlupf/maxi(hinten,1), _hand_an, hinten>0)
+	if hinten == 0 or modell == "fahrrad":
+		_rutscht = 0.0
+	else:
+		_rutscht = move_toward(_rutscht, reibung, 5.0*delta)
+	# Kurze Kontakte auf Bodenwellen bleiben still. Beim Einfangen klingt
+	# der Ton aus, ohne an der Einschaltschwelle zu stottern.
+	var laeuft := _quietschen != null and _quietschen.playing
+	if _rutscht < (0.06 if laeuft else 0.30):
+		if laeuft:
+			_quietschen.stop()
+		return
 	if _quietschen == null:
-		if staerkste < 0.3 or Wagenmesh.ist_einspurig(modell) and modell == "fahrrad":
-			return
 		_quietschen = AudioStreamPlayer3D.new()
 		_quietschen.name = "Quietschen"
 		_quietschen.stream = Technik.quietschton()
-		_quietschen.unit_size = 14.0
+		_quietschen.unit_size = 6.0
+		_quietschen.max_db = -15.0
 		add_child(_quietschen)
-	var laut := smoothstep(0.3, 0.9, _rutscht) * clampf(tempo_ms / 8.0, 0.0, 1.0)
-	if laut < 0.03:
-		if _quietschen.playing:
-			_quietschen.stop()
-		return
-	_quietschen.volume_db = linear_to_db(laut) - 3.0
-	_quietschen.pitch_scale = 0.85 + 0.3 * laut
-	if not _quietschen.playing:
+	_quietschen.volume_db = linear_to_db(_rutscht) - 15.0
+	_quietschen.pitch_scale = lerpf(0.89, 1.05, smoothstep(5.0, 32.0, tempo))
+	if not laeuft:
 		_quietschen.play()
 
 
@@ -497,18 +550,26 @@ func _pruefe_wand() -> void:
 			if a is Verkehrsauto:
 				a.verletze(schaden*0.8,-delta_v.normalized(),Schaden.Art.ANPRALL)
 				break
-	_vorher=linear_velocity
 
+var _randbremse := false
 var _sicher := Transform3D.IDENTITY
 var _standort := false
 func _kartenrand() -> void:
+	# Erst echte Kontakte auswerten, dann die Auslaufgeschwindigkeit merken.
+	# Dadurch zählt die Bremsung selbst bei einer engen Kurve nicht als Unfall.
+	var begrenzt := Kartenkante.bremse(global_position, linear_velocity, halbe_huelle.z + 0.9, 9.0, true)
+	_randbremse = begrenzt != linear_velocity
+	if _randbremse:
+		linear_velocity = begrenzt
+	if fahrer == null:
+		return
+	# Der Strahl schützt weiterhin vor Bodenlücken innerhalb der Karte.
 	var v := linear_velocity.slide(Vector3.UP)
 	var raum := get_world_3d().direct_space_state
 	if v.length_squared()<0.20 and linear_velocity.y> -1: return
 	var dir := v.normalized()
 	var p := global_position+dir*(halbe_huelle.z+0.6+v.length()*0.04)
-	var q := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.3,p-Vector3.UP*26,1,[get_rid()])
-	if not raum.intersect_ray(q).is_empty():
+	if _fahrboden(raum,p,dir):
 		if absf(linear_velocity.y)<2 and global_basis.y.y>0.8:
 			_sicher=global_transform
 			_standort=true
@@ -523,3 +584,25 @@ func _kartenrand() -> void:
 		angular_velocity=Vector3.ZERO
 	elif v.length_squared()>0.25:
 		linear_velocity-=v*1.06
+
+
+## Auch beim Auto darf der einzelne Vorausstrahl eine Plattenfuge treffen.
+## Beidseits müssen tragende Flächen fast gleicher Höhe liegen.
+func _fahrboden(raum: PhysicsDirectSpaceState3D, p: Vector3, dir: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(p+Vector3.UP*1.3,p-Vector3.UP*26,1,[get_rid()])
+	if not raum.intersect_ray(q).is_empty():
+		return true
+	var h := 0.0
+	for seite: float in [-0.11,0.11]:
+		var punkt := p+dir*seite
+		if not Kartenkante.enthaelt(Vector2(punkt.x,punkt.z)):
+			return false
+		q.from = punkt+Vector3.UP*0.25
+		q.to = punkt-Vector3.UP*1.5
+		var hit := raum.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7:
+			return false
+		if seite>0.0:
+			return absf(hit.position.y-h)<0.16
+		h = hit.position.y
+	return false

@@ -246,7 +246,7 @@ func _kopf_gestellt(nr: int) -> void:
 	Konto.uebe(Konto.Wert.RUF, 120.0)
 	Konto.gutschrift(800)
 	# Was der Kopf hinterlaesst: kein Gegenstand, ein Schalter in der Welt.
-	var funde := ["den Werkstattschlüssel", "den Rotorschlüssel", "den Zündschlüssel", "die Stadt"]
+	var funde := ["den Werkstattschlüssel", "den Rotorschlüssel als Trophäe", "den Zündschlüssel", "die Stadt"]
 	if nr < 3:
 		Konto.gib_fund(nr as Konto.Fund)
 	_melde("%s gestellt – %s gehört dir, und du hast %s" % [

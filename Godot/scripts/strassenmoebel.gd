@@ -21,7 +21,7 @@ var _saum := preload("res://scripts/strassensaum.gd").new()
 
 # Platzbedarf ab dem Stamm bzw. der Mitte des Möbels bis zur Außenkante.
 const HALBBREITE := {"saum":0.4,"lampen":0.4,"baeume":4.2,"buesche":1.4,"obst":3.0,
-		"zaeune":2.4,"baenke":1.15,"huetten":3.0}
+		"zaeune":3.12,"baenke":1.15,"huetten":3.0}
 
 var _plaetze := {}   # Vector2i -> {"lampen": Array, "baeume": Array, "buesche": Array}
 var _lampe: ArrayMesh
@@ -220,6 +220,9 @@ func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 				continue
 			p["boden"] = treffer["position"].y
 			if art in ["zaeune", "huetten"] and not _haus_dahinter(raum, p):
+				continue
+			if art == "zaeune" and not preload("res://scripts/zaunabstand.gd").frei(
+					stadt,wurzel,treffer["position"],p["richtung"]):
 				continue
 			gueltig[art].append(p)
 		if art == "saum" and not gueltig.saum.is_empty():

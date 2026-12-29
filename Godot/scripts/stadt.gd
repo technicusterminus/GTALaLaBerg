@@ -400,6 +400,8 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
+		if e.id == "S_N4_P3":
+			flaechen = preload("res://scripts/erpftinger_strasse.gd").durchfahrt(e,abschnitte,flaechen)
 		if sektorindex == Katharinenschule.SEKTOR:
 			flaechen = preload("res://scripts/katharinenschnitt.gd").oeffne(e,abschnitte,flaechen)
 		if sektorindex == Klinikum.SEKTOR:
@@ -814,6 +816,8 @@ static func bodenquelle(e: Dictionary) -> String:
 		zusatz += Vorlagen._abdruck("res://scripts/schulwand.gd")
 	if e.id == "S_N4_N1":
 		zusatz += Vorlagen._abdruck("res://scripts/hausschnitt.gd")
+	if e.id == "S_N4_P3":
+		zusatz += Vorlagen._abdruck("res://scripts/erpftinger_strasse.gd")
 	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
 
 

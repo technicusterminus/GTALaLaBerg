@@ -95,7 +95,7 @@ static func in_kurve(weg: Wegfolger) -> float:
 
 
 ## Bremst vor dem Spieler wie vor einem anderen Verkehrswagen, zu Fuss wie im Wagen.
-static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null) -> float:
+static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null, freifahrt := 0.0, delta := 0.0) -> float:
 	var fokus := Verkehrsauto.fokus
 	if not is_instance_valid(fokus):return 1.0
 	var diff := fokus.global_position-auto.position_jetzt()
@@ -114,8 +114,19 @@ static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 		laenge+=absf(b.x.dot(vor))*karosse.x+absf(b.z.dot(vor))*karosse.z
 	if abstand<=0.0 or quer>breite: return 1.0
 	var frei := abstand-laenge-0.95
+	if freifahrt>0.0 and fokus is Spieler and not auto.polizei:
+		return fussgaengerbremse(frei,freifahrt,auto.geschwindigkeit_ms().dot(vor),delta)
 	if frei<0.08: return 0.0
 	return clampf(frei/maxf(5,auto.tempo_ms*0.9),0.0,1.0)
+
+
+## Bei weiter Sicht bleibt Reserve zum Anhalten. Tritt die Figur erst
+## im Bremsweg auf die Straße, kann das Tempo pro Takt höchstens um
+## 9 m/s² abnehmen. Andere Verkehrshindernisse behalten Vorrang.
+static func fussgaengerbremse(frei: float, freifahrt: float, vorher: float, delta: float) -> float:
+	var ziel := sqrt(2.0*5.5*maxf(0.0,frei-0.08))
+	var rest := maxf(0.0,vorher-9.0*delta)
+	return minf(1.0,maxf(rest,ziel)/maxf(freifahrt,0.01))
 
 
 ## Vorfahrt an den Kreuzungen der eigenen Route: ein Auto bremst bis zum

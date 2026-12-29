@@ -6,6 +6,7 @@ extends CharacterBody3D
 
 signal wird_versetzt
 
+const Kartenkante := preload("res://scripts/kartenkante.gd")
 const GEHEN := 4.5
 const RENNEN := 8.5
 const SPRUNG := 5.2
@@ -28,18 +29,21 @@ var krankenhausbesuche := 0
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _koerper := Node3D.new()
 var _figur: Figur
-var _liegt_bis := 0.0   ## umgeworfen (Ragdoll) bis zu diesem Zeitpunkt
+var _liegt_noch := 0.0   ## Spielsekunden bis zum Aufstehen
+var _wurfstart := Vector3.ZERO
+var _abwurf := Vector3.ZERO
+var _kontaktwagen: PhysicsBody3D
+var _kontakte: Array[PhysicsBody3D] = []
 var _zielt_bis := 0.0   ## Waffe im Anschlag bis zu diesem Zeitpunkt
 var _schritt_uhr := 0.0
 var _aktiv := true
-var _letzter_anprall := -10.0
 var _lande_schonzeit := 0.0
 var _warte_boden := false
 var _warte_ziel := Vector3.ZERO
 
 
 func kann_interagieren() -> bool:
-	return _aktiv and not schwimmt and not gesperrt and not ist_ausgeschaltet() and _liegt_bis <= Time.get_ticks_msec() / 1000.0
+	return _aktiv and not schwimmt and not gesperrt and not ist_ausgeschaltet() and _liegt_noch <= 0.0
 
 
 func _ready() -> void:
@@ -152,6 +156,8 @@ func deckungshaltung(geduckt: bool) -> void:
 
 
 func aktiv(an: bool) -> void:
+	if not an and _liegt_noch>0.0:
+		_aufstehen()
 	ducke(false, true)
 	if schwimmt:
 		_schwimmende()
@@ -165,19 +171,35 @@ func aktiv(an: bool) -> void:
 
 # --- Schaden ----------------------------------------------------------------
 
-func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
+func verletze(schaden: float, richtung: Vector3, art: Schaden.Art, aufprall := 0.0) -> void:
 	if leben <= 0.0:
 		return
-	leben -= schaden
-	# Ein Stoss wirft die Figur ein Stueck, ohne ihr die Kontrolle zu nehmen.
+	leben = maxf(0.0,leben-schaden)
 	if art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG:
 		var r := Vector3(richtung.x, 0.0, richtung.z).normalized()
-		velocity = r * 4.2 + Vector3(0, 2.6, 0)
-		# Mit echtem Koerper: umgeworfen werden, liegen, wieder aufstehen.
-		if _figur != null and _figur.echt and leben > 0.0:
-			var tempo := remap(clampf(schaden, 8.0, 95.0), 8.0, 95.0, 3.0, 10.0)
-			_figur.ragdoll(r * tempo + Vector3.UP * tempo * 0.35)
-			_liegt_bis = Time.get_ticks_msec() / 1000.0 + 2.8
+		var tempo := remap(clampf(schaden,8.0,95.0),8.0,95.0,3.0,10.0)
+		var wurf := wurftempo(aufprall) if aufprall>0.0 else Vector2(tempo,tempo*0.35)
+		velocity = r*wurf.x + Vector3.UP*wurf.y
+		_abwurf = Vector3.ZERO
+		if aufprall>=4.5 and is_instance_valid(_kontaktwagen):
+			# Die gewölbte Haube lenkt den Körper zur näheren Seite ab.
+			# Sonst trägt die flache Kollisionsbox ihn wie ein Förderband.
+			var quer := r.cross(Vector3.UP)
+			var versatz := quer.dot(global_position-_kontaktwagen.global_position)
+			_abwurf = -quer if versatz<0.0 else quer
+			velocity += _abwurf*clampf(aufprall*0.27,1.9,4.6)
+		# Bei Schritttempo genügt ein Ausfallschritt. Beim Wurf übernehmen
+		# die Körperteile mit genau derselben Geschwindigkeit den Kontakt.
+		if _figur != null and _figur.echt and not _figur.liegt() and (aufprall>=4.5 or (leben>0.0 and aufprall==0.0)):
+			_figur.ragdoll(velocity)
+			if _figur.liegt():
+				_wurfstart = global_position
+				_liegt_noch = 2.8 if aufprall==0.0 else clampf(1.05+aufprall*0.085,1.5,3.0)
+				_zielt_bis = 0.0
+				waffe.hide()
+				# Die aufrechte Spielerkapsel darf keinen zweiten Anstoß verursachen.
+				collision_layer = 0
+				collision_mask = 0
 	var text := ""
 	if leben <= 0.0:
 		text = "Umgehauen – ab ins Klinikum"
@@ -187,7 +209,7 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		text = "Getroffen – %d Punkte übrig" % ceili(leben)
 	Schaden.rueckmeldung(get_tree(), text)
 	print("LALABERG_SCHADEN spieler=%.0f art=%d" % [leben, art])
-	if leben <= 0.0:
+	if leben <= 0.0 and _liegt_noch <= 0.0:
 		ins_krankenhaus()
 
 
@@ -221,9 +243,13 @@ func ins_krankenhaus() -> void:
 ## Setzt die Figur auf den Boden unter (x, z). Steht dort noch keine
 ## Kollision (der Sektor laedt erst), bleibt sie in der Luft stehen und wartet.
 func setze_auf_boden(ziel: Vector3) -> void:
+	if _liegt_noch > 0.0:
+		_aufstehen()
 	ducke(false, true)
 	if schwimmt:
 		_schwimmende()
+	_kontakte.clear()
+	_kontaktwagen = null
 	wird_versetzt.emit()
 	_lande_schonzeit = Time.get_ticks_msec() / 1000.0 + 1.5
 	velocity = Vector3.ZERO
@@ -269,7 +295,7 @@ func waehle_waffe(art: int) -> void:
 		Schaden.rueckmeldung(get_tree(), "%s gehört dir noch nicht – gibt es im Laden" % Waffe.NAMEN[art])
 		return
 	_weggesteckt = false
-	waffe.visible = not schwimmt and Nahkampf.schlag < 0
+	waffe.visible = _liegt_noch<=0.0 and not schwimmt and Nahkampf.schlag < 0
 	waffe.setze_art(art)
 	Schaden.rueckmeldung(get_tree(), Waffe.NAMEN[art])
 
@@ -284,16 +310,25 @@ func _physics_process(delta: float) -> void:
 		global_position = boden["position"] + Vector3(0, 0.1, 0)
 		_warte_boden = false
 		return
-	# Umgeworfen: der Koerper liegt in der Physik, der Spieler wartet und steht dann dort
-	# auf, wo er gelandet ist.
-	if _figur != null and _figur.liegt():
+	if _liegt_noch > 0.0:
 		velocity = Vector3.ZERO
-		if Time.get_ticks_msec() / 1000.0 >= _liegt_bis:
-			var wo := _figur.aufstehen()
-			if not is_nan(wo.x) and Vector2(wo.x - global_position.x, wo.z - global_position.z).length() < 15.0:
-				var boden := _boden_unter(Vector3(wo.x, wo.y + 1.0, wo.z))
-				if not boden.is_empty():
-					global_position = boden["position"] + Vector3(0, 0.05, 0)
+		waffe.hide()
+		if _figur != null and _figur._becken != null:
+			# Kamera und Fokus folgen dem Becken. Der Ursprung der
+			# physischen Knochen bleibt bis zum Aufstehen unverändert.
+			var wo := _figur._becken.global_position
+			if wo.is_finite() and wo.distance_squared_to(_wurfstart)<900.0:
+				global_position = wo - Vector3.UP*minf(0.75,_standhoehe*0.43)
+				_koerper.position = _wurfstart-global_position
+				# Nach dem seitlichen Abrutschen darf der aufrechte Rand der
+				# Wagenbox die Füße nicht mitziehen. Alle anderen Kollisionen bleiben.
+				if _abwurf != Vector3.ZERO and is_instance_valid(_kontaktwagen) and (wo-_kontaktwagen.global_position).dot(_abwurf)>0.68:
+					for teil: PhysicalBone3D in _figur._sim.get_children():
+						teil.add_collision_exception_with(_kontaktwagen)
+					_abwurf = Vector3.ZERO
+		_liegt_noch -= delta
+		if _liegt_noch <= 0.0:
+			_aufstehen()
 		return
 	var faktor := 1.0 + 0.33 * Konto.anteil(Konto.Wert.AUSDAUER)
 	var eingabe := Vector2.ZERO
@@ -306,9 +341,7 @@ func _physics_process(delta: float) -> void:
 		var voraus := global_position+richtung.normalized()*0.72
 		var q := PhysicsRayQueryParameters3D.create(voraus+Vector3.UP*1.1,voraus-Vector3.UP*25,1,[get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(q).is_empty() and not is_finite(wasser.pegel(voraus)):
-			richtung=Vector3.ZERO
-			velocity.x=0
-			velocity.z=0
+			richtung = _an_bodenkante(richtung)
 	elif velocity.y< -4.5 and global_position.y<_ufer.y-1 and global_position.distance_squared_to(_ufer)<625 and not is_finite(wasser.pegel(global_position)):
 		var q := PhysicsRayQueryParameters3D.create(global_position,global_position-Vector3.UP*65,1,[get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
@@ -332,11 +365,14 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _schwerkraft * delta
 	var fallgeschwindigkeit := -velocity.y
 	var vorher := global_position
+	velocity = Kartenkante.bremse(global_position,velocity)
 	var strecke := Vector3(velocity.x,0,velocity.z)*delta
 	move_and_slide()
-	if war_am_boden and velocity.y<=0.01 and strecke.length_squared()>0.000001 and vorher.distance_squared_to(global_position)<strecke.length_squared()*0.56:
-		if not _bordstein(strecke) and is_on_floor():
-			_bodenkontakt_loesen(strecke)
+	if war_am_boden and fallgeschwindigkeit>=0.0 and velocity.y<=0.01 and strecke.length_squared()>0.000001:
+		var geschafft := (global_position-vorher).slide(Vector3.UP)
+		if geschafft.dot(strecke)<strecke.length_squared()*0.94 and _bodenkontakt_loesen(strecke,geschafft):
+			# Die nächste Beschleunigung setzt am tatsächlich begehbaren Weg an.
+			velocity = (global_position-vorher).slide(Vector3.UP)/delta
 	if is_on_floor() and not war_am_boden:
 		_gelandet(fallgeschwindigkeit)
 	# Im Anschlag schaut der Koerper dorthin, wohin gezielt wird (die Beine gehen trotzdem in
@@ -429,7 +465,7 @@ func _ziele_und_feuere() -> void:
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
-	if schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
+	if _liegt_noch>0.0 or schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
 		return false
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
@@ -444,31 +480,102 @@ func feuere_auf(ziel: Vector3) -> bool:
 	return waffe.feuern(muendung, (ziel - muendung).normalized(), self)
 
 
-## Angefahren werden: die KI-Autos bewegen sich nicht ueber die Physik, ein
-## Stossimpuls kaeme bei der Figur nie an. Deshalb jedes Bild nachsehen, was nah
-## ist, wie schnell es ist und ob es auf mich zukommt.
+## Ein Anstoß schiebt die Figur zuerst nach vorne. Erst ab zügigem
+## Anfahren hebt die Motorhaube den Körper deutlich an.
+static func wurftempo(tempo: float) -> Vector2:
+	var vor := clampf(tempo*0.62,1.5,11.0)
+	var hoch := clampf((tempo-3.0)*0.34+0.32,0.32,4.85)
+	return Vector2(vor,hoch)
+
+
+## Fußpunkt und Wagenbewegung im Koordinatensystem der Kollisionsbox.
+## Die abgerundeten Ecken entsprechen der tatsächlichen Kapsel. Ein Treffer
+## verlangt zusätzlich Annäherung an die nächstliegende Fahrzeugseite.
+static func stosskontakt(lokal: Vector3, halbe: Vector3, schritt: Vector3, radius: float, hoehe: float) -> bool:
+	var a := Vector2(lokal.x,lokal.z)
+	var h := Vector2(halbe.x,halbe.z)
+	var d := Vector2(schritt.x,schritt.z)
+	var abstand := a-a.clamp(-h,h)
+	if abstand.dot(d) <= 0.0:
+		return false
+	var ende := a-d*minf(1.0,abstand.dot(d)/d.length_squared())
+	var hoch := maxf(0.0,maxf(lokal.y+radius-halbe.y,-halbe.y-lokal.y-hoehe+radius))
+	return ende.distance_squared_to(ende.clamp(-h,h))+hoch*hoch <= radius*radius
+
+
 func _pruefe_anprall() -> void:
-	var jetzt := Time.get_ticks_msec() / 1000.0
-	if leben <= 0.0 or jetzt - _letzter_anprall < 1.2:
+	if leben <= 0.0:
 		return
-	for gruppe in ["verkehrsauto", "auto"]:
-		for n: Node3D in get_tree().get_nodes_in_group(gruppe):
-			# Streifenwagen nehmen fest, sie fahren niemanden um.
-			if n is Verkehrsauto and (n as Verkehrsauto).polizei:
+	var kapsel := _spielform.shape as CapsuleShape3D
+	# Der Abstand muss sich tatsächlich wieder öffnen, bevor derselbe Wagen
+	# erneut Schaden verursachen kann. Auch für lange Busse die Box beachten.
+	for i in range(_kontakte.size()-1,-1,-1):
+		var wagen := _kontakte[i]
+		if not is_instance_valid(wagen) or wagen.get_shape_owners().is_empty():
+			_kontakte.remove_at(i)
+			continue
+		var box := wagen.shape_owner_get_owner(wagen.shape_find_owner(0)) as CollisionShape3D
+		if box == null or box.disabled or not box.shape is BoxShape3D:
+			_kontakte.remove_at(i)
+			continue
+		var halb := (box.shape as BoxShape3D).size*0.5
+		var fuss := box.to_local(global_position)
+		if absf(fuss.x)>halb.x+kapsel.radius+0.4 or absf(fuss.z)>halb.z+kapsel.radius+0.4 or absf(fuss.y)>halb.y+kapsel.height:
+			_kontakte.remove_at(i)
+	for gruppe: Array in [Verkehrsauto.umgebung(global_position,10.0),get_tree().get_nodes_in_group("auto")]:
+		for n: PhysicsBody3D in gruppe:
+			if n in _kontakte or n.global_position.distance_squared_to(global_position)>100.0:
 				continue
-			var weg := global_position - n.global_position
-			if Vector2(weg.x, weg.z).length_squared() > 3.2 * 3.2 or absf(weg.y) > 2.6:
+			if n is Verkehrsauto and (n.polizei or n.geparkt):
 				continue
-			var fahrt: Vector3 = n.geschwindigkeit_ms()
-			var kmh := fahrt.length() * 3.6
-			if kmh < 12.0:
+			var v: Vector3 = n.geschwindigkeit_ms().slide(Vector3.UP)
+			if v.length_squared()<3.24:
 				continue
-			var f2 := Vector3(fahrt.x, 0, fahrt.z).normalized()
-			var w2 := Vector3(weg.x, 0, weg.z).normalized()
-			if f2.dot(w2) < 0.2:
+			# KI-Autos zeigen nach +X, Spielwagen nach −Z. Die vorhandene
+			# Wagenbox enthält Ausrichtung, Bodenabstand und Modellmaße.
+			var form := n.shape_owner_get_owner(n.shape_find_owner(0)) as CollisionShape3D
+			if form == null or form.disabled or not form.shape is BoxShape3D:
 				continue
-			_letzter_anprall = jetzt
-			verletze(remap(clampf(kmh, 12.0, 80.0), 12.0, 80.0, 8.0, 95.0), f2, Schaden.Art.ANPRALL)
+			var h := (form.shape as BoxShape3D).size*0.5
+			var schritt := form.global_basis.inverse()*v*get_physics_process_delta_time()
+			if not stosskontakt(form.to_local(global_position),h,schritt,kapsel.radius,kapsel.height):
+				continue
+			_kontaktwagen = n
+			_kontakte.append(n)
+			var tempo := v.length()
+			var schaden := remap(clampf(tempo*3.6,6.0,80.0),6.0,80.0,2.0,95.0)
+			verletze(schaden,v.normalized(),Schaden.Art.ANPRALL,tempo)
+			return
+
+
+func _aufstehen() -> void:
+	var wo := _figur.aufstehen() if _figur != null and _figur.liegt() else _wurfstart
+	_liegt_noch = 0.0
+	_koerper.position = Vector3.ZERO
+	collision_layer = 1 if _aktiv else 0
+	collision_mask = FUSS_MASKE if _aktiv else 0
+	waffe.visible = not _weggesteckt and Nahkampf.schlag<0
+	# Auch beim letzten Treffer ist der Flug vor der Rückkehr sichtbar.
+	if leben<=0.0:
+		ins_krankenhaus()
+		return
+	global_position = _wurfstart
+	if not wo.is_finite() or wo.distance_squared_to(_wurfstart)>=900.0:
+		return
+	# Nur in unmittelbarer Nähe der Landung suchen. Ein Strahl vom Himmel
+	# würde unter Brücken oder Vordächern auf das falsche Stockwerk führen.
+	var raum := get_world_3d().direct_space_state
+	for versatz: Vector3 in [Vector3.ZERO,Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+		var punkt := wo+versatz
+		if not Kartenkante.enthaelt(Vector2(punkt.x,punkt.z)):
+			continue
+		var q := PhysicsRayQueryParameters3D.create(punkt+Vector3.UP*0.5,punkt-Vector3.UP*2.5,1,[get_rid()])
+		var hit := raum.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7:
+			continue
+		var ziel: Vector3 = hit.position+Vector3.UP*0.05
+		if not test_move(Transform3D(global_basis,ziel),Vector3.ZERO,null,0.002,true):
+			global_position = ziel
 			return
 
 
@@ -485,6 +592,7 @@ func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
 	if neu == null:
 		return
 	if _figur != null:
+		_zug = null  # Der Aufsatz gehört dem bisherigen Skelett.
 		_figur.hide()
 		_figur.queue_free()
 	_figur = neu
@@ -540,12 +648,12 @@ var wasser := preload("res://scripts/wasserstand.gd").new()
 const Schwimmzug := preload("res://scripts/schwimmstil.gd")
 var _zug: Schwimmzug
 var schwimmt := false
-var _welle := 0.0
 var _ufer := KLINIKUM
 
 var _ausstieg := Vector3.INF
 var _start_ufer := Vector3.ZERO
 var _kletterzeit := 0.0
+var _uferhaltung := Transform3D.IDENTITY
 
 func _uferplatz(pegel: float, vor: Vector3) -> Vector3:
 	var raum := get_world_3d().direct_space_state
@@ -567,6 +675,12 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 		_kletterzeit = minf(1.0,_kletterzeit+delta*2.15)
 		global_position = _start_ufer.lerp(_ausstieg,smoothstep(0.52,1.0,_kletterzeit))
 		global_position.y = lerpf(_start_ufer.y,_ausstieg.y,smoothstep(0.0,0.6,_kletterzeit))
+		# Aus dem letzten Schwimmzug mit dem Rumpf nach oben kommen.
+		if _figur != null:
+			var anteil := smoothstep(0.0,0.64,_kletterzeit)
+			_figur.transform = _uferhaltung.interpolate_with(Transform3D.IDENTITY,anteil)
+			if _zug != null:
+				_zug.aufrichten(anteil)
 		if _kletterzeit>=1.0:
 			_ausstieg=Vector3.INF
 			_schwimmende()
@@ -581,12 +695,11 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 				_start_ufer=global_position
 				_kletterzeit=0.0
 				velocity=Vector3.ZERO
-				var platz := _ausstieg
-				_schwimmende()
-				_ausstieg=platz
 				schwimmt=true
 				waffe.hide()
-				if _figur!=null: _figur.spiele("Jump_Start",1.0)
+				if _figur != null:
+					_uferhaltung = _figur.transform
+					_figur.spiele("Jump_Start",1.0)
 				return true
 			if rand: richtung=Vector3.ZERO
 	if is_on_floor() and not schwimmt and not is_finite(pegel):
@@ -601,38 +714,40 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 		return false
 	schwimmt = true
 	waffe.hide()
-	_welle += delta*(4.4 if richtung.length_squared()>0.05 else 2.2)
-	var z := pegel-0.91+sin(_welle)*0.043
+	var z := pegel-0.91
 	velocity = richtung*(3.25 if Input.is_action_pressed("rennen") else 2.05)
 	velocity.y = clampf((z-global_position.y)*8,-2.5,4.0)
 	if Input.is_action_just_pressed("springen") and not gesperrt:
 		velocity.y = 6.4
 		_schwimmende()
+	velocity = Kartenkante.bremse(global_position,velocity)
 	move_and_slide()
 	if not schwimmt: return true
-	var bewegt := richtung.length_squared()>0.05
+	var bewegt := Vector2(velocity.x,velocity.z).length_squared()>0.05
 	if bewegt:
 		_koerper.rotation.y = lerp_angle(_koerper.rotation.y,atan2(-richtung.x,-richtung.z),minf(delta*8.0,1.0))
 	if _figur!=null:
 		_figur.ziele_im_gehen(false)
 		if _zug == null:
-			_zug = Schwimmzug.new()
 			var skelette := _figur.find_children("*","Skeleton3D",true,false)
-			if not skelette.is_empty(): skelette[0].add_child(_zug)
-		_zug.active=true
-		_zug.phase=_welle
-		_zug.bewegt=bewegt
-		_zug.kraul=Input.is_action_pressed("rennen")
+			if skelette.is_empty():
+				return true
+			var sk := skelette[0] as Skeleton3D
+			_zug = Schwimmzug.new()
+			sk.add_child(_zug)
+			_zug.einrichten(sk,_figur)
+			_zug.zuruecksetzen()
+		_zug.bewegt = bewegt
+		_zug.kraul = bewegt and Input.is_action_pressed("rennen")
 		_figur.spiele("Idle",0.7)
-		_figur.rotation.x = lerpf(_figur.rotation.x,_zug.neigung, minf(6*delta,1.0))
-		_figur.rotation.z = sin(_welle)*0.11
-		_figur.position = Vector3.UP*0.89-_figur.basis.y*0.89
+		_zug.fortschritt(delta,_figur,clampf(pegel-global_position.y,0.64,1.05))
+		_zug.wasserlinie(delta,_koerper,wasser,pegel)
 	return true
 
 func _schwimmende() -> void:
 	_ausstieg=Vector3.INF
 	schwimmt = false
-	if _zug != null: _zug.active=false
+	if _zug != null: _zug.zuruecksetzen()
 	waffe.visible = not _weggesteckt
 	if _figur!=null:
 		_figur.rotation = Vector3.ZERO
@@ -646,37 +761,109 @@ func umziehen(nr:int) -> void:
 	_figur.faerbe({"Human.male_casualsuit01":farbe,"LightBrown":farbe,"LightBlue":farbe.darkened(0.35)})
 
 
-func _bodenkontakt_loesen(schritt: Vector3) -> void:
+## Nur falls der einzelne Vorausstrahl keinen Boden meldet. An einem
+## Abgrund darf die seitliche Bewegung nur entlang einer echten Wand laufen.
+func _tritt(ort: Vector3) -> float:
+	if not Kartenkante.enthaelt(Vector2(ort.x,ort.z)):
+		return NAN
+	var probe := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*0.26,ort-Vector3.UP*floor_snap_length,1,[get_rid()])
+	var boden := get_world_3d().direct_space_state.intersect_ray(probe)
+	if boden.is_empty() or not boden.collider is StaticBody3D or boden.normal.y<cos(floor_max_angle):
+		return NAN
+	return boden.position.y
+
+
+func _an_bodenkante(wunsch: Vector3) -> Vector3:
+	var vor := wunsch.normalized()
+	var h1 := _tritt(global_position+vor*0.62)
+	if is_finite(h1):
+		var h2 := _tritt(global_position+vor*0.82)
+		if is_finite(h2) and absf(h1-h2)<=0.245:
+			return wunsch
+	var probe := KinematicCollision3D.new()
+	if test_move(global_transform,vor*0.72,probe,0.0005,false,4):
+		for i in probe.get_collision_count():
+			if not probe.get_collider(i) is StaticBody3D:
+				continue
+			var n := probe.get_normal(i)
+			if absf(n.y)>0.6 or n.dot(vor)>=0.0:
+				continue
+			var quer := n.slide(Vector3.UP).normalized()
+			var entlang := wunsch.slide(quer)
+			if entlang.length_squared()<0.01:
+				continue
+			var schritt := entlang.normalized()*0.36
+			if is_finite(_tritt(global_position+schritt)) and is_finite(_tritt(global_position+schritt*2.0)):
+				velocity -= quer*minf(0.0,velocity.dot(quer))
+				return entlang
+	velocity.x = 0.0
+	velocity.z = 0.0
+	return Vector3.ZERO
+
+
+## Nur der noch fehlende Anteil entlang einer Wand, ohne zweites Anlaufen.
+static func wandrest(soll: Vector3, ist: Vector3, normal: Vector3) -> Vector3:
+	var quer := normal.slide(Vector3.UP).normalized()
+	if quer.is_zero_approx() or quer.dot(soll)>0.0:
+		return Vector3.ZERO
+	var laengs := soll.slide(quer)
+	var richtung := laengs.normalized()
+	var rest := laengs.length()-maxf(0.0,ist.dot(richtung))
+	return richtung*maxf(0.0,rest)
+
+
+func _bodenkontakt_loesen(soll: Vector3, ist: Vector3) -> bool:
+	var rest := soll-ist
+	if rest.length_squared()<0.000001:
+		return false
+	# Zuerst eine Stufe oder eine Naht in Laufrichtung prüfen. Bei einem
+	# seitlichen Kontakt nur den Anteil entlang der Fassade nachholen.
+	if _bordstein(rest):
+		return true
 	for i in get_slide_collision_count():
-		if get_slide_collision(i).get_normal().y < 0.72:
-			return
-	var ziel := global_position + schritt
-	var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*0.15,ziel-Vector3.UP*0.15,1,[get_rid()])
-	var boden := get_world_3d().direct_space_state.intersect_ray(q)
-	if boden.is_empty() or boden.normal.y < 0.76 or not boden.collider is StaticBody3D:
-		return
-	var dy: float = boden.position.y-global_position.y
-	if absf(dy) > 0.09:
-		return
-	# Die volle Kapsel muss über der Naht frei sein, auch unter Überhängen.
-	var hub := Vector3.UP*(maxf(dy,0.0)+0.05)
-	if test_move(global_transform.translated(hub),schritt,null,0.001,true):
-		return
-	global_position = ziel+Vector3.UP*(dy+0.009)
+		var kontakt := get_slide_collision(i)
+		if not kontakt.get_collider() is StaticBody3D:
+			continue
+		var n := kontakt.get_normal()
+		if absf(n.y)>0.6:
+			continue
+		var tangente := wandrest(soll,ist,n)
+		if tangente.length_squared()<0.000001 or (ist+tangente).length_squared()>soll.length_squared()+0.000001:
+			continue
+		if _bordstein(tangente):
+			return true
+	return false
 
 
 func _bordstein(schritt: Vector3) -> bool:
-	if schritt.length_squared()<0.000001: return false
-	var vor := schritt.normalized()
-	# Vor der 35-cm-Kapsel den Belag jenseits der Bordsteinkante messen.
-	var ziel := global_position+vor*0.43
-	var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*0.275,ziel-Vector3.UP*0.04,1,[get_rid()])
+	# Vor der Kapsel die Trittfläche messen. Ein dünner Vorsprung oder
+	# eine Naht ohne Höhenwechsel braucht nur wenige Zentimeter Spiel.
+	var radius := (_spielform.shape as CapsuleShape3D).radius
+	var ziel := global_position+schritt.normalized()*(radius+0.06)
+	var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*0.265,ziel-Vector3.UP*0.12,1,[get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.82: return false
-	var dy: float=hit.position.y-global_position.y
-	if dy<0.025 or dy>0.245: return false
-	var hoch := Vector3.UP*(dy+0.022)
-	var oben := global_transform.translated(hoch)
-	if test_move(oben,vor*0.12,null,0.001,true): return false
-	global_position+=hoch+schritt
+	if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<cos(floor_max_angle):
+		return false
+	var dy: float = hit.position.y-global_position.y
+	if dy>0.245:
+		return false
+	# Vollständige Kapsel auf allen drei Teilwegen prüfen. Die Höhe
+	# ergibt sich beim Absetzen aus dem wirklichen Kontakt unter dem Fuß.
+	var hub := Vector3.UP*(maxf(dy,0.025)+0.009)
+	if test_move(global_transform,hub,null,0.0005):
+		return false
+	var oben := global_transform.translated(hub)
+	if test_move(oben,schritt,null,0.0005,true):
+		return false
+	var landung := KinematicCollision3D.new()
+	if not test_move(oben.translated(schritt),-hub-Vector3.UP*0.095,landung,0.001):
+		return false
+	if not landung.get_collider() is StaticBody3D or landung.get_normal().y<0.25:
+		return false
+	var versatz := hub+schritt+landung.get_travel()
+	if versatz.y>maxf(dy,0.025)+0.005 or absf(versatz.y)>0.246:
+		return false
+	global_position += versatz
+	if not is_on_floor():
+		apply_floor_snap()
 	return true

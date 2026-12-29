@@ -1,9 +1,11 @@
 class_name Polizist
 extends CharacterBody3D
-## Ein Beamter zu Fuss: ab drei Sternen (oder wenn der Wagen festsitzt) steigen zwei aus einer Streife, die in der Naehe
-## des Gesuchten steht, und laufen auf ihn zu. Zu Fuß müssen sie kurz ungestört
+## Die Fußstreife sichert auf Distanz. Für die Festnahme muss sie kurz ungestört
 ## zugreifen können. Treffer unterbrechen den Griff. Nach einer halben Minute geben sie auf.
 
+const ABSTAND := 2.4
+const DISTANZ := 27.0
+const VORWARNUNG := 0.84
 const TEMPO := 5.5
 const KONTAKT_M := 1.7
 const GRIFF_DAUER := 0.65
@@ -12,6 +14,12 @@ const UNIFORM := Color(0.10, 0.18, 0.42)
 
 var polizei: Polizei
 var kontakte := 0
+var zugriff := false
+var pistole := Waffe.new()
+var _anschlag := 0.0
+var _pause := 0.0
+var _rueckstoss := 0.0
+var _ziel := Vector3.ZERO
 
 var _figur: Figur
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -33,6 +41,10 @@ func _ready() -> void:
 	kapsel.shape = form
 	kapsel.position.y = 0.9
 	add_child(kapsel)
+	add_child(pistole)
+	pistole.name = "Dienstpistole"
+	_bruenierung()
+	_fuehre_waffe()
 	if Figur.verfuegbar():
 		_figur = Figur.neu(1)
 		add_child(_figur)
@@ -67,6 +79,10 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	if art == Schaden.Art.BESCHUSS:
 		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
 	leben = maxf(0.0, leben - schaden)
+	_anschlag = 0.0
+	_rueckstoss = 0.0
+	_fuehre_waffe()
+	pistole.visible = leben > 0.0
 	_griff = 0.0
 	if leben > 0.0:
 		# Ein kurzer Ausfallschritt in Trefferrichtung. Die normale Physik
@@ -90,38 +106,211 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	get_tree().create_timer(19).timeout.connect(queue_free)
 
 
+## Die importierten Materialien bleiben für die Spielerwaffe unverändert.
+## Für die Streife wird der Schlitten matt, der Griff dunkel und griffig.
+func _bruenierung() -> void:
+	for m: MeshInstance3D in pistole.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var quelle := m.mesh.surface_get_material(i) as BaseMaterial3D
+			if quelle == null:
+				continue
+			var stoff := quelle.duplicate() as BaseMaterial3D
+			var griff := quelle.resource_name == "Wood"
+			stoff.albedo_color = Color("191e25") if griff else Color("37404b")
+			stoff.vertex_color_use_as_albedo = false
+			stoff.metallic = 0.02 if griff else 0.36
+			stoff.roughness = 0.83 if griff else 0.61
+			m.set_surface_override_material(i, stoff)
+
+
+## Weste, Gurt und Taschen ergeben zusammen ein Netz je Uniformvariante.
+## Die Außenkanten folgen dem Rippenbogen und weichen unter dem Arm zurück.
+static var _westen := {}
+
+
+static func _saum(bau: SurfaceTool, mitte: Vector3, profil: Array, farbe: Color) -> void:
+	const UMRISS := [
+		Vector2(-0.57,1.0), Vector2(0.57,1.0), Vector2(0.88,0.82), Vector2(1.0,0.40),
+		Vector2(1.0,-0.40), Vector2(0.88,-0.82), Vector2(0.57,-1.0), Vector2(-0.57,-1.0),
+		Vector2(-0.88,-0.82), Vector2(-1.0,-0.40), Vector2(-1.0,0.40), Vector2(-0.88,0.82)
+	]
+	bau.set_color(farbe)
+	var unten := PackedVector3Array()
+	for lage: Vector3 in profil:
+		var oben := PackedVector3Array()
+		for ecke: Vector2 in UMRISS:
+			oben.append(mitte + Vector3(lage.x * ecke.x, lage.y, lage.z * ecke.y))
+		if not unten.is_empty():
+			for i in oben.size():
+				bau.add_vertex(unten[i-1])
+				bau.add_vertex(oben[i-1])
+				bau.add_vertex(unten[i])
+				bau.add_vertex(unten[i])
+				bau.add_vertex(oben[i-1])
+				bau.add_vertex(oben[i])
+		unten = oben
+
+
+static func _schnitt(schwer: bool, farbe: Color) -> ArrayMesh:
+	if _westen.has(schwer):
+		return _westen[schwer]
+	var bau := SurfaceTool.new()
+	bau.begin(Mesh.PRIMITIVE_TRIANGLES)
+	bau.set_smooth_group(-1)
+	_saum(bau, Vector3.ZERO, [
+		Vector3(0.148,-0.226,0.113), Vector3(0.181,-0.209,0.137),
+		Vector3(0.180,-0.13,0.14), Vector3(0.204,-0.03,0.153),
+		Vector3(0.198,0.057,0.15), Vector3(0.154,0.146,0.124),
+		Vector3(0.105,0.179,0.089), Vector3(0.08,0.173,0.073)
+	], farbe)
+	_saum(bau, Vector3.ZERO, [
+		Vector3(0.146,-0.263,0.12), Vector3(0.191,-0.256,0.144),
+		Vector3(0.19,-0.195,0.145), Vector3(0.165,-0.19,0.123)
+	], Color("131821"))
+	_saum(bau, Vector3.ZERO, [
+		Vector3(0.198,0.073,0.149),Vector3(0.19,0.092,0.144)
+	], Color("acbfc8") if schwer else Color("dfef97"))
+	for seite: float in [-1.0,1.0]:
+		var seitentasche := Vector3(0.186 * seite,-0.239,0)
+		_saum(bau, seitentasche, [
+			Vector3(0.0,-0.059,0), Vector3(0.045,-0.053,0.054),
+			Vector3(0.045,0.047,0.054), Vector3(0.031,0.059,0.042), Vector3(0,0.059,0)
+		], Color("141f2e"))
+		_saum(bau, seitentasche, [
+			Vector3(0.047,0.021,0.056), Vector3(0.047,0.045,0.056)
+		], Color("29394b"))
+	bau.generate_normals()
+	bau.index()
+	var netz := bau.commit()
+	var stoff := StandardMaterial3D.new()
+	stoff.vertex_color_use_as_albedo = true
+	stoff.vertex_color_is_srgb = true
+	stoff.roughness = 0.89
+	netz.surface_set_material(0, stoff)
+	_westen[schwer] = netz
+	return netz
+
+
 func _uniform() -> void:
-	var schwer := polizei!=null and polizei.sterne>=4
-	if schwer: leben=140
-	var dunkel := Color("162235") if not schwer else Color("202729")
-	_figur.faerbe({"Worker_Vest":dunkel,"Worker_Yellow":Color("274267"),"Brown2":Color("151f30")})
-	var weste:=Node3D.new()
-	weste.position.y=1.27
-	var skelette:=_figur.find_children("*","Skeleton3D",true,false)
-	if skelette.is_empty(): return
-	var sk:Skeleton3D=skelette[0]
-	var brust:=sk.find_bone("Chest")
-	if brust<0: return
-	var lokal:=sk.global_transform.affine_inverse()*_figur.global_transform
-	var halter:=_figur._halter(sk,"Chest",brust)
+	var schwer := polizei != null and polizei.sterne >= 4
+	if schwer:
+		leben = 140
+	var dunkel := Color("242b31") if schwer else Color("24374e")
+	_figur.faerbe({"Worker_Vest":dunkel, "Worker_Yellow":Color("274267"), "Brown2":Color("151f30")})
+	var skelette := _figur.find_children("*","Skeleton3D",true,false)
+	if skelette.is_empty():
+		return
+	var sk: Skeleton3D = skelette[0]
+	var brust := sk.find_bone("Chest")
+	if brust < 0:
+		return
+	var weste := MeshInstance3D.new()
+	weste.mesh = _schnitt(schwer, dunkel)
+	var lokal := sk.global_transform.affine_inverse() * _figur.global_transform
+	var halter := _figur._halter(sk,"Chest",brust)
 	halter.add_child(weste)
-	weste.transform=lokal*weste.transform
-	const B=preload("res://scripts/besorgungen.gd")
-	B._box(weste,Vector3.ZERO,Vector3(0.425,0.44,0.275),dunkel)
-	B._box(weste,Vector3(0,-0.25,0),Vector3(0.46,0.088,0.30),Color("0d111a"))
-	for s in [-1,1]:
-		B._box(weste,Vector3(0,0.12,s*0.14),Vector3(0.385,0.027,0.012),Color("dbef89") if not schwer else Color("acbfc8"))
-		B._box(weste,Vector3(0.21*s,-0.28,0),Vector3(0.091,0.155,0.12),Color("121823"))
-		var schrift:=Label3D.new()
-		schrift.text="POLIZEI"
-		schrift.font_size=42
-		schrift.pixel_size=0.00185
-		schrift.position=Vector3(0,0.044,0.149*s)
-		schrift.rotation.y=PI if s<0 else 0
+	weste.transform = lokal * Transform3D(Basis.IDENTITY, Vector3(0,1.27,-0.015))
+	for seite: float in [-1.0,1.0]:
+		var schrift := Label3D.new()
+		schrift.text = "POLIZEI"
+		schrift.font_size = 42
+		schrift.pixel_size = 0.00133
+		schrift.position = Vector3(0,0.012,0.156 * seite)
+		schrift.rotation.y = PI if seite < 0 else 0
 		weste.add_child(schrift)
-	B._box(weste,Vector3(-0.129,-0.092,-0.162),Vector3(0.08,0.13,0.05),Color("111821"))
-	B._box(weste,Vector3(-0.145,0.016,-0.169),Vector3(0.009,0.12,0.009),Color.BLACK)
-	B._box(weste,Vector3(0.127,-0.064,-0.151),Vector3(0.046,0.065,0.015),Color("e1bf62"))
+	const B = preload("res://scripts/besorgungen.gd")
+	B._box(weste,Vector3(-0.109,-0.093,-0.155),Vector3(0.068,0.115,0.04),Color("111821"))
+	B._box(weste,Vector3(-0.131,0.003,-0.167),Vector3(0.009,0.098,0.009),Color.BLACK)
+	B._box(weste,Vector3(0.105,-0.064,-0.154),Vector3(0.043,0.054,0.012),Color("dfbd6c"))
+
+
+## Das Modell sitzt in Ruhe am Gürtel. Beim Ziehen und Zielen folgt der
+## Griff der animierten rechten Hand. Der Rückstoß klingt nach jedem Schuss ab.
+func _fuehre_waffe() -> void:
+	if _anschlag == 0.0 or _figur == null:
+		pistole.position = Vector3(0.258, 1.014, 0.024)
+		pistole.rotation = Vector3(-1.43, 0, 0)
+		return
+	var hand := _figur.hand_ort()
+	if not hand.is_finite():
+		hand = to_global(Vector3(0.16, 1.32, -0.51))
+	var blick := (_ziel - hand).normalized()
+	pistole.global_basis = Basis.looking_at(blick) * Basis(Vector3.RIGHT, _rueckstoss * 0.6)
+	pistole.global_position = hand + pistole.global_basis * Vector3(0, 0.045, -0.028)
+
+
+func _process(_delta: float) -> void:
+	if _anschlag > 0.0:
+		_fuehre_waffe()
+
+
+## Die Streife verwendet das gemeinsame Waffenmodell und die Effekte. Sie
+## löst weder Fahndung, Trefferstatistik noch einen Auftrag aus.
+func _feuere(spieler: Spieler) -> void:
+	_fuehre_waffe()
+	var von := pistole.global_position
+	var richtung := (_ziel - von).normalized()
+	var ort := von + richtung * 0.17
+	var raum := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.34,
+			ort, 1 | Verkehr.PARK_EBENE, [get_rid()])
+	if not raum.intersect_ray(q).is_empty():
+		return
+	q.from = ort
+	q.to = von + richtung * (DISTANZ + 1.0)
+	var treffer := raum.intersect_ray(q)
+	_rueckstoss = 0.23
+	pistole.schuesse += 1
+	Ton.einmal(get_tree(), Waffe.SCHUSSKLANG[Waffe.Art.PISTOLE], ort, -5.0, randf_range(0.94, 1.04))
+	pistole._blitz(ort, richtung)
+	if not is_instance_valid(pistole.huelsen):
+		pistole.huelsen = preload("res://scripts/huelsen.gd").new()
+		pistole.add_child(pistole.huelsen)
+	pistole._auswerfen(self, richtung)
+	get_tree().call_group("passanten", "hoere_schuss", ort)
+	get_tree().call_group("verkehrsauto", "hoere_schuss", ort)
+	if treffer.get("collider") == spieler:
+		spieler.verletze(6.0 + polizei.sterne, richtung, Schaden.Art.BESCHUSS)
+
+
+func _sichern(delta: float, weg: Vector3, strauchelt: bool, aufgreifen: bool) -> bool:
+	_pause = maxf(0.0, _pause - delta)
+	_rueckstoss = maxf(0.0, _rueckstoss - delta)
+	var spieler := polizei.fokus as Spieler
+	var nah := ABSTAND if polizei.sterne == 2 else 6.0
+	if (zugriff or aufgreifen or strauchelt or polizei.pausiert or polizei.sterne < 2 or spieler == null
+			or not spieler.kann_interagieren() or not is_on_floor() or _pause > 0.0
+			or weg.length_squared() > DISTANZ * DISTANZ or Vector2(weg.x, weg.z).length_squared() < nah * nah):
+		return false
+	var brust := spieler.global_position + Vector3.UP * spieler.augenhoehe * 0.75
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.34, brust,
+			1 | Verkehr.PARK_EBENE, [get_rid()])
+	if get_world_3d().direct_space_state.intersect_ray(q).get("collider") != spieler:
+		return false
+	# In den letzten 0,16 Sekunden vor dem Schuss kann die Figur ausweichen.
+	if _anschlag <= VORWARNUNG - 0.16:
+		_ziel = brust
+	_anschlag += delta
+	if _anschlag >= VORWARNUNG:
+		_feuere(spieler)
+		_anschlag = 0.01
+		if pistole.schuesse > 0 and pistole.schuesse % 3 == 0:
+			_pause = 1.5
+	return true
+
+
+## Bei laufender Verfolgung Abstand halten, ohne rückwärts über eine Kante zu treten.
+func _ausweichen(richtung: Vector3) -> Vector3:
+	var raum := get_world_3d().direct_space_state
+	for seite: Vector3 in [-richtung, richtung.cross(Vector3.UP), Vector3.UP.cross(richtung)]:
+		var ort := global_position + seite * 0.66
+		var q := PhysicsRayQueryParameters3D.create(ort + Vector3.UP * 0.28, ort - Vector3.UP * 0.4,
+				1 | Verkehr.PARK_EBENE, [get_rid()])
+		var boden := raum.intersect_ray(q)
+		if not boden.is_empty() and boden.normal.y > 0.72 and not test_move(global_transform, seite * 0.52):
+			return seite * 2.1
+	return Vector3.ZERO
+
 
 func _physics_process(delta: float) -> void:
 	var jetzt := _jetzt()
@@ -133,7 +322,18 @@ func _physics_process(delta: float) -> void:
 	var flach := Vector3(weg.x, 0, weg.z)
 	var strauchelt := jetzt < _stolpert_bis
 	var richtung := flach.normalized() if flach.length() > 0.2 and not strauchelt else Vector3.ZERO
-	var schritt := richtung * TEMPO
+	# Wer bei zwei Sternen stehen bleibt, kann sich nach der ersten
+	# Salve ergeben, auch wenn der Streifenwagen im Verkehr festhängt.
+	var aufgreifen: bool = polizei.sterne==2 and pistole.schuesse>=3 and polizei.fokus is Spieler \
+			and polizei.fokus.geschwindigkeit_ms().length_squared()<1.0 and polizei.fokus.kann_interagieren()
+	var sichert := _sichern(delta, weg, strauchelt, aufgreifen)
+	if not sichert and _anschlag > 0.0:
+		_anschlag = 0.0
+		_fuehre_waffe()
+	var schritt := Vector3.ZERO if sichert or _pause > 0.0 else richtung * TEMPO
+	var weicht := not zugriff and not aufgreifen and polizei.sterne == 2 and polizei.fokus is Spieler and not strauchelt and flach.length_squared() < ABSTAND * ABSTAND
+	if weicht:
+		schritt = _ausweichen(richtung)
 	if strauchelt:
 		schritt = _ausfallschritt
 		_ausfallschritt = _ausfallschritt.move_toward(Vector3.ZERO, 9.0 * delta)
@@ -144,12 +344,17 @@ func _physics_process(delta: float) -> void:
 	if richtung != Vector3.ZERO:
 		rotation.y = lerp_angle(rotation.y, atan2(-richtung.x, -richtung.z), minf(10.0 * delta, 1.0))
 	if _figur != null and not strauchelt:
-		_figur.spiele("Run" if richtung != Vector3.ZERO else "Idle")
+		if sichert:
+			_figur.spiele("Gun_Shoot" if _rueckstoss > 0.0 else "Idle_Gun_Pointing")
+		elif weicht and schritt != Vector3.ZERO:
+			_figur.spiele("Run_Back", 0.65)
+		else:
+			_figur.spiele("Run" if schritt != Vector3.ZERO else "Idle")
 	# Zuvor löste schon die erste Berührung in 1,70 m Entfernung die Festnahme
 	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
 	var abstand := ziel - global_position
 	var zu_fuss := polizei.fokus is Spieler
-	if strauchelt or polizei.pausiert or polizei.sterne < 1 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \
+	if strauchelt or polizei.pausiert or (polizei.sterne<3 and not (zugriff or aufgreifen)) or polizei.sterne<1 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \
 			or abstand.x * abstand.x + abstand.z * abstand.z >= KONTAKT_M * KONTAKT_M:
 		_griff = 0.0
 		return

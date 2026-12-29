@@ -52,6 +52,7 @@ var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
 var panzer: Sonderfahrzeug
 var hubschrauber: Sonderfahrzeug
+var flugplatztaxi
 var farbtreffer := 0
 
 var _rauchtest := false
@@ -68,6 +69,15 @@ var _fotomodus := false
 func _exit_tree() -> void:
 	Figur.ladeauftraege_abschliessen()
 	_bildtempo.aktualisiere(get_viewport(), wetter, false)
+
+
+# Das Testkonto kann auch mit Film oder Figurenwahl geprüft werden.
+# Ausschlaggebend für den direkten Einstieg ist der eigene Startschalter.
+var _freistart := _freies_spiel(OS.get_cmdline_user_args())
+
+
+static func _freies_spiel(args: PackedStringArray) -> bool:
+	return "--spielbeginn=frei" in args
 
 
 func _ready() -> void:
@@ -149,7 +159,7 @@ func _ready() -> void:
 	drehbuch.stadt = stadt
 	drehbuch.welt = self
 	_fotomodus = "--foto" in OS.get_cmdline_user_args()
-	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
+	drehbuch.automatisch = not _freistart and not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
 	add_child(drehbuch)
 	besitz.drehbuch = drehbuch
 	besitz.polizei = polizei
@@ -256,7 +266,9 @@ func _startviertel() -> void:
 			frist = mini(start_ms+45000,maxi(frist,Time.get_ticks_msec()+12000))
 		if stand != stadt._geladen.size():
 			stand = stadt._geladen.size()
-			hinweis.text = "Landsberg wird geladen   %d / %d     ·     Enter zum Loslegen" % [stand,stadt.startumfang]
+			hinweis.text = "Landsberg wird geladen   %d / %d" % [stand,stadt.startumfang]
+			if not _freistart:
+				hinweis.text += "     ·     Enter zum Loslegen"
 		await get_tree().process_frame
 	stadt.startaufbau = false
 	hinweis.queue_free()
@@ -283,8 +295,11 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	auto.global_position = _boden(boden + voraus) + Vector3(0, 0.9, 0)
 	auto.rotation.y = kamera.yaw
 	_stelle_marken(start)
+	if not sued.direkt and not _direktkurs:
+		flugplatztaxi = preload("res://scripts/flugplatztaxi.gd").new()
+		add_child(flugplatztaxi)
 	var args := OS.get_cmdline_user_args()
-	if not sued.direkt and not _direktkurs and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
+	if not sued.direkt and not _direktkurs and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and ((not "--testkonto" in args and not _freistart) or "--figurentest" in args):
 		var wahl := preload("res://scripts/figurenwahl.gd").new()
 		add_child(wahl)
 		wahl.zeigen(spieler)
@@ -396,6 +411,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _einsteigen() -> void:
 	if _tuer_fahrt: return
+	if flugplatztaxi and flugplatztaxi.nah():
+		flugplatztaxi.fahren()
+		return
 	# Panzer und Hubschrauber zuerst: wer vor dem Panzer steht, will in den Panzer, auch
 	# wenn daneben ein Auto parkt.
 	var sonder: Sonderfahrzeug = null
@@ -429,7 +447,7 @@ func _einsteigen() -> void:
 		var ki: Verkehrsauto = null
 		var beste: float = STEHLEN_M if park.is_empty() else spieler.global_position.distance_to(park.lage.origin)
 		for v: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
-			if v.ist_ausgeschaltet():
+			if v.ist_ausgeschaltet() or (flugplatztaxi and v == flugplatztaxi.wagen):
 				continue
 			var d := v.global_position.distance_to(spieler.global_position)
 			if d < beste:
@@ -638,6 +656,11 @@ func _process(delta: float) -> void:
 	if not fahrt and spieler.kann_interagieren():
 		var angebot := innen.angebot(spieler.global_position)
 		if angebot!="": hud.hinweis=angebot
+	if flugplatztaxi:
+		if flugplatztaxi.unterwegs:
+			hud.hinweis = "Taxi zum Flugplatz Geratshof"
+		elif flugplatztaxi.nah():
+			hud.hinweis = "F  Taxi zum Flugplatz Geratshof · kostenlos"
 	hud.sterne = polizei.hole_sterne()
 	hud.gesehen = polizei.wird_gesehen()
 	hud.such_anteil = polizei.such_anteil()

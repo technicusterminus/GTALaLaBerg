@@ -10,6 +10,7 @@ var weite:=preload("res://scripts/flurferne.gd").new()
 var bahn := preload("res://scripts/fuchstalbahn.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
+var saum := preload("res://scripts/landschaftssaum.gd").new()
 
 var flugzeuge := []
 var maschine
@@ -26,6 +27,7 @@ func _ready() -> void:
 	welt=get_parent()
 	add_child(weite)
 	add_child(bahn)
+	welt.stadt.ready.connect(saum.beginnen.bind(welt.stadt,bahn.damm),CONNECT_ONE_SHOT)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self
 	schirm.feld=self
@@ -35,11 +37,14 @@ func _ready() -> void:
 		while welt.auto==null: await get_tree().physics_frame
 		await start()
 
-const STADT:=Rect2(-2165,-1160,3130,3340)
+func _exit_tree() -> void:
+	saum.beenden()
+
+const KANTE := preload("res://scripts/kartenkante.gd")
+const STADT := KANTE.STADT
 
 func im_gebiet(p:Vector2) -> bool:
-	var e:=_ecke(p)
-	return STADT.has_point(p) or aktiv.has(e) or FileAccess.file_exists(_pfad(e)+".bin")
+	return KANTE.enthaelt(p)
 
 func grund(p:Vector3) -> float:
 	var punkt:=Vector2(p.x,p.z)
@@ -48,6 +53,8 @@ func grund(p:Vector3) -> float:
 	if FileAccess.file_exists(_pfad(e)+".bin"):
 		_lade(e)
 		return hoehe(punkt)
+	if KANTE.BAHN.has_point(punkt):
+		return bahn.damm._grund(p)
 	if not STADT.has_point(punkt):return NAN
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*500,1)
 	if maschine:q.exclude=[maschine.get_rid()]
@@ -114,6 +121,7 @@ func aufbauen() -> void:
 		parken(p)
 	var heli:=Sonderfahrzeug.new()
 	heli.art=Sonderfahrzeug.Art.HUBSCHRAUBER
+	heli.flugschule = kurs
 	add_child(heli)
 	heli.setze_lage(piste(82,27),GIER)
 
@@ -195,6 +203,7 @@ func _process(dt:float) -> void:
 	takt-=dt
 	if takt>0 or laeuft or welt.auto==null:return
 	takt=0.055
+	saum.anzeigen(self,welt.stadt)
 	var f:Node3D=welt.stadt.fokus
 	if not is_instance_valid(f):return
 	var p:=Vector2(f.global_position.x,f.global_position.z)
@@ -207,7 +216,7 @@ func _process(dt:float) -> void:
 	if not flugzeuge.is_empty():
 		for flieger in flugzeuge:
 			flieger.visible=flieger.fliegt or p.distance_squared_to(Vector2(flieger.global_position.x,flieger.global_position.z))<980*980
-	weite.visible=p.y>1300 and p.x< -780
+	weite.visible=p.y>1300 and p.x< -340
 	if aktiv.is_empty() and not weite.visible:return
 	for e in aktiv.keys():
 		if (Vector2(e)+Vector2(200,200)).distance_to(p)>1120:
@@ -236,6 +245,7 @@ func _lade(e:Vector2i) -> void:
 	var pfad:=_pfad(e)
 	var a:=FileAccess.get_file_as_bytes(pfad+".bin").to_float32_array()
 	if a.size()<2601:return
+	preload("res://scripts/erpftinger_strasse.gd").anschliessen(e,a)
 	var gruppe:=Node3D.new()
 	add_child(gruppe)
 	aktiv[e]=[gruppe,a]

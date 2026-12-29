@@ -17,27 +17,44 @@ const PROFILE := {
 	"renn":[3050,74,1.17,16,-2]
 }
 
-## Quietschende Reifen, selbst erzeugt: zwei schwebende Toene um 1 kHz mit Rauschen,
-## als Schleife. Einmal gebaut, von allen Wagen geteilt.
+## Erst wenn die Hinterachse tatsächlich quer über den Boden schiebt oder
+## die Handbremse bei Fahrt blockiert, wird Reifenreibung hörbar. Ein
+## Lenkeinschlag der Vorderräder allein ist kein Maß für Haftungsverlust.
+static func reifenreibung(tempo: float, seitlich: float, hand: bool, kontakt: bool) -> float:
+	if not kontakt or tempo <= 5.0:
+		return 0.0
+	var quer := absf(seitlich)
+	var drift := smoothstep(2.8, 5.8, quer) * smoothstep(0.20, 0.41, quer/tempo)
+	var blockiert := 0.72 if hand else 0.0
+	return smoothstep(5.0, 10.0, tempo) * maxf(drift, blockiert)
+
+
+## Selbst erzeugtes, breitbandiges Rollen auf rauem Asphalt. Ein
+## langsamer Filter entfernt den Bass, zwei schnellere mildern die Höhen.
+## Die letzten Abtastwerte dienen als Vorlauf für eine nahtlose Schleife.
 static var _quietsch: AudioStreamWAV
 static func quietschton() -> AudioStreamWAV:
 	if _quietsch != null:
 		return _quietsch
 	var rate := 22050
-	var n := rate  # eine Sekunde
+	var n := rate * 2
 	var daten := PackedByteArray()
 	daten.resize(n * 2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var rausch := 0.0
+	var rauschen := PackedFloat32Array()
+	rauschen.resize(n)
 	for i in n:
-		var t := float(i) / rate
-		rausch = lerpf(rausch, rng.randf_range(-1.0, 1.0), 0.55)
-		# Ganze Schwingungen je Sekunde: die Schleife setzt ohne Knacken an.
-		var schweben := 0.6 + 0.4 * sin(TAU * 7.0 * t)
-		var ton := sin(TAU * 1040.0 * t + 0.8 * sin(TAU * 5.0 * t)) * 0.55 + sin(TAU * 1310.0 * t) * 0.3
-		var wert := (ton * schweben + rausch * 0.25) * 0.7
-		daten.encode_s16(i * 2, int(clampf(wert, -1.0, 1.0) * 30000.0))
+		rauschen[i] = rng.randf_range(-1.0, 1.0)
+	var rau := 0.0
+	var weich := 0.0
+	var tief := 0.0
+	for i in range(-768,n):
+		rau = lerpf(rau, rauschen[i], 0.39)
+		weich = lerpf(weich, rau, 0.30)
+		tief = lerpf(tief, weich, 0.052)
+		if i >= 0:
+			daten.encode_s16(i*2, int(clampf((weich-tief)*1.25, -1.0, 1.0)*30000.0))
 	_quietsch = AudioStreamWAV.new()
 	_quietsch.format = AudioStreamWAV.FORMAT_16_BITS
 	_quietsch.mix_rate = rate

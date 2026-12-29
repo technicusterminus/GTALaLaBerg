@@ -103,6 +103,7 @@ var _geschwindigkeit := Vector3.ZERO
 var _stoerung_bis := 0.0
 var _faktor := 1.0
 var _bremse := 1.0
+var _verkehrslimit := 1.0
 var _bremse_objekt := 1.0
 var am_strassenrand := false
 var freier_rand := INF
@@ -677,8 +678,8 @@ var _kurve := 1.0
 
 func _berechne_bremse() -> void:
 	_pruefe_ueberholen()
-	_bremse_objekt = minf(Verkehrsbremse.vor_auto(self, _ueberholt),
-			Verkehrsbremse.vor_spieler(self, _ueberholt))
+	var voraus := Verkehrsbremse.vor_auto(self, _ueberholt)
+	_bremse_objekt = minf(voraus, Verkehrsbremse.vor_spieler(self, _ueberholt))
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
 	var ampel := 1.0 if polizei else Verkehrsbremse.vor_ampel(self)
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
@@ -686,11 +687,11 @@ func _berechne_bremse() -> void:
 		_kurve_index = weg.index
 		_kurve_richtung = weg.richtung
 		_kurve = Verkehrsbremse.in_kurve(weg)
-	_bremse = minf(minf(_bremse_objekt, ampel), minf(kreuzung, _kurve))
+	_verkehrslimit = minf(minf(voraus, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
 	_pruefe_hupe(0.12)
 	if _gasse > 0.0:
-		_bremse = minf(_bremse, 0.3)
+		_verkehrslimit = minf(_verkehrslimit, 0.3)
 	_waehle_blinker()
 
 
@@ -881,15 +882,16 @@ func _physics_process(delta_ein: float) -> void:
 	if _bremse_in <= 0.0:
 		_bremse_in = 0.12
 		_berechne_bremse()
-	var sicher := Verkehrsbremse.vor_spieler(self)
-	_bremse=minf(_bremse,sicher)
+	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
+	var frei := tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * flucht * (1.25 if _ueberholt != null else 1.0)
+	var sicher := Verkehrsbremse.vor_spieler(self,null,frei,delta)
+	_bremse = minf(_verkehrslimit,sicher)
 	if sicher<=0.0:
 		_geschwindigkeit=Vector3.ZERO
 		_bewege_teile(delta,distanz<165.0*165.0)
 		return
 	var vorher := _lage
-	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
-	weg.bewege(tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * _bremse * flucht * (1.25 if _ueberholt != null else 1.0) * delta)
+	weg.bewege(frei * _bremse * delta)
 	if weg.blick != Vector3.ZERO:
 		_blick = _blick.lerp(weg.blick, minf(8.0 * delta, 1.0)).normalized()
 	var rechts_soll := Vector3(-_blick.z, 0.0, _blick.x)

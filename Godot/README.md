@@ -379,6 +379,13 @@ Spielstart führt die Südkarte nach Geratshof bei Unterdießen. Die Graspiste i
 auch mit dem Auto erreichbar. Die Karte zeigt dort außerhalb des Straßennetzes
 die Luftlinie. Die blaue Maschine steht seitlich auf dem Vorfeld.
 
+Mit `LaLaBerg testen.cmd` startet das freie Spiel ohne Dialog. Am Klinikum
+umdrehen und zum hellen Taxi mit dem gelben Dachschild gehen. F startet
+die kostenlose Fahrt zum Flugplatz. Zwischen Abfahrt und Ankunft liegt
+eine kurze Reiseblende. Auf dem Vorfeld mit F in Falkenrot einsteigen.
+Die blaue Lechblau und der Schulheli werden nach allen drei bestandenen
+Flugübungen frei. Der Rettungsheli am Klinikum ist davon unabhängig.
+
 - W gibt Schub, A und D lenken. Mit gedrückter Leertaste nach dem Anrollen abheben.
   Zum Sinken den Schub wegnehmen, mit S stärker sinken und am Boden bremsen.
 - 1 startet den Steigflug mit drei Toren, 2 den Lechbogen mit acht Toren.
@@ -536,7 +543,7 @@ Der erste Spieler oder das erste Team mit 11 Punkten gewinnt. Außerhalb des Bog
 ## Weitere Wege in der Stadt
 
 - **Hauptplatz** – Durch die offene Tür bei „Lech & Leinen“ zwischen den beiden Schaufenstern gehen. Das Sortiment erscheint am Tresen. Mit den Pfeilen wählen und mit Enter kaufen. Das Geschäft über denselben Weg zu Fuß verlassen.
-- **Klinikum** – An der Dachleiter mit E hinauf- oder hinuntersteigen. Erneut E kehrt die Richtung um. Zum Fliegen wird weiter der Rotorschlüssel benötigt.
+- **Klinikum** – An der Dachleiter mit E hinauf- oder hinuntersteigen. Erneut E kehrt die Richtung um. Der Rettungsheli ist sofort frei. Mit F einsteigen, mit gehaltener Leertaste abheben. W/S für Vorwärts- und Rückflug, A/D zum Drehen. Zum Landen die Leertaste loslassen und nach dem Aufsetzen mit F aussteigen.
 - **Fuchstalbahn** – Am westlichen Bahnsteig in Landsberg auf die Sonderfahrt nach Unterdießen achten. Mit F an einer offenen Tür einsteigen. Zum Aussteigen am Halt erneut F drücken. Die Sonderfahrt über Ellighofen ist eine Spielidee. Die RB 69 bleibt separat.
 
 Für die Entwicklung laufen die Prüfungen im separaten, stummen Testkonto ohne Mausfang. Mit einem gesetzten Pfad zur Godot-Programmdatei in `$exe` wird z. B. das Spiel am Platz aus der Projektwurzel wie folgt geprüft.
@@ -569,4 +576,33 @@ Nach einer Änderung am Zuschnitt von S_N2_P2 die Pakete für Boden und Wände m
 
 ```powershell
 python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/katharinenbesuch.gd -- --spielbeginn=frei "--bild=$env:TEMP/Katharinenschule"
+```
+
+## Zu Fuß im Straßenverkehr
+
+`LaLaBerg testen.cmd` startet mit `--testkonto --spielbeginn=frei` direkt am Klinikum. Die Einleitung bleibt offen. Der Ladestand verschwindet von selbst, sobald die umliegenden Sektoren bereit sind. Ein laufendes Spiel übernimmt Änderungen am Start erst nach einem Neustart. Über `LaLaBerg spielen.cmd` stehen die reguläre Geschichte, Figurenwahl und der persönliche Spielstand zur Verfügung.
+
+### Ausrollen und Anprall
+
+Wer während der Fahrt aussteigt, lässt den Wagen mit Restschwung zurück. Der Antrieb trennt sofort, die Vorderräder stellen sich gerade und die Bremswirkung wächst mit Bodenkontakt. Am Hang fällt der Anhalteweg je nach Richtung unterschiedlich aus.
+
+Der Verkehr bremst vor der Figur. Wer unvermittelt direkt in den Fahrweg läuft, kann trotzdem getroffen werden. Bei leichtem Kontakt macht die Figur einen Ausfallschritt. Ab 4,5 m/s Aufpralltempo übernimmt die Körperphysik, die Kamera folgt der Bewegung und die Waffe verschwindet bis zum Aufstehen. Die Richtung der Haube und der seitliche Abstand bestimmen den Wurf. Ein Wagen kann erst nach Trennung erneut Schaden auslösen. Bei einem tödlichen Treffer gilt weiterhin die Rückkehr ins Klinikum.
+
+### Fußstreifen
+
+Ab zwei Fahndungssternen kann ein Beamter aus dem Streifenwagen steigen und die Dienstpistole ziehen. Zu Fuß in freier Sicht kann die Figur auf bis zu 27 m getroffen werden. Vor dem Schuss bleiben mindestens 0,84 Sekunden zum Ausweichen. Nach drei Schüssen folgt eine Pause. Wer bei zwei Sternen stehen bleibt, wird anschließend auch zu Fuß festgenommen, falls der Beamte bis zum direkten Zugriff gelangt. Hinter einer Mauer oder geduckt hinter einem ausreichend hohen Wagen lässt sich die Schusslinie unterbrechen. Ab drei Sternen kann ein zweiter Beamter zum Zugriff vorrücken.
+
+### Lech und Außenrand
+
+Im Wasser ohne Richtung hält sich die Figur mit kleinen Arm- und Beinbewegungen über Wasser. Mit Richtung schwimmt sie Brust, mit der Lauftaste krault sie. Am begehbaren Ufer weiter Richtung Land steuern. Am äußeren Kartenrand lässt sich die Richtung wechseln und der Kante folgen. Die Landschaft dahinter dient der Fernansicht.
+
+### Wiederholbare Spielprüfungen
+
+Jeweils einzeln auf dem Testdesktop mit einem getrennten Spielkonto starten. `$exe` bezeichnet den vollständigen Pfad zur Godot-Ausgabe 4.7.2.
+
+```powershell
+foreach ($probe in 'freistart','kantenlauf','reifenton','flugplatztaxi','erpfting','anprall','ausrollen','polizeieinsatz','schwimmbild','kartenkante') {
+    python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --resolution 1152x648 --script "res://pruefung/$probe.gd" -- --spielbeginn=frei "--bild=$env:TEMP/$probe"
+    if ($LASTEXITCODE -ne 0) { throw "Fehler in $probe" }
+}
 ```

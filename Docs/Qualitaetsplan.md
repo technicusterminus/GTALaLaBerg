@@ -1365,3 +1365,167 @@ Vergleich mit Vice City: Geld hatte bisher kaum einen Zweck. Jetzt gibt es sechs
   steigt die Besatzung nach 5 s aus und nimmt zu Fuß fest, auch bei ein und zwei Sternen (`pruefung/streife_fest.gd`).
 - **Offen:** Die Aufträge sind nur im Testmodus durchgelaufen, nicht von Hand gespielt. Keine Innenräume, keine Stimmen.
   Paketdienst und Taxizentrale haben am Haus noch kein passendes Ladenschild.
+
+
+## Kartenabschluss und Schwimmbewegung – Abnahme vor dem Umbau
+
+Nutzerpriorität vor dem Kirchenzugang. Im Stand c9d7b4f wartet die Figur am Abgrund auf die Rücksetzung unter −15 m. Das Auto prüft einen Bodenstrahl. `fuchstal.gd` kennt das Stadtrechteck und einzelne Landkacheln. `schwimmstil.gd` leitet Richtungen vom ersten Kind ab, verwendet die Systemzeit und setzt die Arme an beiden Kraulhälften unterschiedlich an. `spieler.gd` kippt das Modell um einen festen Punkt. Maßstab sind fließende vollständige Schwimmzüge, ein erkennbarer Wasserwiderstand und ein glaubhafter Landschaftsabschluss auch in der Distanz.
+
+1. An allen vier Himmelsrichtungen und den äußeren Ecken bleibt der Stadtboden bis zum Umkehrpunkt unter den Füßen.
+2. An der Südverbindung und jeder gemeinsamen Landkachel bleibt der Übergang passierbar. Der Flugplatz bleibt erreichbar.
+3. Am Außenrand wird die Bewegung nach außen gebremst. Entlang des Rands und zurück bleibt sie steuerbar.
+4. Anfahrt mit Fahrzeug und diagonaler Anlauf zu Fuß ohne Absturz oder Fernversetzung prüfen.
+5. Mindestens zwei Außenränder in Bodennähe und aus erhöhter Perspektive vor und nach dem Ausbau fotografieren. Keinen sichtbaren Spalt am neuen Anschluss akzeptieren.
+6. Beide Uferausstiege gelingen. Im Stand unter 0,1 m/s, Brust 1,95–2,15 m/s, Kraul 3,15–3,35 m/s. Waffe im Wasser gesperrt.
+7. Mindestens zwei komplette Brust- und Kraulzyklen vermessen. Durchgehend endliche Gelenklagen, konstante Knochenlängen, kein Sprung am Zyklusende.
+8. Sichtbarer Wechsel der Arme über Wasser beim Kraulen, gleichzeitiger Zug und Gleitphase bei Brust. Im Stand bleiben Mund und Nase über Wasser.
+9. Stilwechsel, Stillstand, erneutes Eintauchen und Rückkehr an Land ohne stehen gebliebene Pose. Nah- und Fernaufnahmen bei Tag, Abend, Nacht und Regen prüfen.
+10. Eigene Rauchprüfungen, Gesamtlauf mit ok=true ohne ERROR, abwechselnde FPS-Vergleiche mit demselben Testort und unveränderter Auflösung. Weitere Lücken getrennt nennen.
+
+## Ausrollen nach dem Abspringen – Abnahme vor dem Umbau
+
+Bei c9d7b4f trennt die Welt in `_aussteigen` den Fahrer. Das Fahrzeug schreibt danach eine feste Bremse von 9, lenkt zum Geradeauslauf und kehrt vor der Handbremssteuerung zurück. Der Vergleichsmaßstab ist ein herrenloses Fahrzeug, das mit Restschwung, Gefälle und Kollisionen reagiert.
+
+1. Beim Verlassen mit 50 km/h bleibt nach einem Physiktakt mindestens 95 % des Tempos erhalten.
+2. Auch bei weiterhin gedrücktem Gas liegt keine Antriebskraft an.
+3. Das Tempo auf ebener Strecke fällt nach einer und nach drei Sekunden jeweils messbar.
+4. Der Wagen kommt auf ebener Messfläche aus 50 km/h innerhalb von 65 m zum Stehen.
+5. Nach dem Halt weniger als 10 cm Kriechen in zwei Sekunden, kein Zurückrollen.
+6. Auch bei Rückwärtsfahrt bremsen und dabei die Fahrtrichtung erhalten.
+7. Bergab längerer Auslauf als bergauf. In der Luft keine zusätzliche Bodenbremse.
+8. Nach dem Wiedereinsteigen wieder lenken, Gas geben und bremsen können, ohne Restlenkung oder blockierende Handbremse.
+
+## Bewaffnete Fußstreifen – Abnahme vor dem Umbau
+
+Bei c9d7b4f verfolgen Beamte zu Fuß den Spieler und versuchen zuzugreifen. Sie tragen keine nutzbare Schusswaffe. Ziel sind erkennbare Eskalationsstufen und die Möglichkeit, in Deckung zu gehen.
+
+1. Sichtbare Waffe an der Uniform oder Hand, in der Schusshaltung am Körper geführt.
+2. Unterhalb von zwei Sternen bleibt es bei der Festnahme.
+3. Bei Gefahr mindestens 0,5 s zum Reagieren vor dem ersten Schuss.
+4. Ab zwei Sternen in Reichweite nachweislich Schüsse und sinkende Lebenspunkte bei freier Sicht.
+5. Deckung durch eine Wand und ein geparktes Auto schützt den Spieler.
+6. Trefferreaktion und ausgeschaltete Beamte unterbrechen das Feuer.
+7. Keine selbstverstärkende Fahndung, kein Verbrauch von Spielermunition durch Polizeischüsse.
+8. Aus nächster Nähe bleibt ein Zugriff möglich. Kein Beschuss nach Ende der Fahndung.
+
+## Anprall an die Spielfigur – Abnahme vor dem Umbau
+
+Bei c9d7b4f löst schon die Nähe im Umkreis von 3,2 m einen Anprall aus. Dieselbe Reaktion gilt für alle Geschwindigkeiten ab 12 km/h. Im Vergleich sollen Bewegungsrichtung, Stoßstärke und Landung nachvollziehbar sein.
+
+1. Kein Treffer bei seitlicher Vorbeifahrt ohne Kontakt.
+2. Wegfahrender Wagen oder ruhender Wagen verursacht keinen Schaden.
+3. Langsamer Kontakt mit Körperreaktion und ohne hohen Flug.
+4. Starkes Anfahren wirft die Figur messbar in Fahrtrichtung.
+5. Höchstens eine Schadensmeldung pro durchgehendem Kontakt.
+6. Bei freier Landefläche kommt die Figur wieder steuerbar auf dem Boden an.
+7. Keine stehenbleibende Waffe am Aufprallort.
+8. Streifenwagen behalten die bestehende Festnahmelogik. Kein Treffer durch einen Wagen auf einem anderen Stockwerk.
+9. Ein KI-Wagen bremst vor einem rechtzeitig sichtbaren Fußgänger bis zum Stillstand. Bei einem späten Schritt in den Bremsweg löst derselbe Wagentyp mit aktiver Verkehrslogik einen Treffer aus.
+10. Bei niedrigem Lebensstand ist der Wurf nach einem schweren Fahrzeugtreffer vor der einmaligen Rückkehr ins Klinikum sichtbar.
+
+### Prüfprotokoll vom 29.12.2026 zur Spielfigur
+
+Gemessen mit Godot 4.7.2 auf dem verdeckten Testdesktop ohne Ton und Mausfang. Die Aufnahmen zur Bestandsprüfung der Karte und der Schwimmbewegung stammen aus c9d7b4f. Die weiteren Vergleiche berücksichtigen die zwischenzeitliche Materialänderung b6d03f2. Die Spielprüfungen in `Godot/pruefung` laufen mit festem Zeitschritt, sie liefern keine Leistungswerte.
+
+| Prüfrunde | Befund im Vergleich zur angestrebten Wirkung von GTA V | Nacharbeit |
+|---|---|---|
+| 1 | Grauer Abgrund hinter dem letzten Geländedreieck, abgeschnittener Lech, sichtbare Bäume ohne Boden | Gemeinsames Außenprofil, fortlaufendes Flussbett und gerichtetes Abbremsen. |
+| 1 | Links und rechts vertauschte Arme, fast waagerechtes Schweben über dem Wasser und sprunghafte Posen | Gelenke des gewählten Körpers auslesen, geglättete Züge und eigene Körperlage je Stil. |
+| 1 | Handbremse beim Aussteigen noch aktiv und keine klar erkennbare Reaktion bei geringem Anprall | Antrieb und Handbremse beim Aussteigen lösen. Bei geringem Tempo kurzer Ausfallschritt. |
+| 2 | Regelmäßige dunkle Flecken in der Feldflur und Farbwechsel an der Naht | Unregelmäßige Bodenflecken, Fotomaterial der anschließenden Stadtwiese, Prüfung nach Behebung zweier Namenskonflikte im Shader. |
+| 2 | Beim Schwimmen fehlte eine Spur, Füße lagen hoch und das Aufrichten am Ufer sprang | Lokale Wasserreaktion und gleitendes Aufrichten. |
+| 2 | Beim ersten schweren Anprall trug die Motorhaube den Körper 37,1 m und der Spieler sprang zum Start zurück | Seitliches Abrutschen, nur vom verursachenden Fahrzeug lösen, Standfläche nahe der Landung suchen. |
+| 3 | Bei echter Verkehrssteuerung konnte ein Auto im letzten Augenblick ohne Bremsweg stehen bleiben | Begrenzte Verzögerung bei Fußgängern. Der Mindestabstand zum Spielerauto, Ampeln und andere Verkehrshindernisse behalten Vorrang. |
+| 3 | Ungeladene Gebäude hinter dem Beamten im Vergleichsfoto, auffällige Oberfläche der Pistole | Auf vollständige Umgebung warten, Sitz der Weste und Material der Pistole angepasst. |
+
+**Schwimmen, Punkte 6–9.** `schwimmbild.gd` meldete vorher vier Fehler, nach beiden Korrekturen null. Bei Tobi ging die größte Gelenkbewegung je Prüfbild von 58,8 auf 22,8 cm bei Brust und von 42,7 auf 19,2 cm bei Kraul zurück. Die maximale Längenabweichung blieb unter 5,3 mm bei Tobi und 0,12 mm bei Bini. Je Figur zwei Brustzüge mit Gleitphase und sieben Armwechsel. Ruhetempo 0 m/s, Brust 2,06 m/s, Kraul 3,27 m/s. Atemhöhe im Stand 11,0 und 12,2 cm. Wechsel, Auftauchen, erneutes Eintauchen und Modellwechsel bestanden. Nah- und Fernaufnahmen bei vier Lichtlagen für Treten, Brust und Kraul. Die Wasserreaktion ist lokal, die Strömung bleibt unverändert.
+
+**Ausrollen, Punkte 1–8.** `ausrollen.gd` auf der Messfahrbahn bei gehaltenem Gas und normalem Fahrerwechsel. Aus 50 km/h noch 13,886 m/s nach einem Takt, 11,93 nach einer Sekunde und 5,95 nach drei Sekunden. Antrieb 0. Stillstand nach 36,51 m in 4,93 s, 1,8 cm Drift in zwei Sekunden. Bei sechs Prozent Steigung 30,50 m, bergab 45,40 m, rückwärts aus 7 m/s 10,22 m. Nach Wiedereinstieg 4,24 m/s, nach Bremsen 2,33 m/s, Lenkwinkel 0. Im freien Fall blieben 13,88 m/s Vortrieb erhalten. Keine Prüfabweichung.
+
+**Kartenrand, Punkte 1–5.** `kartenkante.gd` hat jeweils 32 Bilder geliefert. Die erste Erweiterung und die überarbeitete Fernlandschaft bestanden alle Bewegungsprüfungen. Süd, Ost und West zu Fuß sowie Nord schwimmend blieben mindestens 0,80 m vom Außenrand frei. Seitlich 5,29–7,09 m und rückwärts 3,79–9,30 m. Am Steuer 0,91 m Reserve und 6,70 m zurück. Zusätzliche mathematische Prüfungen an konvexen Ecken und offenen Anschlüssen im Rauchtest. Die Fernlandschaft ist Kulisse. Gerade Feldgrenzen und die geringe Dichte der fernen Baumgruppen fallen aus großer Höhe weiter auf. Die Einzelfahrten belegen keine vollständige Begehung der Außenkontur.
+
+**Fußstreife, Punkte 1–8.** `polizeieinsatz.gd` hat bei beiden Durchläufen die 19 Prüfungen bestanden. Dieselbe Position vor dem Umbau ohne Treffer, danach von 100 auf 92 Lebenspunkte. Kein Treffer bei einem Stern, nach Fahndungsende, hinter der Mauer oder geduckt hinter dem geparkten Kleinwagen. Rückstoß, Waffe an der Hand, Hülse, unberührte Spielermunition, anfängliche Schonfrist, Unterbrechung und Zugriff geprüft. Abstand bei zwei Sternen nach 41 Takten 2,42 m. Der neue Beschuss betrifft den Spieler zu Fuß.
+
+**Fahrzeugkontakt, Punkte 1–10.** `anprall.gd` meldete beim alten Stand fünf Abweichungen. Für die isolierte Kontaktmessung wird ein echter Verkehrswagen entlang einer festen Spur bewegt. Bei 2,8 m/s waren es 23,6 cm Ausfallschritt und unter 1 cm Höhe. Bei 16 m/s ein Treffer, 1,12 m Hub, 13,55 m maximale Vorwärtsbewegung und Wiederaufstehen bei 12,70 m vor dem Ausgangspunkt. Waffenanzeige und Weiterlaufen bestanden. Kein Schaden beim Vorbeifahren, im Stand, beim Entfernen, durch ein anderes Stockwerk und durch die Streife. Zusätzlich drei Fahrten mit aktiver Verkehrssteuerung bei 12 m/s. Früh sichtbar hielt der Wagen bei 3,56 m Mittendistanz. Beim späten Hineinlaufen ein Schaden, Kontakt bei 10,39 m/s, 10,58 m Bewegung in Fahrtrichtung. Bei fünf Lebenspunkten war der Wurf vor genau einer Rückkehr ins Krankenhaus sichtbar. Alle Prüfungen bestanden. Die Lage der Gliedmaßen folgt der vereinfachten Fahrzeughülle. Die Aufstehbewegung wechselt nach dem Liegen noch direkt in die stehende Pose.
+
+## Start am Klinikum und freie Fahrbahnen – Kriterien vor dem Umbau
+
+Bei 801deb5 enthält der Teststarter bereits `--spielbeginn=frei`, die Startlogik ignoriert das Argument und löst den Prolog aus. Die erzeugten, sechs Meter langen Zaunfelder haben keine Kollision. Nur ihr Mittelpunkt wird auf Asphalt geprüft. Ziel wie bei Vice City sind direkte Steuerung im freien Spiel und optisch klar befahrbare Straßen.
+
+1. Der Startordner von `LaLaBerg testen.cmd` enthält dieselben Skripte und 90 Sektoren.
+2. Nach dem Laden mindestens zwei Spielsekunden ohne Figurenauswahl, automatischen Titel und Film. Die Figur ist steuerbar, ohne Enter zu drücken.
+3. Der reguläre Start behält Geschichte und Figurenwahl. Kein abgehakter Prolog im Testkonto.
+4. Eine Straße am äußersten Zaunende wird auch dann erkannt, wenn die Mitte auf Rasen steht.
+5. Ein Gehweg parallel zum Zaun bleibt frei. Ein benachbarter Garten bleibt zulässig.
+6. Ein Brückendeck auf anderer Höhe verhindert keinen Garten am Boden. Beide Laufrichtungen liefern dasselbe Ergebnis.
+7. Keine erzeugten Lattenzäune auf Asphalt oder Pflaster im geladenen Startsektor. Übrige Zäune bleiben sichtbar. Die zugehörigen Beete entstehen nur mit dem Zaun.
+8. Vorher und nachher dieselben Blickpunkte am Klinikum verwenden. Freier Rückweg, Spielkonto und Maus prüfen.
+
+## Fahrt nach Erpfting und zum Schulheli – Kriterien vor dem Umbau
+
+Bei 801deb5 steht kein Flugplatztaxi am Start, `fuchstal.gd` platziert den Heli mit derselben Schlüsselsperre wie am Krankenhaus. Nutzerbericht über eine unpassierbare Bodenwelle zwischen Stadt und Erpfting. Ziel ist eine erkennbare, funktionierende Fahrt zum Flugplatz und eine regulär befahrbare eigene Anreise.
+
+1. Taxi am Klinikum ohne Überlagerung mit Figur oder Startwagen, heller Lack, erkennbares Dachschild und Fahrer.
+2. Fahrziel und Taste in der Nähe anzeigen, ohne Dialog beim Spielstart.
+3. Über die normale Einstiegstaste als Fahrgast starten, keine Kosten und keine Diebstahlfahndung.
+4. Eine Fahrt schließt zweite Eingaben aus, die Kamera begleitet Abfahrt und Ankunft.
+5. Ankunft auf festem Boden beim Flugplatz zu Fuß, wieder steuerbar. Keine automatische Flugübung.
+6. Präzisierung des Nutzers vor dem Umbau – Rettungsheli auf dem Klinikdach sofort offen. Am Flugplatz bleibt Falkenrot als Schulflugzeug frei, Lechblau und der Heli erst nach drei bestandenen Übungen öffnen. Bestehende Erfolge zählen.
+7. Abheben über die normale Steuerung prüfen, Höhe protokollieren.
+8. Strecke nach Erpfting über den betroffenen Geländewechsel aus beiden Richtungen prüfen. Vorher und nachher Höhe, Hindernis und Fahrweg vergleichen.
+
+## Reifengeräusch – Kriterien vor dem Umbau
+
+Bei 801deb5 kann schon die Abweichung des gelenkten Vorderrads vom Bewegungsvektor zweistimmiges Pfeifen auslösen. Ziel ist eine ruhige Alltagsfahrt mit hörbarem Haftungsverlust.
+1. Stille bei Geradeausfahrt.
+2. Stille bei normalem Einlenken.
+3. Stille bei langsamen Rangierfahrten.
+4. Keine Rutschgeräusche ohne Radkontakt.
+5. Bei einem schnellen Drift darf ein leises, breitbandiges Reibgeräusch entstehen.
+6. Kein dauerhaftes Tonpaar um 1 kHz.
+7. Kein Nachlaufen nach dem Aussteigen und nach Ende des Rutschens.
+8. Echte Fahrprobe auf dem Testkonto, Tonstatus und normale Physik prüfen.
+
+## Zu Fuß an Geländenähten und Gebäuden
+
+Bei 801deb5 verwirft der Spieler jede Korrektur bei einem seitlichen Kontakt. Der Schritt greift teilweise erneut über seine volle Länge. Ziel ist eine lückenlose Bewegung ohne freie Durchquerung einer Wand.
+1. Niedrige Bordsteine ohne Sprung überwinden.
+2. Schräg an einer geschlossenen Wand entlanglaufen.
+3. Bei geradem Anlauf vor der Wand bleiben.
+4. Eine niedrige Decke verhindert das Hinaufsteigen.
+5. Über zwei angrenzende Bodenflächen hinweg weiterlaufen.
+6. Nach dem Anhalten und Wenden wieder steuerbar sein.
+7. Keine beschleunigte Doppelbewegung oder Versetzung durch ein Hindernis.
+8. Mehrere Winkel und echte Bewegungssteuerung auf dem getrennten Konto prüfen.
+9. Wenn der einzelne Bodenstrahl in die Fuge fällt, dürfen zwei tragende Platten mit einer schmalen Fuge weiter begehbar bleiben. Freie Absturzkante und fehlender Folgesektor müssen stoppen.
+10. Vor einer Mauer am Ende des begehbaren Bodens mit 65° weiter seitlich laufen, ohne die Kante zu überschreiten.
+
+### Messung am Klinikum und auf dem Vorfeld, 29.12.2026
+
+- `freistart.gd` mit Testkonto und freiem Spiel, zuletzt Lauf StartTaxi. In 801deb5 war der automatische Prolog aktiv, jetzt bleibt er aus. Keine offene Figurenwahl, kein gespielter Auftrag, 1,91 m vor und wieder bis auf 7,5 cm zurück. 677 Bodenflächen geprüft, 123 Zaunfelder vorher, davon 13 auf Asphalt und 15 auf Pflaster. Ein Feld konnte beide Beläge schneiden. 97 verbleiben, je 301 Bodenpunkte, null Treffer auf den beiden Belägen. Sichtvergleich am Gehweg, der Einmündung und der Zufahrt in Zaeune30.png.
+- `flugplatztaxi.gd`, Lauf Dach30. Keine Rotorfreigabe im Testkonto, regulärer Einstieg auf dem Dach per F, 14,01 m gestiegen, gelandet und ausgestiegen. Fahrer sichtbar, Taxistand 6,46 m vom Spielstart, Hinweis und Einstieg über F, erneute Eingabe während der Abfahrt ohne Abbruch. Nach Übergangsblende und Ausrollen auf dem Vorfeld wieder auf den Füßen, 0 Euro, 0 Sterne, 7,99 m bis Falkenrot, Einstieg gelungen. Maus blieb frei. Die Strecke wird für den Fahrgast abgekürzt. Für die Fahrt mit eigenem Auto gilt die separate Streckenprüfung.
+
+### Bodenprobe im Auto
+
+Auch `auto.gd` bremst bei einer einzigen leeren Bodenprobe. Zusätzlich zu den Kriterien der Fuß- und Fahrstreckenprüfung muss die Abfrage im Auto eine 15 mm breite Fuge zwischen tragfähigen Platten von einem unbebauten Abgrund unterscheiden. Auf durchgehendem Boden soll ein Strahl genügen. Die Begrenzung der Karte bleibt aktiv.
+
+## Lalaberg als fiktive Stadt · Fahrprobe
+
+Die Fahrprobe liegt mit dem Stadtbuch und den Prüfprotokollen in `a05ee68` vor. Ausgangspunkt ist ein bestehendes Spiel mit VehicleBody3D, realer Kartengrundlage, Firmennamen und eng gekoppelten Spielsystemen. Die neue fiktive Fassung erhält im selben Repository ein eigenständig startbares Godot-Projekt. Die ältere Stadt und die Spielstände bleiben erhalten. Bei der Fahrprobe zählen die vor dem Bau festgelegten Grenzwerte in der World Bible. Ziel ist eine schwere Limousine mit wahrnehmbarer Lastverlagerung und kontrollierbarem Haftungsverlust.
+
+### Ergebnisse des letzten Stadtlaufs
+
+- **Gleiten2.** Der frühe Test mit nur einer Bodenprobe konnte eine schmale Fuge als Loch interpretieren. Die Spielfigur prüft im Zweifelsfall beide Seiten und die tragfähige Richtung entlang einer Wand. Am Klinikbord von Z 117,114 m nach 119,419 m bei 8,04 cm Höhengewinn. Die 15-mm-Fuge beim ersten Strahl überwunden. Im Standversuch und im Sprint auf den 20-cm-Bord gestiegen. Höchstens 7,51 bzw. 14,18 cm waagerecht pro Takt und 8,49 cm senkrecht. Unter einer Decke kein Durchsteigen. Bei 25°, 45° und 65° mehr als 5,9 m längs der Wand, bei 90° kein seitlicher Versatz. Rückweg in allen Richtungen möglich. Bei 65° vor einer Wand ohne Boden dahinter 2,97 m seitlich, ohne Wand am Abgrund angehalten. Das Auto akzeptiert die Fuge, seine Sicherung lehnt den Abgrund ab. Keine Aussagen zu allen denkbaren Kollisionen der Stadt.
+- **ErpNeu2.** Betonstufe über der Erpftinger Straße 75,67 cm vorher, 0,98 cm nachher. Maximaler Versatz der Sektorgrenze 6,24 cm vorher und 1,00 cm nachher. 129 von 129 Bodenproben vorhanden. Die größte Abweichung vom Mittel der jeweils 40 m entfernten Punkte auf drei Prüfabschnitten fiel von 84,92 cm auf 25,20 cm. Die beiden Stellen je zweimal 54 m passiert, 66,7–72,8 km/h Endtempo, vier Räder am Boden, keine Randbremse. Höhen und Fahrten statt Bildraten verglichen.
+- **KlangNeu2.** Trotz Gas und Lenkeinschlag in 239 Takten nie Reibgeräusch bei Geradeausfahrt, Rangieren, Stadt- und Landstraßenkurve. Kein Ton bei abgehobenen Rädern, nach Korrektur des Drifts oder beim Aussteigen. 36,7° Drift mit Reibung bei −15 dB. Tonanteile bei 1040 und 1310 Hz im Reibsignal 0,06391 und 0,00290 Prozent. Technische Prüfung auf stummer Ausgabe.
+- **Schule30.** Steigflug 958, Lechbogen 893, Ziellandung 788 Punkte. Nach zwei bestandenen Kursen blieben die weiteren Geräte gesperrt. Nach allen dreien regulärer Einstieg in Schulheli und Lechblau, erfolgreiche Wiederholung im Hochdecker. Bestehende Erfolge aus Bestwerten geprüft. Dieser Fortschritt ist vom Klinikheli getrennt.
+
+- **ErpAlt2.** Im alten Stand war der neue Schalter für die Randbremse unbekannt. Die Vergleichsprobe berücksichtigt das und hat bei gleicher Anfahrt den Stillstand nach 24,76 m bestätigt. In der Gegenrichtung hoben alle vier Räder ab. Die Prüfung des neuen Stands verlangt weiterhin die Randbremse und durchgehenden Radkontakt im Messbereich.
+- **Rauchtest KanteRauch29.** Der erste Durchgang erreichte nach 250 Sekunden das Zeitlimit in der Schulprüfung. Zwei fachliche Fehler waren bereits sichtbar. An der Spitze eines langgezogenen Belagsdreiecks reichte die Toleranz über das tatsächliche Dreieck hinaus. Deshalb zusätzlich den Abstand zur Zaunachse prüfen. Bei der Flugschule jetzt erst beide Sperrzustände vor dem Abschluss prüfen und anschließend mit gültigen Erfolgen den unveränderten Freiflugtest durchführen.
+
+- **KanteTest30 und KanteTest31.** Der zweite Test wurde durch einen Sitzungsabbruch unterbrochen. Der nachfolgende Lauf bestätigt beide Flugzeugprüfungen und den Gartenzaun. Bei der Fahndung stand der Streifenwagen etwa 25 m entfernt. Die Figur wurde von der Fußstreife immer wieder beschossen, bis sie im Krankenhaus landete. Festnahme und Rückkehr zur Inspektion schlugen deshalb fehl. Bei zwei Sternen wechselt die Fußstreife nach drei Schüssen nun zum Zugriff, wenn die Figur zu Fuß stehen bleibt. Der freie Weg zum Ziel und die bisherige Griffdauer bleiben erforderlich. Die ursprünglichen Festnahmeprüfungen bleiben unverändert.
+- **Werkring.** Die neue Fahrprobe besteht separat 18 Einzelprüfungen und zwölf Bildvergleiche. Der Prototyp enthält eine schwere Limousine, einen geschlossenen Werkring und die Verfolgerkamera. Steuerung, Messläufe und Einschränkungen stehen in `Lalaberg/README.md` und `polish-log.md`. Die FPS der neuen Szene sind kein Vergleichswert für die bisherige Stadt.
+
+- **KanteRauch32.** Gesamtlauf mit 250 Sekunden Frist, Exit 0, ok=true, keine Fehler, Schlusswert 29 FPS. Der Schlusswert ist kein Streckenmittel. Die übernommene Erweiterung f1d7f35 enthält zusätzlich das Erkennen festgefahrener Streifen. Bei niedriger Fahndung kann die zweite Rolle jetzt nach fünf Sekunden Stillstand hinzukommen. Bei einem Stern verfolgt sie ohne Schusswaffengebrauch. Das freie Spiel am Klinikum und die Heimkehr der Geschichte bleiben getrennt.
+- **KanteTest33.** Im gemeinsamen Stand sank das Leben im Fahndungslauf von 100 auf 92, 84 und 76, dann erfolgte der Zugriff zu Fuß. Strafe 53 Euro, Festnahme und Rückkehr zur Inspektion bestanden. Die neue Werkring-Fassung und die ältere Stadt sind getrennte Projekte. Die Abnahme aller Stadtteile, der Einzelbilder unter wechselndem Licht und ein von Fremdlast freier Leistungsvergleich über die gesamte Stadt bleiben offen.
+- **KanteRauch33.** Gemeinsamer Stand nach f1d7f35. Exit 0, ok=true, keine Fehler. 18 FPS am letzten Messpunkt. Die beiden Rauchtests wurden mit wechselnder Fremdlast durchgeführt. Daraus lässt sich keine belastbare Änderung der Bildrate ableiten. Das Ziel von stabilen 60 FPS in der ganzen Stadt ist offen.
