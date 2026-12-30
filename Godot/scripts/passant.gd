@@ -257,10 +257,10 @@ func sage(text: String, dauer: float) -> void:
 	_gespraech_text.text = text
 	_gespraech_text.position.y = 2.12
 	_gespraech_text.visible = true
-	_sagt_bis = _jetzt() + dauer
 	var laenge := Passantenstimme.spiele(self, _figur, farbe, text)
+	_sagt_bis = _jetzt() + maxf(dauer, laenge + 0.3)
 	if _figur != null:
-		_figur.spreche(minf(maxf(dauer, laenge), 1.4) if laenge <= 0.0 else laenge)
+		_figur.spreche(laenge if laenge > 0.0 else minf(dauer, 1.4))
 
 
 ## Der Spieler zielt auf diese Figur: stehen bleiben, Haende hoch, bitten. Laesst er die Waffe
