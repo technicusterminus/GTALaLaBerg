@@ -6,6 +6,8 @@ extends Node3D
 const EMPFINDLICHKEIT := 0.0025
 const BILDWINKEL := [23.0, 13.0, 7.0]
 const NORMALSTUFE := 1
+## Erschuetterung (Explosionen): klingt in gut einer Sekunde ab, wirkt nur auf den Bildversatz.
+static var _beben := 0.0
 
 var zoomstufe := NORMALSTUFE
 
@@ -94,7 +96,24 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Eine Explosion bei ort mit staerke (1 = direkt daneben) laesst das Bild beben; mit dem Abstand
+## nimmt es ab, ab 60 m spuert man nichts mehr.
+static func erschuettere(ort: Vector3, staerke: float, kamera: Camera3D) -> void:
+	if kamera == null:
+		return
+	var nah := 1.0 - clampf(kamera.global_position.distance_to(ort) / 60.0, 0.0, 1.0)
+	_beben = maxf(_beben, staerke * nah * nah)
+
+
 func _process(delta: float) -> void:
+	if _beben > 0.001:
+		var t := Time.get_ticks_msec() * 0.001
+		_kamera.h_offset = _beben * 0.35 * sin(t * 47.0) * cos(t * 13.0)
+		_kamera.v_offset = _beben * 0.28 * sin(t * 59.0 + 1.3)
+		_beben = maxf(_beben - delta * 0.9, 0.0)
+	elif _kamera.h_offset != 0.0 or _kamera.v_offset != 0.0:
+		_kamera.h_offset = 0.0
+		_kamera.v_offset = 0.0
 	if ziel == null:
 		return
 	# Die Kameraführung übernimmt sofort wieder, sobald der Anschlag endet.

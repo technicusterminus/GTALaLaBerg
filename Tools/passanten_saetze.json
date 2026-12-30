@@ -1,0 +1,646 @@
+[
+ {
+  "text": "Hörst du das Wehr heute?",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Ja, sogar hier oben.",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Gehen wir noch rüber zum Markt?",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Gerne. Am Brunnen ist Sonne.",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Schau mal, da unten am Ufer!",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Jetzt seh ich's auch.",
+  "quelle": "brueckenleben.GESPRAECHE"
+ },
+ {
+  "text": "Sind das die Kräuter vom Wochenmarkt?",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Ja, riech mal! Der Thymian hat den Winter überstanden.",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Soll ich dir vom REWE was mitbringen?",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Eine Milch wär lieb. Ich bring dir später das Geld rüber.",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Deine Blumen sind früh dran dieses Jahr.",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Die Ecke hier kriegt schon morgens Sonne.",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Hast du die kleine Schaufel noch?",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Ja! Ich leg sie dir nachher ans Gartentürl.",
+  "quelle": "frieda_weber.ZAUNPLAUSCH"
+ },
+ {
+  "text": "Magst du die andere Hälfte?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gern. Ich hol noch eine zweite Gabel.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du schon bestellt?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, zwei Cappuccino und ein Wasser.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Bleiben wir noch kurz sitzen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Bis die Sonne hinterm Rathaus verschwindet.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Brauchst du noch was vom REWE?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Nur Milch. Ich hol uns beim Bäcker Brezen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Fährst du mit dem Rad runter?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, wir treffen uns am Inselbad.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Schon wieder den Bus verpasst?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Macht nix, ich geh zu Fuß.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hörst du das Wehr von hier?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, der Lech hat ordentlich Wasser.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Kommst du mit zum Markt?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gleich. Ich wart noch auf die Anna.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gehen wir unten am Fluss entlang?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gern, da ist jetzt Schatten.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du die Aquarelle im Fenster gesehen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, das mit dem Wehr gefällt mir.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Nehmen wir den Tee für Oma mit?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Den mit der Zitronenmelisse, bitte.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Noch bis zum Bayertor?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, oben machen wir kurz Pause.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ich hab das Rad unten stehen lassen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Den Berg würd ich auch nicht rauffahren.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du die kleine Auslage schon entdeckt?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, von hier sieht man sogar die hintere Reihe.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Schau mal, da ist was Neues im Fenster.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Das hab ich beim letzten Mal noch nicht gesehen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Wollen wir nachher noch mal hier vorbeischauen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gern. Ich muss erst schnell zur Post.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Was würdest du davon mitnehmen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Das da links. Das wäre was für meine Schwester.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ich war schon lange nicht mehr in dem Laden.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Dann werfen wir später gemeinsam einen Blick rein.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Die haben das Schaufenster schön hergerichtet.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja. Ich mag die kleinen Läden hier.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ist hier noch frei?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, setz dich ruhig. Ich warte noch auf jemanden.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Von hier sieht man den ganzen Platz.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Drum setz ich mich nach dem Einkauf immer hierher.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Warst du heute schon am Lech?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Heute früh. Auf der Brücke hat's ganz schön gezogen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Wartest du auf mich?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ich hab schon mal einen Platz mit Sonne gesucht.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Heute ist endlich wieder Zeit für eine Pause.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja. Bleiben wir noch ein paar Minuten.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du den Brunnen auch schon fotografiert?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Vorhin. Jetzt ist das Licht noch schöner.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Schau mal hoch zum Rathausgiebel.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Die Verzierungen hatte ich von unten gar nicht bemerkt.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Wo ist denn die Tourist-Information?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Unten im Rathaus, bei den grünen Bögen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Wir treffen uns hier nach dem Einkaufen, ja?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Am besten direkt unter der Rathausuhr.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du den Bus schon gesehen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Nein. Wir haben noch Zeit für einen Kaffee.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Magst du noch zum Schmalzturm hoch?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gern. Danach gehen wir runter an den Lech.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Der Wind kommt heute durch die Gasse.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Dann setzen wir uns lieber auf die andere Seite.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Weißt du, wie spät es ist?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Schau, da oben am Turm ist die Uhr.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Die Gasse da bin ich noch nie entlanggegangen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Da können wir später eine Runde drehen.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Servus! Hast du den Brunnen schon gesehen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja. Von hier sieht man die Figur oben am besten.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Draußen ist noch ein Tisch frei.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gut, dann trinken wir hier noch einen Kaffee.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Wartest du auch auf jemanden?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, wir treffen uns gleich beim Rathaus.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gehen wir noch zum Lech runter?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Gerne, am Wasser ist es jetzt angenehm.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hab ich dich gestern am Markt gesehen?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Ja, ich war mit dem Rad unterwegs.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Was machen wir am Sonntag?",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Erst frühstücken, danach laufen wir zum Flößerplatz.",
+  "quelle": "hauptplatz_leben.THEMEN"
+ },
+ {
+  "text": "Hast du schon gefrühstückt?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Nein, aber ich hab zwei Brezen dabei!",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Fährt dein Bus schon?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Noch fünf Minuten. Das reicht locker.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Kommst du zum Mittagessen?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Ich hol nur schnell die anderen.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Eine Runde bis zum Lech?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Gern, ich hab noch eine halbe Stunde.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Soll ich dir was mitbringen?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Ein paar Äpfel wären prima.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Kaffee bei uns im Hof?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Gern. Ich bring Kuchen mit.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Hast du schon Feierabend?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Ja, endlich! Kommst du mit ans Wasser?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Gehen wir noch was essen?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Ja, ich ruf kurz daheim an.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Noch so spät unterwegs?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Ich komm gerade von der Schicht.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Soll ich dich noch begleiten?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Gern, bis zur nächsten Ecke.",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Stell dich doch kurz unter!",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Gleich, ich muss erst die Wäsche reinholen!",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Hast du einen Schirm dabei?",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Daheim im Flur. Wie immer!",
+  "quelle": "hauptplatz_leben.SZENEN"
+ },
+ {
+  "text": "Servus!",
+  "quelle": "hauptplatz_leben.code"
+ },
+ {
+  "text": "Danke fürs Begleiten!",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Gute Fahrt! Ruf mich später an.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Wie schön, dass du da bist!",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Ich hab dir die Zeitung mitgebracht.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Gehen wir noch ein paar Schritte?",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Ja, bis zur Linde und zurück.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Bis morgen!",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Ich besuche dich nach der Arbeit.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Weißt du, wo der Aufzug ist?",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Links hinter dem Empfang.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Möchtest du eine Pause?",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Setzen wir uns kurz.",
+  "quelle": "klinikleben.DIALOGE"
+ },
+ {
+  "text": "Nicht schießen!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Bitte, ich hab Familie!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Ganz ruhig, ganz ruhig …",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Nehmen Sie, was Sie wollen!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Ich tu doch nichts!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Hilfe! Der hat 'ne Waffe!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Nein, nein, nein …",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Um Himmels willen!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Pass doch auf, du Depp!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Spinnst du?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Hey! Geht's noch?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Mann, schau halt, wo du hinläufst!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Au! Rüpel!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Hast du keine Augen im Kopf?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Bist du narrisch?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Ja, sauber …",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Hoppla.",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Vorsicht!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Tschuldigung …",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Na hallo?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Langsam, langsam.",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Darf ich mal?",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Oha.",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Jetzt aber.",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Hilfe! Polizei!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Der schlägt den tot!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Weg hier!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Ruft doch wer die Polizei!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Oh Gott!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Lass ihn in Ruhe!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Da wird einer verprügelt!",
+  "quelle": "reaktionen.SPRUECHE"
+ },
+ {
+  "text": "Schnell weg!",
+  "quelle": "reaktionen.SPRUECHE"
+ }
+]

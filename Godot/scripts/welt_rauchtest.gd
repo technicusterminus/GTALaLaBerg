@@ -370,6 +370,47 @@ func _rauchtest_ablauf() -> void:
 
 ## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
 ## Nachrichten des Senders (wenn die Sprachdateien da sind).
+## Ein Verkehrswagen wird gesprengt: nach dem Brand fliegt er in die Luft, Truemmer fliegen,
+## ein Brandfleck bleibt, das Bild bebt.
+func _pruefe_explosion() -> bool:
+	var opfer: Verkehrsauto = null
+	for n in get_tree().get_nodes_in_group("verletzbar"):
+		if n is Verkehrsauto and not n.ist_ausgeschaltet() \
+				and n.global_position.distance_to(spieler.global_position) > 15.0:
+			opfer = n
+			break
+	if opfer == null:
+		return _pruefe("explosion", false)
+	opfer.verletze(500.0, Vector3.RIGHT, Schaden.Art.SPRENGUNG)
+	await get_tree().create_timer(4.6).timeout
+	var truemmer := 0
+	var flecken := 0
+	for k in get_tree().current_scene.get_children():
+		if k is RigidBody3D and k.collision_layer == 0:
+			truemmer += 1
+		elif k is Decal and k.size.x > 6.0:
+			flecken += 1
+	print("LALABERG_EXPLOSION truemmer=%d flecken=%d explodiert=%s" % [truemmer, flecken,
+			opfer.has_meta("explodiert")])
+	return _pruefe("explosion", truemmer >= 12 and flecken >= 1 and opfer.has_meta("explodiert"))
+
+
+## Passanten sprechen ihre Saetze: der Dateiname aus Stimme und Satz trifft die Aufnahmen aus
+## Tools/erzeuge_passantensprache.py (gleicher Hash in Python und GDScript, Umlaute inklusive).
+func _pruefe_passantenstimme() -> bool:
+	var fehlend := []
+	for kat in ["mann_a", "mann_b", "frau_a", "frau_b", "senior", "seniorin", "kind", "jung"]:
+		for satz in [Reaktionen.spruch("rempeln", 4), "Hörst du das Wehr heute?"]:
+			if Passantenstimme._lade(Passantenstimme.datei(kat, satz)) == null:
+				fehlend.append(kat + ":" + satz)
+	var dauer := 0.0
+	var klang := Passantenstimme._lade(Passantenstimme.datei("seniorin", "Au! Rüpel!"))
+	if klang != null:
+		dauer = klang.get_length()
+	print("LALABERG_PASSANTENSTIMME fehlend=%s dauer=%.2f" % [fehlend, dauer])
+	return _pruefe("passantenstimme", fehlend.is_empty() and dauer > 0.4 and dauer < 3.0)
+
+
 func _pruefe_radiosprache() -> bool:
 	var vorher := radio.nummer
 	# Frühere Prüfungen (Panzerfahrt, Schüsse) haben selbst Meldungen ausgelöst; sie sperren Wiederholungen.
@@ -1013,6 +1054,18 @@ func _pruefe_fahndung() -> bool:
 	polizei.setze_sterne(0)
 	await get_tree().create_timer(0.5).timeout
 	ok = _pruefe("sperre_weg", not polizei.sperre_steht) and ok
+	# Ab vier Sternen kommt der Hubschrauber und naehert sich; ohne Fahndung zieht er ab.
+	polizei.setze_sterne(4)
+	await get_tree().create_timer(1.0).timeout
+	var heli: Polizeihubschrauber = polizei._heli
+	var vorher_m := heli.global_position.distance_to(polizei.fokus.global_position) if is_instance_valid(heli) else 0.0
+	await get_tree().create_timer(4.0).timeout
+	var nachher_m := heli.global_position.distance_to(polizei.fokus.global_position) if is_instance_valid(heli) else 0.0
+	polizei.setze_sterne(0)
+	await get_tree().create_timer(0.5).timeout
+	print("LALABERG_POLIZEIHUBSCHRAUBER vorher=%.0f nachher=%.0f" % [vorher_m, nachher_m])
+	ok = _pruefe("polizeihubschrauber", is_instance_valid(heli) and nachher_m < vorher_m - 30.0
+			and heli.abziehen) and ok
 	polizei.einsatz_min_m = 250.0
 	polizei.einsatz_max_m = 450.0
 	return ok
@@ -1074,6 +1127,8 @@ func _pruefe_steuerung() -> bool:
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
 	ok = _pruefe_radiosprache() and ok
+	ok = _pruefe_passantenstimme() and ok
+	ok = await _pruefe_explosion() and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
 	return ok
