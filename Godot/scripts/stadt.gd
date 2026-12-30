@@ -47,6 +47,7 @@ const Profil := preload("res://scripts/strassenprofil.gd")
 const Bordkanten := preload("res://scripts/bordkanten.gd")
 const Gehwegwangen := preload("res://scripts/gehwegwangen.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 const FRONTORDNER := "res://strecke/strassenmodelle"
 var _wandpakete := {}
 var _bodenbestand: Dictionary
@@ -401,6 +402,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
+		flaechen=Brueckenplan.anpassen(e,abschnitte,flaechen)
 		if e.id == "S_N4_P3":
 			flaechen = preload("res://scripts/erpftinger_strasse.gd").durchfahrt(e,abschnitte,flaechen)
 		if sektorindex == Katharinenschule.SEKTOR:
@@ -808,6 +810,7 @@ static func bodenquelle(e: Dictionary) -> String:
 	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
 	if preload("res://scripts/weganschluss.gd").daten.has(e.id):
 		zusatz += FileAccess.get_md5(preload("res://scripts/weganschluss.gd").PFAD)
+	zusatz += Brueckenplan.kennung(e.id)
 	if e.id == "S_N3_N1":
 		zusatz += "-annahme1"
 	if e.id == "S_N2_P2":
@@ -1050,12 +1053,14 @@ func _baue_sektor(d: Dictionary) -> void:
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
-	if e.has("lechbruecken"):
+	var profile: Array = e.get("lechbruecken", []) + Brueckenplan.fehlende(e)
+	if not profile.is_empty():
 		var bruecken := Lechbruecken.new()
-		for profil in e["lechbruecken"]:
+		for profil: Dictionary in profile:
 			await _ladepause()
 			if not _aufbau.has(id):
 				return
+			Brueckenplan.deck(wurzel, profil, _brueckenbelag.bind(k))
 			bruecken.baue(wurzel, profil)
 	if d.bodenpaket != null:
 		await _ladepause()
@@ -1314,6 +1319,10 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 	var boden := art in ["Ground","Water","Road","Rail","Sidewalk","Gehweg","Plaza"]
 	# Nur der Sektor des Inselbads braucht Ausschnitte in den alten Gehwegen.
 	return _material_stadt(art, farbe, boden and (art == "Water" or k != Vector2i(-1,-1)))
+
+
+func _brueckenbelag(art: String, farbe: Array, k: Vector2i) -> Material:
+	return _material(art, farbe, false, k, art == "Sockel")
 
 
 func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:

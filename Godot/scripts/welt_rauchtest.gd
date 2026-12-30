@@ -106,6 +106,9 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("gleisprofil",feld != null and feld.get_width()==achse.size() and achse.size()==955 and absf(achse[322][0]+398.8)<0.2) and ok
 	var hang: Dictionary = preload("res://scripts/rueckweg.gd").EINSCHNITT.data.S_N1_P1
 	ok = _pruefe("gleisboeschung",hang.mesh["14"].art=="Rail" and hang.mesh["0"].art=="Gehweg" and hang.kollision.neu.size()%3==0 and hang.kollision.weg.size()>=500) and ok
+	var bplan = preload("res://scripts/brueckenplan.gd")
+	ok = _pruefe("bruecken_hoehe",absf(bplan.hoehe(Vector3(-53,1.9,-578.2))-3.93)<0.2 and bplan.hoehe(Vector3(-53,30,-578.2))==30.0) and ok
+	ok = _pruefe("bruecken_vollzaehlig",bplan.fehlende({"id":"S_N1_N2"}).size()==1 and bplan.fehlende({"id":"S_P0_P2"}).size()==5 and bplan.fehlende({"id":"S_N1_N2","lechbruecken":[{"name":"SandauerBruecke"}]}).is_empty()) and ok
 	ok = _pruefe("steht", steht) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.

@@ -64,10 +64,14 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
 - **Offen:** Rasendreiecke auf dem Asphalt (z. B. −214, 380), lose Bordsteinstummel, 374 Bordsteine quer über Fahrlinien des Netzes, meist wo
   Asphalt in der Wiese endet, obwohl das Straßennetz weiterläuft.
-- **Offen, zuerst:** Straßenbrücken aus den Gebäudedaten sind nackte Betonplatten mit bis zu 1 m hoher Stufe an der Auffahrt, ohne Asphalt,
-  Gehweg und Geländer. Der Spieler kommt mit dem Auto nicht hinauf, der übrige Verkehr fährt hindurch. Belegt mit Bild: nördliche Lechbrücke
-  (−50, −575) und Übergang (20, −492). Noch anzusehen: (−626, −785), (−132, −186), (−1775, 1741), (−2107, −1234), (−245, 92).
-  Vorbild für den Umbau: `lechbruecken.gd` und `Karolinenbruecke.freie_flaechen`.
+- **Behoben (30.12.2026):** 17 Brücken und Stege fehlten, weil der Konverter seine Sektorgröße mit der Baumgröße überschrieb. Straßen
+  brachen dort ab, geblieben waren nackte Betonklötze mit bis zu 1 m hoher Stufe. `Tools/baue_bruecken.py` schreibt sie samt Asphalt,
+  Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`
+  (Kanten alle 25 cm, Geländer, Treppen, Überfahrt in beide Richtungen, 0 Fehler). Sandauer Brücke, Mühlbachbrücke am Sandauer Tor,
+  Adolph-Kolping-Straße und Augsburger Straße sind wieder befahrbar, auch für Verkehr und Streifen.
+- **Bewusst weggelassen:** Pater-Rupert-Mayer-Steg samt Rampen. Dort quert die Fuchstalbahn im Spiel auf eigener Brücke.
+- **Offen, als Nächstes:** Wiese und Kies ragen auf 11.500 m² (1,8 %) durch die Fahrbahn, meist unter 10 cm hoch.
+- **Offen:** Betonplatte ohne Gelände am Kartenrand (−2107, −1234).
 - **Asphaltlücken:** 4,1 von 100 km Fahrlinie haben keinen Asphalt, 31 Stellen, davon 25 außerhalb des bebauten Gebiets.
 
 **Radio (Claude, 29.12.2026).** Vier Moderatoren, Werbung, Nachrichten und sieben Arten Eilmeldungen aus dem Zweig

@@ -10,6 +10,7 @@ extends Node
 ## Streifenwagen stehen bleibt, wird festgenommen. Ab drei Sternen baut die
 ## Polizei eine Strassensperre voraus.
 
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 const SICHT_NAH := 40.0     ## so nah sieht eine Streife auch ohne freie Sichtlinie
 const SICHT_WEIT := 150.0   ## weiter weg sieht sie den Spieler gar nicht
 const DIREKT := 35.0        ## ab hier geradewegs auf den Spieler zu, nicht ueber Knoten
@@ -69,6 +70,7 @@ func _lade_netz() -> void:
 	var e: Array = d["e"]
 	for i in range(0, p.size() - 2, 3):
 		var pos := Vector3(p[i], p[i + 2], p[i + 1]) / 100.0
+		pos.y = Brueckenplan.hoehe(pos)
 		var feld := _knotenfeld(pos)
 		if not _knotenfelder.has(feld):
 			_knotenfelder[feld] = []
@@ -405,7 +407,7 @@ func _plane(s: Dictionary, ziel: Vector3) -> void:
 	# Auf den letzten 40 m nur noch Schritttempo bis 25 km/h: anhalten, nicht rammen.
 	if _abstand2(ort, ziel) < 40.0:
 		tempo = minf(tempo, 25.0)
-	auto.folge_weg(route_punkte, tempo)
+	auto.folge_weg(Brueckenplan.verdichtet(route_punkte), tempo)
 
 
 ## 2,5 m vor dem Ziel anhalten: wer neben der Strasse steht, soll trotzdem
@@ -449,7 +451,7 @@ func _einstellen(grund: String) -> void:
 		var r := PackedVector3Array([auto.route_ort()])
 		for k in pfad:
 			r.append(_knoten[k])
-		auto.folge_weg(r, 50.0)
+		auto.folge_weg(Brueckenplan.verdichtet(r), 50.0)
 
 
 func _festnahme() -> void:

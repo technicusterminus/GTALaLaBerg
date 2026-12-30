@@ -11,6 +11,9 @@ var _stahl := _material("#858e91", 0.48, 0.48)
 var _corten := _material("#854628", 0.76, 0.15)
 var _dunkel := _material("#333738", 0.53, 0.45)
 var _holz := _material("#b0946a")
+## Offene Stellen im Geländer: [Seite, von, bis] in Metern entlang der Achse.
+var _luecken: Array = []
+var _halbe_fahrbahn := 3.53
 
 
 func baue(sektor: Node3D, profil: Dictionary) -> void:
@@ -19,6 +22,10 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 	sektor.add_child(bruecke)
 	var stationen: Array = profil.stationen
 	var bauart: String = profil.bauart
+	_luecken = profil.get("luecken", [])
+	_halbe_fahrbahn = profil.get("fahrbahn", 3.53)
+	for treppe: Dictionary in profil.get("treppen", []):
+		_treppe(bruecke, treppe)
 	_gelaender_kollision(bruecke, stationen)
 	if bauart=="corten":
 		_sitzkollision(bruecke,stationen,profil.laenge)
@@ -38,7 +45,53 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 
 
 func _x_y_z(station: Array, quer: float = 0, dy: float = 0) -> Vector3:
+	# Station 8 und 9: Höhe des linken und rechten Rands gegenüber der Achse.
+	if station.size() > 9:
+		dy += station[8] * -quer / station[5] if quer < 0.0 else station[9] * quer / station[6]
 	return Vector3(station[0] + station[3] * quer, station[1] + dy, station[2] + station[4] * quer)
+
+
+func _ist_offen(a: Array, b: Array, seite: int) -> bool:
+	var s: float = (a[7] + b[7]) * 0.5
+	return _luecken.any(func(l: Array) -> bool: return int(l[0]) == seite and s > l[1] and s < l[2])
+
+
+## Stufen quer zur Brücke. Darunter liegt eine schiefe Ebene als Trittfläche.
+func _treppe(bruecke: Node3D, t: Dictionary) -> void:
+	var hoch: float = t.oben - t.unten
+	var stufen := maxi(2, ceili(hoch / 0.17))
+	var weg := Vector3(t.dx, 0, t.dz)
+	var kante := Vector3(t.x, t.oben, t.z)
+	var quer := Vector3(-t.dz, 0, t.dx) * float(t.breite)
+	var fuss := kante + weg * stufen * 0.30 + Vector3.DOWN * hoch
+	var form := ConvexPolygonShape3D.new()
+	var ecken := PackedVector3Array()
+	for v: float in [-0.5, 0.5]:
+		ecken.append_array([kante + quer * v, fuss + quer * v,
+				kante + quer * v + Vector3.DOWN * (hoch + 0.4), fuss + quer * v + Vector3.DOWN * 0.4])
+	form.points = ecken
+	var koll := CollisionShape3D.new()
+	koll.shape = form
+	var koerper := StaticBody3D.new()
+	koerper.name = "Ufertreppe"
+	koerper.add_child(koll)
+	bruecke.add_child(koerper)
+	if DisplayServer.get_name() == "headless":
+		return
+	var bloecke: Array[Transform3D] = []
+	for i in stufen:
+		var oben := hoch * (1.0 - i / float(stufen))
+		var mitte := kante + weg * (i + 0.5) * 0.30 + Vector3.DOWN * (hoch - oben + (oben + 0.4) * 0.5)
+		bloecke.append(Transform3D(Basis(weg * 0.31, Vector3.UP * (oben + 0.4), quer), mitte))
+	_sammelnetz(bruecke, bloecke, _beton)
+	var holme: Array[Transform3D] = []
+	for v: float in [-0.5, 0.5]:
+		var o := kante + quer * v + weg * 0.1
+		var u := fuss + quer * v - weg * 0.1
+		holme.append(_stab(o + Vector3.UP * 0.95, u + Vector3.UP * 0.95, 0.05, 0.05))
+		for p: Vector3 in [o, o.lerp(u, 0.5), u]:
+			holme.append(_stab(p, p + Vector3.UP * 0.95, 0.045, 0.045))
+	_sammelnetz(bruecke, holme, _stahl)
 
 
 func _station_beim(stationen: Array, s: float) -> Array:
@@ -49,7 +102,7 @@ func _station_beim(stationen: Array, s: float) -> Array:
 		var a: Array = stationen[i - 1]
 		var anteil: float = (s - a[7]) / (b[7] - a[7])
 		var punkt := []
-		for j in 8:
+		for j in a.size():
 			punkt.append(lerpf(a[j], b[j], anteil))
 		return punkt
 	return stationen.back()
@@ -87,7 +140,7 @@ func _tragwerk(bruecke: Node3D, stationen: Array, bauart: String, laenge: float)
 			for q in [-4.45, -1.47, 1.47, 4.45]:
 				traeger.append(_stab(_x_y_z(a, q, -0.86), _x_y_z(b, q, -0.86), 0.26, 0.83))
 				flansche.append(_stab(_x_y_z(a, q, -1.28), _x_y_z(b, q, -1.28), 0.56, 0.095))
-			for q in [-3.53, 3.53]:
+			for q in [-_halbe_fahrbahn, _halbe_fahrbahn]:
 				markierung.append(_stab(_x_y_z(a, q, 0.015), _x_y_z(b, q, 0.015), 0.10, 0.015))
 	netz.generate_normals()
 	var stoff := _corten if bauart == "corten" else (_holz if bauart == "holz" else _beton)
@@ -240,6 +293,8 @@ func _gelaender(bruecke: Node3D, stationen: Array, bauart: String) -> void:
 		for i in range(stationen.size() - 1):
 			var a: Array = stationen[i]
 			var b: Array = stationen[i + 1]
+			if _ist_offen(a, b, seite):
+				continue
 			var unten := 0.16 if bauart == "steg" else 0.19
 			var oben := 1.08 if bauart == "steg" else 1.20
 			if bauart == "holz":
@@ -288,6 +343,8 @@ func _gelaender_kollision(bruecke: Node3D, stationen: Array) -> void:
 		for i in range(stationen.size() - 1):
 			var a: Array = stationen[i]
 			var b: Array = stationen[i + 1]
+			if _ist_offen(a, b, seite):
+				continue
 			var q := 5 if seite < 0 else 6
 			var p := _x_y_z(a, seite * (a[q] - 0.10), 0.60)
 			var ende := _x_y_z(b, seite * (b[q] - 0.10), 0.60)

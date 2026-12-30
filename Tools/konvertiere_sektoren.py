@@ -1800,7 +1800,10 @@ def main() -> int:
         k = tuple(eintrag["index"])
         b = eintrag["boundsCm"]
         grenzen = np.asarray(b) / 100
-        bruecken = [p for p in alle_bruecken if p.sektor(groesse) == k]
+        # Nur die Decks dieses einen Sektors stehen in den Sektordaten. Alle uebrigen baut
+        # das Spiel aus Godot/strecke/bruecken.json (Tools/baue_bruecken.py) samt Rampen und
+        # wiederhergestelltem Belag. Hier ausgegeben, staenden sie doppelt.
+        bruecken = [p for p in alle_bruecken if p.sektor(groesse) == k == (-1, -1)]
         schnitte = [p for p in alle_bruecken if np.all(p.grenzen[:2] <= grenzen[2:])
                     and np.all(p.grenzen[2:] >= grenzen[:2])]
         baumquellen = []
@@ -2039,7 +2042,7 @@ def main() -> int:
         if kandidaten and bodenstuecke:
             boden_an, sperre = hoehenabfrage(bodenstuecke), hoehenabfrage(hindernisse)
             stehend = [(q[0], q[2]) for q in baeume] + [(q[0], q[2]) for q in kronen]
-            for x, z, groesse, t in kandidaten:
+            for x, z, wuchs, t in kandidaten:
                 if any((x - sx) ** 2 + (z - sz) ** 2 < 36.0 for sx, sz in stehend):
                     continue
                 ort = np.array([x, z])
@@ -2055,7 +2058,7 @@ def main() -> int:
                 if h is None:
                     continue
                 stehend.append((x, z))
-                baeume.append([x, round(float(h) + 0.15, 2), z, groesse, t])
+                baeume.append([x, round(float(h) + 0.15, 2), z, wuchs, t])
                 luftbild_gesetzt += 1
         sektor_info = {"id": eintrag["id"], "index": eintrag["index"],
                        "grenzen": [b[0] / 100, b[1] / 100, b[2] / 100, b[3] / 100],

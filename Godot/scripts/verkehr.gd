@@ -367,6 +367,7 @@ func _route(zahlen: Array) -> PackedVector3Array:
 	var r := PackedVector3Array()
 	for i in range(0, zahlen.size() - 2, 3):
 		r.append(Vector3(zahlen[i], zahlen[i + 2], zahlen[i + 1]) / 100.0)
+	preload("res://scripts/brueckenplan.gd").hoehen(r)
 	return r
 
 
