@@ -366,6 +366,10 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			for a: Dictionary in e["abschnitte"]:
 				var ecken := f.get_buffer(int(a["v"]) * 12).to_float32_array()
 				var indizes := f.get_buffer(int(a["i"]) * 4).to_int32_array()
+				# Die alten Kartendaten enthalten 372 starre Menschen aus Quadern. Passanten
+				# gehen heute selbst (passant.gd). Der leere Abschnitt hält die Nummern gleich.
+				if a["a"] in ["Haut","Stoff"]:
+					indizes = PackedInt32Array()
 				var abschnitt := {"pos": _zu_vec3(ecken), "idx": indizes}
 				if a.get("uv", false):
 					var uv_bytes := f.get_buffer(int(a["v"]) * 8)
