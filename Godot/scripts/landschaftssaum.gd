@@ -19,7 +19,7 @@ const LECHLAUF: Array[Vector2] = [Vector2(0,0), Vector2(40,-12), Vector2(120,-27
 	Vector2(200,-54), Vector2(240,-73), Vector2(280,-93), Vector2(320,-107), Vector2(380,-121),
 	Vector2(460,-128), Vector2(620,-122), Vector2(880,-105)]
 const RASTER := 10.0
-const PIXEL := 4.0
+const PIXEL := 3.0
 var _raster := PackedByteArray()
 var _raster_ab := Vector2.ZERO
 var _raster_groesse := Vector2i.ZERO
@@ -97,10 +97,46 @@ func anzeigen(eltern: Node3D, stadt: Stadt) -> void:
 		var modell := Moebel.modell(art)
 		if modell != null:
 			STAFFEL.stelle(eltern,art,modell,_wald[art],690.0)
+	_pfeiler(eltern)
 	_netz.clear()
 	_wald.clear()
 	_raster.clear()
 	_karte = null
+
+
+## Die Lechbrücke der A 96 liegt in den amtlichen Daten ohne Untersicht und Stützen.
+func _pfeiler(eltern: Node3D) -> void:
+	var von := Vector3(-134,6.0,-1638)
+	var bis := Vector3(120,15.8,-1463)
+	var weg := bis-von
+	var quer := weg.cross(Vector3.UP).normalized()
+	var form := BoxMesh.new()
+	form.size = Vector3(1.8,1,5.2)
+	var beton := StandardMaterial3D.new()
+	beton.albedo_color = Color(0.47,0.46,0.43)
+	beton.roughness = 0.93
+	form.material = beton
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = form
+	mm.instance_count = 12
+	for i in 12:
+		var fuss := von+weg*((i>>1)+0.5)/6.0+quer*(5.6 if i&1 else -5.6)
+		var hoch := fuss.y+3.0
+		mm.set_instance_transform(i,Transform3D(Basis.looking_at(quer).scaled_local(Vector3(1,hoch,1)),
+				Vector3(fuss.x,fuss.y-hoch*0.5,fuss.z)))
+	var reihe := MultiMeshInstance3D.new()
+	reihe.name = "Autobahnpfeiler"
+	reihe.multimesh = mm
+	eltern.add_child(reihe)
+	var platte := BoxMesh.new()
+	platte.size = Vector3(23.6,0.6,weg.length())
+	platte.material = beton
+	var sicht := MeshInstance3D.new()
+	sicht.name = "Autobahnuntersicht"
+	sicht.mesh = platte
+	sicht.transform = Transform3D(Basis.looking_at(weg),(von+bis)*0.5)
+	eltern.add_child(sicht)
 
 
 func _stadt(quellen: Array) -> void:

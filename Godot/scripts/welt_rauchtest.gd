@@ -481,6 +481,15 @@ func _pruefe_aussenkanten() -> bool:
 			Vector3(1094.7,51.77,-145.2),Vector3(1251.3,52.91,127.1),Vector3(381.9,16.28,3675.2)]:
 		steht = steht and absf(rand._hoehe(Vector2(fuss.x,fuss.z))-fuss.y)<1.0
 	ok = _pruefe("kartenrand_viertel",steht) and ok
+	var belegt := true
+	for ort in [Vector2(1296.6,-80.4),Vector2(-1578.2,-1415.7),Vector2(-218.9,-1359.5),Vector2(455.8,4029.4)]:
+		belegt = belegt and rand._belag(ort).r < 0.5
+	ok = _pruefe("kartenrand_strassen",belegt) and ok
+	# Ein Keil von 5,1 bis 16,8 m Höhe muss zur 2,4 m dicken Platte werden, die Fahrbahn bleibt.
+	var platte := [{"pos":PackedVector3Array([Vector3(105.1,5.1,-1492.4),Vector3(105.1,16.8,-1492.4)])}]
+	preload("res://scripts/bodenschnitt.gd").autobahnbruecke({"id":"S_P0_N4","abschnitte":[{"a":"WandBeton"}]},platte)
+	ok = _pruefe("kartenrand_autobahn",absf(platte[0].pos[0].y-14.4)<0.01 and absf(platte[0].pos[1].y-16.8)<0.01
+			and sued.find_child("Autobahnpfeiler*",true,false)!=null) and ok
 	return ok
 
 

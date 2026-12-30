@@ -75,7 +75,10 @@ void fragment() {
 	float gehweg = (1.0-smoothstep(1.7-weich,1.7+weich,abstand.r))*smoothstep(0.1,0.3,belag.b);
 	vec3 pflaster = vec3(0.245,0.237,0.220)*(0.66+stein*0.62);
 	vec3 asphalt = vec3(0.074,0.082,0.093)*(0.60+stein*0.71)*mix(0.86,1.12,wert(ort*0.13));
-	c = mix(c,mix(asphalt*1.35,pflaster,smoothstep(0.35,0.62,wert(ort*0.021))),hof);
+	// Zufahrten zwischen Häusern sind befestigt, Feldwege draußen geschottert.
+	vec3 schotter = vec3(0.196,0.178,0.142)*(0.58+stein*0.78);
+	vec3 zufahrt = mix(schotter,mix(asphalt*1.35,pflaster,smoothstep(0.35,0.62,wert(ort*0.021))),smoothstep(0.02,0.2,belag.b));
+	c = mix(c,zufahrt,hof);
 	c = mix(c,pflaster,gehweg);
 	c = mix(c,asphalt,bahn);
 	rau = mix(rau,0.86,max(bahn,hof));

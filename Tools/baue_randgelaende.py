@@ -10,7 +10,7 @@ glatte Fläche, weitab der Häuser geht sie in die Hügel von landschaftssaum.gd
 
 Schreibt nach Godot/strecke/
   randgelaende.bin  Kopf <4i (x0, z0, breite, tiefe), dann Höhen in cm als <i2, Raster 10 m
-  randkarte.bin     PNG, 4 m je Pixel. Rot Abstand zur Fahrbahn, Grün Abstand zu Weg und Hof,
+  randkarte.bin     PNG, 3 m je Pixel. Rot Abstand zur Fahrbahn, Grün Abstand zu Weg und Hof,
                     Blau Siedlung (128..255) und Hausgrund (255)
 """
 import io
@@ -26,12 +26,26 @@ DATEN = WURZEL / "Godot/daten"
 ZIEL = WURZEL / "Godot/strecke"
 X0, Z0, X1, Z1 = -3500, -2500, 2100, 4900
 STADT = (-2165.0, -1160.0, 965.0, 2180.0)
-RASTER, PIXEL = 10, 4
+RASTER, PIXEL = 10, 3
 SENKUNG = 2.05
 FERNE = 58.0
-# Fahrbahnbreite je Klasse in netz.json, Straßen nur aus orte.json gelten als Wohnstraße.
-BREITE = {0: 8.0, 1: 7.0, 2: 5.6, 3: 4.0}
+# Wege nach OpenStreetMap (Tools/uebernimm_randstrassen.py). Zufahrten und Feldwege bekommen
+# keinen Gehweg und stehen deshalb im grünen Kanal.
+STRASSEN = WURZEL / "Content/SourceData/Karte/strassen_rand.json"
+NEBENWEGE = ("service", "track", "raceway")
 SPANNE = 12.0   # Abstände in der Karte: 0 = 12 m innen, 255 = 12 m außen
+
+
+# Lechbrücke der A 96: Mitte der Platte an beiden Enden, x, z und Höhe der Fahrbahn.
+A96 = np.array([[-130.0, 8.1, -1638.0], [117.0, 17.8, -1465.0]])
+
+
+def linie(x, z, punkte):
+    """Abstand zur Punktfolge der Autobahn (Punkte alle 8 m)."""
+    nah = np.full(np.shape(x), 1e9)
+    for px, pz in punkte:
+        nah = np.minimum(nah, np.hypot(x - px, z - pz))
+    return nah
 
 
 def ausserhalb(x, z):
@@ -57,20 +71,20 @@ def relief(x, z):
             + 1.8 * np.sin(x * 0.034 + z * 0.017) + 1.4 * np.cos(z * 0.043 - x * 0.032))
 
 
-def abstand(maske):
-    """Abstand in Pixeln zum nächsten gesetzten Pixel (exakt, zwei Durchgänge)."""
+def abstand(maske, weit=60):
+    """Abstand in Pixeln zum nächsten gesetzten Pixel, genau bis zur Weite."""
     n, m = maske.shape
-    d = np.where(maske, 0.0, 1e6)
+    d = np.where(maske, np.float32(0), np.float32(1e6))
     for v in range(1, m):
         d[:, v] = np.minimum(d[:, v], d[:, v - 1] + 1)
     for v in range(m - 2, -1, -1):
         d[:, v] = np.minimum(d[:, v], d[:, v + 1] + 1)
     q = d ** 2
     aus = q.copy()
-    for s in range(1, 60):
+    for s in range(1, weit):
         aus[s:] = np.minimum(aus[s:], q[:-s] + s * s)
         aus[:-s] = np.minimum(aus[:-s], q[s:] + s * s)
-    return np.sqrt(np.minimum(aus, 3600.0))
+    return np.sqrt(np.minimum(aus, weit * weit))
 
 
 def glaette(stuetze, wert, ziel, zug):
@@ -139,6 +153,14 @@ def hoefe(dreiecke, tiefe=11.0, mindestens=450.0):
 
 
 def main():
+    strassen = json.loads(STRASSEN.read_text(encoding="utf-8"))["wege"]
+    autobahn = []
+    for art, _, p in strassen:
+        if art == "motorway":
+            q = np.array(p).reshape(-1, 2) / 10
+            for u, v in zip(q, q[1:]):
+                n = max(1, int(np.hypot(*(v - u)) / 8))
+                autobahn += [u + (v - u) * k / n for k in range(n)]
     fuesse, wege, rand, dach, flach = [], [], [], [], []
     for a, d in abschnitte():
         art = a["a"]
@@ -157,6 +179,11 @@ def main():
         elif art in ("Gehweg", "Sidewalk"):
             wege.append(d)
         elif art in ("Echtdach", "Roof", "Flachdach"):
+            # Brücken stecken als Gebäude in den Daten, sie sind kein Hausgrund.
+            m = d.mean(1)
+            d = d[linie(m[:, 0], m[:, 2], autobahn) > 18]
+            if not len(d):
+                continue
             dach.append(d)
             if art == "Flachdach":
                 flach.append(d)
@@ -193,6 +220,16 @@ def main():
     for _ in range(2):
         p = np.pad(hoch, 1, mode="edge")
         hoch = (4 * hoch + p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:]) / 8
+    # Dämme und Einschnitt der Autobahn, damit sie eben auf die Lechbrücke führt.
+    bahn = linie(x, z, [p for p in autobahn if abs(p[0]) < 700])
+    achse = A96[1] - A96[0]
+    for ende, hinaus in ((A96[0], -achse), (A96[1], achse)):
+        vor = ((x - ende[0]) * hinaus[0] + (z - ende[2]) * hinaus[2]) / np.hypot(hinaus[0], hinaus[2])
+        weit = np.hypot(x - ende[0], z - ende[2])
+        s = np.clip(1 - weit / 330, 0, 1)
+        q = np.clip((46 - bahn) / 26, 0, 1)
+        w = s * s * (3 - 2 * s) * q * q * (3 - 2 * q) * np.clip(vor / 12 + 1, 0, 1)
+        hoch = hoch * (1 - w) + (ende[1] - 0.2) * w
     # Zum Kartenrand hin auf die reine Formel, dort übernimmt landschaftssaum.gd.
     saum = np.clip(np.minimum(np.minimum(x - X0, X1 - x), np.minimum(z - Z0, Z1 - z)) / 260, 0, 1)
     saum = saum * saum * (3 - 2 * saum)
@@ -204,23 +241,21 @@ def main():
     # --- Belag ---------------------------------------------------------------
     fein = 2   # doppelt so fein zeichnen, dann Abstände ablesen
     m = PIXEL / fein
-    bb, tt = int((X1 - X0) / m), int((Z1 - Z0) / m)
+    bb, tt = (X1 - X0) // PIXEL * fein, (Z1 - Z0) // PIXEL * fein
     px = lambda p: [((u - X0) / m, (v - Z0) / m) for u, v in p]
     strasse, weg, haus = (Image.new("L", (bb, tt)) for _ in range(3))
-    netz = json.loads((DATEN / "netz.json").read_text(encoding="utf-8"))
-    p = np.array(netz["p"]).reshape(-1, 3) / 100
-    linien = {}
-    for u, v, klasse in np.array(netz["e"]).reshape(-1, 3):
-        linien[(min(u, v), max(u, v))] = (p[u, :2], p[v, :2], BREITE.get(int(klasse), 5.6))
-    linien = list(linien.values())
-    for s_ in json.loads((DATEN / "orte.json").read_text(encoding="utf-8"))["strassen"]:
-        for teil in s_["teile"]:
-            q = np.array(teil).reshape(-1, 2) / 100
-            linien += [(u, v, 5.6) for u, v in zip(q, q[1:])]
+    linien = []
+    for art, breite, p in strassen:
+        q = np.array(p).reshape(-1, 2) / 10
+        linien += [(u, v, breite, art in NEBENWEGE) for u, v in zip(q, q[1:])]
     lang = 0.0
-    z_ = ImageDraw.Draw(strasse)
-    for u, v, breite in linien:
+    stifte = ImageDraw.Draw(strasse), ImageDraw.Draw(weg)
+    for u, v, breite, neben in linien:
+        z_ = stifte[neben]
         if not (ausserhalb(*u) or ausserhalb(*v)):
+            continue
+        # Nur im Kartenfeld zeichnen und zählen.
+        if max(u[0], v[0]) < X0 or min(u[0], v[0]) > X1 or max(u[1], v[1]) < Z0 or min(u[1], v[1]) > Z1:
             continue
         lang += np.hypot(*(v - u))
         (ax, az), (bx, bz) = px([u, v])
@@ -244,12 +279,13 @@ def main():
 
     def feld(bild):
         an = np.asarray(bild) > 127
-        weit = (abstand(~an) - abstand(an)) * -m
+        bis = int(SPANNE / m) + 3
+        weit = (abstand(~an, bis) - abstand(an, bis)) * -m
         weit = weit.reshape(tt // fein, fein, bb // fein, fein).mean((1, 3))
         return np.rint((np.clip(weit / SPANNE, -1, 1) * 0.5 + 0.5) * 255).astype(np.uint8)
     belag = Image.fromarray(np.maximum(np.asarray(weg), np.asarray(hof)))
     hausgrund = np.asarray(haus) > 127
-    siedlung = abstand(hausgrund) * m
+    siedlung = abstand(hausgrund, int(50 / m)) * m
     blau = np.clip(1 - (siedlung - 14) / 34, 0, 1) * 200
     blau[siedlung < 2.5] = 255
     blau = blau.reshape(tt // fein, fein, bb // fein, fein).max((1, 3)).astype(np.uint8)

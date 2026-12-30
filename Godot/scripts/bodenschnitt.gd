@@ -240,6 +240,33 @@ static func stutze(e: Dictionary, abschnitte: Array) -> void:
 		abschnitte[i].idx = idx
 
 
+## Die Lechbrücke der A 96 ist in den amtlichen Daten ein Keil mit ebener Unterseite, am Ostufer
+## fast zwölf Meter dick. Die Wände enden nun 2,4 m unter der Fahrbahn.
+static func autobahnbruecke(e: Dictionary, abschnitte: Array) -> int:
+	if e.id != "S_P0_N4":
+		return 0
+	var quer := Vector2(-173,247).normalized()
+	var zahl := 0
+	for i in abschnitte.size():
+		if e.abschnitte[i].a != "WandBeton":
+			continue
+		var pos: PackedVector3Array = abschnitte[i].pos
+		var oben := {}
+		for p in pos:
+			var ort := Vector2i(roundi(p.x*20.0),roundi(p.z*20.0))
+			oben[ort] = maxf(oben.get(ort,-INF),p.y)
+		for j in pos.size():
+			var p := pos[j]
+			if absf(p.y-5.1) > 0.1 or p.x < -145.0 or p.x > 132.0 or absf((Vector2(p.x,p.z)-Vector2(-134,-1638)).dot(quer)) > 25.0:
+				continue
+			var hoch: float = oben[Vector2i(roundi(p.x*20.0),roundi(p.z*20.0))]
+			if hoch-p.y > 2.4:
+				pos[j].y = hoch-2.4
+				zahl += 1
+		abschnitte[i].pos = pos
+	return zahl
+
+
 static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Array) -> PackedVector3Array:
 	var plan = load("res://scripts/brueckenplan.gd")
 	var d := _sammle(e, abschnitte, load("res://scripts/strassenprofil.gd"))

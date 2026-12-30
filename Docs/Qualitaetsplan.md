@@ -66,15 +66,16 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
   (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nicht pauschal entfernen.
 - **Behoben (30.12.2026):** Viertel hinter dem Kartenrand. Nördlich, östlich und südlich des Geländes stehen rund 37 ha amtliche Hausdächer.
   Die Fernlandschaft stieg dort ohne Rücksicht auf sie zu Hügeln an: 74 % der Hausfüße lagen mehr als 3 m falsch, meist im Hang vergraben.
-  `Tools/baue_randgelaende.py` rechnet das Gelände aus den Fundamenten zurück (jedes LoD2-Haus steckt 2,05 m im Boden) und zeichnet 12 km
-  vorhandene Straßen aus `netz.json` und `orte.json`, dazu Gehwege und Höfe. Medianfehler jetzt 2 cm, 4 % über 3 m (Sockel auf Dächern und
+  `Tools/baue_randgelaende.py` rechnet das Gelände aus den Fundamenten zurück (jedes LoD2-Haus steckt 2,05 m im Boden) und zeichnet 199 km
+  Straßen, Zufahrten und Feldwege nach OpenStreetMap (`Tools/uebernimm_randstrassen.py`, Stand 30.12.2026), dazu Gehwege und Höfe. Medianfehler jetzt 2 cm, 4 % über 3 m (Sockel auf Dächern und
   Terrassen). Der Lech folgt im Norden der Rinne zwischen den kartierten Uferbäumen, die Staustufe sperrt ihn wieder. Rauchtest: `kartenrand_viertel`. Bildrate am Nordrand
   im Wechsel: Median 48 und 49 vorher, 48 und 49 nachher.
   Gehwegstreifen und Bordsteine, die dort frei schwebten, entfallen (`Bodenschnitt.stutze`).
 - **Behoben (30.12.2026):** Fotomodus ohne Horizont. Er wartete auf den eigenen Wagen, den es dort nicht gibt. Im Spiel war der Boden immer da.
 - **Behoben (30.12.2026):** Der Rauchtest meldete `ok=true`, obwohl die Polizeiprüfung mit einem Skriptfehler abbrach. Die Figur startet dort
   jetzt mit vollem Leben, ein Abbruch fällt durch (`einsatz_vollstaendig`).
-- **Offen:** Im Osten fehlen in den Daten die meisten Wohnstraßen hinter x 965, zwischen den Häusern liegt dort nur Rasen.
+- **Behoben (30.12.2026):** Lechbrücke der A 96. In den amtlichen Daten ist sie ein bis zu 12 m dicker Keil und sperrte den Fluss wie eine Wand.
+  Sie ist jetzt eine 2,4 m dicke Platte auf zwölf Pfeilern mit Dämmen an beiden Enden (`kartenrand_autobahn`).
 - **Behoben (30.12.2026):** 17 Brücken und Stege fehlten, weil der Konverter seine Sektorgröße mit der Baumgröße überschrieb. Straßen
   brachen dort ab, geblieben waren nackte Betonklötze mit bis zu 1 m hoher Stufe. `Tools/baue_bruecken.py` schreibt sie samt Asphalt,
   Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`

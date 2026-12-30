@@ -423,6 +423,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
 			flaechen = _danziger_platz(e,abschnitte,flaechen)
 		Bodenschnitt.stutze(e,abschnitte)
+		Bodenschnitt.autobahnbruecke(e,abschnitte)
 		if not mit_bodenpaket or (bodenpaket == null and e.id in Bodenschnitt.ROH):
 			flaechen = Bodenschnitt.anpassen(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
