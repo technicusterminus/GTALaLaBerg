@@ -99,7 +99,7 @@ func _fahrt(nr: int, fotos: bool) -> void:
 	for i in 150:
 		_takt()
 	await _warte(4)
-	# Die Anzeige erneuert sich nach Uhrzeit. Auf schnellen Rechnern sind vier Bilder zu kurz.
+	# Der Hinweis entsteht je gezeichnetem Bild. Vier Physikschritte passen in ein einziges.
 	var frist := Time.get_ticks_msec()+600
 	while not welt.hud.hinweis.contains("Fuchstalbahn") and Time.get_ticks_msec()<frist:
 		await process_frame

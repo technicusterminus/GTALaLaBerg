@@ -377,22 +377,28 @@ void fragment() {
 	}
 
 	if (art == 1) {
-		float g = wert(welt.xz / 41.0) * 0.55 + wert(welt.xz / 8.0) * 0.3
-				+ wert(welt.xz / 1.9) * 0.15;
+		// Von oben projiziert zöge sich der Boden an senkrechten Kanten zu Streifen. Dort läuft
+		// das Bild mit der Höhe weiter (Wegkanten aus bodenschnitt.gd, Ufermauern).
+		vec3 boden = welt;
+		bool kante = abs(wn.y) < 0.2;
+		if (kante) { boden.xz += wn.xz * welt.y; }
+		float g = wert(boden.xz / 41.0) * 0.55 + wert(boden.xz / 8.0) * 0.3
+				+ wert(boden.xz / 1.9) * 0.15;
 		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
 		if (c.g > c.r * 1.05 && c.g > c.b) {
-			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, abstand);
+			c = rasen(c * mix(0.83,1.09,gruenanteil(boden.xz)), boden.xz, abstand);
 		} else if (abs(grundton.r-0.5)<0.001 && abs(grundton.g-0.5)<0.001
 				&& (abs(grundton.b-0.5)<0.001 || abs(grundton.b-0.25)<0.001)) {
-			c = boeschungsboden(welt.xz,abstand);
+			c = boeschungsboden(boden.xz,abstand);
 		} else if (c.g > c.b * 2.0 && abs(c.r - c.g) < 0.02) {
-			c = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruenanteil(welt.xz)),welt.xz,abstand);
+			c = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruenanteil(boden.xz)),boden.xz,abstand);
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}
 		float steil = smoothstep(0.93, 0.72, abs(wn.y));
+		if (kante) { steil = 0.40; }   // Grasnarbe mit etwas Erde
 		c = mix(c, vec3(0.142, 0.112, 0.062) * (0.8 + 0.4 * g), steil);
-		fotogelaende(c,rau,feinrelief,welt,steil,abstand);
+		fotogelaende(c,rau,feinrelief,boden,steil,abstand);
 	} else if (art == 2) {
 		lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, c, n, rau, spek);
 #ifndef STADTBODEN

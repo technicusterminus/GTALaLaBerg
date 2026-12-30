@@ -109,6 +109,19 @@ func _rauchtest_ablauf() -> void:
 	var bplan = preload("res://scripts/brueckenplan.gd")
 	ok = _pruefe("bruecken_hoehe",absf(bplan.hoehe(Vector3(-53,1.9,-578.2))-3.93)<0.2 and bplan.hoehe(Vector3(-53,30,-578.2))==30.0) and ok
 	ok = _pruefe("bruecken_vollzaehlig",bplan.fehlende({"id":"S_N1_N2"}).size()==1 and bplan.fehlende({"id":"S_P0_P2"}).size()==5 and bplan.fehlende({"id":"S_N1_N2","lechbruecken":[{"name":"SandauerBruecke"}]}).is_empty()) and ok
+	# Wanddaten gelten nur mit der Kennung ihres Bodenpakets. Wird eines davon allein erneuert,
+	# fehlen dem Sektor still die Wanddetails.
+	var ungleich := []
+	for e: Dictionary in stadt._eintraege.values():
+		var id: String = e.id
+		if not stadt._wandpakete.has(id):
+			continue
+		var paket := ResourceLoader.load("res://strecke/bodenpakete/%s.res" % id, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if paket == null or paket.get_meta("quelle","") != stadt._wandpakete[id].quelle or paket.get_meta("quelle","") != stadt.bodenquelle(e):
+			ungleich.append(id)
+	if not ungleich.is_empty():
+		print("   Pakete ungleich: ", ungleich)
+	ok = _pruefe("pakete_gleich",stadt._wandpakete.size()==30 and ungleich.is_empty()) and ok
 	ok = _pruefe("steht", steht) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.

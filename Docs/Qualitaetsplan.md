@@ -74,6 +74,13 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben (30.12.2026):** Alle Verkehrs- und Streifenrouten lagen im Mittel 12 cm über dem Asphalt. `Brueckenplan.NETZHOEHE` zieht das ab,
   nahe Wagen gleichen quer geneigte Fahrbahnen zusätzlich über ihre Radstrahlen aus (`verkehrsauto.gd`). `pruefung/bruecken.gd` lässt je einen
   Verkehrswagen und eine Streife über die vier Straßenbrücken fahren, Abweichung unter 12 cm.
+- **Behoben (30.12.2026):** Wiese über Fahrbahn und Wegen. Das 10-m-Geländeraster lag in den 30 gebackenen Sektoren auf 1.913 m² über der
+  Fahrbahn und auf 418 m² über Gehwegen, am Lech verschwanden ganze Wege. `bodenschnitt.gd` schneidet das Gelände beim Backen genau unter dem
+  Belag aus, in Sichtnetz und Kollision. Rest: 33 und 3 m². Bildrate im Wechsel gemessen: 34,7 vorher, 34,3 nachher (Streuung je Lauf 26 bis 40).
+  Die übrigen 60 Sektoren sind nicht gebacken und noch unverändert. Nach dem Backen gehören `waende.res` und `bestand.tres` immer dazu,
+  der Rauchtest prüft das jetzt (`pakete_gleich`).
+- **Offen:** Schmale Grassplitter im Gehweg (z. B. bei −230, 278) und versetzte Bordsteinstücke an der Fahrbahn bei −207, 968.
+  Die meisten „Löcher“ zwischen Fahrbahnen sind echte Grünstreifen und Inseln, also nicht flächig füllen.
 - **Behoben (30.12.2026):** Pater-Rupert-Mayer-Weg. Der alte Steg stieß unter der Bahnbrücke an, darunter lag ein zweites Gleisbett.
   Jetzt läuft die Fuchstalbahn dort zwischen Stützmauern (`bahndamm.gd`), der Weg führt mit Treppe und Rampe durch eine Unterführung mit
   2,25 m Kopffreiheit. Neu im Plan: `ausschnitt` entfernt Altflächen aus Sichtnetz und Kollision, `bloecke` und `gitter` bauen Podeste.
