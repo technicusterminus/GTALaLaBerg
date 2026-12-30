@@ -28,6 +28,7 @@ const STREIFE_LACK := Color(0.66, 0.68, 0.74)
 
 var fokus: Node3D           ## wer gerade gesteuert wird: Figur oder Wagen
 var sterne := 0
+var _heli: Polizeihubschrauber   ## ab vier Sternen in der Luft (polizeihubschrauber.gd)
 var festnahmen := 0
 var pausiert := false       ## im Film: keine Fahndungslogik
 var sperre_steht := false
@@ -567,6 +568,7 @@ func _physics_process(delta: float) -> void:
 	# Gestohlene Streifenwagen sind weg.
 	_streifen = _streifen.filter(func(s: Dictionary) -> bool: return is_instance_valid(s["auto"]))
 	if sterne == 0:
+		_pflege_hubschrauber()
 		if sperre_steht:
 			_raeume_sperre()
 		# Nach der Fahndung verschwinden abziehende Wagen ausser Sicht.
@@ -575,11 +577,15 @@ func _physics_process(delta: float) -> void:
 			if not a.ist_geparkt() and (a.am_ziel() or _abstand2(a.position_jetzt(), wo) > 250.0):
 				a.parke()
 		return
+	_pflege_hubschrauber()
 	_gesehen = false
 	for s in _streifen:
 		if s["im_einsatz"] and _sieht(s["auto"]):
 			_gesehen = true
 			break
+	# Aus der Luft sieht man auch ueber Hecken und Autos hinweg.
+	if is_instance_valid(_heli) and _heli.sieht():
+		_gesehen = true
 	if _gesehen:
 		_letzter_ort = wo
 		_ungesehen = 0.0
@@ -594,6 +600,22 @@ func _physics_process(delta: float) -> void:
 	_pflege_streifen(wo, jetzt)
 	_pflege_fussstreife(wo, jetzt, dt)
 	_pruefe_festnahme(wo, dt)
+
+
+## Ab vier Sternen kreist ein Hubschrauber ueber dem Gesuchten; darunter zieht er ab.
+func _pflege_hubschrauber() -> void:
+	if sterne >= 4 and not is_instance_valid(_heli) and fokus != null:
+		_heli = Polizeihubschrauber.new()
+		_heli.ziel = fokus
+		var szene := get_tree().current_scene
+		(szene if szene != null else self).add_child(_heli)
+		# Einflug aus 400 m Entfernung, 60 m hoch.
+		var weg := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
+		_heli.global_position = fokus.global_position + weg * 400.0 + Vector3.UP * 60.0
+		print("LALABERG_POLIZEIHUBSCHRAUBER startet bei %s" % _heli.global_position)
+	elif is_instance_valid(_heli):
+		_heli.ziel = fokus
+		_heli.abziehen = sterne < 4
 
 
 ## Ab drei Sternen wird der Weg gesperrt. Eine neue Sperre erst, wenn die alte

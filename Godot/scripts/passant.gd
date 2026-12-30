@@ -229,6 +229,7 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 	_gespraech_text.text = text
 	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
 	_gespraech_text.visible = not text.is_empty()
+	Passantenstimme.spiele(self, _figur, farbe, text)
 
 
 func _untertitel() -> void:
@@ -257,8 +258,9 @@ func sage(text: String, dauer: float) -> void:
 	_gespraech_text.position.y = 2.12
 	_gespraech_text.visible = true
 	_sagt_bis = _jetzt() + dauer
+	var laenge := Passantenstimme.spiele(self, _figur, farbe, text)
 	if _figur != null:
-		_figur.spreche(minf(dauer, 1.4))
+		_figur.spreche(minf(maxf(dauer, laenge), 1.4) if laenge <= 0.0 else laenge)
 
 
 ## Der Spieler zielt auf diese Figur: stehen bleiben, Haende hoch, bitten. Laesst er die Waffe

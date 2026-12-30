@@ -1003,6 +1003,18 @@ func _pruefe_fahndung() -> bool:
 	polizei.setze_sterne(0)
 	await get_tree().create_timer(0.5).timeout
 	ok = _pruefe("sperre_weg", not polizei.sperre_steht) and ok
+	# Ab vier Sternen kommt der Hubschrauber und naehert sich; ohne Fahndung zieht er ab.
+	polizei.setze_sterne(4)
+	await get_tree().create_timer(1.0).timeout
+	var heli: Polizeihubschrauber = polizei._heli
+	var vorher_m := heli.global_position.distance_to(polizei.fokus.global_position) if is_instance_valid(heli) else 0.0
+	await get_tree().create_timer(4.0).timeout
+	var nachher_m := heli.global_position.distance_to(polizei.fokus.global_position) if is_instance_valid(heli) else 0.0
+	polizei.setze_sterne(0)
+	await get_tree().create_timer(0.5).timeout
+	print("LALABERG_POLIZEIHUBSCHRAUBER vorher=%.0f nachher=%.0f" % [vorher_m, nachher_m])
+	ok = _pruefe("polizeihubschrauber", is_instance_valid(heli) and nachher_m < vorher_m - 30.0
+			and heli.abziehen) and ok
 	polizei.einsatz_min_m = 250.0
 	polizei.einsatz_max_m = 450.0
 	return ok
