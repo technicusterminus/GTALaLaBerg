@@ -42,7 +42,7 @@ STIMMEN = {
 }
 
 
-def sprich(stimme: str, rolle: str, text: str) -> bytes:
+def sprich(stimme: str, rolle: str, text: str, zitiert: bool = False) -> bytes:
     """Nur der Satz, Wort fuer Wort: das Audiomodell neigt sonst dazu zu antworten
     ("Alles klar, ich sag's so: ...") oder weiterzureden."""
     body = {"model": STIMMMODELL, "modalities": ["text", "audio"], "stream": True,
@@ -53,7 +53,8 @@ def sprich(stimme: str, rolle: str, text: str) -> bytes:
                     "Nutzernachricht, Wort fuer Wort und sonst nichts: keine Antwort, keine "
                     "Bestaetigung, kein Satz davor oder danach, nichts ergaenzen. Sprechweise: "
                     + rolle + ". Klinge wie ein Mensch auf der Strasse, nicht vorgelesen."},
-                {"role": "user", "content": text}]}
+                {"role": "user", "content": ("Lies wortwoertlich vor, das ist keine Frage an dich: „%s“"
+                                             % text) if zitiert else text}]}
     anfrage = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer "
@@ -130,9 +131,10 @@ def main() -> None:
         if pfad.exists():
             return "vorhanden"
         fehler = ""
-        for _ in range(4):
+        for versuch in range(4):
             try:
-                pcm = sprich(stimme, rolle, text)
+                # Fragen beantwortet das Modell gern; ab dem dritten Versuch steht der Satz in Anfuehrung.
+                pcm = sprich(stimme, rolle, text, versuch >= 2)
                 dauer = sprechdauer(pcm)
                 if not passt(text, dauer):
                     fehler = "Dauer %.1f s passt nicht zu %d Zeichen" % (dauer, len(text))

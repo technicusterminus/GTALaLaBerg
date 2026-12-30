@@ -9,6 +9,9 @@ extends RefCounted
 
 const ORDNER := "res://daten/passanten_sprache"
 const REICHWEITE := 28.0       ## weiter weg hoert man niemanden reden (m)
+## Die Sprachmodelle kennen kein Alter: Kinder klingen hoeher und schneller, Alte tiefer
+## und langsamer (pitch_scale verschiebt beides).
+const TONLAGE := {"kind": 1.2, "jung": 1.05, "senior": 0.9, "seniorin": 0.93}
 
 static var _cache := {}
 static var _vorhanden := {}   ## Dateiname -> true (einmal eingelesen)
@@ -45,7 +48,8 @@ static func spiele(sprecher: Node3D, figur: Figur, samen: int, text: String) -> 
 	var kamera := sprecher.get_viewport().get_camera_3d()
 	if kamera == null or kamera.global_position.distance_to(sprecher.global_position) > REICHWEITE:
 		return 0.0
-	var klang := _lade(datei(kategorie(figur, samen), text))
+	var stimme := kategorie(figur, samen)
+	var klang := _lade(datei(stimme, text))
 	if klang == null:
 		return 0.0
 	var p := AudioStreamPlayer3D.new()
@@ -53,12 +57,12 @@ static func spiele(sprecher: Node3D, figur: Figur, samen: int, text: String) -> 
 	p.unit_size = 6.0
 	p.max_distance = REICHWEITE + 6.0
 	p.volume_db = -2.0
-	p.pitch_scale = randf_range(0.97, 1.03)
+	p.pitch_scale = float(TONLAGE.get(stimme, 1.0)) * randf_range(0.97, 1.03)
 	sprecher.add_child(p)
 	p.position = Vector3(0, 1.6, 0)
 	p.finished.connect(p.queue_free)
 	p.play()
-	return klang.get_length()
+	return klang.get_length() / p.pitch_scale
 
 
 static func _lade(name: String) -> AudioStream:
