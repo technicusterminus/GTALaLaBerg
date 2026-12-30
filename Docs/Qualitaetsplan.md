@@ -69,7 +69,12 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
   Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`
   (Kanten alle 25 cm, Geländer, Treppen, Überfahrt in beide Richtungen, 0 Fehler). Sandauer Brücke, Mühlbachbrücke am Sandauer Tor,
   Adolph-Kolping-Straße und Augsburger Straße sind wieder befahrbar, auch für Verkehr und Streifen.
-- **Bewusst weggelassen:** Pater-Rupert-Mayer-Steg samt Rampen. Dort quert die Fuchstalbahn im Spiel auf eigener Brücke.
+  Bilanz: 22 Bauwerke fehlten, 17 gebaut, 4 weggelassen, der Wildparkweg bekam nur Asphalt. Größte verbliebene Kanten: Fahrbahn
+  Kolpingstraße 5,4 cm, Fußweg Frühlingsweg 15,6 cm.
+- **Behoben (30.12.2026):** Alle Verkehrs- und Streifenrouten lagen im Mittel 12 cm über dem Asphalt. `Brueckenplan.NETZHOEHE` zieht das ab,
+  nahe Wagen gleichen quer geneigte Fahrbahnen zusätzlich über ihre Radstrahlen aus (`verkehrsauto.gd`). `pruefung/bruecken.gd` lässt je einen
+  Verkehrswagen und eine Streife über die vier Straßenbrücken fahren, Abweichung unter 12 cm.
+- **Offen, in Arbeit:** Pater-Rupert-Mayer-Weg. Der alte Steg aus `einschnitt.json` stößt unter der Bahnbrücke an (unter 2 m Durchgang).
 - **Offen, als Nächstes:** Wiese und Kies ragen auf 11.500 m² (1,8 %) durch die Fahrbahn, meist unter 10 cm hoch.
 - **Offen:** Betonplatte ohne Gelände am Kartenrand (−2107, −1234).
 - **Asphaltlücken:** 4,1 von 100 km Fahrlinie haben keinen Asphalt, 31 Stellen, davon 25 außerhalb des bebauten Gebiets.

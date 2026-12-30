@@ -135,6 +135,18 @@ static func deck(sektor: Node3D, bruecke: Dictionary, material: Callable) -> voi
 	sektor.add_child(koerper)
 
 
+## Das Straßennetz und die alten Rundkurse liegen durchweg 12 cm über dem Asphalt. Ohne
+## Abzug schwebt jeder Wagen, der ihnen folgt.
+const NETZHOEHE := 0.12
+
+
+## Punkt des Straßennetzes auf den Asphalt oder das Brückendeck setzen.
+static func netzpunkt(p: Vector3) -> Vector3:
+	p.y -= NETZHOEHE
+	p.y = hoehe(p)
+	return p
+
+
 ## Fahrlinien auf die gebaute Oberfläche legen.
 static func hoehen(weg: PackedVector3Array) -> void:
 	for i in weg.size():

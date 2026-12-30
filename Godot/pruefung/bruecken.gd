@@ -69,6 +69,7 @@ func _bruecke(id: String, b: Dictionary) -> void:
 	if strasse:
 		await _ueberfahrt(b.name, st, false)
 		await _ueberfahrt(b.name, st, true)
+		await _ki(b.name, st)
 	s.set_physics_process(true)
 
 
@@ -88,7 +89,7 @@ func _boden(p: Vector3, hoch := 1.4, tief := 1.4) -> float:
 		var t: Dictionary = welt.get_world_3d().direct_space_state.intersect_ray(frage)
 		if t.is_empty():
 			return NAN
-		if t.collider is StaticBody3D:
+		if t.collider is StaticBody3D and not t.collider is AnimatableBody3D:
 			_koerper = t.collider.name
 			return t.position.y
 		frage.exclude = frage.exclude + [t.rid]
@@ -177,6 +178,92 @@ func _treppe(name: String, t: Dictionary) -> void:
 	Input.action_release("vorwaerts")
 	_pruefe("%s_Treppe_%.0f" % [name, t.x], erreicht and absf(s.global_position.y - t.oben) < 0.35, s.global_position - oben)
 	s.set_physics_process(false)
+
+
+## Verkehr auf seiner wirklichen Route und eine Streife über das Straßennetz: Beide müssen
+## auf dem Deck fahren, nicht darin und nicht darüber.
+func _ki(name: String, st: Array) -> void:
+	var mitte := _ort(st[st.size() / 2])
+	var lang := _ort(st[0]).distance_to(_ort(st[-1]))
+	s.global_position = mitte + Vector3.UP * 25.0
+	kamera.make_current()
+	var gefunden := false
+	for auto in welt.verkehr.autos:
+		if not is_instance_valid(auto) or auto.breiten.is_empty():
+			continue
+		var r: PackedVector3Array = auto.weg.route
+		var nah := -1
+		for i in r.size():
+			if Vector2(r[i].x - mitte.x, r[i].z - mitte.z).length() < 5.5:
+				nah = i
+				break
+		var vor := ceili((lang * 0.5 + 12.0) / 9.0)
+		if nah < vor or nah + vor >= r.size():
+			continue
+		gefunden = true
+		_raeume(mitte, auto)
+		auto.set_physics_process(true)
+		auto.weg.ort = r[nah - vor]
+		auto.weg.index = nah - vor + 1
+		auto.weg.richtung = 1
+		await _messe(name + "_Verkehr", auto, r[nah + vor])
+		break
+	if not gefunden:
+		print("ALLTAG ", name, "_Verkehr keine Route führt hierüber")
+	var polizei = welt.polizei
+	var aus := (_ort(st[-1]) - _ort(st[0])).normalized()
+	var a: int = polizei._naechster_knoten(_ort(st[0]) - aus * 12.0, aus)
+	var z: int = polizei._naechster_knoten(_ort(st[-1]) + aus * 12.0, aus)
+	var weg := PackedVector3Array()
+	for k: int in polizei._pfad(a, z):
+		weg.append(polizei._knoten[k])
+	if weg.size() < 2:
+		_pruefe(name + "_Streife", false, "kein Weg im Netz")
+		return
+	_raeume(mitte, null)
+	var streife = load("res://scripts/verkehrsauto.gd").new()
+	streife.modell = "kombi"
+	welt.add_child(streife)
+	streife.setze_lage(weg[0], weg[1] - weg[0])
+	streife.folge_weg(preload("res://scripts/brueckenplan.gd").verdichtet(weg), 40.0)
+	await _messe(name + "_Streife", streife, weg[-1])
+	streife.queue_free()
+
+
+## Fremde Wagen im Umkreis abstellen, sonst misst der Test einen Stau statt der Brücke.
+func _raeume(mitte: Vector3, ausser) -> void:
+	for auto in welt.verkehr.autos:
+		if is_instance_valid(auto) and auto != ausser and auto.position_jetzt().distance_to(mitte) < 130.0:
+			auto.parke()
+
+
+func _messe(name: String, auto, ziel: Vector3) -> void:
+	var tief := 0.0
+	var hoch := 0.0
+	var proben := 0
+	var wo := Vector3.ZERO
+	var da := false
+	var start: Vector3 = auto.position_jetzt()
+	var naechst := INF
+	for i in 25 * Engine.physics_ticks_per_second:
+		await physics_frame
+		var p: Vector3 = auto.position_jetzt()
+		# Erst nach der Umsetzung messen, die ersten Schritte liegen noch am alten Ort.
+		if i > 30 and i % 6 == 0:
+			var y := _boden(p, 2.0, 2.0)
+			if is_finite(y):
+				proben += 1
+				if absf(p.y - y) > maxf(hoch, -tief):
+					wo = p
+				hoch = maxf(hoch, p.y - y)
+				tief = minf(tief, p.y - y)
+		naechst = minf(naechst, Vector2(p.x - ziel.x, p.z - ziel.z).length())
+		# Spurversatz und Überholen führen bis gut 6 m am Routenpunkt vorbei.
+		if naechst < 9.0:
+			da = true
+			break
+	_pruefe(name, da and proben > 5 and hoch < 0.12 and tief > -0.12, "Höhe gegen Belag %.2f bis %+.2f m, %d Proben, Ende %.0f m vor Ziel (nächste %.1f), Start %s, Ziel %s, größte bei %s" % [
+			tief, hoch, proben, auto.position_jetzt().distance_to(ziel), naechst, start, ziel, wo])
 
 
 func _abstand(linie: PackedVector3Array, p: Vector3) -> float:

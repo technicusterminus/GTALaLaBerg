@@ -8,6 +8,7 @@ const PARKRASTER := 48.0
 ## Parker am Bordstein außerhalb der Katharinenvorstadt, dazu die Fahrspuren neben ihnen
 ## (Tools/baue_strassenparker.py).
 const STRASSENPARKER := preload("res://strecke/strassenparker.json")
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 ## Fahrzeuge und Geschosse nutzen dieselbe Ebene. Bodenstrahlen bleiben auf 1,
 ## damit das Ausrichten weder das eigene Dach noch einen Nachbarn trifft.
 const PARK_EBENE := 16
@@ -89,7 +90,7 @@ func _ready() -> void:
 				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
 	var breite_route := 0
 	for a: Dictionary in d["autos"]:
-		var route := _route(a["p"])
+		var route := _route(a["p"], Brueckenplan.NETZHOEHE)
 		if route.size() < 2:
 			continue
 		var auto := Verkehrsauto.new()
@@ -363,11 +364,11 @@ func _gehweg(zahlen: Array) -> PackedVector3Array:
 	return r
 
 
-func _route(zahlen: Array) -> PackedVector3Array:
+func _route(zahlen: Array, ueber_asphalt := 0.0) -> PackedVector3Array:
 	var r := PackedVector3Array()
 	for i in range(0, zahlen.size() - 2, 3):
-		r.append(Vector3(zahlen[i], zahlen[i + 2], zahlen[i + 1]) / 100.0)
-	preload("res://scripts/brueckenplan.gd").hoehen(r)
+		r.append(Vector3(zahlen[i], zahlen[i + 2], zahlen[i + 1]) / 100.0 - Vector3(0, ueber_asphalt, 0))
+	Brueckenplan.hoehen(r)
 	return r
 
 

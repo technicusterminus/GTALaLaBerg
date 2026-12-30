@@ -70,7 +70,7 @@ func _lade_netz() -> void:
 	var e: Array = d["e"]
 	for i in range(0, p.size() - 2, 3):
 		var pos := Vector3(p[i], p[i + 2], p[i + 1]) / 100.0
-		pos.y = Brueckenplan.hoehe(pos)
+		pos = Brueckenplan.netzpunkt(pos)
 		var feld := _knotenfeld(pos)
 		if not _knotenfelder.has(feld):
 			_knotenfelder[feld] = []

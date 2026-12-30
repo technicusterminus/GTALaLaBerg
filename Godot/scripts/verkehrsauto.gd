@@ -94,6 +94,11 @@ var _feder := Vector3.ZERO      ## Heben (m), Nicken (rad), Wanken (rad)
 var _feder_v := Vector3.ZERO
 var _rad_hub := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])   ## Einfederung je Rad (m)
 var _radfrage := PhysicsRayQueryParameters3D.new()
+## Die Route kennt nur die Höhe der Straßenmitte. Auf quer geneigter Fahrbahn liegt die Spur
+## tiefer oder höher; nahe Wagen gleichen das mit den ohnehin gemessenen Radstrahlen aus.
+var _bodenlage := 0.0
+var _bodenziel := 0.0
+const BODENAUSGLEICH := 0.4
 var _pose_offen := false
 var _boden_in := randf() * 0.1
 var _lagen: Array = []          ## Radmitten des Modells (Wagenmesh.radlagen)
@@ -401,8 +406,10 @@ func _taste_boden() -> void:
 	if kamera == null or kamera.global_position.distance_to(_lage) > 70.0:
 		for k in 4:
 			_rad_hub[k] = lerpf(_rad_hub[k], 0.0, 0.5)
+		_bodenziel = 0.0
 		return
 	var raum := get_world_3d().direct_space_state
+	var tiefen: Array[float] = []
 	for k in mini(4, _lagen.size()):
 		var l: Vector4 = _lagen[k]
 		var p := global_transform * Vector3(l.x, 0.0, l.z)
@@ -411,8 +418,15 @@ func _taste_boden() -> void:
 		var treffer := raum.intersect_ray(_radfrage)
 		var hub := 0.0
 		if not treffer.is_empty():
-			hub = clampf((treffer["position"] as Vector3).y - p.y, -FEDERWEG, FEDERWEG)
+			hub = (treffer["position"] as Vector3).y - p.y
+			tiefen.append(hub)
+			hub = clampf(hub, -FEDERWEG, FEDERWEG)
 		_rad_hub[k] = lerpf(_rad_hub[k], hub, 0.6)
+	# Mittlere Werte: Ein einzelnes Rad auf dem Bordstein hebt nicht den ganzen Wagen.
+	if tiefen.size() == _lagen.size() and not tiefen.is_empty():
+		tiefen.sort()
+		var n := tiefen.size()
+		_bodenziel = clampf(_bodenlage + (tiefen[(n - 1) / 2] + tiefen[n / 2]) * 0.5, -BODENAUSGLEICH, BODENAUSGLEICH)
 
 
 ## Blinker: vor einer Abbiegung auf der Route, beim Ausscheren zum Ueberholen (links), beim
@@ -922,7 +936,8 @@ func _physics_process(delta_ein: float) -> void:
 	_seitversatz = lerpf(_seitversatz,ziel,minf(reaktion*delta,1.0))
 	# Das Netz schaut nach +X; Drehung um Y bringt +X auf die Blickrichtung.
 	var gier_vorher := _gier
-	_setze_transform(weg.ort + _rechts * _seitversatz, -atan2(_blick.z, _blick.x))
+	_bodenlage = lerpf(_bodenlage, _bodenziel, minf(14.0 * delta, 1.0))
+	_setze_transform(weg.ort + _rechts * _seitversatz + Vector3(0, _bodenlage, 0), -atan2(_blick.z, _blick.x))
 	_geschwindigkeit = (_lage - vorher) / delta
 	_gierrate = lerpf(_gierrate, wrapf(_gier - gier_vorher, -PI, PI) / delta, minf(5.0 * delta, 1.0))
 	_bewege_teile(delta, distanz < 165.0*165.0)

@@ -299,7 +299,7 @@ def anschluss(boden, xz, y, seite):
         weit = xz[ende] + aus * (weite + 0.12)
         reihen = [(xz[ende], y[ende]), (weit, h + 0.01)]
         p = [[o[0] + quer[0] * v, hoch, o[1] + quer[1] * v] for o, hoch in reihen for v in (-seite, seite)]
-        teile.append({"a": "Stegdeck", "p": raster(np.array(p)), "i": [0, 1, 2, 1, 3, 2]})
+        teile.append({"a": "Stegdeck", "p": raster(np.array(p)), "i": [0, 2, 1, 1, 2, 3]})
         print("   Schwelle", xz[ende].round(1), "Fuge", round(float(weite), 2), "m")
     return teile
 
@@ -324,7 +324,18 @@ def quersteine(steine, boden, bruecken):
     return quer
 
 
-def fahrbahn(achse, halb):
+def fahrbahn(achse, halb, boden):
+    # Fuenf Meter Anfahrt mitnehmen: Das Strassennetz faellt dort noch auf die alte Hoehe.
+    for ende, davor in ((0, 3), (-1, -4)):
+        aus = achse[ende] - achse[davor]
+        aus = aus[[0, 2]] / np.hypot(aus[0], aus[2])
+        for _ in range(5):
+            ort = achse[ende][[0, 2]] + aus * 1.0
+            h = boden.hoehe(ort, ("Road",))
+            if h is None or abs(h - achse[ende][1]) > 0.25:
+                break
+            punkt = np.array([[ort[0], h, ort[1]]])
+            achse = np.vstack((punkt, achse) if ende == 0 else (achse, punkt))
     lo, hi = achse.min(axis=0), achse.max(axis=0)
     return {"halb": halb, "grenzen": raster([lo[0] - halb, lo[2] - halb, hi[0] + halb, hi[2] + halb]),
             "achse": [raster(p) for p in achse]}
@@ -360,12 +371,12 @@ def main():
         if b.name == "SandauerBruecke":
             p, achse, achsen = sandauer(boden, boden)
             ort["bruecken"].append(p)
-            plan["fahrbahnen"].append(fahrbahn(achse, FAHRBAHN + 0.9))
+            plan["fahrbahnen"].append(fahrbahn(achse, FAHRBAHN + 0.9, boden))
         elif b.name in STRASSEN:
             s, xz, y = verfeinert(b)
             y = np.array([boden.hoehe(q) or np.nan for q in xz])
             y = np.interp(s, s[np.isfinite(y)], y[np.isfinite(y)])
-            plan["fahrbahnen"].append(fahrbahn(np.column_stack((xz[:, 0], y, xz[:, 1])), 2.4))
+            plan["fahrbahnen"].append(fahrbahn(np.column_stack((xz[:, 0], y, xz[:, 1])), 2.4, boden))
             if STRASSEN[b.name] is None:
                 continue
             quer = np.column_stack([np.interp(s, b.s, b.quer[:, i]) for i in (0, 1)])
