@@ -63,8 +63,18 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben:** Verwaiste Gehwegwände standen als 14 cm hohe Platten quer auf Fahrbahnen, zusammen rund 12 km in 44 Sektoren, auch als
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
 - **Offen:** Lose Bordsteinstummel. Die 374 Bordsteine quer über Fahrlinien des Netzes sind überwiegend keine Fehler: In der Stichprobe
-  (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nur bei −247, −1160 sperrt einer die Straße, wo
-  am Kartenrand der Fernbelag beginnt. Also Stellen am Übergang zum Fernbelag suchen, nicht pauschal entfernen.
+  (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nicht pauschal entfernen.
+- **Behoben (30.12.2026):** Viertel hinter dem Kartenrand. Nördlich, östlich und südlich des Geländes stehen rund 37 ha amtliche Hausdächer.
+  Die Fernlandschaft stieg dort ohne Rücksicht auf sie zu Hügeln an: 74 % der Hausfüße lagen mehr als 3 m falsch, meist im Hang vergraben.
+  `Tools/baue_randgelaende.py` rechnet das Gelände aus den Fundamenten zurück (jedes LoD2-Haus steckt 2,05 m im Boden) und zeichnet 12 km
+  vorhandene Straßen aus `netz.json` und `orte.json`, dazu Gehwege und Höfe. Medianfehler jetzt 2 cm, 4 % über 3 m (Sockel auf Dächern und
+  Terrassen). Der Lech folgt im Norden der Rinne zwischen den kartierten Uferbäumen, die Staustufe sperrt ihn wieder. Rauchtest: `kartenrand_viertel`. Bildrate am Nordrand
+  im Wechsel: Median 48 und 49 vorher, 48 und 49 nachher.
+  Gehwegstreifen und Bordsteine, die dort frei schwebten, entfallen (`Bodenschnitt.stutze`).
+- **Behoben (30.12.2026):** Fotomodus ohne Horizont. Er wartete auf den eigenen Wagen, den es dort nicht gibt. Im Spiel war der Boden immer da.
+- **Behoben (30.12.2026):** Der Rauchtest meldete `ok=true`, obwohl die Polizeiprüfung mit einem Skriptfehler abbrach. Die Figur startet dort
+  jetzt mit vollem Leben, ein Abbruch fällt durch (`einsatz_vollstaendig`).
+- **Offen:** Im Osten fehlen in den Daten die meisten Wohnstraßen hinter x 965, zwischen den Häusern liegt dort nur Rasen.
 - **Behoben (30.12.2026):** 17 Brücken und Stege fehlten, weil der Konverter seine Sektorgröße mit der Baumgröße überschrieb. Straßen
   brachen dort ab, geblieben waren nackte Betonklötze mit bis zu 1 m hoher Stufe. `Tools/baue_bruecken.py` schreibt sie samt Asphalt,
   Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`
@@ -80,7 +90,8 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben (30.12.2026):** Wiese über Fahrbahn und Wegen. Das 10-m-Geländeraster lag in den 30 gebackenen Sektoren auf 1.913 m² über der
   Fahrbahn und auf 418 m² über Gehwegen, am Lech verschwanden ganze Wege. `bodenschnitt.gd` schneidet das Gelände beim Backen genau unter dem
   Belag aus, in Sichtnetz und Kollision. Rest: 33 und 3 m². Bildrate im Wechsel gemessen: 34,7 vorher, 34,3 nachher (Streuung je Lauf 26 bis 40).
-  Die übrigen 60 Sektoren sind nicht gebacken und noch unverändert. Nach dem Backen gehören `waende.res` und `bestand.tres` immer dazu,
+  Von den übrigen 60 Sektoren haben zwei überdeckten Belag (S_P0_P4 und S_N4_P0, 174 m² Gelände entfernt). Dort läuft der Schnitt
+  beim Laden mit (`Bodenschnitt.ROH`). Nach dem Backen gehören `waende.res` und `bestand.tres` immer dazu,
   der Rauchtest prüft das jetzt (`pakete_gleich`).
 - **Offen:** Schmale Grassplitter im Gehweg (z. B. bei −230, 278) und versetzte Bordsteinstücke an der Fahrbahn bei −207, 968.
   Die meisten „Löcher“ zwischen Fahrbahnen sind echte Grünstreifen und Inseln, also nicht flächig füllen.

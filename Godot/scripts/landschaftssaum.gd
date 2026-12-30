@@ -5,6 +5,25 @@ const RAND := preload("res://scripts/kartenkante.gd").AUSSEN
 const STAFFEL := preload("res://scripts/baumstaffel.gd")
 const REIHEN := [0.0, 3.0, 9.0, 16.0, 27.0, 42.0, 62.0, 90.0, 130.0, 185.0,
 	260.0, 360.0, 480.0, 630.0, 820.0, 1050.0, 1310.0, 1620.0, 1990.0, 2410.0, 2870.0, 3300.0]
+## Hinter der Kante stehen im Norden, Osten und Süden weitere amtliche Hausmodelle. Dort folgt
+## der Boden ihren Fundamenten (Tools/baue_randgelaende.py) und braucht ein dichteres Netz.
+const GELAENDE := "res://strecke/randgelaende.bin"
+const KARTE := "res://strecke/randkarte.bin"
+const DICHT := 12.0
+## So weit reichen die Häuser vor der jeweiligen Kante, Reihenfolge wie AUSSEN.
+const TIEFE := {0:870.0, 1:640.0, 2:960.0, 3:1080.0, 11:480.0}
+const FERNE := 58.0
+const STADT_NORD := -1160.0
+## Abstand vor der Nordkante und seitlicher Versatz der Flussmitte gegen x 105.
+const LECHLAUF: Array[Vector2] = [Vector2(0,0), Vector2(40,-12), Vector2(120,-27), Vector2(160,-38),
+	Vector2(200,-54), Vector2(240,-73), Vector2(280,-93), Vector2(320,-107), Vector2(380,-121),
+	Vector2(460,-128), Vector2(620,-122), Vector2(880,-105)]
+const RASTER := 10.0
+const PIXEL := 4.0
+var _raster := PackedByteArray()
+var _raster_ab := Vector2.ZERO
+var _raster_groesse := Vector2i.ZERO
+var _karte: Image
 var _auftrag := -1
 var _netz := []
 var _wald := {}
@@ -16,6 +35,16 @@ var _ufer := {}
 var _flur := {}
 
 
+func laden() -> void:
+	var datei := FileAccess.open(GELAENDE,FileAccess.READ)
+	_raster_ab = Vector2(datei.get_32() << 32 >> 32,datei.get_32() << 32 >> 32)
+	_raster_groesse = Vector2i(datei.get_32(),datei.get_32())
+	_raster = datei.get_buffer(_raster_groesse.x*_raster_groesse.y*2)
+	_karte = Image.new()
+	if _karte.load_png_from_buffer(FileAccess.get_file_as_bytes(KARTE)) != OK:
+		push_error("Randkarte unlesbar")
+
+
 func beginnen(stadt: Stadt, damm: Node3D) -> void:
 	# Die Bahn hat eine eigene Kurven- und Höhenberechnung. Ihre Daten
 	# vor dem Start des Hintergrundauftrags im Hauptthread lesen.
@@ -24,6 +53,7 @@ func beginnen(stadt: Stadt, damm: Node3D) -> void:
 		_grund[Vector2(ort.x,z)] = damm._grund(ort)
 	for x in range(-1355,-494,10):
 		_grund[Vector2(x,7812)] = damm._grund(Vector3(x,0,7812))
+	laden()
 	var quellen := []
 	for k: Vector2i in stadt._eintraege:
 		if k.x in [-5,1] or k.y in [-3,4]:
@@ -44,6 +74,9 @@ func anzeigen(eltern: Node3D, stadt: Stadt) -> void:
 	beenden()
 	var stoff := ShaderMaterial.new()
 	stoff.shader = preload("res://shader/kartenflur.gdshader")
+	stoff.set_shader_parameter("randkarte",ImageTexture.create_from_image(_karte))
+	stoff.set_shader_parameter("rand_ab",_raster_ab)
+	stoff.set_shader_parameter("rand_groesse",Vector2(_karte.get_size())*PIXEL)
 	stoff.set_shader_parameter("stadtgruen",preload("res://strecke/stadtgruen.png"))
 	stoff.set_shader_parameter("bodenfarbe",preload("res://texturen/foto_boden_farbe.jpg"))
 	stoff.set_shader_parameter("bodenrelief",preload("res://texturen/foto_boden_relief.jpg"))
@@ -66,6 +99,8 @@ func anzeigen(eltern: Node3D, stadt: Stadt) -> void:
 			STAFFEL.stelle(eltern,art,modell,_wald[art],690.0)
 	_netz.clear()
 	_wald.clear()
+	_raster.clear()
+	_karte = null
 
 
 func _stadt(quellen: Array) -> void:
@@ -111,6 +146,28 @@ func _feld(p: Vector2) -> float:
 	return h[roundi((p.y-z)/8.0)*51+roundi((p.x-x)/8.0)]
 
 
+func _hoehe(p: Vector2) -> float:
+	var f := (p-_raster_ab)/RASTER
+	var i := Vector2i(f.floor())
+	if i.x<0 or i.y<0 or i.x+1>=_raster_groesse.x or i.y+1>=_raster_groesse.y:
+		return FERNE+25.0*sin(p.x*0.005+cos(p.y*0.005))+19.0*cos(p.y*0.008-p.x*0.002) \
+				+1.8*sin(p.x*0.034+p.y*0.017)+1.4*cos(p.y*0.043-p.x*0.032)
+	var n := (i.y*_raster_groesse.x+i.x)*2
+	var m := n+_raster_groesse.x*2
+	f -= Vector2(i)
+	return lerpf(lerpf(_raster.decode_s16(n),_raster.decode_s16(n+2),f.x),
+			lerpf(_raster.decode_s16(m),_raster.decode_s16(m+2),f.x),f.y)*0.01
+
+
+## Farbe der Belagkarte. Rot 0..255 = 12 m innerhalb bis 12 m außerhalb einer Fahrbahn,
+## Grün ebenso für Wege und Höfe, Blau Siedlung, 255 = Hausgrund.
+func _belag(p: Vector2) -> Color:
+	var i := Vector2i(((p-_raster_ab)/PIXEL).floor())
+	if i.x<0 or i.y<0 or i.x>=_karte.get_width() or i.y>=_karte.get_height():
+		return Color(1,1,0)
+	return _karte.get_pixelv(i)
+
+
 func _bauen(quellen: Array) -> void:
 	_stadt(quellen)
 	for i in RAND.size():
@@ -152,10 +209,10 @@ func _bauen(quellen: Array) -> void:
 			var fliesst := (ufer.has(achse[j]) or _fluss.has(a+t*float(achse[j]))) and (ufer.has(achse[j-1]) or _fluss.has(a+t*float(achse[j-1])))
 			if wasser != fliesst:
 				if j-1 > start:
-					_band(a,b,links,rechts,profil,belag,ufer,achse.slice(start,j),wasser)
+					_band(a,b,links,rechts,profil,belag,ufer,achse.slice(start,j),wasser,TIEFE.get(i,0.0))
 				wasser = fliesst
 				start = j-1
-		_band(a,b,links,rechts,profil,belag,ufer,achse.slice(start),wasser)
+		_band(a,b,links,rechts,profil,belag,ufer,achse.slice(start),wasser,TIEFE.get(i,0.0))
 	_grund.clear()
 	_wiese.clear()
 	_wege.clear()
@@ -165,7 +222,7 @@ func _bauen(quellen: Array) -> void:
 
 
 func _band(a: Vector2, b: Vector2, links: Vector2, rechts: Vector2,
-		profil: Dictionary, belag: Dictionary, ufer: Dictionary, achse: Array, wasser: bool) -> void:
+		profil: Dictionary, belag: Dictionary, ufer: Dictionary, achse: Array, wasser: bool, tiefe: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -173,32 +230,44 @@ func _band(a: Vector2, b: Vector2, links: Vector2, rechts: Vector2,
 	var vorreihe := PackedInt32Array()
 	var laenge := a.distance_to(b)
 	var achsrichtung := (b-a).normalized()
-	for d: float in REIHEN:
+	# Fluss und Ufer brauchen dieselben Reihen, sonst klaffen zwischen ihnen Spalten.
+	var reihen := REIHEN.duplicate()
+	var weiter := 27.0+DICHT
+	while weiter<tiefe:
+		if not weiter in reihen:
+			reihen.append(weiter)
+		weiter += DICHT
+	reihen.sort()
+	for d: float in reihen:
 		var reihe := PackedInt32Array()
 		var schritt := 1 if d<90 else (4 if d<360 else 12)
-		for j in range(0,achse.size()+schritt-1,schritt):
-			var k := mini(j,achse.size()-1)
-			if not reihe.is_empty() and reihe[-1]==k:
-				break
-			reihe.append(k)
+		for k in achse.size():
 			var s: float = achse[k]
+			var knoten := k%schritt==0 or k==achse.size()-1
+			if not knoten:
+				if d>=tiefe or wasser:
+					continue
+				var probe := _lage(a,achsrichtung,links,rechts,laenge,s,d)
+				if _belag(probe).b8==0:
+					continue
+			reihe.append(k)
 			var p := a+achsrichtung*s
-			var m := links.lerp(rechts,s/laenge)
-			var q := p+m*d
-			var innen := smoothstep(0.0,170.0,minf(s,laenge-s))
-			q -= achsrichtung*achsrichtung.dot(m)*innen*minf(72.0,d)
-			# Ein gemeinsamer Versatz hält beide Böschungen und den Fluss zusammen.
-			q += achsrichtung*sin(s/laenge*PI)*sin(d*0.010)*minf(43.0,d*0.12)
+			var q := _lage(a,achsrichtung,links,rechts,laenge,s,d)
 			var hoch: float = profil[s]
 			var abstand := 1000.0
 			if a.y==b.y and a.y in [-1160.0,2180.0]:
 				abstand = absf(p.x-105.0)-30.0 if a.y<0 else absf(p.x+55.0)-230.0
+			var ufernah := minf(s-float(achse[0]) if achse[0]>0.0 else 1000.0,
+					float(achse[-1])-s if achse[-1]<laenge-0.01 else 1000.0)
 			var pegel := 0.03 if p.y<0.0 else 9.7
-			var huegel := 58.0+25.0*sin(q.x*0.005+cos(q.y*0.005))+19.0*cos(q.y*0.008-q.x*0.002)
-			var welle := 1.8*sin(q.x*0.034+q.y*0.017)+1.4*cos(q.y*0.043-q.x*0.032)
-			var y := lerpf(hoch,huegel,smoothstep(0.0,720.0,d)) + welle*smoothstep(0.0,49.0,d)
+			# An der Kante gilt das Stadtprofil. Der Unterschied zum Randgelände läuft umso
+			# weiter aus, je größer er ist.
+			var fehlt := hoch-_hoehe(p)
+			var y := _hoehe(q)+fehlt*(1.0-smoothstep(0.0,clampf(absf(fehlt)*8.0,40.0,420.0),d))
 			if abstand < 120.0:
 				var tal := pegel+maxf(abstand-7.0,0.0)*0.15
+				# Häuser am Hang behalten ihren Grund, die Uferlinie bleibt auf Pegelhöhe.
+				tal = lerpf(tal,y,smoothstep(0.0,0.5,_belag(q).b)*smoothstep(3.0,38.0,ufernah))
 				y = lerpf(y,tal,smoothstep(0.0,30.0,d)*(1.0-smoothstep(0.0,120.0,abstand)))
 			if wasser:
 				y = lerpf(hoch,pegel,smoothstep(0.0,12.0,d))
@@ -211,7 +280,7 @@ func _band(a: Vector2, b: Vector2, links: Vector2, rechts: Vector2,
 			st.set_uv(Vector2(d,1.0 if strasse else 0.0))
 			var ort := Vector3(q.x,y,q.y)
 			st.add_vertex(ort)
-			if d>=16 and d<=130 and not strasse and abstand>5.0 and not wasser and s>5.0 and s<laenge-5.0:
+			if d>=16 and d<=130 and knoten and d in REIHEN and not strasse and ufernah>9.0 and not wasser and s>5.0 and s<laenge-5.0:
 				_gehoelz(ort)
 		# Zwischen den Reihen dünnen wir aus. Beim Verbinden bleiben auch
 		# die einzelnen Zwischenpunkte der jeweils feineren Linie erhalten.
@@ -247,7 +316,35 @@ func _band(a: Vector2, b: Vector2, links: Vector2, rechts: Vector2,
 	_netz.append([st.commit_to_arrays(),wasser])
 
 
+## Punkt in der Entfernung d vor der Kante. Ein gemeinsamer Versatz hält beide Böschungen
+## und den Fluss zusammen.
+static func _lage(a: Vector2, achsrichtung: Vector2, links: Vector2, rechts: Vector2,
+		laenge: float, s: float, d: float) -> Vector2:
+	var m := links.lerp(rechts,s/laenge)
+	var q := a+achsrichtung*s+m*d
+	var innen := smoothstep(0.0,170.0,minf(s,laenge-s))
+	q -= achsrichtung*achsrichtung.dot(m)*innen*minf(72.0,d)
+	var bogen := sin(d*0.010)*minf(43.0,d*0.12)
+	if a.y == STADT_NORD and achsrichtung.x>0.0:
+		# Im Norden folgt der Lech der Rinne zwischen den kartierten Uferbäumen. Die
+		# Auffächerung der Reihen wird dafür abgezogen.
+		var fluss := (105.0-a.x)/laenge
+		var faecher := links.lerp(rechts,fluss).dot(achsrichtung)*(clampf(d,72.0,1000.0)-72.0)
+		var i := 1
+		while i<LECHLAUF.size()-1 and LECHLAUF[i].x<d:
+			i += 1
+		var u := LECHLAUF[i-1]
+		var v := LECHLAUF[i]
+		var versatz := lerpf(u.y,v.y,clampf((d-u.x)/(v.x-u.x),0.0,1.0))
+		bogen = (versatz-faecher)/sin(fluss*PI)
+	return q+achsrichtung*sin(s/laenge*PI)*bogen
+
+
 func _gehoelz(ort: Vector3) -> void:
+	# Weder auf Straßen und Höfen noch zwischen den Häusern.
+	var belag := _belag(Vector2(ort.x,ort.z))
+	if belag.r8<180 or belag.g8<150 or belag.b8>120:
+		return
 	var muster := sin(ort.x*0.033+ort.z*0.024+1.6*sin(ort.z*0.061))
 	muster += sin(ort.z*0.075-ort.x*0.016+1.9*cos(ort.x*0.043))
 	var f := fposmod(sin(ort.x*12.98+ort.z*78.23)*43758.54,1.0)

@@ -473,6 +473,14 @@ func _pruefe_aussenkanten() -> bool:
 	ok = _pruefe("kartenrand_ecken",ecken) and ok
 	ok = _pruefe("kartenrand_anschluesse",offen) and ok
 	ok = _pruefe("kartenrand_kulisse",sued.find_child("Horizontfläche*",false,false)!=null and sued.find_child("Lechlauf*",false,false)!=null) and ok
+	# Amtliche Häuser hinter der Kante (Fuß plus 2,05 m) stehen auf dem Randgelände.
+	var rand := preload("res://scripts/landschaftssaum.gd").new()
+	rand.laden()
+	var steht := true
+	for fuss in [Vector3(-1498.5,16.03,-1500.5),Vector3(-896.5,13.71,-1406.3),Vector3(-294.9,0.07,-1550.8),
+			Vector3(1094.7,51.77,-145.2),Vector3(1251.3,52.91,127.1),Vector3(381.9,16.28,3675.2)]:
+		steht = steht and absf(rand._hoehe(Vector2(fuss.x,fuss.z))-fuss.y)<1.0
+	ok = _pruefe("kartenrand_viertel",steht) and ok
 	return ok
 
 
@@ -557,6 +565,8 @@ func _pruefe_kontakt() -> bool:
 	kampf._treffe(spieler,kampf.SCHLAEGE[0])
 	kampf.ziel=vorher
 	var getroffen:=_pruefe("polizei_nahkampf",beamter.leben<leben_vorher and beamter._griff==0.0)
+	# Bricht die Prüfung mit einem Skriptfehler ab, fehlen ihre letzten Werte.
+	getroffen = _pruefe("einsatz_vollstaendig", einsatz.has("stand") and einsatz.has("beschuss")) and getroffen
 	for merkmal in einsatz:
 		getroffen = _pruefe("einsatz_" + merkmal, einsatz[merkmal]) and getroffen
 	for merkmal in streife:

@@ -201,9 +201,11 @@ func hoehe(p:Vector2) -> float:
 
 func _process(dt:float) -> void:
 	takt-=dt
-	if takt>0 or laeuft or welt.auto==null:return
+	if takt>0:return
 	takt=0.055
+	# Der Horizont hängt nicht am eigenen Wagen, den es im Fotomodus nicht gibt.
 	saum.anzeigen(self,welt.stadt)
+	if laeuft or welt.auto==null:return
 	var f:Node3D=welt.stadt.fokus
 	if not is_instance_valid(f):return
 	var p:=Vector2(f.global_position.x,f.global_position.z)

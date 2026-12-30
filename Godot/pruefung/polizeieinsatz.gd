@@ -105,6 +105,9 @@ static func pruefe(welt, bild := "", voll := false, vorher := false) -> Dictiona
 	var start: Vector3 = s.global_position
 	var l = welt.polizei
 	var leitstelle: bool = l.is_physics_processing()
+	# Vorherige Prüfungen hinterlassen eine angeschlagene Figur. Schon der erste Treffer
+	# wäre dann tödlich und das Krankenhaus räumt den Beamten mitten in der Messung weg.
+	s.leben = 100.0
 	var leben: float = s.leben
 	var patronen: Array = s.waffe.magazin.duplicate()
 	var werte := {}

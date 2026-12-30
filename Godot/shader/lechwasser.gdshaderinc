@@ -31,6 +31,8 @@ void lechwasser(vec3 ort, vec3 blick, mat3 ansicht, float zeit,
 #ifdef STADTWASSER
 	// Das gesamte Flussbett hat eine gemeinsame Maske, auch an Kachelgrenzen.
 	float tiefe = texture(ufermaske,(ort.xz+vec2(800.0,1160.0))/vec2(1024.0,3340.0)).r;
+	// Jenseits der Karte würde die letzte Zeile der Maske als gerader Streifen weiterlaufen.
+	tiefe = mix(tiefe,1.0,smoothstep(0.0,55.0,max(-1160.0-ort.z,ort.z-2180.0)));
 	float saum = 1.0-smoothstep(0.52,0.98,tiefe+0.07*riff.x);
 	// Kies scheint unter dem bewegten Flachwasser durch. Glanz bleibt erhalten.
 	vec3 kies = mix(vec3(0.088,0.108,0.072),vec3(0.176,0.188,0.136),wirbel);

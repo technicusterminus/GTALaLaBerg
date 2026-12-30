@@ -3,6 +3,11 @@ render_mode cull_disabled;
 global uniform float naesse;
 uniform sampler2D saum_wiese : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D saum_korn : filter_linear_mipmap_anisotropic, repeat_enable;
+// Belagkarte aus Tools/baue_randgelaende.py: Rot Abstand zur Fahrbahn, Grün Abstand zu Weg
+// und Hof (0 = 12 m innen, 1 = 12 m außen), Blau Siedlung.
+uniform sampler2D randkarte : filter_linear, repeat_disable, hint_default_white;
+uniform vec2 rand_ab;
+uniform vec2 rand_groesse;
 varying vec3 saum_welt;
 
 float hash21(vec2 p) {
@@ -37,6 +42,14 @@ void fragment() {
 	vec3 c = mix(saat,vec3(0.053,0.093,0.038),smoothstep(0.79,1.13,fleck));
 	c *= 0.54+licht*1.03+halm*1.18+stein*0.22;
 	float rau = 0.95;
+	vec2 lage = (ort-rand_ab)/rand_groesse;
+	bool im_blatt = all(greaterThan(lage,vec2(0.0))) && all(lessThan(lage,vec2(1.0)));
+	vec3 belag = im_blatt ? texture(randkarte,lage).rgb : vec3(1.0,1.0,0.0);
+	vec2 abstand = belag.rg*24.0-12.0;
+	// Zwischen den Häusern gemähter Rasen statt Ackerstreifen, in jedem Garten etwas anders.
+	float garten = hash21(floor(feld/vec2(21.0,17.0)));
+	vec3 hausrasen = vec3(0.108,0.156,0.046)*(0.58+1.0*licht+halm*1.0)*mix(0.86,1.14,garten);
+	c = mix(c,hausrasen,smoothstep(0.04,0.42,belag.b));
 	// Über die ersten Geländereihen dieselben Fototexturen wie im Stadtsektor.
 	// Dadurch gibt es am letzten Dreieck keinen geraden Materialwechsel.
 	float uebergang = smoothstep(4.0,51.0,UV.x + 13.0*(licht-0.18));
@@ -55,6 +68,17 @@ void fragment() {
 	}
 	float weg = smoothstep(0.95,1.0,UV.y)*(1.0-smoothstep(27.0,74.0,UV.x+licht*12.0));
 	c = mix(c,vec3(0.074,0.082,0.093)*(0.60+stein*0.71),weg);
+	float weich = max(0.12,fwidth(abstand.r)*0.7);
+	float hof = 1.0-smoothstep(-weich,weich,abstand.g);
+	float bahn = 1.0-smoothstep(-weich,weich,abstand.r);
+	// Entlang der Fahrbahn ein heller Gehweg, nur in der Siedlung.
+	float gehweg = (1.0-smoothstep(1.7-weich,1.7+weich,abstand.r))*smoothstep(0.1,0.3,belag.b);
+	vec3 pflaster = vec3(0.245,0.237,0.220)*(0.66+stein*0.62);
+	vec3 asphalt = vec3(0.074,0.082,0.093)*(0.60+stein*0.71)*mix(0.86,1.12,wert(ort*0.13));
+	c = mix(c,mix(asphalt*1.35,pflaster,smoothstep(0.35,0.62,wert(ort*0.021))),hof);
+	c = mix(c,pflaster,gehweg);
+	c = mix(c,asphalt,bahn);
+	rau = mix(rau,0.86,max(bahn,hof));
 	ALBEDO = c*(1.0-naesse*0.27);
 	ROUGHNESS = rau-0.18*naesse;
 }

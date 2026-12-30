@@ -48,6 +48,7 @@ const Bordkanten := preload("res://scripts/bordkanten.gd")
 const Gehwegwangen := preload("res://scripts/gehwegwangen.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
 const Brueckenplan := preload("res://scripts/brueckenplan.gd")
+const Bodenschnitt := preload("res://scripts/bodenschnitt.gd")
 const FRONTORDNER := "res://strecke/strassenmodelle"
 var _wandpakete := {}
 var _bodenbestand: Dictionary
@@ -421,8 +422,9 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
 			flaechen = _danziger_platz(e,abschnitte,flaechen)
-		if not mit_bodenpaket:
-			flaechen = preload("res://scripts/bodenschnitt.gd").anpassen(e,abschnitte,flaechen)
+		Bodenschnitt.stutze(e,abschnitte)
+		if not mit_bodenpaket or (bodenpaket == null and e.id in Bodenschnitt.ROH):
+			flaechen = Bodenschnitt.anpassen(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		# Beim Backen die Rohhöhe lassen, sonst würde die Laufzeitkorrektur

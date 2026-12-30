@@ -2,7 +2,10 @@ extends RefCounted
 ## Das grobe Geländeraster (10 m) stößt stellenweise durch Fahrbahn und Gehweg. Hier entfällt
 ## genau der Teil eines Geländedreiecks, der über dem Belag oder knapp darunter liegt. Endet der
 ## Belag dort, schließt eine kleine Böschung den Höhenunterschied.
-## Läuft beim Backen der Bodenpakete, die fernen Rohsektoren behalten ihr Gelände.
+## Läuft beim Backen der Bodenpakete. Von den kleinen Außensektoren, die roh geladen werden,
+## haben nur zwei überwachsene Wege. Dort läuft der Schnitt im Ladethread mit.
+const ROH := ["S_P0_P4", "S_N4_P0"]
+const STADT := preload("res://scripts/kartenkante.gd").STADT
 const BELAG := ["Road", "Gehweg", "Sidewalk"]
 const FELD := 5.0
 ## So weit unter dem Belag entfällt das Gelände ebenfalls. Das verhindert Flimmern in der Ferne.
@@ -215,6 +218,26 @@ static func _boeschung(d: Dictionary, p: PackedVector3Array, t: Array, ebene: Ar
 					wand.append_array([o1, o2, u1, o2, u2, u1])
 				else:
 					wand.append_array([o1, u1, o2, o2, u1, u2])
+
+
+## Hinter der Nord-, Ost- und Südkante liefen Gehwegstreifen und Bordsteine frei schwebend weiter.
+## Dort zeichnet landschaftssaum.gd die Wege in den Boden. Die Dreiecke schrumpfen auf einen
+## Punkt, damit alle Nummern gleich bleiben.
+static func stutze(e: Dictionary, abschnitte: Array) -> void:
+	var g: Array = e.grenzen
+	if g[1] >= STADT.position.y and g[2] <= STADT.end.x and (g[3] <= STADT.end.y or g[2] <= -495.0):
+		return
+	for i in abschnitte.size():
+		if not e.abschnitte[i].a in ["Gehweg", "Sidewalk", "Bordstein"]:
+			continue
+		var pos: PackedVector3Array = abschnitte[i].pos
+		var idx: PackedInt32Array = abschnitte[i].idx
+		for j in range(0, idx.size(), 3):
+			var m := (pos[idx[j]] + pos[idx[j + 1]] + pos[idx[j + 2]]) / 3.0
+			if m.z < STADT.position.y - 0.05 or m.x > STADT.end.x + 0.05 or (m.z > STADT.end.y + 0.05 and m.x > -495.0):
+				idx[j + 1] = idx[j]
+				idx[j + 2] = idx[j]
+		abschnitte[i].idx = idx
 
 
 static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Array) -> PackedVector3Array:
