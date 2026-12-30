@@ -104,10 +104,10 @@ def _post(body: dict) -> dict:
         return json.load(r)
 
 
-def sprich(stimme: str, art: str, text: str) -> bytes:
-    """Wie erzeuge_sprache.sprich, aber mit freier Rolle (Radiomoderation, Werbung)."""
+def sprich(stimme: str, art: str, text: str, beruf: str = "Radiosprecher") -> bytes:
+    """Wie erzeuge_sprache.sprich, aber mit freier Rolle (Radiomoderation, Werbung, Passanten)."""
     stimme = stimme if stimme in BEKANNTE else "alloy"
-    auftrag = ("Du bist Radiosprecher. Sprich den folgenden deutschen Text genau so, ohne etwas "
+    auftrag = ("Du bist " + beruf + ". Sprich den folgenden deutschen Text genau so, ohne etwas "
                "hinzuzufuegen oder wegzulassen, in der Rolle: %s. Nur den Text sprechen, kein "
                "Kommentar.\n\nTEXT: %s" % (art, text))
     body = {"model": STIMMMODELL, "modalities": ["text", "audio"], "stream": True,

@@ -130,9 +130,7 @@ func _scheinwerfer(delta: float) -> void:
 	_licht.visible = nah and not abziehen
 	if _licht.visible:
 		_licht.look_at(p, Vector3.UP)
-		var w := get_tree().current_scene.get_node_or_null("Wetter") if get_tree().current_scene != null else null
-		var nacht := float(w.get("nachtwert")) if w != null and w.get("nachtwert") != null else 0.0
-		_licht.light_energy = 1.5 + 14.0 * nacht
+		_licht.light_energy = 1.5 + 14.0 * Wetter.nachtwert
 	_sicht_frage -= delta
 	if _sicht_frage > 0.0:
 		return

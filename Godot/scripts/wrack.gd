@@ -59,7 +59,7 @@ static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3,
 	var qualm := wagen.get_node_or_null("Qualm")
 	if qualm:
 		var rest := qualm.create_tween()
-		rest.tween_interval(15.0)
+		rest.tween_interval(48.0)
 		rest.tween_property(qualm,"emitting",false,0.0)
 		rest.tween_interval(4.0)
 		rest.tween_callback(qualm.queue_free)
@@ -98,6 +98,10 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 	t.tween_callback(blitz.queue_free)
 	explosion.finished.connect(explosion.queue_free)
 	Ton.einmal(wagen.get_tree(),"SFX_Panzer_Schuss",wagen.global_position,2,0.67)
+	Kamera.erschuettere(wagen.global_position,1.0,wagen.get_viewport().get_camera_3d())
+	_truemmer(wagen,karosse)
+	_brandfleck(wagen)
+	_nachbrand(wagen,quad)
 	if wagen is Auto: wagen.apply_central_impulse(Vector3.UP*wagen.mass*2.7)
 	for n:Node3D in wagen.get_tree().get_nodes_in_group("verletzbar"):
 		if n==wagen:continue
@@ -125,3 +129,108 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 		a[Mesh.ARRAY_VERTEX]=v
 		form.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 	if form.get_surface_count()>0: karosse.mesh=form
+
+
+## Blechteile, Glas und Kleinkram fliegen davon (Motorhaube, Tueren, Raeder sind zu viel fuer
+## jeden Wagen; ein Dutzend Brocken reicht fuer den Eindruck). Nach 30 s raeumt die Stadt auf.
+static func _truemmer(wagen:Node3D,karosse:MeshInstance3D) -> void:
+	var welt := wagen.get_tree().current_scene
+	if welt == null: return
+	var lack := StandardMaterial3D.new()
+	lack.albedo_color=Color("#2c2925")
+	lack.metallic=0.6
+	lack.roughness=0.7
+	var box := karosse.mesh.get_aabb() if karosse.mesh else AABB(Vector3(-2,0,-1),Vector3(4,1.4,2))
+	for i in 12:
+		var k := RigidBody3D.new()
+		k.collision_layer=0
+		k.collision_mask=1
+		k.mass=4.0+i
+		var m := MeshInstance3D.new()
+		var form := BoxMesh.new()
+		var gross := 0.18+0.5*fmod(i*0.618,1.0)
+		form.size=Vector3(gross,0.04+0.05*(i%3),gross*0.7)
+		form.material=lack
+		m.mesh=form
+		m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		k.add_child(m)
+		var c := CollisionShape3D.new()
+		var cs := BoxShape3D.new()
+		cs.size=form.size
+		c.shape=cs
+		k.add_child(c)
+		welt.add_child(k)
+		var lage := box.position+box.size*Vector3(fmod(i*0.37,1.0),0.7,fmod(i*0.71,1.0))
+		k.global_position=karosse.global_transform*lage
+		var weg := Vector3(cos(i*2.4),0,sin(i*2.4))
+		k.apply_central_impulse((weg*randf_range(3.0,8.0)+Vector3.UP*randf_range(6.0,12.0))*k.mass)
+		k.apply_torque_impulse(Vector3(randf()-0.5,randf()-0.5,randf()-0.5)*k.mass*4.0)
+		var ende := k.create_tween()
+		ende.tween_interval(30.0)
+		ende.tween_callback(k.queue_free)
+
+
+## Russiger Brandfleck auf dem Asphalt unter dem Wrack (bleibt zwei Minuten).
+static func _brandfleck(wagen:Node3D) -> void:
+	var welt := wagen.get_tree().current_scene
+	if welt == null: return
+	var bild := Image.create(64,64,false,Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var r := Vector2(x-31.5,y-31.5).length()/31.5
+			var zacken := 0.12*sin(atan2(y-31.5,x-31.5)*7.0)+0.06*sin(x*1.7+y*0.9)
+			var a := clampf(1.0-smoothstep(0.35+zacken,1.0,r),0.0,1.0)*0.85
+			bild.set_pixel(x,y,Color(0.035,0.03,0.028,a))
+	var fleck := Decal.new()
+	fleck.texture_albedo=ImageTexture.create_from_image(bild)
+	fleck.size=Vector3(6.5,3.0,6.5)
+	fleck.cull_mask=1
+	welt.add_child(fleck)
+	fleck.global_position=wagen.global_position
+	fleck.rotation.y=randf()*TAU
+	var t := fleck.create_tween()
+	t.tween_interval(110.0)
+	t.tween_property(fleck,"modulate",Color(1,1,1,0),10.0)
+	t.tween_callback(fleck.queue_free)
+
+
+## Das ausgebrannte Wrack brennt noch eine Weile klein weiter und qualmt schwarz.
+static func _nachbrand(wagen:Node3D,quad:QuadMesh) -> void:
+	var glut := CPUParticles3D.new()
+	glut.amount=26
+	glut.lifetime=0.9
+	glut.direction=Vector3.UP
+	glut.spread=25
+	glut.initial_velocity_min=0.4
+	glut.initial_velocity_max=1.4
+	glut.gravity=Vector3(0.3,1.6,0)
+	glut.scale_amount_min=0.3
+	glut.scale_amount_max=0.75
+	glut.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	glut.emission_box_extents=Vector3(1.1,0.1,0.6)
+	var farben := Gradient.new()
+	farben.offsets=PackedFloat32Array([0.0,0.4,1.0])
+	farben.colors=PackedColorArray([Color(1,0.62,0.16,0.85),Color(0.9,0.22,0.03,0.6),Color(0.1,0.03,0,0)])
+	glut.color_ramp=farben
+	glut.mesh=quad
+	wagen.add_child(glut)
+	glut.position=Vector3.UP*0.9
+	glut.emitting=true
+	var schein := OmniLight3D.new()
+	schein.light_color=Color("#ff7a26")
+	schein.omni_range=9.0
+	schein.light_energy=3.0
+	schein.position=Vector3.UP*1.4
+	wagen.add_child(schein)
+	var ende := glut.create_tween()
+	ende.tween_interval(40.0)
+	ende.tween_property(glut,"emitting",false,0.0)
+	ende.parallel().tween_property(schein,"light_energy",0.0,4.0)
+	ende.tween_interval(1.2)
+	ende.tween_callback(glut.queue_free)
+	ende.tween_callback(schein.queue_free)
+	# Der Qualm aus dem Motorraum zieht jetzt schwarz und laenger.
+	var qualm := wagen.get_node_or_null("Qualm") as CPUParticles3D
+	if qualm != null:
+		qualm.color=Color(0.12,0.11,0.1,0.8)
+		qualm.amount=maxi(qualm.amount,40)
