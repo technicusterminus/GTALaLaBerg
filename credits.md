@@ -1,9 +1,13 @@
 # Lalaberg · Herkunft der Inhalte
 
-Für die eigenständige Fahrprobe im Ordner `Lalaberg/` werden weder zusätzliche Downloads noch die Daten der älteren Stadt benötigt.
+Für den Auftakt in der 102 und die eigenständige Fahrprobe im Ordner `Lalaberg/` werden weder zusätzliche Downloads noch die Daten der älteren Stadt benötigt.
 
 | Inhalt | Herkunft |
 | --- | --- |
+| Tobi, Basti, Bini, Susn, Zenta, Pia und Oda | Eigene Figurenmodelle und Bewegungen aus `auftakt/tiere.gd`. |
+| Gemeinschaftsküche, Zentas Wohnung, Speiseaufzug, Treppe, Haltestelle und Werkbus | Eigene Geometrie, Muster und Materialien in `auftakt/`. |
+| Klopfzeichen, Papier, Aufzug, Schritte und Busmotor | Eigene synthetische Geräusche in `auftakt/morgen.gd`. |
+| Küchenbuch und Bedienhinweise | Eigene Gestaltung mit vorhandenen Systemschriften. Das Projekt liefert keine Schriftdateien mit. |
 | Karosserie, Räder, Lampen und Schriftzug des Riedl 26 | Eigene Form und Geometrie, in `auto/karosserie.gd` erzeugt. |
 | Werkring, Werkshallen, Wasserturm und Beschilderung | Eigene Geometrie und Texte aus `ort/ring.gd` und `ort/westwerk.gd`. |
 | Himmel, Flussufer, Bewuchs, Straßenoberfläche | Eigene Geometrie und Shader in `ort/`. |

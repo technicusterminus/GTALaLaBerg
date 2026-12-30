@@ -1,11 +1,11 @@
-; Lalaberg · Westwerk
+; Lalaberg · Besenrein
 config_version=5
 
 [application]
 config/name="Lalaberg"
-config/description="Freie Fahrt im Westwerk am Lech"
+config/description="Besenrein · Das erste Frühstück in der 102"
 config/features=PackedStringArray("4.7", "GL Compatibility")
-run/main_scene="res://werkring.tscn"
+run/main_scene="res://auftakt/morgen.tscn"
 
 [display]
 window/size/viewport_width=1600

@@ -11,4 +11,4 @@ echo Godot 4.7.2 wurde nicht gefunden. Bitte project.godot im Godot-Editor impor
 pause
 exit /b 1
 :bereit
-start "" /D "%SPIEL%" "%MOTOR%" --path "%SPIEL%" -- --kein-mausfang
+start "" /D "%SPIEL%" "%MOTOR%" --path "%SPIEL%" -- --werkring --kein-mausfang

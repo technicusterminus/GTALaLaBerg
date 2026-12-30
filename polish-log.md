@@ -43,3 +43,33 @@ Bei 1280 × 720, deaktivierter Bildsynchronisation und ohne feste Simulationsges
 | RingNeuA2 nach der Gruppierung | 61,78 | 104,30 | 157,40 | Zweite Spielinstanz ab 18:20:35 Uhr |
 
 Beim ersten Kurvenbogen, in Messsekunde 17, fiel die Zahl der übergebenen Primitive von 1.825.992 auf 433.664. Die Zeichenaufrufe stiegen dort von 223 auf 305. Ein dritter Durchgang (RingNeuA3) meldete 311,36 bis 430,93 FPS, Mittel 363,88. Ab 18:51:49 lief eine weitere Instanz. Aufgrund der starken Streuung ist der Wert kein verlässliches Leistungsversprechen. Der zeitweise parallele Rechnerzugriff verhindert eine belastbare Aussage über die Größe des Geschwindigkeitsgewinns.
+
+
+## 30. Dezember 2026 · Das erste Frühstück in der 102
+
+Das neue Startkapitel liegt im eigenständigen Projekt `Lalaberg/`. Es gibt für die Küche keinen älteren Vergleichslauf. Die Karte im Projekt `Godot/` wurde dafür nicht verändert.
+
+### Korrekturen aus den Spielproben
+
+- Bini erreichte den Zettel von der Fensterseite des Tisches aus nicht. Alle freien Ränder des Tisches lösen jetzt dieselbe Aktion aus.
+- Die Läufe der Treppe überschnitten sich im Kamerabild. Drei durchgehende Läufe mit jeweils 18 Stufen und eigenen Podesten trennen die Stockwerke. Beim Laden wird die Höhe aus der Strecke wiederhergestellt.
+- Nach dem Dienstschluss fehlte der Interaktionspunkt für die Hauskasse. Die Gutschrift erfolgt jetzt erst am Tisch. Der gespeicherte Schlusszustand verhindert eine zweite Einzahlung.
+- Das Einrasten des Aufzugs blieb beim Weggehen hängen. Der Korb fährt nun selbständig bis ans Ziel. Beim manuellen Ziehen stoppt er weiter beim Loslassen.
+- Nach dem gemeinsamen Frühstück blieb die Kamera am Tisch. Sie folgt Tobi wieder, sobald er den Platz verlässt. Bei der anderen Entscheidung sieht man Oda bei Zenta einschlafen.
+- Bei der ersten Echtzeitprobe wurde das simulierte Drücken und Loslassen der Schultertaste noch im selben Bild verarbeitet. Die Probe wartet jetzt auf das erste Bild und sendet getrennte Eingaben.
+
+### Abnahme des Auftakts
+
+Godot 4.7.2, Compatibility, 1280 × 720, stummer Testdesktop ohne Mausfang. Die Eingabeprobe lief auf einem eigenen Spielstand. Der letzte Durchlauf mit `--morgenprobe` lief in Echtzeit mit 46 bestandenen Prüfungen einschließlich zehn Bildaufnahmen. Das Protokoll enthielt keine Fehler oder Warnungen.
+
+| Geprüfter Ablauf | Ergebnis |
+| --- | --- |
+| Start um 06:12 Uhr, Eingabe | Vier Tiere, freier Mauszeiger, simulierter Wechsel per Schultertaste zu Susn und zurück per Tastatur. |
+| Widerspruch | Tobi erreicht Pia, Bini schreibt am Tisch, Susn versetzt die Pfanne. |
+| Speiseaufzug | Zwischenhalt, Einrasten, Ziel im dritten Stock, Rückfahrt zum EG, Schlüssel und Plombe geprüft. |
+| Hofschlüssel und Wahl | Basti erreicht Zenta. Beim Lesen im Küchenbuch steht der Countdown still. Vor dem Einstieg kann Tobi zum Haus zurück. |
+| Frühstück | Laden auf der Treppe mit Tablett, drei Stockwerke, zweites Gedeck, 38 €, Einladung nach erneutem Laden, Aufstehen und Rückweg. |
+| Frühfahrt | Einstieg, bewegter Bus, Oda bei Zenta, Dienstschluss, einmalig 12 € in die Hauskasse, nach dem Laden 50 €. |
+| Verpasste Abfahrt und Neustart | Zum Prüfen der Frist wurde die Uhr kurz vor 06:18 Uhr gestellt. Der normale Takt entscheidet für das Frühstück. Bestätigter Neustart bringt 38 € und 06:12 Uhr zurück. |
+
+Im zweisekündigen Messfenster in der Küche wurden bei einer Begrenzung auf 90 Bilder/s 90 Bilder/s gezählt. Das ist keine Messung der gesamten Strecke. Der Test war stumm, die Geräusche wurden nicht abgehört. Für den Gamepadwechsel wurden Eingabeereignisse simuliert. Die Fahrt zeigt die Abfahrt, dann den Besuch bei Zenta und den Dienstschluss. Die Räume sind getrennte Kulissen mit Kamerawechseln.
