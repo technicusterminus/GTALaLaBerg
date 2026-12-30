@@ -6,6 +6,7 @@ const SEILNETZ := preload("res://shader/brueckennetz.gdshader")
 
 var _beton := _material("#a6a49a")
 var _stein := _material("#969283")
+var _sichtbeton := _schalbeton()
 var _sandauer_blau := _material("#294676", 0.49, 0.36)
 var _stahl := _material("#858e91", 0.48, 0.48)
 var _corten := _material("#854628", 0.76, 0.15)
@@ -26,6 +27,9 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 	_halbe_fahrbahn = profil.get("fahrbahn", 3.53)
 	for treppe: Dictionary in profil.get("treppen", []):
 		_treppe(bruecke, treppe)
+	_massiv(bruecke, profil.get("bloecke", []), profil.get("gitter", []))
+	if stationen.is_empty():
+		return
 	_gelaender_kollision(bruecke, stationen)
 	if bauart=="corten":
 		_sitzkollision(bruecke,stationen,profil.laenge)
@@ -42,6 +46,16 @@ func baue(sektor: Node3D, profil: Dictionary) -> void:
 		_aufleger(bruecke, _station_beim(stationen, profil.laenge * anteil), bauart, false)
 	for i in [0, stationen.size() - 1]:
 		_aufleger(bruecke, stationen[i], bauart, true)
+
+
+## Rauer Beton für Treppen und Rampen, Körnung aus der Putztextur in Weltmaß.
+static func _schalbeton() -> StandardMaterial3D:
+	var m := _material("#a1a4ac", 0.92)
+	m.albedo_texture = preload("res://texturen/putz.jpg")
+	m.uv1_triplanar = true
+	m.uv1_world_triplanar = true
+	m.uv1_scale = Vector3.ONE * 0.42
+	return m
 
 
 func _x_y_z(station: Array, quer: float = 0, dy: float = 0) -> Vector3:
@@ -83,7 +97,7 @@ func _treppe(bruecke: Node3D, t: Dictionary) -> void:
 		var oben := hoch * (1.0 - i / float(stufen))
 		var mitte := kante + weg * (i + 0.5) * 0.30 + Vector3.DOWN * (hoch - oben + (oben + 0.4) * 0.5)
 		bloecke.append(Transform3D(Basis(weg * 0.31, Vector3.UP * (oben + 0.4), quer), mitte))
-	_sammelnetz(bruecke, bloecke, _beton)
+	_sammelnetz(bruecke, bloecke, _sichtbeton)
 	var holme: Array[Transform3D] = []
 	for v: float in [-0.5, 0.5]:
 		var o := kante + quer * v + weg * 0.1
@@ -92,6 +106,53 @@ func _treppe(bruecke: Node3D, t: Dictionary) -> void:
 		for p: Vector3 in [o, o.lerp(u, 0.5), u]:
 			holme.append(_stab(p, p + Vector3.UP * 0.95, 0.045, 0.045))
 	_sammelnetz(bruecke, holme, _stahl)
+
+
+## Rampen und Podeste ohne Brückenträger. bloecke: Oberkante von, bis, Breite, Dicke.
+## gitter: Füße eines geraden Geländers von, bis.
+func _massiv(bruecke: Node3D, bloecke: Array, gitter: Array) -> void:
+	if bloecke.is_empty():
+		return
+	var koerper := StaticBody3D.new()
+	koerper.name = "Podest"
+	bruecke.add_child(koerper)
+	var teile: Array[Transform3D] = []
+	for b: Array in bloecke:
+		var a := Vector3(b[0], b[1], b[2])
+		var z := Vector3(b[3], b[4], b[5])
+		var lage := _stab(a, z, b[6], b[7])
+		lage.origin -= lage.basis.y * 0.5
+		teile.append(lage)
+		_kasten(koerper, lage)
+	var holme: Array[Transform3D] = []
+	for g: Array in gitter:
+		var a := Vector3(g[0], g[1], g[2])
+		var z := Vector3(g[3], g[4], g[5])
+		var felder := maxi(1, roundi(a.distance_to(z) / 1.4))
+		for h: float in [0.5, 1.0]:
+			holme.append(_stab(a + Vector3.UP * h, z + Vector3.UP * h, 0.05, 0.05))
+		for i in felder + 1:
+			var p := a.lerp(z, i / float(felder))
+			holme.append(_stab(p, p + Vector3.UP, 0.05, 0.05))
+		_kasten(koerper, _stab(a + Vector3.UP * 0.5, z + Vector3.UP * 0.5, 0.08, 1.0))
+	if DisplayServer.get_name() == "headless":
+		return
+	_sammelnetz(bruecke, teile, _sichtbeton)
+	if not holme.is_empty():
+		_sammelnetz(bruecke, holme, _stahl)
+
+
+func _kasten(koerper: StaticBody3D, lage: Transform3D) -> void:
+	var ecken := PackedVector3Array()
+	for x: float in [-0.5, 0.5]:
+		for y: float in [-0.5, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				ecken.append(lage * Vector3(x, y, z))
+	var form := ConvexPolygonShape3D.new()
+	form.points = ecken
+	var koll := CollisionShape3D.new()
+	koll.shape = form
+	koerper.add_child(koll)
 
 
 func _station_beim(stationen: Array, s: float) -> Array:

@@ -18,6 +18,11 @@ const NORD := [38.51,37.64,36.81,35.98,35.30,34.62,34.13,33.65,33.33,33.02,
 	29.66,30.19,30.43,30.73,30.83,30.93,31.06,31.18,31.42,31.67,
 	31.95,32.24,32.55,32.87,33.23,33.59,34.0,34.4,34.82,35.24,
 	35.65,36.06,36.44,36.83,37.15,37.47,37.66]
+## Zwischen Z 911 und 983 läuft der Damm neben der Straße in Stützmauern. Darin liegt die
+## Unterführung des Pater-Rupert-Mayer-Wegs (Tools/baue_bruecken.py, unterfuehrung).
+const DURCHGANG := Vector2(944.2,951.0)
+const MAUERFUSS := 6.2
+const TRAEGER := 0.81
 var _punkte := PackedVector3Array()
 var _z := PackedFloat32Array()
 var _meter := PackedFloat32Array()
@@ -234,6 +239,19 @@ func _segment(i: int) -> void:
 		var p := _punkte[n]
 		punkte.append(Vector4(p.x,p.y,p.z,_meter[n]+_null))
 	punkte.append(_bei(ende))
+	# Die Laibungen brauchen je drei Querschnitte: Mauerfuß, Mauerkopf, Träger.
+	var laibung := {}
+	for seite: float in [DURCHGANG.x,DURCHGANG.y]:
+		if seite<=start or seite>=ende:
+			continue
+		var nach := 1.0 if seite==DURCHGANG.x else -1.0
+		var stelle := 0
+		while punkte[stelle].z<seite:
+			stelle += 1
+		for n: int in ([0,1,2] if nach>0.0 else [2,1,0]):
+			punkte.insert(stelle,_bei(seite+nach*0.01*(n-1)))
+			laibung[stelle] = [n,nach]
+			stelle += 1
 	var s := ceilf(punkte[0].w/SCHRITT)*SCHRITT
 	for j in punkte.size():
 		var v := punkte[j]
@@ -241,8 +259,10 @@ func _segment(i: int) -> void:
 		var diff := _bei(v.z+1.6)-_bei(v.z-1.6)
 		var quer := Vector3(diff.z,0,-diff.x).normalized()
 		var bruecke := smoothstep(911.0,920.0,v.z)*(1.0-smoothstep(972.0,983.0,v.z))
-		var links := _boeschung(ort,-quer,bruecke)
-		var rechts := _boeschung(ort,quer,bruecke)
+		var teil: int = laibung[j][0] if laibung.has(j) else (2 if v.z>DURCHGANG.x and v.z<DURCHGANG.y else 0)
+		var tiefe := MAUERFUSS if teil==0 else TRAEGER
+		var links := _boeschung(ort,-quer,bruecke,tiefe)
+		var rechts := _boeschung(ort,quer,bruecke,tiefe)
 		var hoch := Vector3.UP
 		# Ein Abschnitt besteht aus Damm, Stegen, Köpfen und Deckblech.
 		# Je zwei aufeinanderfolgende Punkte bilden einen Längsstreifen.
@@ -258,7 +278,7 @@ func _segment(i: int) -> void:
 			rechts,links])
 		for k in reihe.size():
 			# Untergurt nur an der Brücke sichtbar, sonst im Untergrund.
-			var art := 0 if k<6 else 5 if k>=18 else 2 if (k%6 in [2,3]) else 1
+			var art := 0 if k<6 else (5 if teil==2 else 0) if k>=18 else 2 if (k%6 in [2,3]) else 1
 			var normal := hoch
 			if art==1:
 				normal = -quer if k%6<2 else quer
@@ -266,15 +286,20 @@ func _segment(i: int) -> void:
 				normal = (reihe[k | 1]-reihe[k & ~1]).cross(Vector3(0,0,-1)).normalized()
 			elif art==5:
 				normal = Vector3.DOWN
+			if k>=18 and laibung.has(j) and teil<2:
+				normal = Vector3(-quer.z,0,quer.x)*float(laibung[j][1])
+				if normal.z*float(laibung[j][1])<0.0:
+					normal = -normal
 			st.set_normal(normal)
 			st.set_uv(Vector2((reihe[k]-ort).dot(quer),v.w))
-			st.set_uv2(Vector2(art,bruecke))
+			# Negativ: Mauerwerk, positiv: Stahlträger.
+			st.set_uv2(Vector2(art,bruecke if teil==2 else -bruecke))
 			st.add_vertex(reihe[k])
 			if j>0 and k%2==1:
 				_rechteck(st,j*reihe.size()+k,reihe.size())
 		# Die Kapsel läuft über eine durchgehende Platte. Die kleinen
 		# Zwischenräume zwischen den Schwellen fangen kein Rad ein.
-		var profil := PackedVector3Array([links, l, l+hoch*0.105, r+hoch*0.105, r,rechts])
+		var profil := PackedVector3Array([links, l, l+hoch*0.105, r+hoch*0.105, r,rechts, links])
 		for k in profil.size():
 			boden.add_vertex(profil[k])
 			if j>0 and k>0:
@@ -315,12 +340,12 @@ func _segment(i: int) -> void:
 			_platten(g,z)
 
 
-func _boeschung(ort: Vector3, quer: Vector3, bruecke: float) -> Vector3:
+func _boeschung(ort: Vector3, quer: Vector3, bruecke: float, tiefe: float) -> Vector3:
 	var h := maxf(0.30,ort.y-_grund(ort+quer*1.72))
 	var weite := 1.72+minf(8.5,h*1.32)
 	var fuss := ort+quer*weite
 	fuss.y = minf(ort.y-0.25,_grund(fuss)-0.165)
-	return fuss.lerp(ort+quer*1.78-Vector3.UP*0.81,bruecke)
+	return fuss.lerp(ort+quer*(1.78 if tiefe<1.0 else 1.88)-Vector3.UP*tiefe,bruecke)
 
 
 func _uebergang(z: float) -> bool:
@@ -357,7 +382,8 @@ global uniform float naesse;
 uniform sampler2D kies : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wiese : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 ort;
-void vertex() { ort = VERTEX; }
+varying vec3 NORMAL_WELT;
+void vertex() { ort = VERTEX; NORMAL_WELT = NORMAL; }
 float zufall(vec2 v) {
 	vec3 q = fract(vec3(v.xyx) * vec3(0.1031,0.11369,0.13787));
 	q += dot(q,q.yzx+19.19);
@@ -396,7 +422,24 @@ void fragment() {
 		c *= (0.65+0.74*fleck)*(1.0+nah*(stein-0.5));
 		float gras = texture(wiese,xz*0.38).g;
 		c = mix(c,vec3(0.084,0.111,0.034)*(0.52+gras*2.08),smoothstep(1.61,3.54,abs(UV.x)));
-		c = mix(c,vec3(0.074,0.093,0.103),smoothstep(1.36,1.43,abs(UV.x))*UV2.y);
+		c = mix(c,vec3(0.074,0.093,0.103),smoothstep(1.36,1.43,abs(UV.x))*max(UV2.y,0.0));
+		// Stützmauer: versetzte Quaderlagen mit Fugen, Ablauf unter der Deckplatte.
+		float mauer = smoothstep(0.55,0.75,-UV2.y);
+		if (mauer > 0.0 && (abs(UV.x) > 1.37 || abs(NORMAL_WELT.y) < 0.4)) {
+			vec2 m = vec2(UV.y+UV.x,ort.y)/vec2(0.92,0.41);
+			float lage = floor(m.y);
+			m.x += 0.5*mod(lage,2.0)+0.17*zufall(vec2(lage,3.0));
+			vec2 rand = min(fract(m),1.0-fract(m))*vec2(0.92,0.41);
+			float fuge = 1.0-smoothstep(0.006,0.017,min(rand.x,rand.y));
+			fuge *= 1.0-smoothstep(0.02,0.12,length(fwidth(m)));
+			float quader = zufall(vec2(floor(m.x),lage));
+			vec3 s = mix(vec3(0.275,0.252,0.208),vec3(0.375,0.352,0.302),quader);
+			s *= 0.66+0.62*texture(kies,vec2(m.x,m.y)*0.31).r;
+			s *= 1.0-0.30*texture(kies,vec2(UV.y*0.11,ort.y*0.012)).r;
+			s = mix(s,vec3(0.17,0.162,0.146),fuge*0.75);
+			c = mix(c,s,mauer);
+			rau = 0.93;
+		}
 	}
 	ALBEDO = c*(1.0-0.27*naesse);
 	ROUGHNESS = rau-0.16*naesse;

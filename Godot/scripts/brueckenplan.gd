@@ -19,7 +19,10 @@ static func kennung(id: String) -> String:
 	var plan: Dictionary = PLAN.data.sektoren[id]
 	if plan.belag.is_empty() and plan.huelle.is_empty():
 		return ""
-	return "-bruecken1" + JSON.stringify([plan.belag, plan.huelle, plan.steine]).md5_text()
+	var inhalt := [plan.belag, plan.huelle, plan.steine]
+	if plan.has("ausschnitt"):
+		inhalt.append(plan.ausschnitt)
+	return "-bruecken1" + JSON.stringify(inhalt).md5_text()
 
 
 static func _punkte(zahlen: Array) -> PackedVector3Array:
@@ -45,14 +48,86 @@ static func _ecken(id: String) -> Dictionary:
 	return menge
 
 
+## Weg, Fahrbahn und Bordstein innerhalb eines Vierecks (Ecken x, z im Umlauf) entfernen, die
+## Reste angeschnittener Dreiecke bleiben. fort nimmt die alten Dreiecke für die Kollision auf.
+static func _schneide_aus(ecken: Array, pos: PackedVector3Array, idx: PackedInt32Array, fort: Dictionary) -> PackedInt32Array:
+	var mitte := Vector3.ZERO
+	for i in range(0, 8, 2):
+		mitte += Vector3(ecken[i], 0, ecken[i + 1]) * 0.25
+	var seiten: Array[Plane] = []
+	for i in range(0, 8, 2):
+		var a := Vector3(ecken[i], 0, ecken[i + 1])
+		var b := Vector3(ecken[(i + 2) % 8], 0, ecken[(i + 3) % 8])
+		var n := Vector3(b.z - a.z, 0, a.x - b.x).normalized()
+		if n.dot(mitte - a) > 0.0:
+			n = -n
+		seiten.append(Plane(n, n.dot(a)))
+	var bleibt := PackedInt32Array()
+	# Reste ans Ende: gehwegwangen.gd findet seine Dreiecke nur bei gleicher Reihenfolge.
+	var dazu := PackedInt32Array()
+	for j in range(0, idx.size(), 3):
+		var innen := PackedVector3Array([pos[idx[j]], pos[idx[j + 1]], pos[idx[j + 2]]])
+		var alt := innen
+		var reste: Array[PackedVector3Array] = []
+		for e in seiten:
+			if e.distance_to(alt[0]) > -0.001 and e.distance_to(alt[1]) > -0.001 and e.distance_to(alt[2]) > -0.001:
+				innen = PackedVector3Array()
+				break
+			var aussen := Geometry3D.clip_polygon(innen, -e)
+			if aussen.size() > 2:
+				reste.append(aussen)
+			innen = Geometry3D.clip_polygon(innen, e)
+			if innen.size() < 3:
+				break
+		if innen.size() < 3:
+			bleibt.append_array(idx.slice(j, j + 3))
+			continue
+		var neu := PackedVector3Array()
+		for rest in reste:
+			for k in range(1, rest.size() - 1):
+				if (rest[k] - rest[0]).cross(rest[k + 1] - rest[0]).length() > 0.0005:
+					neu.append_array([rest[0], rest[k], rest[k + 1]])
+		fort[_dreieck(alt[0], alt[1], alt[2])] = neu
+		for p in neu:
+			dazu.append(pos.size())
+			pos.append(p)
+	bleibt.append_array(dazu)
+	return bleibt
+
+
+## Der Rest eines Ausschnitts kann vom nächsten noch einmal geteilt worden sein.
+static func _reste(fort: Dictionary, alt: Array) -> PackedVector3Array:
+	var boden := PackedVector3Array()
+	var teile: PackedVector3Array = fort[alt]
+	for j in range(0, teile.size(), 3):
+		var teil := _dreieck(teile[j], teile[j + 1], teile[j + 2])
+		if fort.has(teil) and teil != alt:
+			boden.append_array(_reste(fort, teil))
+		else:
+			boden.append_array(teile.slice(j, j + 3))
+	return boden
+
+
+static func _dreieck(a: Vector3, b: Vector3, c: Vector3) -> Array:
+	var e := [_mm(a), _mm(b), _mm(c)]
+	e.sort()
+	return e
+
+
 ## Rohdaten eines Sektors berichtigen, bevor Hausblöcke und Kollision daraus entstehen.
 static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Array) -> PackedVector3Array:
 	if kennung(e.id).is_empty():
 		return flaechen
 	var plan: Dictionary = PLAN.data.sektoren[e.id]
 	var ecken := _ecken(e.id)
+	var fort := {}
 	for i in abschnitte.size():
 		var meta: Dictionary = e.abschnitte[i]
+		for viereck: Dictionary in plan.get("ausschnitt", []):
+			if meta.a in viereck.arten:
+				var punkte: PackedVector3Array = abschnitte[i].pos
+				abschnitte[i].idx = _schneide_aus(viereck.ecken, punkte, abschnitte[i].idx, fort)
+				abschnitte[i].pos = punkte
 		var pos: PackedVector3Array = abschnitte[i].pos
 		var idx: PackedInt32Array = abschnitte[i].idx
 		if String(meta.n).begins_with("LoD2_") and meta.a in ["Flachdach", "WandBeton", "Sockel"] and not ecken.is_empty():
@@ -84,6 +159,12 @@ static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Ar
 		if ecken.has(_mm(flaechen[j])) and ecken.has(_mm(flaechen[j + 1])) and ecken.has(_mm(flaechen[j + 2])):
 			boden.append_array(flaechen.slice(anfang, j))
 			anfang = j + 3
+		elif not fort.is_empty():
+			var alt := _dreieck(flaechen[j], flaechen[j + 1], flaechen[j + 2])
+			if fort.has(alt):
+				boden.append_array(flaechen.slice(anfang, j))
+				boden.append_array(_reste(fort, alt))
+				anfang = j + 3
 	boden.append_array(flaechen.slice(anfang))
 	for name: String in plan.belag:
 		boden.append_array(_punkte(plan.belag[name]))

@@ -40,8 +40,8 @@ GEHWEG = 0.11
 FUGEN = [("S_P0_N1", "Gehweg_332", [(26.84, 5.46, -488.05), (28.22, 5.56, -489.19), (28.39, 5.60, -488.98), (26.94, 5.48, -487.91)]),
          ("S_P0_N2", "Road_111", [(15.40, 2.97, -500.0), (16.25, 2.98, -500.85), (16.44, 3.01, -500.65), (15.65, 2.99, -500.0)]),
          ("S_N1_P0", "Gehweg_332", [(-134.46, 3.66, 18.50), (-134.88, 3.53, 19.63), (-132.90, 3.66, 19.32), (-133.60, 3.62, 19.02)])]
-# Am Pater-Rupert-Mayer-Steg quert die Fuchstalbahn im Spiel auf eigener Bruecke (bahndamm.gd,
-# Z 911 bis 983), der Fussweg fuehrt darunter hindurch. Ein zweiter Steg stiesse ans Gleis.
+# Am Pater-Rupert-Mayer-Steg quert die Fuchstalbahn im Spiel auf eigenem Damm (bahndamm.gd,
+# DURCHGANG). Ein Steg stiesse ans Gleis, deshalb fuehrt der Weg darunter durch (unterfuehrung).
 OHNE = {"PaterRupertMayerSteg", "PaterRupertMayerRampe", "PaterRupertMayerLandung", "PaterRupertMayerRuecklauf"}
 
 
@@ -341,6 +341,77 @@ def fahrbahn(achse, halb, boden):
             "achse": [raster(p) for p in achse]}
 
 
+def unterfuehrung():
+    """Pater-Rupert-Mayer-Weg unter der Fuchstalbahn: Treppe, Durchgang, Rampe zur Strasse.
+
+    Laengs s ab dem Wegende im Westen, quer v. Das Gleis liegt bei s = 14.87 auf 18.5 m,
+    Traegerunterkante 17.7 m. Masse aus Gelaenderaster und Gleisachse.
+    """
+    a, r = np.array([-425.5, 941.595]), np.array([0.9163, 0.4005])
+    r = r / np.linalg.norm(r)
+    n = np.array([-r[1], r[0]])
+
+    def ort(s, y, v=0.0):
+        x, z = a + r * s + n * v
+        return [x, y, z]
+
+    def platten(s0, y0, s1, y1, breite, dicke):
+        """Platten von rund 2 m mit 12 mm Fuge, eine 6 cm tiefere Lage schliesst sie von unten."""
+        zahl = max(1, round((s1 - s0) / 2.0))
+        lage = np.linspace(0.0, 1.0, zahl + 1)
+        hoehe = [y0 + (y1 - y0) * w for w in lage]
+        ende = [s0 + (s1 - s0) * w for w in lage]
+        teile = [raster(ort(ende[k] + (0.012 if k else 0.0), hoehe[k]) + ort(ende[k + 1], hoehe[k + 1]) + [breite, 0.3])
+                 for k in range(zahl)]
+        return teile + [raster(ort(s0, y0 - 0.06) + ort(s1, y1 - 0.06) + [breite - 0.02, dicke])]
+
+    boden, oben, kante, halb = 15.50, 19.22, 2.2, 2.95
+    fuss = kante + 0.30 * int(np.ceil((oben - boden) / 0.17))
+    x, _, z = ort(kante, oben)
+    # Zwischen den Gehwegstreifen fehlt westlich der Belag (s, Hoehe links, rechts).
+    linie = [(-8.4, 20.07, 20.24), (-7, 19.98, 20.12), (-5, 19.77, 19.99), (-3, 19.54, 19.75),
+             (-1, 19.31, 19.52), (0.05, 19.20, 19.40)]
+    belag = []
+    for (s0, l0, r0), (s1, l1, r1) in zip(linie, linie[1:]):
+        e = [np.array(ort(*p)) for p in ((s0, l0, -2.7), (s1, l1, -2.7), (s1, r1, 2.7), (s0, r0, 2.7))]
+        for t in ([e[0], e[1], e[2]], [e[0], e[2], e[3]]):
+            if np.cross(t[1] - t[0], t[2] - t[0])[1] > 0:
+                t = t[::-1]
+            belag += raster(t)
+    # Vor der Rampe klafft zwischen zwei Fahrbahnstuecken ein Keil bis auf die Wiese.
+    keil = [np.array(ort(*w)) for w in ((21.70, 15.425, -2.55), (21.70, 15.445, -0.25), (22.2, 15.355, -0.45), (27.15, 14.675, -2.6))]
+    for t in ([keil[0], keil[1], keil[2]], [keil[0], keil[2], keil[3]]):
+        if np.cross(t[1] - t[0], t[2] - t[0])[1] > 0:
+            t = t[::-1]
+        belag += raster(t)
+    gitter = [raster(ort(s0, y0, v) + ort(s1, y1, v)) for v in (-halb + 0.08, halb - 0.08)
+              for s0, y0, s1, y1 in ((0.0, 19.30, kante, oben), (fuss, boden, 12.9, boden), (16.9, 15.56, 18.4, 15.88))]
+    return {
+        "bruecken": [{"name": "PaterRupertMayerUnterfuehrung", "bauart": "massiv", "laenge": 20.0, "pfeiler": [],
+                      "luecken": [], "deck": [], "stationen": [],
+                      "treppen": [{"x": round(x, 3), "z": round(z, 3), "oben": oben, "unten": boden,
+                                   "dx": round(float(r[0]), 5), "dz": round(float(r[1]), 5), "breite": 2 * halb}],
+                      "bloecke": platten(-0.05, 19.35, kante, oben, 2 * halb, 1.7)
+                      + platten(fuss - 0.4, boden, 16.6, boden, 2 * halb, 3.1)
+                      + platten(13.2, boden - 0.004, 16.6, boden - 0.004, 7.7, 3.1)
+                      + platten(16.6, boden, 18.65, 15.98, 2 * halb, 2.6)
+                      # Quer ueber den versetzten Gehweg bis zur Fahrbahn, am Ende abgesenkt.
+                      + platten(18.65, 15.98, 21.3, 15.56, 2 * halb, 1.5)
+                      + platten(21.3, 15.56, 21.9, 15.46, 2 * halb, 1.5),
+                      "gitter": gitter,
+                      # Laufprobe: Punkte und Durchgangshoehe fuer pruefung/bruecken.gd.
+                      "gang": [raster(ort(*p)) for p in ((-6.0, 19.9), (1.0, 19.3), (fuss + 1, boden), (14.87, boden),
+                                                         (18.65, 15.98), (23.5, 15.2))]}],
+        "belag": {"Road_111": belag}, "huelle": [], "steine": [],
+        # Alter Steg samt Gehwegstreifen, dann der Gehweg der Strasse in Wegbreite (er springt hier
+        # um 1,4 m) und die Bordkante davor.
+        "ausschnitt": [{"arten": arten, "ecken": [round(float(w), 3) for s, v in ecken for w in a + r * s + n * v]}
+                       for arten, ecken in (
+                           (["Road", "Gehweg", "Bordstein"], ((0.0, -4.2), (18.3, -4.2), (18.3, 4.2), (0.0, 4.2))),
+                           (["Gehweg", "Bordstein"], ((18.25, -2.92), (21.8, -2.92), (21.8, 2.92), (18.25, 2.92))),
+                           (["Bordstein"], ((21.7, -2.95), (22.7, -2.95), (22.7, 2.95), (21.7, 2.95))))]}
+
+
 def main():
     ablage = Path(sys.argv[1]) if len(sys.argv) > 1 else None   # Zwischenstand, spart den Konverterlauf
     if ablage and ablage.exists():
@@ -435,6 +506,7 @@ def main():
         elif name == "Bordstein_0" and sid in plan["sektoren"]:
             sektor(sid)["steine"] = quersteine(p.reshape(-1, 6, 3), boden, [
                 f for f in fehlend if f.name in STRASSEN])
+    plan["sektoren"]["S_N1_P1"] = unterfuehrung()
     ZIEL.write_text(json.dumps(plan, separators=(",", ":"), default=float) + "\n", encoding="utf-8", newline="\n")
     for sid, inhalt in plan["sektoren"].items():
         print(sid, [b["name"] for b in inhalt["bruecken"]],

@@ -74,7 +74,10 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben (30.12.2026):** Alle Verkehrs- und Streifenrouten lagen im Mittel 12 cm über dem Asphalt. `Brueckenplan.NETZHOEHE` zieht das ab,
   nahe Wagen gleichen quer geneigte Fahrbahnen zusätzlich über ihre Radstrahlen aus (`verkehrsauto.gd`). `pruefung/bruecken.gd` lässt je einen
   Verkehrswagen und eine Streife über die vier Straßenbrücken fahren, Abweichung unter 12 cm.
-- **Offen, in Arbeit:** Pater-Rupert-Mayer-Weg. Der alte Steg aus `einschnitt.json` stößt unter der Bahnbrücke an (unter 2 m Durchgang).
+- **Behoben (30.12.2026):** Pater-Rupert-Mayer-Weg. Der alte Steg stieß unter der Bahnbrücke an, darunter lag ein zweites Gleisbett.
+  Jetzt läuft die Fuchstalbahn dort zwischen Stützmauern (`bahndamm.gd`), der Weg führt mit Treppe und Rampe durch eine Unterführung mit
+  2,25 m Kopffreiheit. Neu im Plan: `ausschnitt` entfernt Altflächen aus Sichtnetz und Kollision, `bloecke` und `gitter` bauen Podeste.
+  `pruefung/bruecken.gd` geht den Weg in beide Richtungen ab.
 - **Offen, als Nächstes:** Wiese und Kies ragen auf 11.500 m² (1,8 %) durch die Fahrbahn, meist unter 10 cm hoch.
 - **Offen:** Betonplatte ohne Gelände am Kartenrand (−2107, −1234).
 - **Asphaltlücken:** 4,1 von 100 km Fahrlinie haben keinen Asphalt, 31 Stellen, davon 25 außerhalb des bebauten Gebiets.

@@ -45,6 +45,9 @@ func _ort(station: Array, quer := 0.0) -> Vector3:
 
 func _bruecke(id: String, b: Dictionary) -> void:
 	var st: Array = b.stationen
+	if st.is_empty():
+		await _durchgang(id, b)
+		return
 	var mitte := _ort(st[st.size() / 2])
 	s.global_position = mitte + Vector3.UP * 1.2
 	s.velocity = Vector3.ZERO
@@ -178,6 +181,86 @@ func _treppe(name: String, t: Dictionary) -> void:
 	Input.action_release("vorwaerts")
 	_pruefe("%s_Treppe_%.0f" % [name, t.x], erreicht and absf(s.global_position.y - t.oben) < 0.35, s.global_position - oben)
 	s.set_physics_process(false)
+
+
+## Unterführung ohne Brückendeck: in beide Richtungen durchgehen, Kopffreiheit messen.
+func _durchgang(id: String, b: Dictionary) -> void:
+	var gang: Array[Vector3] = []
+	for p: Array in b.gang:
+		gang.append(Vector3(p[0], p[1], p[2]))
+	s.global_position = gang[0] + Vector3.UP * 1.5
+	s.velocity = Vector3.ZERO
+	s.set_physics_process(false)
+	var frist := Time.get_ticks_msec() + 45000
+	welt.stadt._aktualisiere()
+	while not welt.stadt.ist_geladen(id) and Time.get_ticks_msec() < frist:
+		await process_frame
+	await _warte(60)
+	# Der Bahndamm entsteht erst in der Nähe. Ohne ihn wäre die Kopffreiheit nicht gemessen.
+	while welt.find_child("Bahndamm_*", true, false) == null and Time.get_ticks_msec() < frist:
+		await process_frame
+	await _warte(6)
+	var frei := INF
+	var decke_an := ""
+	var stufe := 0.0
+	var wo := gang[0]
+	var alt := NAN
+	for i in range(1, gang.size()):
+		var schritte := ceili(gang[i - 1].distance_to(gang[i]) / 0.25)
+		for k in schritte:
+			var p := gang[i - 1].lerp(gang[i], k / float(schritte))
+			var y := _boden(p, 1.0, 2.5)
+			if not is_finite(y):
+				stufe = INF
+				wo = p
+				continue
+			if is_finite(alt) and absf(y - alt) > stufe:
+				stufe = absf(y - alt)
+				wo = p
+			alt = y
+			var decke := PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 0.3, p.z), Vector3(p.x, y + 6.0, p.z), 1)
+			decke.exclude = [s.get_rid()]
+			var t: Dictionary = welt.get_world_3d().direct_space_state.intersect_ray(decke)
+			if not t.is_empty() and t.position.y - y < frei:
+				frei = t.position.y - y
+				decke_an = "%s bei %s" % [t.collider.get_path().get_concatenated_names().right(70), t.position]
+	_pruefe(b.name + "_Profil", stufe <= STUFE_STEG, "größte Stufe %.2f m bei %s" % [stufe, wo])
+	_pruefe(b.name + "_Kopffreiheit", is_finite(frei) and frei > 2.1, "%.2f m unter %s" % [frei, decke_an])
+	for t: Dictionary in b.treppen:
+		await _treppe(b.name, t)
+	for zurueck in [false, true]:
+		var weg := gang.duplicate()
+		if zurueck:
+			weg.reverse()
+		s.set_physics_process(true)
+		s.setze_auf_boden(weg[0] + Vector3.UP * 0.6)
+		await _warte(10)
+		welt.kamera.folge_yaw = NAN
+		Input.action_press("vorwaerts")
+		var ziel := 1
+		for i in 1500:
+			var hin: Vector3 = weg[ziel] - s.global_position
+			welt.kamera.yaw = atan2(-hin.x, -hin.z)
+			await physics_frame
+			if Vector2(hin.x, hin.z).length() < 0.7:
+				ziel += 1
+				if ziel == weg.size():
+					break
+		Input.action_release("vorwaerts")
+		_pruefe("%s_%s" % [b.name, "zurueck" if zurueck else "hin"], ziel == weg.size(), "Punkt %d von %d, %s" % [ziel, weg.size(), s.global_position])
+		if ziel < weg.size():
+			var vor: Vector3 = (weg[ziel] - s.global_position) * Vector3(1, 0, 1)
+			var stoss := KinematicCollision3D.new()
+			if s.test_move(s.global_transform.translated(Vector3.UP * 0.12), vor, stoss):
+				print("   Kontakt %s bei %s Normale %s" % [str(stoss.get_collider().get_path()).right(60), stoss.get_position(), stoss.get_normal()])
+			for h: float in [0.15, 0.5, 1.0, 1.5]:
+				var von: Vector3 = s.global_position + Vector3.UP * h
+				var strahl := PhysicsRayQueryParameters3D.create(von, von + (weg[ziel] - s.global_position).normalized() * 1.5)
+				strahl.exclude = [s.get_rid()]
+				var t: Dictionary = welt.get_world_3d().direct_space_state.intersect_ray(strahl)
+				if not t.is_empty():
+					print("   Hindernis %.2f m hoch: %s %s" % [h, t.collider.get_path().get_concatenated_names().right(70), t.position])
+	s.set_physics_process(true)
 
 
 ## Verkehr auf seiner wirklichen Route und eine Streife über das Straßennetz: Beide müssen
