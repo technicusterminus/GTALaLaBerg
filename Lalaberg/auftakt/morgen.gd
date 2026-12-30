@@ -1,6 +1,20 @@
 extends Node3D
 
-# Räume teilen sich ein Koordinatensystem. Nur das aktive Zimmer wird gezeichnet.
+# Der Eingang der 102, die Straße und der Bus liegen im selben Weltkoordinatensystem.
+const Kurs := preload("res://linie/kurs.gd")
+const Haus := preload("res://linie/kosthaus.gd")
+const Freifahrt := preload("res://linie/freifahrt.gd")
+const STADT := preload("res://linie/stadt.gd")
+const LAND := preload("res://linie/land.gd")
+const Begegnung := preload("res://linie/begegnung.gd")
+var linie: Kurs
+var haus: Haus
+var frei: Freifahrt
+var verkehr: Begegnung
+var winkel := 0.0
+var tritt := 0.0
+var von_innen := false
+var laufstart := Vector3.ZERO
 const Tiere := preload("res://auftakt/tiere.gd")
 const Kueche := preload("res://auftakt/kueche.gd")
 const Requisiten := preload("res://auftakt/requisiten.gd")
@@ -14,13 +28,13 @@ const ZENTA := Vector3(-0.34,0,-0.87)
 const LIFT := Vector3(3.21,0,-2.36)
 const TREPPE := Vector3(4.47,0,0.68)
 const AUSGANG := Vector3(-4.52,0,0.77)
-const BUSTUER := Vector3(-2.4,0,-0.74)
+const BUSTUER := Vector3(-2.4,0,-12.05)
 const TISCH := Vector3(0.52,0,0.57)
 const BUCH := Vector3(-0.27,0,0.42)
 const SITZ := Vector3(1.61,0,0.10)
 
 enum { EG, GANG, OG, BUS }
-enum S { BOGEN, STIFT, PFANNE, AUF, WARTEN, AB, WIDERSPRUCH, SCHLUESSEL, WAHL, TRAGEN, TEILEN, FAHRT, HEIMKEHR, ENDE }
+enum S { BOGEN, STIFT, PFANNE, AUF, WARTEN, AB, WIDERSPRUCH, SCHLUESSEL, WAHL, TRAGEN, TEILEN, FAHRT, HEIMKEHR, ENDE, TOR, RUECKWEG, VERPASST }
 var phase := S.BOGEN
 var aktiv := 0
 var uhr := 732.0
@@ -50,7 +64,6 @@ var gang: Stiege
 var aussen: Haltestelle
 var hud: Anzeige
 var kamera: Camera3D
-var bus_start := Vector3.ZERO
 var schnitt := true
 var oda: Node3D
 var pia: Node3D
@@ -102,7 +115,25 @@ func _ready() -> void:
 		else:
 			raum.add_child(aussen)
 			aussen.baue()
-			bus_start=aussen.bus.position
+			var stadt:=STADT.new()
+			raum.add_child(stadt)
+			stadt.baue()
+			var land:=LAND.new()
+			raum.add_child(land)
+			land.baue()
+			haus=Haus.new()
+			raum.add_child(haus)
+			haus.baue()
+			linie=Kurs.new()
+			raum.add_child(linie)
+			linie.baue(aussen)
+			frei=Freifahrt.new()
+			raum.add_child(frei)
+			frei.baue()
+			verkehr=Begegnung.new()
+			raum.add_child(verkehr)
+			verkehr.baue(linie)
+	umgebungen[EG].transform=Haus.KUECHE
 	for i in 4:
 		var tier:=_figur(self,NAMEN[i],START[i],0.0)
 		figuren.append(tier)
@@ -152,7 +183,14 @@ func _schatten(f: Node3D) -> MeshInstance3D:
 
 func _licht() -> void:
 	var env:=Environment.new()
-	env.background_mode=Environment.BG_COLOR
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var himmel:=ShaderMaterial.new()
+	himmel.shader=preload("res://ort/wolken.gdshader")
+	env.sky.sky_material=himmel
+	env.fog_light_color=Color("dfded4")
+	env.fog_density=0.0025
+	env.fog_sky_affect=0.07
 	env.background_color=Color("243338")
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("ffefdd")
@@ -164,6 +202,7 @@ func _licht() -> void:
 	weltlicht.environment=env
 	add_child(weltlicht)
 	var licht:=DirectionalLight3D.new()
+	licht.name="Morgensonne"
 	licht.light_color=Color("ffe1b9")
 	licht.light_energy=0.39
 	licht.shadow_enabled=true
@@ -225,7 +264,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		buch=not buch
 		if buch: speichern()
 		return
-	if buch: return
+	if buch or tritt>0: return
+	if frei.aktiv:
+		if k==KEY_E or j==JOY_BUTTON_A: _aktion=true
+		return
+	if phase==S.FAHRT and (k==KEY_V or j==JOY_BUTTON_DPAD_UP):
+		linie.sicht=(linie.sicht+1)%4
+		schnitt=true
 	if k>=KEY_1 and k<=KEY_4: _wechsel=k-KEY_1
 	if k==KEY_TAB or j==JOY_BUTTON_RIGHT_SHOULDER: _wechsel=(aktiv+1)%4
 	if j==JOY_BUTTON_LEFT_SHOULDER: _wechsel=(aktiv+3)%4
@@ -272,11 +317,16 @@ func sagen(wer: String,text: String,dauer:=4.6) -> void:
 	redezeit=dauer
 
 func _raum() -> int:
-	# Kurzer Gegenschnitt zur Nachtschicht. Tobis eigener Standort bleibt im Bus.
-	if phase==S.FAHRT and zeit>=4.8 and zeit<8.3: return OG
 	return raeume[aktiv]
 
 func raumname() -> String:
+	if _raum()==BUS:
+		var p:=frei.wagen.global_position if frei.aktiv else (linie.position_bus() if phase==S.FAHRT else figuren[aktiv].position)
+		if p.z< -4380: return "Eisenried"
+		if p.z< -406: return "Auen · Landstraße"
+		if p.x< -1500: return "Torberg"
+		if p.x< -700: return "Westwerk"
+		return "Moosrain · 102"
 	return ["Gemeinschaftsküche","Treppe · %d. Lauf" % mini(3,1+int(strecke[aktiv]/6.0)),"Bei Zenta · 3. links","Werkbus · Eisenried"][_raum()]
 
 func _figur_nr() -> int:
@@ -285,6 +335,7 @@ func _figur_nr() -> int:
 		S.PFANNE: return 3
 		S.SCHLUESSEL: return 1
 		S.ENDE: return aktiv
+		S.BOGEN: return aktiv if _raum()==BUS else 0
 	return 0
 
 func aktiv_passt() -> bool:
@@ -297,7 +348,13 @@ func _nah(p: Vector3,d:=1.52) -> bool:
 	return Vector2(a.x,a.z).distance_to(Vector2(p.x,p.z))<=d
 
 func _tipport() -> Vector3:
+	if _raum()==BUS:
+		if phase==S.TOR: return Kurs.TOR
+		if phase==S.RUECKWEG: return linie.tuer()
+		if phase==S.WAHL: return BUSTUER
+		return Haus.SCHWELLE
 	match phase:
+		S.VERPASST: return TISCH
 		S.BOGEN,S.WIDERSPRUCH: return PIA
 		S.STIFT,S.HEIMKEHR: return BUCH
 		S.PFANNE: return Vector3(-2.7,0,-2.61)
@@ -316,20 +373,33 @@ func _tipport() -> Vector3:
 	return Vector3.INF
 
 func ziel() -> Vector3:
-	if _raum()==GANG or phase==S.FAHRT: return Vector3.INF
+	if _raum()==GANG or phase==S.FAHRT or frei.aktiv or tritt>0: return Vector3.INF
 	if not aktiv_passt():
 		var nr:=_figur_nr()
-		return figuren[nr].position+Vector3.UP*2.03 if raeume[nr]==_raum() else Vector3.INF
+		return figuren[nr].global_position+Vector3.UP*2.03 if raeume[nr]==_raum() else Vector3.INF
 	var p:=_tipport()
-	return p+Vector3.UP*(2.15 if p in [PIA,LIFT,AUSGANG,TREPPE,BUSTUER] else 1.26)
+	return umgebungen[_raum()].to_global(p)+Vector3.UP*(2.15 if p in [PIA,LIFT,AUSGANG,TREPPE,BUSTUER] else 1.26)
 
 func aktion() -> String:
+	if tritt>0: return "Aus der 102 ins Freie" if von_innen else "Zurück in die Küche"
+	if frei.aktiv: return "Riedl 26    ·    %d km/h    ·    %s" % [frei.kmh(),raumname()]
+	if phase==S.FAHRT:
+		return "Linie 26   ·   "+Kurs.HALTE[linie.teil]+"   ·   %d km/h" % roundi(linie.tempo*3.6)
+	if _raum()==BUS:
+		match phase:
+			S.VERPASST: return "Der Werkbus ist weg. Geh zur 102 zurück."
+			S.WAHL: return "Geh über die Straße zur vorderen Bustür oder zurück zur 102."
+			S.TOR: return "Am Schichttor rechts zur Zeituhr  ·  %d m" % roundi(figuren[aktiv].position.distance_to(Kurs.TOR))
+			S.RUECKWEG: return "Wieder einsteigen  ·  Rückfahrt zur 102"
+			S.HEIMKEHR: return "Trag die 12 € in die Küche der 102."
+		return "Freie Fahrt   ·   %d m zum Riedl   ·   %d m zur 102" % [roundi(figuren[aktiv].position.distance_to(frei.wagen.position)),roundi(figuren[aktiv].position.distance_to(Haus.SCHWELLE))]
 	if not aktiv_passt():
 		return "Wechsle zu "+NAMEN[_figur_nr()]+"  ·  "+["Frühdienst","Hofschlüssel","Widerspruch","Am Herd"][_figur_nr()]
 	if _raum()==GANG:
 		return "Das Tablett zu Zenta bringen" if phase==S.TRAGEN else ("Zum Erdgeschoss" if phase==S.ENDE else "Den Hofschlüssel in den dritten Stock bringen")
 	match phase:
-		S.BOGEN: return "Lies mit Pia den Übergabebogen."
+		S.VERPASST: return "Die Vertretung fährt. Nimm das Tablett für Zenta."
+		S.BOGEN: return "Geh zu Pia für die Geschichte oder links zur freien Fahrt."
 		S.STIFT: return "Bini  ·  Notiere die Nummer des Bogens am Tisch."
 		S.PFANNE: return "Susn  ·  Nimm die Pfanne vom heißen Herd."
 		S.AUF: return "Schick Blatt und Stift hoch.   EG → 3   ·   %.1f" % stock
@@ -341,7 +411,6 @@ func aktion() -> String:
 		S.WAHL: return "Steig vorn ein oder geh rechts zurück zum Haus." if _raum()==BUS else "Frühstück zu Zenta   ·   links zum Werkbus (+12 €)"
 		S.TRAGEN: return "Bring Zenta das Tablett an den Tisch." if _raum()==OG else "Mit dem Frühstück rechts ins Treppenhaus."
 		S.TEILEN: return "Zieh den zweiten Stuhl an den Tisch."
-		S.FAHRT: return "Nach der Nachtschicht  ·  Bei Zenta" if _raum()==OG else "Frühfahrt  ·  Mit Fritzi zum Schichttor"
 		S.HEIMKEHR: return "Dienstschluss  ·  Leg die 12 € in die Hauskasse."
 		S.ENDE:
 			if _raum()==OG: return "Bei Zenta  ·  Rechts zurück zur Küche."
@@ -352,15 +421,39 @@ func aktion() -> String:
 func hilfe(pad: bool) -> String:
 	var e:="A" if pad else "E"
 	var bewege:="Linker Stick" if pad else "WASD / Pfeile"
+	if tritt>0: return "Kosthaus  ·  Bürgermeister-Dr.-Hartmann-Straße"
+	if frei.aktiv:
+		return "RT / LT  Gas und Bremse    X  Handbremse    A  Aussteigen" if pad else "WASD   Leertaste  Handbremse   V  Blick   R  Zurücksetzen   E  Aussteigen"
+	if phase==S.FAHRT:
+		match linie.modus:
+			Kurs.EINSTIEG: return "Einsteigen bei Fritzi"
+			Kurs.BEREIT:
+				if uhr<1080:
+					var zeichen: String="Abfahrt bestätigt" if linie.vorgemerkt else e+"  Abfahrt vormerken"
+					return "Noch %d s bis 06:18    ·    " % ceili(1080-uhr)+zeichen+("    ·    ↑  Blick" if pad else "    ·    V  Perspektive")
+				return e+"   Abfahrt freigeben"
+			Kurs.HALT: return e+("   Tür öffnen und aussteigen" if linie.teil in [5,10] else "   Tür öffnen und Fahrgäste zusteigen lassen")
+			Kurs.EINLASS: return "Einstieg  ·  Warte, bis die Tür frei ist."
+			Kurs.ZU: return "Tür schließt  ·  Fritzi fährt gleich los."
+			Kurs.AUSSTIEG: return "Ausstieg  ·  "+Kurs.HALTE[linie.teil]
+		var steuerung:="Stick vor/zurück" if pad else "W / S  Gas und Bremse"
+		return (steuerung if linie.selbst else "Fritzi fährt  ·  "+("Stick zurück" if pad else "S")+" bremst")+("     X  Tempo    ↑  Blick" if pad else "     F  Tempowahl    V  Perspektive")
+	if _raum()==BUS:
+		if _nah(Haus.SCHWELLE): return e+"   In die Küche gehen"
+		if phase==S.TOR and _nah(Kurs.TOR,2.1): return e+"   Schicht quittieren   ·   12 €"
+		if phase in [S.RUECKWEG,S.WAHL] and _nah(_tipport(),2.0): return e+"   Bei Fritzi einsteigen"
+		if phase in [S.BOGEN,S.ENDE] and frei.nah(figuren[aktiv].position): return e+"   Riedl 26 fahren"
+		return bewege+"   Gehen    ·    "+("Rechter Stick" if pad else "J / L")+"   Umsehen"
+	if _raum()==EG and phase in [S.BOGEN,S.ENDE] and _nah(AUSGANG,0.84):
+		return e+"   Zur Straße und zum Riedl"
+
 	if not aktiv_passt(): return ("LB / RB" if pad else "Taste "+str(_figur_nr()+1))+"   ·   "+NAMEN[_figur_nr()]+" übernehmen"
 	if _raum()==GANG: return "↑  Hinauf    ↓  Hinunter    ·    Oben und unten gehst du direkt in die Küche."
-	if phase in [S.WARTEN,S.FAHRT]: return "Die Uhr läuft erst bei der Entscheidung." if phase==S.WARTEN else "Oda übernimmt das Frühstück."
+	if phase==S.WARTEN: return "Die Uhr läuft erst bei der Entscheidung."
 	var p:=_tipport()
 	if phase in [S.AUF,S.AB] and _nah(LIFT):
 		return ("RT" if phase==S.AUF else "LT")+" halten   ·   X  Einrasten" if pad else "E halten   ·   loslassen zum Bremsen   ·   F  Einrasten"
 	if phase==S.WAHL:
-		if _raum()==BUS and _nah(BUSTUER): return e+"   Schicht bei Fritzi übernehmen"
-		if _raum()==BUS and _nah(Vector3(4,0,0.76)): return e+"   Zurück zur Küche"
 		if _raum()==EG and _nah(AUSGANG): return e+"   Vor die Haustür   ·   Abfahrt 06:18 Uhr"
 		if _raum()==EG and _nah(TISCH): return e+"   Tablett nehmen   ·   Fritzi fährt mit der Vertretung"
 	if phase==S.ENDE:
@@ -379,11 +472,11 @@ func rueckseite() -> Array:
 		return ["06:15 Uhr  ·  Pia Streif","Übergabe ausgesetzt.","Der Abrissantrag läuft weiter.","","Hofschlüssel für Zenta."]
 	if phase==S.ENDE:
 		return ["Morgen zwei Eier.","Der Bär isst mit.","","– Zenta"] if weg=="ei" else ["Oda ist beim Kaffee","eingeschlafen.","Hab sie schlafen lassen.","","– Zenta"]
-	if phase==S.HEIMKEHR: return ["12 € für das Haus.","Noch einzuzahlen.","","– Tobi"]
+	if phase in [S.HEIMKEHR,S.RUECKWEG]: return ["12 € für das Haus.","Noch einzuzahlen.","","– Tobi"]
 	return ["Werkbus  06:18 Uhr","Ersatz ist schon da.","","Oben  3. links","Zenta Krug"]
 
 func wechseln(nr: int) -> void:
-	if nr<0 or nr>3 or nr==aktiv or phase in [S.FAHRT,S.WARTEN]: return
+	if nr<0 or nr>3 or nr==aktiv or phase in [S.FAHRT,S.WARTEN,S.TOR,S.RUECKWEG,S.HEIMKEHR] or frei.aktiv or tritt>0: return
 	if phase in [S.AUF,S.AB] and automatisch: return
 	if raeume[nr]!=_raum(): schnitt=true
 	aktiv=nr
@@ -406,14 +499,58 @@ func _phase(neu_phase: int) -> void:
 	_bild()
 	speichern()
 
+func _hausweg(hinaus: bool) -> void:
+	von_innen=hinaus
+	laufstart=figuren[aktiv].global_position
+	tritt=0.001
+	tempo=Vector2.ZERO
+	winkel=0
+	_bild()
+
+func _uebergang(dt: float) -> void:
+	tritt=minf(1,tritt+dt/1.26)
+	var zielort:=Haus.SCHWELLE+Vector3.FORWARD*(1.72 if von_innen else -1.26)
+	var p:=laufstart.lerp(Haus.SCHWELLE,tritt*2) if tritt<=0.5 else Haus.SCHWELLE.lerp(zielort,(tritt-0.5)*2)
+	figuren[aktiv].global_position=p
+	figuren[aktiv].global_rotation.y=PI if von_innen else 0
+	tempo=Vector2(0,2.4)
+	if tritt>=1:
+		tritt=0
+		var r:=BUS if von_innen else EG
+		raeume[aktiv]=r
+		figuren[aktiv].reparent(umgebungen[r],true)
+		tempo=Vector2.ZERO
+		_bild()
+
 func _tueren() -> bool:
-	if phase==S.WAHL or phase==S.ENDE:
-		if _raum()==EG and _nah(AUSGANG):
-			_ort(BUS,Vector3(3.43,0,0.92),-PI/2)
-			return true
-		if _raum()==BUS and _nah(Vector3(4,0,0.76)):
-			_ort(EG,Vector3(-3.59,0,0.84),PI/2)
-			return true
+	if _raum()==EG and phase in [S.BOGEN,S.WAHL,S.ENDE] and _nah(AUSGANG,(0.84 if phase==S.BOGEN else 1.52)):
+		_hausweg(true)
+		return true
+	if _raum()==BUS:
+		if frei.aktiv:
+			var zielort:=frei.aussteigen()
+			if zielort.is_finite():
+				_ort(BUS,zielort)
+				speichern()
+			else: sagen("Riedl","Erst anhalten und Platz an einer Tür lassen.")
+		elif _nah(Haus.SCHWELLE) and phase not in [S.TOR,S.RUECKWEG]:
+			_hausweg(false)
+		elif phase==S.TOR and _nah(Kurs.TOR,2.1):
+			_ton("klick")
+			sagen("Vroni","Zwölf Euro für die Frühfahrt. Grüß mir die Zenta.")
+			_phase(S.RUECKWEG)
+		elif phase in [S.WAHL,S.RUECKWEG] and _nah(_tipport(),2.0):
+			weg="bus"
+			linie.starte(phase==S.RUECKWEG)
+			laufstart=figuren[0].position
+			tempo=Vector2.ZERO
+			_phase(S.FAHRT)
+			sagen("Fritzi","Du hast die Türen. Ich nehm die Kurven.")
+		elif phase in [S.BOGEN,S.ENDE] and frei.nah(figuren[aktiv].position):
+			frei.einsteigen()
+			tempo=Vector2.ZERO
+			_bild()
+		return true
 	if phase in [S.SCHLUESSEL,S.TRAGEN,S.ENDE] and _raum() in [EG,OG] and _nah(TREPPE):
 		strecke[aktiv]=0.0 if _raum()==EG else 18.0
 		_ort(GANG,gang.ort(strecke[aktiv]),PI/2)
@@ -425,15 +562,8 @@ func benutzen() -> void:
 		wechseln(_figur_nr())
 		return
 	if _tueren() or _raum()==GANG: return
-	if phase==S.WAHL:
-		if _raum()==BUS and _nah(BUSTUER):
-			weg="bus"
-			uhr=1080
-			figuren[0].rotation.y=PI
-			_phase(S.FAHRT)
-			_ton("motor")
-			sagen("Fritzi","Morgen, Tobi. Steig ein. Die Oda geht rauf.")
-		elif _raum()==EG and _nah(TISCH): _fruehstueck()
+	if phase in [S.WAHL,S.VERPASST]:
+		if _raum()==EG and _nah(TISCH): _fruehstueck()
 		return
 	if not _nah(_tipport()): return
 	_ton("papier")
@@ -470,7 +600,7 @@ func benutzen() -> void:
 			figuren[0].rotation.y=-1.52
 			tempo=Vector2.ZERO
 			geld=38
-			uhr=1170
+			uhr=maxf(uhr,1170)
 			sagen("Zenta","Morgen zwei Eier. Der Bär isst mit.",6)
 			_phase(S.ENDE)
 		S.HEIMKEHR:
@@ -483,21 +613,25 @@ func benutzen() -> void:
 
 func _fruehstueck() -> void:
 	weg="ei"
-	uhr=1080
+	uhr=maxf(uhr,1080)
 	aktiv=0
-	if _raum()==BUS: _ort(EG,Vector3(-3.78,0,0.87),PI/2)
 	figuren[0].rotation.y=0
 	_ton("motor")
 	sagen("Tobi","Fritzi, nimm die Vertretung mit. Ich trag’s heut rauf.",5.5)
 	_phase(S.TRAGEN)
 
 func _bild() -> void:
+	for i in 4: umgebungen[i].visible=i==_raum()
+	umgebungen[BUS].visible=_raum() in [EG,BUS]
+	umgebungen[EG].visible=_raum() in [EG,BUS]
 	for i in 4:
-		umgebungen[i].visible=i==_raum()
-		figuren[i].visible=raeume[i]==_raum()
+		if figuren[i].get_parent()!=umgebungen[raeume[i]]: figuren[i].reparent(umgebungen[raeume[i]],false)
+		figuren[i].visible=raeume[i]==_raum() or (raeume[i] in [BUS,EG] and _raum() in [BUS,EG])
 		schatten[i].visible=raeume[i]!=GANG
+	if frei.aktiv: figuren[aktiv].visible=false
+	verkehr.visible=phase==S.FAHRT
 	pia.visible=phase<=S.SCHLUESSEL
-	var besuch:=weg=="bus" and phase in [S.FAHRT,S.HEIMKEHR,S.ENDE]
+	var besuch:=weg=="bus" and phase in [S.FAHRT,S.HEIMKEHR,S.ENDE,S.TOR,S.RUECKWEG]
 	oda.visible=phase==S.WAHL or besuch
 	if besuch:
 		_binde(oda,umgebungen[OG],Vector3(1.54,0.105,0.10))
@@ -515,7 +649,7 @@ func _bild() -> void:
 		_binde(unten.schluessel,figuren[1],Vector3(-0.19,0.65,0.29))
 	else:
 		_binde(unten.schluessel,unten.korb,Vector3(0,0.096,0))
-	unten.teller.visible=phase==S.WAHL or phase==S.TRAGEN
+	unten.teller.visible=phase in [S.WAHL,S.TRAGEN,S.VERPASST]
 	if phase==S.TRAGEN:
 		_binde(unten.teller,figuren[0],Vector3(0,1.04,0.506))
 	else:
@@ -526,11 +660,8 @@ func _bild() -> void:
 	oben.tasse.visible=besuch
 	unten.tasse.visible=phase==S.ENDE and weg=="bus"
 	oben.stuhl.position.x=1.54 if besuch else (SITZ.x if phase==S.ENDE and weg=="ei" else 1.81)
-	aussen.bus.visible=phase in [S.WAHL,S.FAHRT]
-	if phase==S.WAHL:
-		aussen.bus.position=bus_start
-		aussen.tuer(true)
-	if phase==S.FAHRT and _raum()==BUS: aussen.tuer(true)
+	aussen.bus.visible=phase in [S.BOGEN,S.WAHL,S.FAHRT,S.TOR,S.RUECKWEG,S.HEIMKEHR] or weg=="bus"
+	haus.buskasten.disabled=not aussen.bus.visible or phase==S.FAHRT
 
 func _binde(k: Node3D,p: Node3D,pos: Vector3) -> void:
 	if k.get_parent()!=p: k.reparent(p,false)
@@ -541,6 +672,16 @@ func _sitzt() -> bool:
 
 func _gehen(dt: float,richtung: Vector2) -> void:
 	var figur:=figuren[aktiv]
+	if _raum()==BUS:
+		if frei.aktiv: return
+		winkel+=Input.get_axis("blick_rechts","blick_links")*dt*2.35
+		var schritt:=richtung.rotated(-winkel)
+		tempo=tempo.move_toward(schritt*4.45,dt*22)
+		figur.position=haus.schritt(figur.position,tempo*dt)
+		if phase not in [S.TOR,S.RUECKWEG] and absf(figur.position.x-Haus.SCHWELLE.x)<0.80 and figur.position.z>=4.37 and figur.position.z<5.4 and tempo.y>0.1:
+			_hausweg(false)
+		if tempo.length()>0.05: figur.rotation.y=lerp_angle(figur.rotation.y,atan2(tempo.x,tempo.y),1-exp(-dt*17.0))
+		return
 	if aktiv==0 and _sitzt():
 		if richtung.is_zero_approx(): return
 		figur.position=Vector3(1.68,0,0.94)
@@ -564,18 +705,16 @@ func _gehen(dt: float,richtung: Vector2) -> void:
 		for achse in [0,2]:
 			var q:=p
 			q[achse]+=tempo.x*dt if achse==0 else tempo.y*dt
-			if _raum()==BUS:
-				q.x=clampf(q.x,-4.48,3.8)
-				q.z=clampf(q.z,-0.41,2.77)
-			else:
-				q.x=clampf(q.x,-4.24,4.24)
-				q.z=clampf(q.z,-2.16,2.81)
-				var sperre: bool=absf(q.x)<1.53 and q.z> -0.83 and q.z<1.01
-				sperre=sperre or (absf(q.x+0.34)<0.56 and q.z> -1.42 and q.z<0.16)
-				if _raum()==OG and absf(q.x-1.6)<0.56 and absf(q.z-0.1)<0.61: sperre=true
-				if sperre: continue
+			q.x=clampf(q.x,-4.24,4.24)
+			q.z=clampf(q.z,-2.16,2.81)
+			var sperre: bool=absf(q.x)<1.53 and q.z> -0.83 and q.z<1.01
+			sperre=sperre or (absf(q.x+0.34)<0.56 and q.z> -1.42 and q.z<0.16)
+			if _raum()==OG and absf(q.x-1.6)<0.56 and absf(q.z-0.1)<0.61: sperre=true
+			if sperre: continue
 			p=q
 		figur.position=p
+		if _raum()==EG and phase in [S.BOGEN,S.WAHL,S.ENDE] and p.x< -4.21 and absf(p.z-AUSGANG.z)<0.68 and tempo.x< -0.1:
+			_hausweg(true)
 	if tempo.length()>0.05:
 		figur.rotation.y=lerp_angle(figur.rotation.y,atan2(tempo.x,tempo.y),1-exp(-dt*17.0))
 		schritte+=dt*tempo.length()
@@ -585,32 +724,65 @@ func _gehen(dt: float,richtung: Vector2) -> void:
 
 func _kamera(dt: float) -> void:
 	var p:=figuren[aktiv].position
+	var weltort:=figuren[aktiv].global_position
+	var aussenraum:=_raum()==BUS
+	var dist:=weltort.distance_to(Haus.SCHWELLE)
+	haus.einblick(not aussenraum or tritt>0,dist)
+	var blick:=Transform3D.IDENTITY
+	var env: Environment=$WorldEnvironment.environment
+	env.fog_enabled=aussenraum
+	$Morgensonne.light_energy=0.30 if aussenraum else 0.39
+	env.ambient_light_energy=0.25 if aussenraum else 0.30
+	env.background_mode=Environment.BG_SKY if aussenraum or _raum()==EG else Environment.BG_COLOR
+	var fov:=39.0
 	var fokus:=Vector3(clampf(p.x*0.55,-2.3,2.3),0.93,p.z*0.64-0.10)
 	var auge:=fokus+Vector3(-0.54,2.72,6.32)
-	$WorldEnvironment.environment.background_color=Color("a7cee3") if _raum()==BUS else Color("243338")
-	if _raum()==BUS:
-		fokus=Vector3(p.x*0.33,1.27,-1.15)
-		auge=fokus+Vector3(-3.14,2.25,8.35)
-		if phase==S.FAHRT:
-			fokus.x=maxf(-5.4,aussen.bus.position.x*0.53-0.8)
-			auge=fokus+Vector3(-2.87,2.5,8.87)
+	if tritt>0:
+		fokus=weltort+Vector3.UP*0.97
+		auge=fokus+Vector3(-5.65,1.43,0.69)
+		fov=49.0
+	elif frei.aktiv:
+		kamera.fov=55
+		kamera.global_transform=frei.kamera(dt)
+		return
+	elif phase==S.FAHRT:
+		kamera.fov=65 if linie.sicht in [1,2] and linie.modus in [Kurs.ROLLT,Kurs.BEREIT] else 54
+		kamera.global_transform=linie.kamera()
+		return
+	elif aussenraum:
+		fov=53.0
+		fokus=p+Vector3.UP*1.03
+		var zurueck:=Vector3(0,1.31,4.52).rotated(Vector3.UP,winkel)
+		if phase in [S.TOR,S.RUECKWEG] and p.distance_to(Kurs.TOR)<23 and absf(winkel)<0.02:
+			zurueck=Vector3(-4.05,1.96,2.1)
+		elif dist<6.0 and absf(winkel)<0.02 and p.z<4.8:
+			# Erst an der Fassade entlang, dann hinter die Figur schwenken.
+			# Der Türrahmen liegt vor der Kollisionsfläche des Hauses.
+			var bogen:=smoothstep(2.0,5.9,dist)
+			zurueck=Vector3(-5.38,1.64,0.17).lerp(zurueck,bogen)
+			zurueck.z=minf(zurueck.z,maxf(0.17,4.12-p.z))
+		else:
+			var strahl:=PhysicsRayQueryParameters3D.create(fokus,fokus+zurueck,1)
+			var hit:=get_world_3d().direct_space_state.intersect_ray(strahl)
+			if not hit.is_empty():
+				zurueck=zurueck.normalized()*maxf(0.45,fokus.distance_to(hit.position)-0.25)
+		auge=fokus+zurueck
 	elif _raum()==GANG:
 		fokus=Vector3(p.x,p.y+0.88,0)
 		auge=fokus+Vector3(1.05,1.72,5.75)
-	elif phase in [S.AUF,S.WARTEN,S.AB] and aktiv==0 and _nah(LIFT,2.05):
+	elif _raum()==EG and phase in [S.AUF,S.WARTEN,S.AB] and aktiv==0 and _nah(LIFT,2.05):
 		fokus=Vector3(2.84,1.47,-2.45)
 		auge=Vector3(1.05,2.17,2.88)
-	elif _raum()==OG and phase==S.FAHRT:
-		fokus=Vector3(0.52,0.95,-0.15)
-		auge=Vector3(-1.08+0.1*(zeit-4.8),2.02,4.35)
 	elif _raum()==OG and _sitzt() and aktiv==0:
 		fokus=Vector3(0.38,1.0,0.0)
 		auge=Vector3(-1.28,2.1,4.68)
 	elif _raum()==OG and phase in [S.TEILEN,S.ENDE] and _nah(TISCH):
 		fokus=Vector3(0.4,1.0,0.05)
 		auge=Vector3(-1.3,2.58,5.63)
-	var zielblick:=Transform3D(Basis.IDENTITY,auge).looking_at(fokus)
-	kamera.transform=zielblick if schnitt else kamera.transform.interpolate_with(zielblick,1-exp(-dt*5.7))
+	blick=Transform3D(Basis.IDENTITY,auge).looking_at(fokus)
+	if _raum()==EG and tritt<=0: blick=Haus.KUECHE*blick
+	kamera.fov=lerpf(kamera.fov,fov,1-exp(-dt*6))
+	kamera.transform=blick if schnitt else kamera.transform.interpolate_with(blick,1-exp(-dt*8.0))
 	schnitt=false
 
 func _aufzug(dt: float) -> void:
@@ -636,28 +808,43 @@ func _aufzug(dt: float) -> void:
 
 func _fahrt(dt: float) -> void:
 	var f:=figuren[0]
-	if zeit<=1.05:
-		f.position=f.position.move_toward(Vector3(-2.4,0.51,-1.84),dt*3.1)
-	if zeit>=1.05 and zeit-dt<1.05:
-		aussen.tuer(false)
+	if _auto: linie.selbst=not linie.selbst
+	var vorher:=linie.modus
+	linie.tick(dt,uhr,_aktion)
+	var innen:=aussen.bus.to_global(Vector3(-2.39,0.54,-2.16))
+	var aus:=linie.tuer()
+	f.rotation.y=atan2(linie.richtung.x,linie.richtung.z)
+	if linie.modus==Kurs.EINSTIEG:
+		f.position=laufstart.lerp(innen,smoothstep(0,1.14,linie.dauer))
+		tempo=Vector2(2.2,0)
+	elif linie.modus==Kurs.AUSSTIEG:
+		f.visible=true
+		f.position=innen.lerp(aus,smoothstep(0.55,1.77,linie.dauer))
+		tempo=Vector2(2.2,0)
+	elif linie.modus==Kurs.PAUSE:
+		f.visible=true
+		winkel=0
+		_ort(BUS,aus,0)
+		_phase(S.TOR if linie.teil==Kurs.ANKUNFT else S.HEIMKEHR)
+		sagen("Fritzi","Stempel am Tor ab. Ich warte hier." if phase==S.TOR else "Grüß die Leut in der 102!")
+		return
+	else:
 		f.visible=false
-	if zeit>1.82:
-		var d:=minf(8.7,(zeit-1.82)*3.95)*dt
-		aussen.bus.position.x-=d
-		aussen.rollen(d)
-	if zeit>=4.8 and zeit-dt<4.8:
-		schnitt=true
-		_bild()
-		sagen("Zenta","Lass den Kaffee stehen, Basti. Sie schläft grad so schön.",3.5)
-	if zeit>=8.3:
-		uhr=8760
-		_ort(EG,Vector3(-3.94,0,0.71),PI/2)
-		sagen("Tobi","Dienstschluss. Zwölf Euro für unsere Reparatur.",6)
-		_phase(S.HEIMKEHR)
+		f.position=linie.position_bus()
+		tempo=Vector2.ZERO
+	if vorher!=linie.modus:
+		speichern()
+		if linie.modus==Kurs.HALT: _ton("klick")
+		if linie.abfahrt:
+			var saetze:=["","Die Oda trägt das Frühstück rauf. Die kommt grad aus der Nacht.","Nächster Halt Westwerk. Rechts geht’s zum Bahnhof.","Da drüben standen früher die Milchwagen.","Hinter der Brücke fangen die Auen an.","Am Tor brauchst deine Karte. Sonst warst auf dem Papier nie da.","Rückfahrt. Tür frei? Dann drehen wir eine Runde.","Die mit den Thermoskannen steigen beim Güterbahnhof aus.","Gleich kommt der Bahnhof.","Schau, die Gärtnerei hat schon auf.","Letzter Halt für heut. Daheim ist der Kaffee noch warm."]
+			sagen("Fritzi",saetze[linie.teil],7)
+	verkehr.tick(dt)
 
 func _physics_process(dt: float) -> void:
 	if not bereit: return
 	hud.queue_redraw()
+	frei.pausieren(neustart or buch)
+	linie.pausieren(neustart or buch)
 	if neustart or buch:
 		_aktion=false
 		_wechsel=-1
@@ -667,26 +854,35 @@ func _physics_process(dt: float) -> void:
 	redezeit-=dt
 	if phase in [S.BOGEN,S.WAHL] and zeit<1.17 and floori(zeit*3)!=floori((zeit-dt)*3):
 		_ton("klopf")
+	if phase in [S.FAHRT,S.TOR,S.RUECKWEG,S.HEIMKEHR,S.ENDE,S.VERPASST]:
+		uhr+=dt
 	if phase==S.WAHL:
 		uhr=minf(1080,uhr+dt)
 		if uhr>=1065 and not hinweis:
 			hinweis=true
 			sagen("Fritzi","Noch fünfzehn Sekunden, Tobi!",5)
 			_ton("klopf")
-		if uhr>=1080:
-			_fruehstueck()
+		if uhr>=1080 and tritt<=0:
+			if raeume[0]==BUS:
+				aktiv=0
+				_phase(S.VERPASST)
+				_ton("motor")
+				sagen("Fritzi","Ich fahr mit der Vertretung. Bis morgen, Tobi.")
+			else: _fruehstueck()
 			_aktion=false
 	if _wechsel>=0: wechseln(_wechsel)
 	_wechsel=-1
 	var dir:=Input.get_vector("haus_li","haus_re","haus_vor","haus_zur")
-	if phase==S.FAHRT:
+	if tritt>0:
+		_uebergang(dt)
+	elif phase==S.FAHRT:
 		_fahrt(dt)
 	else:
 		_gehen(dt,dir)
 		if phase in [S.AUF,S.WARTEN,S.AB]:
 			_aufzug(dt)
 			if _aktion and not aktiv_passt(): wechseln(0)
-		elif _aktion: benutzen()
+		elif _aktion and tritt<=0: benutzen()
 	_aktion=false
 	_auto=false
 	for i in 4:
@@ -700,9 +896,11 @@ func _physics_process(dt: float) -> void:
 		if _raum()==OG: oda.sitzen(true)
 	for k in kuechen: k.uhr(uhr)
 	_kamera(dt)
-	if phase==S.WAHL:
+	if _raum()==BUS:
+		haus.busform.global_transform=Transform3D(Basis(Vector3.UP,atan2(linie.richtung.z,-linie.richtung.x)),linie.position_bus()+linie.richtung*(-1.32)+Vector3.UP*1.25)
+	if (phase==S.WAHL or _raum()==BUS) and tritt<=0:
 		speicheruhr+=dt
-		if speicheruhr>=4:
+		if speicheruhr>=5:
 			speicheruhr=0
 			speichern()
 
@@ -714,7 +912,8 @@ func speichern() -> void:
 	for i in 4:
 		var p:=figuren[i].position
 		orte.append([raeume[i],p.x,p.z,figuren[i].rotation.y,strecke[i]])
-	var daten:={"fassung":1,"phase":phase,"aktiv":aktiv,"weg":weg,"stock":stock,"uhr":uhr,"orte":orte}
+	var auto:=frei.wagen.global_position
+	var daten:={"kurs":linie.daten(),"wagen":[auto.x,auto.y,auto.z,frei.wagen.global_rotation.y,frei.aktiv],"fassung":1,"phase":phase,"aktiv":aktiv,"weg":weg,"stock":stock,"uhr":uhr,"orte":orte}
 	var datei:=FileAccess.open(konto+".neu",FileAccess.WRITE)
 	gespeichert=false
 	if not datei: return
@@ -757,12 +956,23 @@ func laden() -> void:
 	gespeichert=true
 	schnitt=true
 	tempo=Vector2.ZERO
-	if phase==S.FAHRT:
-		aussen.bus.position=bus_start
-		figuren[0].position=Vector3(-2.4,0,-0.36)
+	tritt=0.0
+	winkel=0
+	linie.laden(d.get("kurs",[]))
+	if phase==S.FAHRT and not d.has("kurs"): linie.starte(false)
+	laufstart=figuren[0].position
+	frei.neu()
+	var auto: Array=d.get("wagen",[])
+	if auto.size()==5 and auto[0] is float and auto[1] is float and auto[2] is float and auto[3] is float:
+		frei.wagen.global_transform=Transform3D(Basis(Vector3.UP,auto[3]),Vector3(auto[0],auto[1],auto[2]))
+		if auto[4] and _raum()==BUS: frei.einsteigen()
 	_bild()
 
 func neu() -> void:
+	tritt=0
+	winkel=0
+	linie.neu()
+	frei.neu()
 	for i in 4:
 		raeume[i]=EG
 		strecke[i]=0

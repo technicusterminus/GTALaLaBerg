@@ -73,3 +73,40 @@ Godot 4.7.2, Compatibility, 1280 × 720, stummer Testdesktop ohne Mausfang. Die 
 | Verpasste Abfahrt und Neustart | Zum Prüfen der Frist wurde die Uhr kurz vor 06:18 Uhr gestellt. Der normale Takt entscheidet für das Frühstück. Bestätigter Neustart bringt 38 € und 06:12 Uhr zurück. |
 
 Im zweisekündigen Messfenster in der Küche wurden bei einer Begrenzung auf 90 Bilder/s 90 Bilder/s gezählt. Das ist keine Messung der gesamten Strecke. Der Test war stumm, die Geräusche wurden nicht abgehört. Für den Gamepadwechsel wurden Eingabeereignisse simuliert. Die Fahrt zeigt die Abfahrt, dann den Besuch bei Zenta und den Dienstschluss. Die Räume sind getrennte Kulissen mit Kamerawechseln.
+
+
+## Linie 26 · Verbindung Moosrain–Westwerk–Eisenried
+
+Basis 133cbc3. Die Änderungen betreffen den Prototyp in `Lalaberg/`. Die ältere maßstäbliche Stadt unter `Godot/` bleibt ein separates Projekt.
+
+Die alte Probe endete mit einer versetzten Figur am Haus. Nach 8,3 Sekunden wechselte die Uhr auf 08:26 Uhr. Vorlage sind die Halte aus der erfundenen Welt in der Story-Bible. Der Weg ist vor der Abnahme an folgenden Kriterien zu prüfen.
+
+1. Ohne Szenenwechsel durch die Tür auf die Hausseite gehen und wieder eintreten.
+2. Geparktes Auto betreten, beschleunigen, bremsen und gefahrlos aussteigen.
+3. Am Werkbus vor 06:18 Uhr einsteigen, Spielzeit der Wartezeit zurechnen.
+4. Über 6 km bis zum Schichttor fahren. Keine Abkürzung durch Versetzen des Busses oder der Uhr.
+5. Richtungswechsel, mindestens vier Zwischenhalte mit Türbedienung auf der Hinfahrt.
+6. Fahrt pausieren und nach dem Laden am selben Streckenmeter fortsetzen.
+7. In Eisenried aussteigen und die Zeituhr zu Fuß erreichen.
+8. Wenden und im selben Fahrzeug zurückfahren. 12 € erst zu Hause und einmalig verbuchen.
+9. Frühstücksalternative, Einladung und verpasste Abfahrt bleiben erreichbar.
+10. Freier Mauszeiger und Ton aus bei allen Testläufen.
+
+### Abnahme in Godot 4.7.2
+
+| Nr. | Nachweis aus der Morgenprobe |
+|---|---|
+| 1 | Tobi geht durch die Tür zum Wagen. Vor dem Einstieg in den Bus geht er zurück in die Küche und wieder zur Haltestelle. Erdgeschoss und Gehweg benutzen dieselbe Weltposition an der Schwelle. |
+| 2 | Der Riedl erreicht im Bild 40 km/h. Ausstieg in Fahrt gesperrt, nach dem Bremsen möglich. An 8.482 Positionen auf der Hinfahrt und den fünf Straßen über die Laa wurden Pkw-Platz und Boden geprüft. Kein Treffer gegen ein Hindernis und keine Lücke unter der Spur. |
+| 3 | Tobi ist vor 06:18 Uhr an Bord. Warten im normalen Takt bis zum Abfahrtszeichen geprüft. |
+| 4 | Hinfahrt 6.264,96 m in 403,28 s Spielzeit. Die Prüfung kontrolliert in jedem Physiktakt, auch während der Bildaufnahmen, maximal 1/60 s Zeitfortschritt und höchstens 55 cm Weg. Beide Fahrten ohne Überschreitung. |
+| 5 | Je vier Zwischenhalte mit Stillstand höchstens 2 cm von der Sollmarke, Einstieg, belegtem Sitz und geschlossenen Türen zur Weiterfahrt. Gas und Bremse von Hand geprüft. |
+| 6 | Das Küchenbuch pausiert die Fahrt. Abweichung von Uhr und Streckenmeter beim Laden unter 0,001 s und 0,001 m. |
+| 7 | Ausstieg in Eisenried, Fußweg zum Schichttor, Bestätigung an der Zeituhr bei 38 € in der Kasse. |
+| 8 | Rückfahrt mit Wendeschleife 6.632,12 m in 439,77 s. Erst am Tisch 50 €, auch nach dem Laden und erneutem Benutzen. |
+| 9 | Alternativweg mit Frühstück, zweitem Gedeck, Zentas Einladung und Neustart bestanden. Nur für den separaten Test der verpassten Abfahrt wurde die Uhr knapp vor die Frist gesetzt. |
+| 10 | Separater Windows-Desktop, Dummy-Audiotreiber, freie Maus und Testkonto. Die Morgenprobe meldet 95 Prüfungen ohne Fehler, die Fahrprobe am Werkring 18 ohne Fehler. Der Rauchtest der separaten Stadt meldet ebenfalls ok=true. |
+
+Nach den Sichtprüfungen stehen die Wartehäuschen neben dem Einstieg. Der Steg der Glastür verdeckt den Fensterblick nicht mehr. Die Verfolgerkamera lässt das Heck des Riedl über der Anzeige frei und die Fußkamera schwenkt vor dem Türrahmen zur Straße.
+
+Grenzen der Probe. Die festen Simulationsschritte sind keine Messung der Bildrate in Echtzeit. Der Ton blieb stumm. Fritzi lenkt auf einer festen Route. Begegnungsverkehr und Regionalbahn laufen während der Linienfahrt. Die freie Fahrt hat noch keinen allgemeinen Stadtverkehr. Die Probe prüft den Straßenquerschnitt in Stichproben und fährt den Riedl vor der 102, sie fährt nicht jede Querstraße mit dem Pkw ab. Treppenhaus und obere Küche haben weiter eigene Kamerawechsel.

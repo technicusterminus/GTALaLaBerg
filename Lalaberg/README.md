@@ -6,6 +6,8 @@ Der spielbare Auftakt beginnt um 06:12 Uhr in der Bürgermeister-Dr.-Hartmann-St
 
 Mit **Besenrein.cmd** unter Windows starten oder in Godot 4.7.2 die Datei `Lalaberg/project.godot` öffnen und **F5** drücken. Die Startszene ist `res://auftakt/morgen.tscn`. Der eigenständige Prototyp braucht keine Stadtdaten aus dem parallelen Projekt `Godot/`. Die Maus bleibt frei.
 
+**Gleich losfahren** geht vor dem Gespräch mit Pia oder nach dem Frühstück. Geh am linken Küchenrand durch die Haustür ins Freie. Auf der Hausseite steht rechts am Straßenrand ein blauer Riedl 26. Nähere dich der Seitentür und drücke **E**. Zurück zu Fuß geht es nach dem Anhalten ebenfalls mit **E**. Die Fahrt führt wahlweise vom Moosrain nach Westen zum Bahnhof, über die Laa zum Torberg oder am Bahnhof nach Norden über Land nach Eisenried. Die Karte ist nach Norden ausgerichtet. Für die Geschichte geh wieder durch den Eingang der 102.
+
 | Aktion | Tastatur | Gamepad |
 |---|---|---|
 | Gehen | WASD oder Pfeile | Linker Stick |
@@ -15,14 +17,27 @@ Mit **Besenrein.cmd** unter Windows starten oder in Godot 4.7.2 die Datei `Lalab
 | Aufzug bis zum Ziel einrasten | F | X |
 | Küchenbuch und Pause | B oder Esc | Y |
 | Neuen Morgen beginnen | N, dann Enter | Menü, dann A |
+| Umsehen im Freien | J und L | Rechter Stick |
+| Riedl fahren | WASD, Leertaste für Handbremse | Linker Stick, RT und LT, X für Handbremse |
+| Auto zurücksetzen | R | Steuerkreuz unten |
+| Perspektive in Bus und Auto | V | Steuerkreuz oben |
+| Türen und Abfahrtszeichen im Werkbus | E | A |
+| Zwischen Fahrerin und eigener Tempowahl wechseln | F | X |
+| Im Werkbus Gas geben und bremsen | W und S | Linker Stick vor und zurück |
 
 1. Geh als Tobi zu Pia. Wechsle zu Bini und schreibe am Tisch die Nummer auf. Susn übernimmt den Herd links hinten.
 2. Nimm Tobi am Aufzug rechts hinten. Schick das Blatt hoch, warte auf drei Klopfzeichen und hol es wieder herunter. Gib es Pia. Basti trägt den Schlüssel durch die rechte Tür. Halte im Treppenhaus die Vorwärtstaste bis in die obere Küche und bring Zenta den Schlüssel an den Tisch.
 3. Wechsle zu Tobi. Ab 06:16 läuft die Uhr für zwei Minuten in Echtzeit. Nimm das Tablett am Tisch und geh hinauf oder verlasse die Küche links und steige an der vorderen Bustür ein. Der Weg zur Haltestelle allein bindet dich noch nicht.
-4. Zieh oben den Stuhl heran. Tobi setzt sich zu Zenta, die Kasse bleibt bei 38 €. Mit einer Bewegung steht er auf. Steigst du stattdessen in den Bus, siehst du nach der Abfahrt kurz Oda bei Zenta. Nach dem Zeitsprung zum Dienstschluss legst du am Küchentisch 12 € in die Dose. Jetzt sind es 50 €. Eine spielbare Strecke nach Eisenried ist in diesem Auftakt nicht enthalten.
+4. Zieh oben den Stuhl heran. Tobi setzt sich zu Zenta, die Kasse bleibt bei 38 €. Mit einer Bewegung steht er auf. Wenn du stattdessen den Werkbus nimmst, bringt Oda Zenta das Frühstück. Nach der Rückkehr legst du am Küchentisch 12 € in die Dose. Jetzt sind es 50 €. Wechsle zu Basti, um nach Oda zu schauen.
 5. Lies Zentas Antwort mit **B**. Willst du den anderen Weg probieren, beginne mit **N** und **Enter** von vorn. Verpasst du den Werkbus, fährt die Vertretung und Tobi trägt selbst das Frühstück.
 
-Die Datei `user://besenrein_102.json` enthält den zuletzt erreichten Stand. Ein bestätigter Neustart ersetzt nur diesen Spielstand. Die versteckte Prüfung nutzt eigene Dateien. Bei Raumwechseln wechselt die Kamera direkt. Die übrigen Kapitel der [Story-Bible](../story-bible.md) sind Entwürfe.
+### Linie 26 nach Eisenried
+
+Überquere die Straße am Zebrastreifen links. Geh auf der gegenüberliegenden Seite zur vorderen Bustür. Steig vor **06:18 Uhr** ein. Mit **E** kannst du das Abfahrtszeichen schon vor der Abfahrtszeit geben. Die Uhr läuft weiter. Mit **B** pausierst du die Fahrt.
+
+Fritzi lenkt auf der festen Linie. Du kannst als Tobi das Tempo übernehmen, die Strecke aus vier Blickwinkeln verfolgen und die Türen freigeben. An Gärtnerei, Bahnhof, Güterbahnhof und Auen hält Fritzi. Öffne mit **E** für die wartenden Fahrgäste, nach dem Einstieg geht es weiter. Am Schichttor steigst du mit **E** aus. Geh zur Zeituhr rechts am Tor, bestätige mit **E** und steig für die Rückfahrt wieder ein. Fritzi wendet vor der Gießerei. Auch auf der Rückfahrt betreust du die vier Halte. Zu Hause steigst du auf der Hausseite aus und gehst in die Küche.
+
+Die Datei `user://besenrein_102.json` enthält den zuletzt erreichten Stand einschließlich Linienfortschritt. Ein bestätigter Neustart ersetzt nur diesen Spielstand. Die versteckte Prüfung nutzt eigene Dateien. Erdgeschoss, Straße und Fahrt teilen sich eine Szene. Die Treppe und Zentas Küche behalten eigene Kameras. Die weiteren Kapitel der [Story-Bible](../story-bible.md) sind Entwürfe.
 
 ## Fahrprobe am Werkring
 
@@ -49,7 +64,7 @@ Die Kamera folgt dem Wagen. Auf dem Ring gibt es noch keinen Ausstieg und kein g
 Vom Stamm des Repositorys mit dem Pfad zur Godot-Programmdatei in der Umgebungsvariable GODOT ausführen.
 
 ```powershell
-python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --fixed-fps 60 --log-file "$env:TEMP/102.log" -- --morgenprobe "--bilder=$env:TEMP/"
+python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --disable-vsync --fixed-fps 10 --quit-after 26500 --log-file "$env:TEMP/102.log" -- --morgenprobe "--bilder=$env:TEMP/"
 ```
 
-Die Prüfung verwendet echte Spielaktionen, speichert Bilder und meldet `MORGEN ENDE` samt Fehlerzahl. Die festgesetzte Simulationszeit dient dem reproduzierbaren Ablauf.
+Die Prüfung verwendet Spieleingaben, speichert Bilder und meldet `MORGEN ENDE` samt Fehlerzahl. In dieser beschleunigten Probe zeichnet Godot zehn Bilder je simulierter Sekunde und rechnet weiterhin 60 Physikschritte. Sie prüft auf beiden Busfahrten jeden Schritt von Ort und Spieluhr. Die ausgegebene Rendergeschwindigkeit ist kein Leistungsnachweis für das Spiel in Echtzeit. Die Probe sucht zusätzlich alle zwei Meter nach Boden und Durchfahrtshindernissen auf den fünf Brückenachsen und bis zum Schichttor.
