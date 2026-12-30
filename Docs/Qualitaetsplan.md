@@ -62,8 +62,9 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 
 - **Behoben:** Verwaiste Gehwegwände standen als 14 cm hohe Platten quer auf Fahrbahnen, zusammen rund 12 km in 44 Sektoren, auch als
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
-- **Offen:** Rasendreiecke auf dem Asphalt (z. B. −214, 380), lose Bordsteinstummel, 374 Bordsteine quer über Fahrlinien des Netzes, meist wo
-  Asphalt in der Wiese endet, obwohl das Straßennetz weiterläuft.
+- **Offen:** Lose Bordsteinstummel. Die 374 Bordsteine quer über Fahrlinien des Netzes sind überwiegend keine Fehler: In der Stichprobe
+  (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nur bei −247, −1160 sperrt einer die Straße, wo
+  am Kartenrand der Fernbelag beginnt. Also Stellen am Übergang zum Fernbelag suchen, nicht pauschal entfernen.
 - **Behoben (30.12.2026):** 17 Brücken und Stege fehlten, weil der Konverter seine Sektorgröße mit der Baumgröße überschrieb. Straßen
   brachen dort ab, geblieben waren nackte Betonklötze mit bis zu 1 m hoher Stufe. `Tools/baue_bruecken.py` schreibt sie samt Asphalt,
   Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`
