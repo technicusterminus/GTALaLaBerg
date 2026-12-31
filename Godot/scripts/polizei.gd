@@ -61,13 +61,17 @@ func _ready() -> void:
 	_lade_netz()
 
 
+## So viele Knoten hatte das Netz vor der Ergänzung im Osten (Tools/netz_osten.py).
+var netz_alt := 0
+
+
 func _lade_netz() -> void:
-	var d = JSON.parse_string(FileAccess.get_file_as_string("res://daten/netz.json"))
-	if d == null:
-		push_warning("daten/netz.json fehlt: python3 Tools/konvertiere_sektoren.py ausfuehren")
+	var d: Dictionary = preload("res://scripts/strassennetz.gd").lade()
+	if d.is_empty():
 		return
 	var p: Array = d["p"]
 	var e: Array = d["e"]
+	netz_alt = d.alt
 	for i in range(0, p.size() - 2, 3):
 		var pos := Vector3(p[i], p[i + 2], p[i + 1]) / 100.0
 		pos = Brueckenplan.netzpunkt(pos)

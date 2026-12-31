@@ -186,16 +186,17 @@ func _an_der_wand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, k: Vector2i, 
 	var z := RandomNumberGenerator.new()
 	z.seed = hash(Vector2i(roundi(fuss.x*10),roundi(fuss.z*10)))
 	var basis := Basis(x,Vector3.UP,n)
+	var teile := {}
 	match gruppe:
 		"tonnen":
 			var zahl := z.randi_range(1,3)
 			for i in zahl:
 				var g := 1.0 if z.randf() < 0.6 else 1.13
 				var dreh := Basis(Vector3.UP,z.randf_range(-0.13,0.13))
-				_lege(lagen,"Tonne",Transform3D(basis*dreh.scaled(Vector3.ONE*g),
+				_lege(teile,"Tonne",Transform3D(basis*dreh.scaled(Vector3.ONE*g),
 						fuss+n*(0.42+z.randf()*0.05)+x*((i-(zahl-1)*0.5)*0.72)),TONNE[z.randi()%TONNE.size()],z.randf())
 		"kasten":
-			_lege(lagen,"Verteiler",Transform3D(basis,fuss+n*0.25),
+			_lege(teile,"Verteiler",Transform3D(basis,fuss+n*0.25),
 					[Color("#8f9690"),Color("#a7a492"),Color("#767d78")][z.randi()%3],0.35+0.65*z.randf())
 		"kisten":
 			var farbe: Color = KISTE[z.randi()%KISTE.size()]
@@ -203,19 +204,30 @@ func _an_der_wand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, k: Vector2i, 
 				var hoch := z.randi_range(1,4)
 				for j in hoch:
 					var voll := j == hoch-1 and z.randf() < 0.45
-					_lege(lagen,"Gemuesekiste" if voll else "Kiste",Transform3D(basis*Basis(Vector3.UP,z.randf_range(-0.06,0.06)),
+					_lege(teile,"Gemuesekiste" if voll else "Kiste",Transform3D(basis*Basis(Vector3.UP,z.randf_range(-0.06,0.06)),
 							fuss+n*(0.30+z.randf()*0.02)+x*((i-1)*0.68)+Vector3.UP*j*0.285),farbe,z.randf()*0.7)
 		"kartons":
-			_lege(lagen,"Kartonstapel",Transform3D(basis,fuss+n*0.25-x*0.45),Color("#a27c50"),z.randf()*0.6)
+			_lege(teile,"Kartonstapel",Transform3D(basis,fuss+n*0.25-x*0.45),Color("#a27c50"),z.randf()*0.6)
 			for i in z.randi_range(0,2):
-				_lege(lagen,"Karton",Transform3D(basis*Basis(Vector3.UP,z.randf_range(-0.35,0.35)),
+				_lege(teile,"Karton",Transform3D(basis*Basis(Vector3.UP,z.randf_range(-0.35,0.35)),
 						fuss+n*0.36+x*0.55+Vector3.UP*i*0.38),Color("#b08a5c").darkened(z.randf()*0.18),z.randf()*0.6)
 		"saecke":
 			var farbe: Color = SACK[z.randi()%SACK.size()]
 			for i in z.randi_range(2,4):
 				var g := z.randf_range(0.82,1.12)
-				_lege(lagen,"Sack",Transform3D(basis*Basis(Vector3.UP,z.randf()*TAU).scaled(Vector3(g,g*z.randf_range(0.85,1.05),g)),
+				_lege(teile,"Sack",Transform3D(basis*Basis(Vector3.UP,z.randf()*TAU).scaled(Vector3(g,g*z.randf_range(0.85,1.05),g)),
 						fuss+n*z.randf_range(0.36,0.44)+x*(i*0.53-0.8)),farbe,z.randf()*0.5)
+	# Kein Teil darf mit einer Ecke auf der Fahrbahn stehen. Sonst fällt die ganze Gruppe weg.
+	for art: String in teile:
+		for teil: Array in teile[art]:
+			for ecke: Vector2 in [Vector2(-0.5,-0.5),Vector2(0.5,-0.5),Vector2(-0.5,0.5),Vector2(0.5,0.5)]:
+				if Gras.auf_fahrbahn(wurzel,teil[0]*Vector3(ecke.x*ARTEN[art][0].x,0,ecke.y*ARTEN[art][0].z)):
+					belegt.pop_back()
+					return
+	for art: String in teile:
+		if not lagen.has(art):
+			lagen[art] = []
+		lagen[art].append_array(teile[art])
 
 
 ## Fester Boden etwa auf Straßenhöhe, sonst INF.

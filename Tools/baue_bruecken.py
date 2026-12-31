@@ -507,6 +507,13 @@ def main():
             sektor(sid)["steine"] = quersteine(p.reshape(-1, 6, 3), boden, [
                 f for f in fehlend if f.name in STRASSEN])
     plan["sektoren"]["S_N1_P1"] = unterfuehrung()
+    # In echt quert der Hangwegsteg die Neue Bergstraße in einem Einschnitt. Der fehlt im Gelände, die
+    # Platte liegt auf der Fahrbahn. Bis dahin: Straßenbelag ohne Geländer.
+    for b in plan["sektoren"]["S_P0_P0"]["bruecken"]:
+        if b["name"] == "Hangwegsteg":
+            b["luecken"] = [[-1, -1.0, 20.0], [1, -1.0, 20.0]]
+            for teil in b["deck"]:
+                teil["a"] = "Road"
     ZIEL.write_text(json.dumps(plan, separators=(",", ":"), default=float) + "\n", encoding="utf-8", newline="\n")
     for sid, inhalt in plan["sektoren"].items():
         print(sid, [b["name"] for b in inhalt["bruecken"]],

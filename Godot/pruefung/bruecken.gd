@@ -156,6 +156,12 @@ func _gelaender(b: Dictionary, st: Array) -> void:
 		await _warte(70)
 		Input.action_release("vorwaerts")
 		var quer: float = (s.global_position - _ort(m)).dot(hinaus)
+		# Mit Lücke im Plan muss der Weg frei sein: Der Hangwegsteg liegt auf der Neuen Bergstraße.
+		if b.get("luecken", []).any(func(l: Array) -> bool: return int(l[0]) == seite and m[7] > l[1] and m[7] < l[2]):
+			_pruefe("%s_frei_%d" % [b.name, seite], quer > rand + 1.0 and absf(s.global_position.y - start.y) < 0.6,
+					"Abstand %.2f von %.2f m, Höhe %+.2f" % [quer, rand, s.global_position.y - start.y])
+			await _warte(4)
+			continue
 		_pruefe("%s_Gelaender_%d" % [b.name, seite], quer < rand + 0.1 and quer > rand - 0.9 and s.global_position.y > start.y - 0.4,
 				"Abstand %.2f von %.2f m, Höhe %+.2f" % [quer, rand, s.global_position.y - start.y])
 		await _warte(4)

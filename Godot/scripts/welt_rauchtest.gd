@@ -203,6 +203,12 @@ func _rauchtest_ablauf() -> void:
 	# Ueberholen: ein Wagen faehrt auf ein stehendes Hindernis zu und schert aus.
 	ok = await _pruefe_ueberholen() and ok
 
+	# Straßennetz im Osten: Streifen finden vom Hauptplatz zum Kreisverkehr und zurück.
+	var platz := polizei._naechster_knoten(Vector3(-10.0, 8.0, 1.0))
+	var kreisel := polizei._naechster_knoten(Vector3(425.0, 56.0, 138.0))
+	ok = _pruefe("netz_osten", kreisel >= polizei.netz_alt and polizei._astar.get_id_path(platz, kreisel).size() > 20
+			and polizei._astar.get_id_path(kreisel, platz).size() > 20) and ok
+
 	# Freileitung am westlichen Stadtrand, sie läuft dort über eine Sektorgrenze.
 	await _gehe_zu(Vector3(-1990.0, 30.0, 0.0))
 	var leitung: Dictionary = await load("res://pruefung/freileitung.gd").pruefe(self)

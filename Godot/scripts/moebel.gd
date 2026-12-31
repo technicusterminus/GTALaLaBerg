@@ -59,8 +59,8 @@ func _ready() -> void:
 ## sind gerichtet, Gegenrichtung ueberspringen). Die Seite wechselt nicht entlang
 ## einer Strasse - Laternen stehen auf einer Strassenseite.
 func _lese_netz() -> void:
-	var d = JSON.parse_string(FileAccess.get_file_as_string("res://daten/netz.json"))
-	if d == null:
+	var d: Dictionary = preload("res://scripts/strassennetz.gd").lade()
+	if d.is_empty():
 		return
 	var p: Array = d["p"]
 	var e: Array = d["e"]

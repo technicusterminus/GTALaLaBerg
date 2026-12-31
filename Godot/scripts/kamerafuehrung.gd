@@ -230,6 +230,13 @@ func _setze_alpha(f: Node, a: float) -> void:
 
 # --- Baumkronen --------------------------------------------------------------------------
 
+## Laufende Berechnungen beim Beenden abwarten, sonst rechnen sie in abgebauten Skripten weiter.
+func _exit_tree() -> void:
+	for e: Array in _fluss:
+		WorkerThreadPool.wait_for_task_completion(e[0])
+	_fluss.clear()
+
+
 ## Fertig gerechnete Flussbetten einhaengen.
 func _flussbetten() -> void:
 	for i in range(_fluss.size() - 1, -1, -1):

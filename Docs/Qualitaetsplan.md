@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; neu `strassenschilder.gd`, `strassenschild.gdshader`, `strecke/strassenschilder.json`, `Tools/baue_strassenschilder.py`, `pruefung/strassenschilder.gd`; neu `freileitung.gd`, `leitung.gdshader`, `holzmast.gdshader`, `strecke/freileitungen.json`, `Tools/baue_freileitungen.py`, `pruefung/freileitung.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; neu `strassenschilder.gd`, `strassenschild.gdshader`, `strecke/strassenschilder.json`, `Tools/baue_strassenschilder.py`, `pruefung/strassenschilder.gd`; neu `strassennetz.gd`, `strecke/netz_osten.json`, `Tools/netz_osten.py`; `polizei.gd` (Laden des Netzes), `farbdosen.gd`, `strecke/bruecken.json`, `kamerafuehrung.gd` (Ende); neu `freileitung.gd`, `leitung.gdshader`, `holzmast.gdshader`, `strecke/freileitungen.json`, `Tools/baue_freileitungen.py`, `pruefung/freileitung.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1495,7 +1495,21 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
   einer Wiederholung das Hindernis.
 - **Bildrate (offen):** Für Schilder und Leitungen fehlt eine ungestörte Messung.
 - **Aufgefallen:** kantige Büsche alter Bauart bei (−2050, 30), schwarze Bordsteinkante an den Feldwegen bei (−600, 1650).
-- **Offen in Paket 6:** Abnutzung, Straßennetz im Osten, Prüfung von 20 Straßenzügen.
+
+### Teil G: Straßennetz im Osten (Claude, 31.12.2026)
+
+- **Netz ergänzt** (`Tools/netz_osten.py`, `strecke/netz_osten.json`, `strassennetz.gd`): 18,7 km Straße mit 1.845 Knoten, von der
+  Neuen und Alten Bergstraße über Hofgraben und Bayertor bis Schwaighof. Alle neuen Knoten sind vom Hauptplatz aus erreichbar
+  und zurück. Laternen, Bäume, Gullys, Deckel, Kleinteile und Streifen nutzen dasselbe Netz.
+- **Farbdosen** bleiben an ihren Plätzen: Sie werden nur aus den alten Knoten gewählt.
+- **Neue Bergstraße frei:** Der Hangwegsteg lag mit Geländer quer auf der Fahrbahn. Jetzt Straßenbelag ohne Geländer.
+  `pruefung/bruecken.gd` verlangt dort freien Durchgang.
+- **Absturz beim Beenden:** Eine Flussbett-Berechnung lief weiter, während das Spiel abbaute. Fotolauf vorher 7 Abstürze in
+  8 Läufen, nach der Änderung in `kamerafuehrung.gd` keiner in 2.
+- **Bauteilauskunft:** `--foto --wasist "--ansicht=…"` nennt alle Bauteile am Zielpunkt einer Aufnahme.
+- **Fehlt im Gelände:** der Einschnitt der Neuen Bergstraße. Sie steigt bei (140, 300) auf 26 m Länge um bis zu 46 %, statt
+  gleichmäßig um etwa 7 %. Mit dem Einschnitt kann auch der Steg wieder darüberführen. Höhendaten liegen nicht im Projekt.
+- **Offen in Paket 6:** Abnutzung, Verkehrszeichen und fahrende Autos im Osten, Prüfung von 20 Straßenzügen.
 
 ## Besitz und Aufstieg (Claude, 29.12.2026)
 

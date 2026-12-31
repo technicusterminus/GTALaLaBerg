@@ -916,6 +916,8 @@ func _foto_ablauf() -> void:
 		kam.make_current()
 		await get_tree().create_timer(1.5).timeout
 		_bild(name)
+		if "--wasist" in OS.get_cmdline_user_args():
+			_nenne_bauteile(name, ziel)
 		if "--sichtpruefung" in OS.get_cmdline_user_args():
 			for g in stadt.find_children("*","GeometryInstance3D",true,false):
 				if g.visibility_range_end > 0.0:
@@ -924,6 +926,25 @@ func _foto_ablauf() -> void:
 					if halb > g.visibility_range_end*0.6:
 						print("SICHT %s/%s halb=%.0f sicht=%.0f stueck=%d" % [g.get_parent().name,g.name,halb,g.visibility_range_end,g.multimesh.instance_count if g is MultiMeshInstance3D else 1])
 	get_tree().quit(0)
+
+
+## Nennt jedes Netz mit Ecken oder Teilen höchstens 2 m neben dem Zielpunkt einer Aufnahme.
+func _nenne_bauteile(name: String, ziel: Vector3) -> void:
+	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		var lage := g.global_transform
+		if not (lage * g.get_aabb()).grow(2.0).has_point(ziel):
+			continue
+		var treffer := 0
+		if g is MultiMeshInstance3D and g.multimesh != null:
+			for i in g.multimesh.instance_count:
+				var o: Vector3 = lage * g.multimesh.get_instance_transform(i).origin
+				treffer += 1 if o.distance_to(ziel) < 2.0 else 0
+		elif g is MeshInstance3D and g.mesh is ArrayMesh:
+			for f in g.mesh.get_surface_count():
+				for e: Vector3 in g.mesh.surface_get_arrays(f)[Mesh.ARRAY_VERTEX]:
+					treffer += 1 if (lage * e).distance_to(ziel) < 2.0 else 0
+		if treffer > 0:
+			print("WASIST %s %s treffer=%d" % [name, get_path_to(g), treffer])
 
 
 # --- Rauchtest ----------------------------------------------------------------
