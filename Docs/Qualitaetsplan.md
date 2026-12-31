@@ -1440,7 +1440,23 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
 - **Lücke im Straßennetz:** `netz.json` endet bei x = 94. Östlich davon (Neue Bergstraße, Bayertor, Schwaighof) fehlen
   deshalb Gullys und Kleinteile. Namen und Kreuzungen reichen auch dorthin.
 - **Bildrate (offen):** Kosten der Schilder bisher nur unter Fremdlast gemessen und damit nicht verwertbar.
-- **Offen in Paket 6:** Kabel, Abnutzung, Straßennetz im Osten, Prüfung von 20 Straßenzügen.
+
+### Teil F: Freileitungen (Claude, 31.12.2026)
+
+- **Holzmasten mit vier Drähten** (`freileitung.gd`, `Tools/baue_freileitungen.py`): 6 Strecken mit 44 Masten am Stadtrand,
+  jeweils an einer echten Straße. Der Verlauf der Leitungen ist angenommen, nicht belegt. In der Stadt liegen Kabel im Boden.
+- **Platzwahl:** höchstens 8 % Dachfläche in der Umgebung, kein Baum, kein Haus und keine Fahrbahn im Weg. Dächer, Fahrbahnen
+  und Bäume kommen aus den Sektordateien des Spiels. Die LoD2-Liste kennt nicht alle Häuser, deshalb standen die ersten
+  Strecken zwischen Bürobauten. Nach `konvertiere_sektoren.py` erneut ausführen.
+- **Ferne Drähte** bleiben einen Bildpunkt breit und werden durchsichtig, damit sie nicht flimmern (`leitung.gdshader`).
+- **Prüfung** (`pruefung/freileitung.gd`, im Rauchtest): Strecke im Westen vollständig, auch über die Sektorgrenze, Drähte an
+  beiden Enden fest, mindestens 4,5 m über Boden und Straße, kein Mast auf der Fahrbahn.
+- **Rauchtest:** 458 Prüfungen bestanden, kein Skriptfehler. Im Lauf davor blieb das Testauto bei `steuerung_auto_vor` nach dem
+  Lenken fast stehen. Die Ursache ist ungeklärt, neue Teile stehen dort im Umkreis von 160 m keine. Die Prüfung nennt bei
+  einer Wiederholung das Hindernis.
+- **Bildrate (offen):** Für Schilder und Leitungen fehlt eine ungestörte Messung.
+- **Aufgefallen:** kantige Büsche alter Bauart bei (−2050, 30), schwarze Bordsteinkante an den Feldwegen bei (−600, 1650).
+- **Offen in Paket 6:** Abnutzung, Straßennetz im Osten, Prüfung von 20 Straßenzügen.
 
 ## Besitz und Aufstieg (Claude, 29.12.2026)
 

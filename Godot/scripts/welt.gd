@@ -35,6 +35,7 @@ var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
 var strassendetail := preload("res://scripts/strassendetail.gd").new()
 var strassenschilder := preload("res://scripts/strassenschilder.gd").new()
+var freileitung := preload("res://scripts/freileitung.gd").new()
 var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
@@ -161,6 +162,8 @@ func _ready() -> void:
 	strassenschilder.stadt = stadt
 	strassenschilder.polizei = polizei
 	add_child(strassenschilder)
+	freileitung.stadt = stadt
+	add_child(freileitung)
 	siedlungshof.stadt = stadt
 	add_child(siedlungshof)
 	musik.welt = self
@@ -899,7 +902,7 @@ func _foto_ablauf() -> void:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
-		while (siedlungshof.offen > 0 or fassaden.beschaeftigt() or strassendetail.auftraege_aktiv > 0 or strassenschilder.auftraege_aktiv > 0) and Time.get_ticks_msec() < frist:
+		while (siedlungshof.offen > 0 or fassaden.beschaeftigt() or strassendetail.auftraege_aktiv > 0 or strassenschilder.auftraege_aktiv > 0 or freileitung.auftraege_aktiv > 0) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
