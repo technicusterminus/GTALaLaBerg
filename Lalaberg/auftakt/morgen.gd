@@ -7,6 +7,11 @@ const Freifahrt := preload("res://linie/freifahrt.gd")
 const STADT := preload("res://linie/stadt.gd")
 const LAND := preload("res://linie/land.gd")
 const Begegnung := preload("res://linie/begegnung.gd")
+const Alltag := preload("res://linie/alltag.gd")
+const Berufsverkehr := preload("res://linie/berufsverkehr.gd")
+var alltag:Alltag
+var autos:Berufsverkehr
+var leerprobe:=false
 var linie: Kurs
 var haus: Haus
 var frei: Freifahrt
@@ -78,7 +83,9 @@ var _wechsel := -1
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	if "--werkring" in args or "--fahrprobe" in args or "--fpsmessung" in args:
+	var stadtprobe: bool="--stadtprobe" in args and "--testkonto" in args and "--kein-mausfang" in args
+	leerprobe=stadtprobe and "--leer" in args
+	if "--werkring" in args or "--fahrprobe" in args or ("--fpsmessung" in args and not stadtprobe):
 		get_tree().change_scene_to_file.call_deferred("res://werkring.tscn")
 		return
 	unten=Requisiten.new()
@@ -90,6 +97,7 @@ func _ready() -> void:
 	if "--testkonto" in args:
 		konto="user://besenrein_102_test.json"
 		if "--morgenprobe" in args: konto="user://besenrein_102_probe.json"
+		if stadtprobe: konto="user://besenrein_freifahrt_probe.json"
 	_inputmap()
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_licht()
@@ -130,6 +138,15 @@ func _ready() -> void:
 			frei=Freifahrt.new()
 			raum.add_child(frei)
 			frei.baue()
+			frei.wagen.collision_mask|=2
+			alltag=Alltag.new()
+			raum.add_child(alltag)
+			autos=Berufsverkehr.new()
+			raum.add_child(autos)
+			if not leerprobe:
+				alltag.aufbauen()
+				autos.aufbauen()
+				autos.radwege=alltag
 			verkehr=Begegnung.new()
 			raum.add_child(verkehr)
 			verkehr.baue(linie)
@@ -148,13 +165,17 @@ func _ready() -> void:
 	ebene.add_child(hud)
 	hud.welt=self
 	_klangvorrat()
-	if not "--morgenprobe" in args: laden()
+	if not "--morgenprobe" in args and not stadtprobe: laden()
 	_bild()
 	_kamera(0)
 	bereit=true
 	if phase==S.BOGEN:
 		sagen("Zenta","Tobi. Du hast die Pfanne zu heiß.",6.0)
-	if "--morgenprobe" in args and "--testkonto" in args:
+	if stadtprobe:
+		var fahrt=load("res://pruefung/freifahrt.gd").new()
+		add_child(fahrt)
+		fahrt.start.call_deferred(self)
+	elif "--morgenprobe" in args and "--testkonto" in args:
 		var pruefung=load("res://pruefung/morgen.gd").new()
 		add_child(pruefung)
 		pruefung.start.call_deferred(self)
@@ -630,6 +651,11 @@ func _bild() -> void:
 		schatten[i].visible=raeume[i]!=GANG
 	if frei.aktiv: figuren[aktiv].visible=false
 	verkehr.visible=phase==S.FAHRT
+	# Während der Linienfahrt hat nur die eigene Gegenrichtung des
+	# Werkbusses Fahrzeuge. Der Geh- und Radverkehr bleibt derselbe.
+	alltag.visible=not leerprobe and (_raum()==BUS or tritt>0)
+	autos.visible=alltag.visible and phase!=S.FAHRT
+	if not autos.visible: autos.parken()
 	pia.visible=phase<=S.SCHLUESSEL
 	var besuch:=weg=="bus" and phase in [S.FAHRT,S.HEIMKEHR,S.ENDE,S.TOR,S.RUECKWEG]
 	oda.visible=phase==S.WAHL or besuch
@@ -895,6 +921,11 @@ func _physics_process(dt: float) -> void:
 		oda.belebe(dt,0,false)
 		if _raum()==OG: oda.sitzen(true)
 	for k in kuechen: k.uhr(uhr)
+	if alltag.visible:
+		var ort:=frei.wagen.global_position if frei.aktiv else figuren[aktiv].global_position
+		alltag.laufen(dt,ort,frei.wagen.global_position)
+		if autos.visible:
+			autos.fahren(dt,ort,frei.wagen.global_position,linie.position_bus() if aussen.bus.visible else Vector3.INF)
 	_kamera(dt)
 	if _raum()==BUS:
 		haus.busform.global_transform=Transform3D(Basis(Vector3.UP,atan2(linie.richtung.z,-linie.richtung.x)),linie.position_bus()+linie.richtung*(-1.32)+Vector3.UP*1.25)

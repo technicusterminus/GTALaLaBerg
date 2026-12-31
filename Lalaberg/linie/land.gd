@@ -152,6 +152,9 @@ func _abschnitt(von: int,bis: int) -> void:
 				var l:= -6.21 if seite<0 else 5.5
 				_streifen(s,t,l,l+.71,-.152,KIES,3)
 		if s<4400:
+			# Der geschotterte Weg verbindet die Höfe mit der Haltestelle Auen.
+			if s<2110 or s>=2150:
+				_streifen(s,t,-8.39,-6.69,-.172,KIES,3)
 			_streifen(s,t,-270,-51,-.188,links,4)
 			_streifen(s,t,-41,-11,-.193,links,4)
 			if s>=2600 and s<3150:

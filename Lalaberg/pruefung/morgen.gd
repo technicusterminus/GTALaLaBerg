@@ -191,6 +191,7 @@ func _auto() -> void:
 	await _ziel(-3.92,0.84)
 	await _haus()
 	_test("Ausgang ohne Szenenwechsel",w._raum()==w.BUS and w.aktiv==0)
+	_test("Betrieb an der 102",w.autos.bewegt>0 and w.alltag.gehende>0 and w.alltag.fahrende>0)
 	_strassennetz()
 	await _foto("Eingang")
 	await _ziel(6.32,2.38)
@@ -334,6 +335,7 @@ func _bus() -> void:
 	await _ziel(-2.39,-11.95)
 	await _taste(KEY_E)
 	_test("Fahrgast steigt ein",w.phase==w.S.FAHRT)
+	_test("Genau ein Fahrzeugverkehr",w.verkehr.visible and not w.autos.visible and w.autos.sichtbar==0 and w.alltag.visible)
 	if w.phase!=w.S.FAHRT: return
 	await _warte(90)
 	_test("Warten auf 06:18",w.linie.modus==w.linie.BEREIT and w.uhr<1080)
@@ -344,6 +346,7 @@ func _bus() -> void:
 	_test("Zeit läuft bis Abfahrt",w.uhr>=1080 and w.uhr<1081)
 	await _fahrt(5)
 	_test("Am Schichttor",w.phase==w.S.TOR and w.geld==38)
+	_test("Schichtwechsel in Eisenried",w.autos.bewegt>0 and w.alltag.gehende>0 and w.alltag.fahrende>0)
 	if w.phase!=w.S.TOR: return
 	await _ziel(-1192.5,-5015.0)
 	await _foto("Schichttor")
@@ -359,6 +362,7 @@ func _bus() -> void:
 		return
 	await _fahrt(10)
 	_test("Dienstschluss",w.phase==w.S.HEIMKEHR and w.geld==38)
+	_test("Nach der Rückkehr",w.autos.bewegt>0 and not w.verkehr.visible)
 	if w.phase!=w.S.HEIMKEHR: return
 	await _ziel(3.39,3.86)
 	await _haus()

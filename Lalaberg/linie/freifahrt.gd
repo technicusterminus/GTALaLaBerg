@@ -119,7 +119,7 @@ func pausieren(pause: bool) -> void:
 
 
 func _frei(a: Vector3,b: Vector3) -> bool:
-	var q:=PhysicsRayQueryParameters3D.create(a,b,1,[wagen.get_rid()])
+	var q:=PhysicsRayQueryParameters3D.create(a,b,3,[wagen.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
@@ -160,7 +160,7 @@ func _ausstieg(seite: float,laengs: float) -> Vector3:
 	var q:=PhysicsShapeQueryParameters3D.new()
 	q.shape=_person
 	q.transform=Transform3D(Basis.IDENTITY,mitte)
-	q.collision_mask=1
+	q.collision_mask=3
 	q.exclude=[wagen.get_rid()]
 	if not welt.intersect_shape(q,1).is_empty(): return Vector3.INF
 	return p

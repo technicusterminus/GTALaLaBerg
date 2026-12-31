@@ -118,6 +118,9 @@ func _fest(p: Vector3,s: Vector3) -> void:
 	_koerper.shape_owner_set_transform(id,_bau.translated_local(p))
 
 func _abschliessen() -> ArrayMesh:
+	# Die wiederverwendeten Haus-, Baum- und Lampennetze entstehen zuerst.
+	# Identische Eckpunkte samt Farbe, UV und Normale nur einmal verarbeiten.
+	if _vorlagenbau: _netz.index()
 	var m:=_netz.commit()
 	m.surface_set_material(0,_stoff)
 	_netz=SurfaceTool.new()
@@ -155,7 +158,10 @@ func _aufstellen() -> void:
 			teil.visibility_range_end=415.0 if typ.begins_with("Baum") else 495.0
 			add_child(teil)
 
+var _vorlagenbau:=false
+
 func _vorlagen() -> void:
+	_vorlagenbau=true
 	for art in 3:
 		for i in 6:
 			if art==1: _fabrik(i)
@@ -170,6 +176,7 @@ func _vorlagen() -> void:
 	_box(Vector3(0,5.27,1.43),Vector3(0.34,0.14,0.78),OEL)
 	_box(Vector3(0,5.17,1.43),Vector3(0.28,0.077,0.63),EIN,5)
 	_formen["Leuchte"]=_abschliessen()
+	_vorlagenbau=false
 
 func _baumkrone(i: int) -> void:
 	var holz:=Color("564334")

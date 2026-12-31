@@ -102,7 +102,7 @@ func einblick(innen: bool,distanz: float) -> void:
 func schritt(p: Vector3,bewegung: Vector2) -> Vector3:
 	var query:=PhysicsShapeQueryParameters3D.new()
 	query.shape=kapsel
-	query.collision_mask=1
+	query.collision_mask=3
 	for achse in [0,2]:
 		var ziel:=p
 		ziel[achse]+=bewegung.x if achse==0 else bewegung.y

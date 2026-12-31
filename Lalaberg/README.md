@@ -39,6 +39,14 @@ Fritzi lenkt auf der festen Linie. Du kannst als Tobi das Tempo übernehmen, die
 
 Die Datei `user://besenrein_102.json` enthält den zuletzt erreichten Stand einschließlich Linienfortschritt. Ein bestätigter Neustart ersetzt nur diesen Spielstand. Die versteckte Prüfung nutzt eigene Dateien. Erdgeschoss, Straße und Fahrt teilen sich eine Szene. Die Treppe und Zentas Küche behalten eigene Kameras. Die weiteren Kapitel der [Story-Bible](../story-bible.md) sind Entwürfe.
 
+## Unterwegs in der freien Stadt
+
+Auf dem Weg von der 102 durch Moosrain, Westwerk und Torberg fahren Kleinwagen, Kombis und Lieferwagen. Sie bremsen vor dem Riedl und an Kreuzungen. Mit **S** anhalten, um zu sehen, wie sich hinter dir der Verkehr staut. Nach der Freigabe fährt die Kolonne weiter. Über **B** kannst du das Küchenbuch zum Pausieren nutzen.
+
+Vor den Läden, an der Gärtnerei und auf dem Markt gehen die Bewohner allein und zu zweit, unterhalten sich, winken oder schauen auf die Uhr. Fahrräder fahren auf der rechten Seite. Hinter dem geparkten Riedl und an den Bushaltestellen verlassen sie den Fahrstreifen. Die Wege setzen sich nach Norden fort. Auf dem Kiesweg bei den Auen sind Spaziergänger unterwegs, vor der Gießerei treffen sich Schichtarbeiter.
+
+Für den Weg nach Eisenried wende auf der ersten Querstraße, fahre mit der Karte nach links bis zum Bahnhof Westwerk und biege dort nach Norden ab. Die goldene Linie auf der Karte zeigt die Landstraße. Die Schnellreise entfällt. Beim Einsteigen in die Linie 26 übernimmt der Gegenverkehr der Busfahrt. Zu Fuß laufen die Fahrzeuge der freien Stadt wieder.
+
 ## Fahrprobe am Werkring
 
 Der Riedl 26 steht am Güterufer im Westwerk bereit. Die Straße ist eine geschlossene Schleife von rund 951 Metern. Für einen Eindruck vom Fahrwerk zuerst bis 50 km/h beschleunigen, dann vor dem ersten Bogen kurz einlenken und die Handbremse antippen. Beim Loslassen gegenlenken.
@@ -62,6 +70,14 @@ Die Kamera folgt dem Wagen. Auf dem Ring gibt es noch keinen Ausstieg und kein g
 ## Verdeckte Spielprüfung unter Windows
 
 Vom Stamm des Repositorys mit dem Pfad zur Godot-Programmdatei in der Umgebungsvariable GODOT ausführen.
+
+Die Messung der freien Fahrt verwendet das echte Fahrwerk, acht festgelegte Startpunkte und 3,2 Sekunden Messzeit je Abschnitt. Sie zählt fertig gezeichnete Bilder und gibt auch die 95. Perzentile der Bildzeiten aus. Die Aufwärmphase, der Wechsel des Startpunkts und das Speichern der Bilder gehören nicht zur Messung. Mit `--leer` nach `--stadtprobe` läuft die Vergleichsprobe ohne Berufsverkehr. `--nahbilder` ergänzt Nahaufnahmen aus dem Spiel. Beide Optionen setzen die isolierte Stadtprobe voraus.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --disable-vsync --log-file "$env:TEMP/freifahrt.log" -- --stadtprobe --fpsmessung "--bilder=$env:TEMP/"
+```
+
+Die Morgenprobe führt durch beide Entscheidungen und über die gesamte Busstrecke.
 
 ```powershell
 python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --disable-vsync --fixed-fps 10 --quit-after 26500 --log-file "$env:TEMP/102.log" -- --morgenprobe "--bilder=$env:TEMP/"

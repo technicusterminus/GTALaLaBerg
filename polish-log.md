@@ -110,3 +110,58 @@ Die alte Probe endete mit einer versetzten Figur am Haus. Nach 8,3 Sekunden wech
 Nach den Sichtprüfungen stehen die Wartehäuschen neben dem Einstieg. Der Steg der Glastür verdeckt den Fensterblick nicht mehr. Die Verfolgerkamera lässt das Heck des Riedl über der Anzeige frei und die Fußkamera schwenkt vor dem Türrahmen zur Straße.
 
 Grenzen der Probe. Die festen Simulationsschritte sind keine Messung der Bildrate in Echtzeit. Der Ton blieb stumm. Fritzi lenkt auf einer festen Route. Begegnungsverkehr und Regionalbahn laufen während der Linienfahrt. Die freie Fahrt hat noch keinen allgemeinen Stadtverkehr. Die Probe prüft den Straßenquerschnitt in Stichproben und fährt den Riedl vor der 102, sie fährt nicht jede Querstraße mit dem Pkw ab. Treppenhaus und obere Küche haben weiter eigene Kamerawechsel.
+
+## Freie Fahrt · Berufsverkehr bis Eisenried
+
+Bearbeitet im separaten Besenrein-Projekt in `Lalaberg/linie/`, `Lalaberg/pruefung/`, `Lalaberg/auftakt/morgen.gd`, `Lalaberg/README.md`, `credits.md` und diesem Prüfplan. Die parallele Arbeit an der maßstäblichen Stadt unter `Godot/` bleibt unberührt.
+
+Vorher steuert allein die Phase FAHRT in `auftakt/morgen.gd` die Begegnungen. Abnahmekriterien für die freie Fahrt vor dem ersten Gespräch und nach dem Frühstück
+
+1. Bewegte Autos in Moosrain, Westwerk, Torberg und Eisenried sowie auf der Verbindungsstraße.
+2. Auf das stehende Spielerauto reagieren, ohne es von hinten anzuschieben. Nach Freigabe weiterfahren.
+3. Fußgänger auf den Gehwegen beider Stadtseiten und in Eisenried. Gehphasen wechseln mit Pausen.
+4. Fahrradfahrer mit erkennbaren Fahrrädern und Tretbewegung in der Stadt, auf dem Land und am Ziel.
+5. Die Haltebucht der 102 muss am parkenden Riedl und am Werkbus passierbar sein.
+6. Bei geöffnetem Küchenbuch hält der Verkehr an, beim Schließen läuft er weiter.
+7. Keine doppelten Verkehrsteilnehmer auf der Linie 26. Hin- und Rückfahrt und die Wahl mit Zenta bleiben spielbar.
+8. Vorher und nachher dieselben Fahrabschnitte bei 1280 × 720 ohne feste Simulationszeit messen. Ziel sind 60 Bilder/s. Die Last durch den neuen Verkehr getrennt ausweisen.
+9. Innenräume bleiben frei von Straßenfiguren. Bei einem neuen Morgen gibt es keine doppelten Gruppen.
+10. Getrenntes Testkonto, verdeckter Desktop, freie Maus, stummer Ton. Bilder aus dem Spiel sichern.
+
+### Abnahme in Godot 4.7.2
+
+| Nr. | Nachweis |
+|---|---|
+| 1 | In allen acht Abschnitten bewegten sich Autos, zu Fuß Gehende und Radfahrer. Am Westwerk waren im Umfeld 38 Autos unterwegs, in Eisenried 30. Das sind die aktiven Modelle einschließlich derer hinter der Kamera. |
+| 2 | Der Abstandsregler bremste aus 46 km/h bis zum Stillstand mit 1,81 m Restabstand. Zwei Sekunden nach Freigabe lag die Geschwindigkeit bei 4,36 m/s. |
+| 3 | Am Torberg gingen 26 Figuren, sechs waren an Gesprächen beteiligt. In Eisenried zeigt die Nahaufnahme eine Pause mit Blick auf die Uhr. |
+| 4 | Je nach Ort bewegten sich 7 bis 16 Fahrräder. Nahaufnahmen zeigen unter anderem Einkaufskorb, Packtasche, Pedale und Speichen. Die Tretbewegung folgt der gefahrenen Strecke. |
+| 5 | Die Morgenprobe lief aus der 102 zum Riedl und zum Werkbus. Die statische Straßenprüfung fand an 8.482 Positionen keine Blockade. Die Radspur weicht beim Riedl zur Hausseite aus. |
+| 6 | Die Stadtprobe vergleicht Zeit und Fahrradposition nach 17 Physiktakten im Küchenbuch und kontrolliert danach die Fortsetzung. |
+| 7 | Die Morgenprobe meldete 99 erfolgreiche Prüfungen. Während der Linie 26 waren keine Fahrzeuge des freien Verkehrs aktiv. Hinfahrt 6.264,96 m, Rückfahrt 6.632,12 m. Verkehr am Tor und nach der Rückkehr zur 102 geprüft. |
+| 8 | Drei Vergleichspaare siehe unten. Alle acht Abschnittsmittel lagen über 60 FPS. Die zusätzliche Last ist messbar. |
+| 9 | Verkehrsgruppen in der Küche unsichtbar, nach dem Neustart unveränderte Anzahl der Figurenmodelle. |
+| 10 | Getrennter Windows-Desktop, Dummy-Audiotreiber, freie Maus, eigene Spielstände. Finale Stadtprobe 64/64, Leerprobe 19/19. Acht Bildpaare und 16 Nahaufnahmen mit eigener Prüfkamera, damit die Verfolgerkamera den Bildausschnitt nicht zurücksetzt. Der separate Rauchtest unter Godot/ endete mit ok=true. |
+
+### Bildrate in der freien Fahrt
+
+Bei 1280 × 720 im Kompatibilitätsmodus ohne VSync, abwechselnd mit abgeschaltetem und eingeschaltetem Berufsverkehr im selben Projekt. Acht Fahrfenster von je 3,2 s bei rund 31 m Fahrt je Fenster. Keine feste Simulationszeit. Die Bildspeicherung liegt außerhalb dieser Fenster. Die erste Runde lief noch vor der Überarbeitung der Autos und Radwege.
+
+| Lauf | Ohne Verkehr | Mit Verkehr |
+|---|---:|---:|
+| A | 308,72 FPS | 286,05 FPS |
+| B | 342,64 FPS | 287,12 FPS |
+| C | 318,40 FPS | 266,38 FPS |
+
+| Abschnitt C | Ohne Verkehr | Mit Verkehr | 95. Perzentil der Bildzeit mit Verkehr |
+|---|---:|---:|---:|
+| Moosrain | 242,72 | 203,08 | 9,19 ms |
+| Westwerk | 249,28 | 204,02 | 9,12 ms |
+| Torberg | 171,66 | 139,03 | 13,87 ms |
+| Nordstraße | 294,06 | 247,68 | 7,94 ms |
+| Auen | 414,26 | 364,50 | 5,57 ms |
+| See | 427,75 | 371,16 | 5,61 ms |
+| Eisenried | 355,54 | 282,88 | 7,09 ms |
+| Schichttor | 391,99 | 318,67 | 6,58 ms |
+
+Offen bleibt das Ziel gleicher Bildrate bei zusätzlichem Verkehr. Im letzten Vergleich sank der Schnitt um 16,3 %. Die Messfenster belegen keine Mindestbildrate auf einer durchgehenden Fahrt. Die vollständige Busprüfung lief mit fester Schrittweite. Die Figuren folgen wiederkehrenden Wegen. Sie reagieren auf die Spielfigur, haben aber keine eigene Unfallphysik. Das Ausweichen an den Haltestellen und die Vorfahrt wurden nicht in jeder möglichen Verkehrssituation geprüft.
