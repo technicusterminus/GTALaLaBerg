@@ -354,6 +354,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("springen") and zugtuer.get("zug") == sued.bahn and not (karte.menue_offen or karte.voll):
+		sued.bahn.spulen()
 	elif event.is_action_pressed("einsteigen") and auto != null:
 		if karte.menue_offen or karte.voll or spieler.gesperrt:
 			return
@@ -604,6 +606,8 @@ func _process(delta: float) -> void:
 		spieler.velocity = vorwaerts * zug.richtung * zug.tempo
 		hud.tempo_ms = zug.tempo
 		hud.hinweis = "F  aussteigen · "+zug.haltestelle() if zug.offen() else zug.linie+"  ·  Richtung "+zug.fahrtziel()
+		if zug == sued.bahn and sued.bahn.kann_spulen():
+			hud.hinweis += "     Leertaste  bis zum nächsten Halt vorspulen"
 	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"

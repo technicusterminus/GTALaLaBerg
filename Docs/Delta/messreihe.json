@@ -1,0 +1,22 @@
+[
+ {
+  "datum": "2026-12-28",
+  "ausgangsstand": "ead8f726",
+  "werte": {
+   "flaeche": 40.5,
+   "hauptmissionen": 22,
+   "nebenmissionen": 22,
+   "figuren": 4,
+   "fahrzeuge": 17,
+   "waffen": 7,
+   "radio": 4,
+   "sammelbares": 50,
+   "tageslaenge": 24,
+   "bildrate": 42.9
+  },
+  "umfang_prozent": [
+   27.7,
+   31.6
+  ]
+ }
+]

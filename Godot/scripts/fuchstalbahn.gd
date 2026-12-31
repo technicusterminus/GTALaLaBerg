@@ -10,6 +10,15 @@ var _welt
 var _anfrage := 0.0
 var _steige: Array[StaticBody3D] = []
 var _halt_z := PackedFloat32Array()
+const Trasse := preload("res://scripts/gleisbau.gd")
+const Uebergang := preload("res://scripts/bahnuebergang.gd")
+## Sicherung nach OpenStreetMap: Z-Lage und Art der Schranke.
+const SICHERUNG := [[332.0,"full"],[691.94,"no"],[1535.56,"no"],[1683.63,"half"],[1701.12,"yes"],
+	[2356.2,"no"],[4365.98,"yes"],[6516.22,"no"],[7612.32,"no"]]
+const VORLAUF := 230.0         ## so weit vor dem Halt endet das Vorspulen
+var uebergaenge: Array[Uebergang] = []
+var spult := false
+var _gepfiffen := -1
 
 
 func _ready() -> void:
@@ -35,6 +44,13 @@ func _ready() -> void:
 		halte.append(gleis.get_closest_offset(punkt))
 	for i in halte.size():
 		_bahnsteig(i)
+	for u: Array in SICHERUNG:
+		var i := Trasse.index_bei(u[0])
+		var neu := Uebergang.new()
+		add_child(neu)
+		neu.baue(i,u[1])
+		neu.bei = gleis.get_closest_offset(gleis.get_point_position(i))
+		uebergaenge.append(neu)
 	_bereitstellen(0)
 	_dichtung = _fensterrahmen()
 	_zug_bauen()
@@ -53,6 +69,7 @@ func _bereitstellen(nr: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_sichere(delta)
 	# Nach dem Fahrgastwechsel steht der Sonderzug mit offenen Türen bereit.
 	# Keine laufenden Transformationsupdates am abgestellten Zug.
 	if wartezeit >= 2.0 and wartezeit <= 3.5 and _welt.zugtuer.get("zug") != self:
@@ -71,6 +88,69 @@ func _physics_process(delta: float) -> void:
 		if wartezeit <= 3.5:
 			return
 	super._physics_process(delta)
+
+
+## Schranken laufen auch bei stehendem Zug weiter, sonst bliebe eine nach dem
+## Umsetzen des Zuges geschlossen.
+func _sichere(delta: float) -> void:
+	for i in uebergaenge.size():
+		var u := uebergaenge[i]
+		u.aktualisiere(delta, strecke, HALB*2, richtung*tempo)
+		if not u.gesichert and _gepfiffen != i and tempo > 5.0 and absf(u.bei-strecke-richtung*170.0) < 12.0:
+			_gepfiffen = i
+			Ton.einmal(get_tree(), "SFX_Hupe", wagen[0].global_position+Vector3.UP*3, 5.0, 0.72)
+
+
+func besetzt() -> bool:
+	return _welt.zugtuer.get("zug") == self
+
+
+func kann_spulen() -> bool:
+	return besetzt() and not spult and wartezeit <= 0.0 and absf(halte[station]-strecke) > VORLAUF+270.0
+
+
+## Abblenden, kurz vor den nächsten Halt setzen, Boden laden, aufblenden.
+func spulen() -> void:
+	if not kann_spulen():
+		return
+	spult = true
+	var ebene := CanvasLayer.new()
+	ebene.layer = 6
+	var blende := ColorRect.new()
+	blende.color = Color(0,0,0,0)
+	blende.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blende.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ebene.add_child(blende)
+	add_child(ebene)
+	var zu := create_tween()
+	zu.tween_property(blende, "color:a", 1.0, 0.45)
+	await zu.finished
+	# Während des Abblendens kann der Zug schon angekommen sein.
+	if besetzt() and wartezeit <= 0.0 and absf(halte[station]-strecke) > VORLAUF:
+		var lief := is_physics_processing()
+		set_physics_process(false)
+		strecke = halte[station]-richtung*VORLAUF
+		_setze_wagen()
+		var hier := gleis.sample_baked(strecke)
+		var dort := gleis.sample_baked(halte[station])
+		damm.lade_bei(hier)
+		damm.lade_bei(dort)
+		var frist := Time.get_ticks_msec()+12000
+		while Time.get_ticks_msec() < frist and not (boden_bereit(hier) and boden_bereit(dort)):
+			await get_tree().process_frame
+		set_physics_process(lief)
+	var auf := create_tween()
+	auf.tween_property(blende, "color:a", 0.0, 0.6)
+	await auf.finished
+	ebene.queue_free()
+	spult = false
+
+
+## Östlich von X -1355 trägt südlich der Stadt der Bahndamm, sonst Stadt oder Flur.
+func boden_bereit(p: Vector3) -> bool:
+	if p.z < damm.GRENZE:
+		return _welt.stadt.ist_geladen(String(_welt.stadt.eintrag_fuer(p).get("id","")))
+	return p.x > damm.RAND or _welt.sued.aktiv.has(_welt.sued._ecke(Vector2(p.x,p.z)))
 
 
 func ausgang(tuer: Dictionary) -> Vector3:
@@ -120,7 +200,9 @@ func lichte_flur(ecke: Vector2i, daten: PackedFloat32Array) -> PackedFloat32Arra
 		if z <= 7720.0:
 			var spur := damm._bei(z)
 			var dx := daten[i+3]-spur.x
-			var am_halt := absf(z-_halt_z[1])<28.0 or absf(z-_halt_z[2])<28.0
+			var am_halt := false
+			for h in _halt_z:
+				am_halt = am_halt or absf(z-h) < 28.0
 			if dx < 5.0 and dx > (-8.0 if am_halt else -5.0):
 				continue
 		if behalten < i:

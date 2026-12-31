@@ -12,6 +12,10 @@ const ORTE := {
 	"Ellighofen": Vector3(-3371, 0, 5362),
 	"Flugplatz Geratshof": FLUGPLATZ,
 	"Unterdießen": Vector3(-3593, 0, 7720),
+	"Bahnhof Landsberg": Vector3(-434, 0, 219),
+	"Haltepunkt Ellighofen": Vector3(-1453, 0, 5279),
+	"Haltepunkt Geratshof": Vector3(-1896, 0, 6346),
+	"Bahnhof Unterdießen": Vector3(-2239, 0, 7690),
 }
 const BASKETBALL := preload("res://scripts/minispiele/platz.gd").ZUGANG
 const MINI_PX := 200.0

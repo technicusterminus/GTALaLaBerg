@@ -914,6 +914,8 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("lechwald",anzahl>1000 and rand.get_child_count()>3 and rand.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	rand.free()
 	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
+	ok = _pruefe("fuchstalbahn_halte",sued.bahn.halte.size()==4 and sued.bahn.uebergaenge.size()==9 and sued.bahn.uebergaenge.all(func(u) -> bool: return not u.zu)) and ok
+	ok = _pruefe("segelflug",sued.segelflug==null or sued.segelflug._helfer.size()==6) and ok
 	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
 	for typ in 2:
 		var maschine:=preload("res://scripts/flugzeug.gd").new()

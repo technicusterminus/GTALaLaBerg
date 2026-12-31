@@ -49,6 +49,8 @@ OSM = np.array([
     (-2224.421, 7822.473),
 ])
 UNTERDIESSEN = 7690.39  # Z des ehemaligen Halts, OSM-Knoten 495080606
+# Spielentwurf: Halt am Segelflugplatz ohne historisches Vorbild, daher ohne Kilometer.
+GERATSHOF = 6346.3
 
 
 def lese(datei):
@@ -183,9 +185,11 @@ def erstelle():
     start = int(np.argmin(abs(achse[:, 2]-219.08)))
     meter -= meter[start]
     mitte = int(np.argmin(abs(meter-5300)))
+    platz = int(np.argmin(abs(achse[:, 2]-GERATSHOF)))
     ende = int(np.argmin(abs(achse[:, 2]-UNTERDIESSEN)))
     halte = []
     for name, i, km in [("Landsberg (Lech)", start, 0.), ("Ellighofen", mitte, 5.3),
+                        ("Geratshof", platz, None),
                         ("Unterdießen", ende, 7.86)]:
         halte.append(dict(name=name, index=i, km=km, meter=round(float(meter[i]), 3)))
         print(halte[-1], achse[i])

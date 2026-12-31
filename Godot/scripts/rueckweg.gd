@@ -97,7 +97,9 @@ static func schnitt(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array
 static func im_lichtraum(ort: Vector3, radius: float) -> bool:
 	var gleis: Array = DATEN.data.gleis
 	var ende := gleis.size()-1
-	if ort.z > gleis[0][2] or ort.z < gleis[ende][2]:
+	if ort.z > gleis[0][2]:
+		return preload("res://scripts/gleisbau.gd").im_lichtraum(ort,radius)
+	if ort.z < gleis[ende][2]:
 		return false
 	var start := 0
 	while ende-start > 1:
