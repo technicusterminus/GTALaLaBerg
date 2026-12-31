@@ -141,6 +141,10 @@ func _test() -> void:
 	await create_timer(5.0).timeout
 	fehler = 0
 	print("QUER Start ",wagen.position," m=",kurs.get_baked_length())
+	var profil := "--profil" in args
+	var ansicht := root.get_viewport_rid()
+	if profil: RenderingServer.viewport_set_measure_render_time(ansicht,true)
+	var naechste_probe := 0.0
 	var vorher := Time.get_ticks_usec()
 	var meter := 0.0
 	var index := 0
@@ -152,6 +156,15 @@ func _test() -> void:
 		var ms := (jetzt-vorher)*0.001
 		vorher = jetzt
 		bildzeiten.append(ms)
+		if profil and meter>=naechste_probe:
+			naechste_probe += 20.0
+			print("LAST m=%d gpu=%.2f zeichnen=%.2f physik=%.2f prozess=%.2f aufrufe=%d dreiecke=%d" % [
+				roundi(meter),RenderingServer.viewport_get_measured_render_time_gpu(ansicht),
+				RenderingServer.viewport_get_measured_render_time_cpu(ansicht),
+				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.0,
+				Performance.get_monitor(Performance.TIME_PROCESS)*1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 		gesamt.append(ms)
 		skala = minf(skala,root.scaling_3d_scale)
 		var neu := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)

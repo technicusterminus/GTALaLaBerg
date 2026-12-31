@@ -71,6 +71,13 @@ func _pruefe_klinikportal() -> bool:
 
 
 func _rauchtest_ablauf() -> void:
+	# Parallele Prüfläufe aus anderen Arbeitskopien teilen sich user://.
+	# Nur in diesem Prozess das schon vom Konto getrennte Testkonto umleiten.
+	if not _pruefe("testkonto", Konto._pruefung and Konto._pfad=="user://spielstand_test.json"):
+		get_tree().quit(1)
+		return
+	var testdatei := _testdatei()
+	Konto._pfad = testdatei
 	# Wie beim Fotodurchlauf mehr Aufbauarbeit je Bild zulassen.
 	fassaden.scheibe_us = 12000
 	strassendetail.scheibe_us = 12000
@@ -96,11 +103,18 @@ func _rauchtest_ablauf() -> void:
 	# Vom ersten Bild an alle acht Plätze, ohne Kauf oder Missionsfortschritt.
 	var ausruestung := spieler.waffe
 	var ursprung := ausruestung.art
+	var varianten := {}
 	for art in Waffe.NAMEN.size():
 		ausruestung.setze_art(art)
 		var unten := spieler._figur.halte_waffe(ausruestung, Vector3.ZERO) and spieler._figur.griff_sitzt(ausruestung)
 		var angelegt := spieler._figur.halte_waffe(ausruestung, Vector3.FORWARD) and spieler._figur.griff_sitzt(ausruestung)
 		ok = _pruefe("griff_%d" % art, unten and angelegt) and ok
+		var form := ausruestung._ansicht.mesh
+		var passt := form.get_surface_count()==2 and absf(form.get_aabb().position.z-ausruestung.Form.muendung(art).z)<.001
+		ok = _pruefe("waffenform_%d" % art, passt and not varianten.has(form)) and ok
+		varianten[form] = true
+	var handgriff := spieler._figur._griff
+	ok = _pruefe("fingergelenke", handgriff!=null and handgriff.abzug.size()==3 and handgriff.stuetzfinger.size()==15) and ok
 	ausruestung.setze_art(ursprung)
 	var altstand := Konto._spielstand({"waffen":513, "geld":123, "flags":{"katze":true}, "kapitel":4})
 	ok = _pruefe("startinventar", Konto._stand.waffen == 255 and Konto._spielstand().waffen == 255) and ok
@@ -397,6 +411,8 @@ func _rauchtest_ablauf() -> void:
 	# Fehlt hier ein Umzug, laufen Gehende oder Wagen nur noch dort, wo sie zu Beginn verteilt wurden.
 	ok = _pruefe("belebung_gehende=%d_wagen=%d" % [belebung.umgezogen, verkehrsnaehe.umgezogen],
 			belebung.umgezogen > 20 and verkehrsnaehe.umgezogen > 5) and ok
+	ok = _pruefe("testdatei_entfernt", Konto._pfad==testdatei and DirAccess.remove_absolute(testdatei)==OK) and ok
+	Konto._pfad = ""
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
@@ -1476,6 +1492,10 @@ func _pruefe_ruhe() -> bool:
 	return ok
 
 
+func _testdatei() -> String:
+	return "user://spielstand_rauch_%d.json" % OS.get_process_id()
+
+
 func _pruefe_spielcode() -> bool:
 	var vorher := Konto.geld()
 	var regen := wetter._regen_ziel
@@ -1490,9 +1510,8 @@ func _pruefe_spielcode() -> bool:
 	for i in 3: await get_tree().process_frame
 	var ok := _pruefe("bini_betrag", Konto.geld() == vorher + 10_000_000 and hud.geld == Konto.geld())
 	ok = _pruefe("bini_wetter", wetter._regen_ziel == regen) and ok
-	if Konto._pfad == "user://spielstand_test.json":
-		var gespeichert: Variant = JSON.parse_string(FileAccess.get_file_as_string(Konto._pfad))
-		ok = _pruefe("bini_gespeichert", gespeichert is Dictionary and gespeichert.geld == vorher + 10_000_000) and ok
+	var gespeichert: Variant = JSON.parse_string(FileAccess.get_file_as_string(_testdatei()))
+	ok = _pruefe("bini_gespeichert", Konto._pfad == _testdatei() and gespeichert is Dictionary and gespeichert.geld == vorher + 10_000_000) and ok
 	# Die nachfolgenden Wirtschaftsprüfungen beginnen wieder bei ihrem Ausgangsbetrag.
 	ok = _pruefe("bini_rueckgabe", Konto.bezahle(10_000_000) and Konto.geld() == vorher) and ok
 	return ok

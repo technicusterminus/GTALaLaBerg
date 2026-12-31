@@ -189,6 +189,20 @@ func _waffenhand(ort: Vector3) -> void:
 	var schritte := 0
 	var maximum := 0.0
 	var kontakte := 0
+	var stuetzgriffe := 0
+	var stuetzabstand := {}
+	var sk: Skeleton3D = s._figur._hand_sk
+	var knoechel := sk.find_bone("middle_01_l")
+	# Im Signal steht noch die tatsächlich gezeichnete Pose zur Verfügung.
+	var messen := func():
+		if knoechel<0 or w.art in [0,6,7] or s._figur._griff.anschlag<.99: return
+		var punkt: Vector3 = sk.global_transform * sk.get_bone_global_pose(knoechel).origin
+		var ort_lokal: Vector3 = w._ansicht.to_local(punkt)
+		var ziel := Vector3(.038,.001 if w.art==3 else .013,-.215 if w.art==1 else -.246)
+		stuetzabstand[w.art] = ort_lokal.distance_to(ziel)*w.global_basis.x.length()
+	sk.skeleton_updated.connect(messen)
+	var radbilder := 0
+	var rad = root.get_node("Waffenrad")
 	for art in 8:
 		s.waehle_waffe(art)
 		var taste := "vorwaerts" if art%2==0 else "rueckwaerts"
@@ -204,10 +218,67 @@ func _waffenhand(ort: Vector3) -> void:
 					kontakte += 1
 				if s.velocity.slide(Vector3.UP).length()>0.5: schritte += 1
 		Input.action_release(taste)
+		var griff = s._figur._griff
+		if griff.stuetzfinger.size()==15 and griff.beugung>.25 and griff.anschlag>.9:
+			stuetzgriffe += 1
+		var textur: Texture2D = rad._bilder.get(art)
+		if textur!=null:
+			var bildchen := textur.get_image()
+			var flaeche := bildchen.get_used_rect()
+			if flaeche.size.x>bildchen.get_width()*.7 and flaeche.size.y>10 and flaeche.size.y<bildchen.get_height():
+				radbilder += 1
 		if art==0 or art==5:
 			var hand: Vector3 = w.griffmitte()
 			var seite: Vector3 = w.global_basis.x.normalized()
 			_blick(hand+seite*1.45+Vector3.UP*.15,hand.lerp(s.global_position+Vector3.UP*1.43,.23),43)
 			await _foto("anschlag" if art==0 else "stuetzhand")
+	sk.skeleton_updated.disconnect(messen)
+	_pruefe("Schaftkontakt",stuetzabstand.size()==5 and stuetzabstand.values().max()<.03,stuetzabstand)
+	_pruefe("Stuetzfinger",stuetzgriffe==8,stuetzgriffe)
+	_pruefe("Radbilder",radbilder==8,radbilder)
+	# Zum Schluss ein einzelner Schuss in den freien Himmel. Die Finger
+	# müssen sich in der Spielzeit bewegen, auch bei fester Bildschrittweite.
+	s.waehle_waffe(0)
+	await _warte(7)
+	var griff = s._figur._griff
+	var vorher: float = griff.abzugwinkel
+	var abgegeben: bool = s.feuere_auf(s.global_position+Vector3(0,42,-20))
+	# feuere_auf setzt die Freigabe auf 0,9 Sekunden Echtzeit. Für die
+	# gesamte Probe weiter zielen, auch bei langsamer Bildausgabe.
+	s._zielt_bis = Time.get_ticks_msec()*.001+15.0
+	var spitze := 0.0
+	for i in 12:
+		await RenderingServer.frame_post_draw
+		spitze = maxf(spitze,griff.abzugwinkel)
+	_pruefe("Abzugsbewegung",abgegeben and vorher<.02 and spitze>.24 and griff.abzugwinkel<.02,[vorher,spitze,griff.abzugwinkel])
 	s._zielt_bis = 0.0
 	_pruefe("Griff_in_Bewegung",kontakte==112 and maximum<.001 and schritte>50,[kontakte,maximum,schritte])
+	if not bild.is_empty():
+		await _nahaufnahmen(ort)
+
+
+func _nahaufnahmen(ort: Vector3) -> void:
+	var s = welt.spieler
+	var w = s.waffe
+	s.setze_auf_boden(ort)
+	welt.kamera.yaw = 0.0
+	for licht in [["tag",13.0,0.0],["abend",18.65,0.0],["nacht",22.5,0.0],["regen",13.0,1.0]]:
+		welt.wetter.stunde = licht[1]
+		welt.wetter.regen = licht[2]
+		welt.wetter._regen_ziel = licht[2]
+		welt.wetter._stelle()
+		for art in ([0,1,2,3,4,5,6,7] if licht[0]=="tag" else [5]):
+			s.waehle_waffe(art)
+			s._zielt_bis = Time.get_ticks_msec()*.001+12.0
+			await _warte(10)
+			var hand: Vector3 = w.griffmitte()
+			var seite: Vector3 = w.global_basis.x.normalized()
+			var richtung: Vector3 = -w.global_basis.z.normalized()
+			var abstand: float = [.60,.97,1.32,1.23,1.57,1.23,.69,.60][art]
+			var mitte := hand+richtung*([.07,.10,.155,.095,.25,.155,.105,.07][art] as float)+Vector3.UP*.046
+			_blick(mitte+seite*abstand+richtung*abstand*.36+Vector3.UP*.12,mitte,31)
+			await _foto("%s_%d"%[licht[0],art])
+			if art==5:
+				_blick(hand-seite*2.15+richtung*1.25+Vector3.UP*.39,hand,38)
+				await _foto("%s_links"%licht[0])
+	s._zielt_bis = 0.0

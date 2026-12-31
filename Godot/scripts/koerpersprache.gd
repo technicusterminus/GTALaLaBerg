@@ -89,13 +89,9 @@ func _dienst(sk: Skeleton3D, oben: Vector3, vor: Vector3, delta: float) -> void:
 	_werkzeug.halte(links.origin + links.basis.y.normalized()*0.06, hand.origin + hand.basis.y.normalized()*0.06, vorn, arbeit)
 
 
-## Lage eines Knochens im Skelettraum aus den aktuellen Posen.
+## Die Engine hält die Hierarchie auch zwischen zwei Änderungen am Arm aktuell.
 func _global(sk: Skeleton3D, i: int) -> Transform3D:
-	var t := Transform3D()
-	while i >= 0:
-		t = sk.get_bone_pose(i) * t
-		i = sk.get_bone_parent(i)
-	return t
+	return sk.get_bone_global_pose(i)
 
 
 ## Knochen i so drehen, dass seine Laengsachse (lokal +Y) nach ziel zeigt; Gewicht w.

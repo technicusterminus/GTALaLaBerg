@@ -6,6 +6,8 @@ global uniform float nacht;
 uniform vec3 farbe = vec3(0.5);
 uniform bool lackiert = false;
 uniform bool instanziert = false;
+// Rad und Bremse (Wagenmesh.rad_netz), Innenraum: das Teil steht in UV2.x.
+uniform bool rad_teile = false;
 uniform bool glas = false;
 uniform bool bus = false;
 uniform bool coupe = false;
@@ -69,11 +71,14 @@ void vertex() {
 	lok = VERTEX;
 	lnorm = NORMAL;
 	haus = vec4(UV, UV2);
-	vec3 kamera = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
-	lok_blick = kamera - VERTEX;
-	achse_x = normalize((MODELVIEW_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-	achse_y = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	achse_z = normalize((MODELVIEW_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
+	// Nur die Karosserie und Scheiben verwenden das Relief in Wagenkoordinaten.
+	if (!rad_teile) {
+		vec3 kamera = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
+		lok_blick = kamera - VERTEX;
+		achse_x = normalize(MODELVIEW_MATRIX[0].xyz);
+		achse_y = normalize(MODELVIEW_MATRIX[1].xyz);
+		achse_z = normalize(MODELVIEW_MATRIX[2].xyz);
+	}
 }
 
 float kasten(vec2 p, vec2 a, vec2 b, float r) {
@@ -416,8 +421,6 @@ vec3 zeichnung(vec3 lack_farbe, out float glas_m, out float chrom, out vec3 leuc
 // Bildschirmspiegelung): Himmel wie in welt.gd, am Horizont eine dunkle Kante aus Haeusern
 // und Baeumen, darunter Asphalt. r ist die Spiegelrichtung in Weltkoordinaten.
 uniform float spiegelung : hint_range(0.0, 2.0) = 1.0;
-// Rad und Bremse (Wagenmesh.rad_netz): das Teil steht in UV2.x.
-uniform bool rad_teile = false;
 uniform vec3 felge_farbe = vec3(0.62);
 uniform vec3 sattel_farbe = vec3(0.25);
 uniform vec3 innen_farbe = vec3(0.06, 0.06, 0.065);   // Sitze, Verkleidung

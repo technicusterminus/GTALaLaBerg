@@ -17,15 +17,17 @@ var _pad_seit := -1.0
 var _vorige := 0
 var _letzte := 0
 var _bilder := {}             ## Art -> Texture2D
-var _bau: Array = []          ## [SubViewport, Art] waehrend die Bilder entstehen
+var _naechste_art := 0
+var _silhouette := StandardMaterial3D.new()
 var _flaeche := Control.new()
 var _zeit_vorher := 1.0
-var _bereit_ab := -1.0
 
 
 func _ready() -> void:
 	layer = 4
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_silhouette.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_silhouette.albedo_color = Color.WHITE
 	_flaeche.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_flaeche.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flaeche.draw.connect(_zeichne)
@@ -58,8 +60,11 @@ func _erlaubt(w: Node) -> bool:
 
 
 func _process(_delta: float) -> void:
-	_baue_bilder()
 	var w := _welt()
+	# Erst nach dem Stadtaufbau, dann pro Bild genau eine Seitenansicht.
+	if _naechste_art < Waffe.NAMEN.size() and w != null and w.get("auto") != null and not get_tree().paused:
+		_baue_bild(_naechste_art)
+		_naechste_art += 1
 	var jetzt := Time.get_ticks_msec() / 1000.0
 	if w != null:
 		var art: int = w.spieler.waffe.art
@@ -220,7 +225,7 @@ func _zeichne() -> void:
 		if bild != null:
 			# So breit, wie das Feld auf halber Hoehe Bogen hat (abhängig von der Zahl der Plätze).
 			var breit := minf(220.0 * s, TAU * (aussen + innen) / 2.0 / n * 0.8)
-			var b := Vector2(breit, breit / 2.0)
+			var b := bild.get_size() * (breit*.5/bild.get_height())
 			var ton := Color("#11202b") if hell else Color(1, 1, 1, 0.95 if besitzt else 0.28)
 			var verschiebung := Vector2.UP * 13.0 * s if besitzt else Vector2.ZERO
 			_flaeche.draw_texture_rect(bild, Rect2(mitte + verschiebung - b / 2.0, b), false, ton)
@@ -248,59 +253,37 @@ func _zeichne() -> void:
 			_zeile(m + Vector2.DOWN * 49.0 * s, status, 20.0 * s, 190.0 * s, Color("#c7d7e6"))
 
 
-## Jede Waffe einmal von der Seite in ein Bild rendern, in einer eigenen kleinen Welt.
-func _baue_bilder() -> void:
-	if _bilder.size() == Waffe.NAMEN.size():
-		return
-	if _bau.is_empty():
-		# Erst wenn die Welt fertig geladen ist: das Laden der Modelle mitten im
-		# Ladevorgang der Sektoren kann den Ladefaden blockieren.
-		var w := _welt()
-		if w == null or w.get("auto") == null or get_tree().paused:
-			_bereit_ab = -1.0
-			return
-		if _bereit_ab < 0.0:
-			_bereit_ab = Time.get_ticks_msec() / 1000.0 + 2.0
-		if Time.get_ticks_msec() / 1000.0 < _bereit_ab:
-			return
-		for i in Waffe.NAMEN.size():
-			var vp := SubViewport.new()
-			vp.size = Vector2i(352, 176)
-			vp.own_world_3d = true
-			vp.transparent_bg = true
-			vp.msaa_3d = Viewport.MSAA_4X
-			vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-			add_child(vp)
-			var waffe := Waffe.new()
-			vp.add_child(waffe)
-			waffe.setze_art(i)
-			var kam := Camera3D.new()
-			kam.projection = Camera3D.PROJECTION_ORTHOGONAL
-			vp.add_child(kam)
-			_bau.append([vp, i, waffe, kam, 0])
-		return
-	for e in _bau:
-		var vp: SubViewport = e[0]
-		var waffe: Waffe = e[2]
-		var kam: Camera3D = e[3]
-		e[4] += 1
-		if e[4] == 2:
-			# Die Huelle erst jetzt: das Modell haengt nun in der Welt.
-			var box: AABB = waffe._huelle(waffe._modell)
-			var mitte := box.get_center()
-			# Die Groesse gilt fuer die Hoehe; das Bild ist doppelt so breit wie hoch.
-			kam.size = maxf(box.size.z * 1.1 / 2.0, box.size.y * 1.15)
-			kam.position = mitte + Vector3(2.0, 0, 0)
-			kam.look_at(mitte)
-			# Weisse Silhouette wie im Spielmenue; die Farbe kommt beim Zeichnen dazu.
-			var weiss := StandardMaterial3D.new()
-			weiss.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			weiss.albedo_color = Color.WHITE
-			for mi in waffe.find_children("*", "MeshInstance3D", true, false):
-				(mi as MeshInstance3D).material_override = weiss
-		elif e[4] == 5:
-			_bilder[e[1]] = ImageTexture.create_from_image(vp.get_texture().get_image())
-	if _bilder.size() == Waffe.NAMEN.size():
-		for e in _bau:
-			(e[0] as Node).queue_free()
-		_bau.clear()
+## Die Textur bleibt auf der Grafikkarte. Nur ihr Viewport bleibt nach dem Zeichnen erhalten.
+func _baue_bild(i: int) -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(352, 176)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(vp)
+
+	# _ready baut gleich das gewählte Modell. Das weiße Material betrifft nur diese Vorschau.
+	var waffe := Waffe.new()
+	waffe.art = i as Waffe.Art
+	vp.add_child(waffe)
+	var box := AABB()
+	for teil: MeshInstance3D in waffe._modell.find_children("*", "MeshInstance3D", true, false):
+		teil.material_override = _silhouette
+		var grenzen := teil.global_transform * teil.get_aabb()
+		box = box.merge(grenzen) if box.has_surface() else grenzen
+
+	var mitte := box.get_center()
+	# Bei hoch bauenden Griffen die Seitenränder beschneiden, ohne das
+	# Seitenverhältnis der Silhouette oder die Pixeldichte zu ändern.
+	vp.size.x = clampi(ceili(176.0*box.size.z*1.1/(box.size.y*1.15)),1,352)
+	var kam := Camera3D.new()
+	kam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	kam.size = maxf(box.size.z * 1.1 * vp.size.y / vp.size.x, box.size.y * 1.15)
+	vp.add_child(kam)
+	kam.look_at_from_position(mitte + Vector3(2.0, 0, 0), mitte)
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	_bilder[i] = vp.get_texture()
+	waffe.queue_free()
+	kam.queue_free()

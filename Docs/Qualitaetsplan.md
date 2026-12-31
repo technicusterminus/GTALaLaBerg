@@ -3,6 +3,46 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Waffen und Handhaltung im klassischen Spiel
+
+Ausgangslage d09b60c. Die Stützfinger folgen noch der zugrunde liegenden Animation. Langwaffen haben scharfkantige Kastenformen. Ziel wie beim Vergleichsspiel sind ein klar erkennbarer Griff und ein ruhiger Bildlauf beim Waffenwechsel und Fahren.
+
+Vorab festgelegte Prüfungen
+
+1. Acht verschiedene, vollständige und ladbare Waffenmodelle.
+2. Höchstens drei Zeichenaufrufe je neuem Waffenmodell ohne Effekte.
+3. Griffkontakt bei allen acht Waffen in Ruhe und im Anschlag wie im bisherigen Grifftest.
+4. Kein Verlust des Griffkontakts bei den 112 Bewegungsproben im Stadtbesuch.
+5. Linke Finger krümmen sich bei angelegten Langwaffen unabhängig von der Gehbewegung.
+6. Rechter Zeigefinger bewegt sich bei Schuss und kehrt zurück.
+7. Alle acht Silhouetten im Rad bleiben sichtbar.
+8. Vergleichsbilder der Pistole und des Karabiners im selben Blickwinkel.
+9. Abwechselnde Messungen alt, neu, alt, neu bei 1600 × 900 und Fahrt durch die Stadt. Ziel je Abschnitt mindestens 30 Bilder/s, auch im 95. Perzentil höchstens 33,33 ms je Bild.
+10. Rauchtest in 250 s mit ok=true und ohne Fehler im Protokoll.
+
+**Prüfrunden und Grenzen**
+
+- Zuerst Pistole und Karabiner im Gehen aufgenommen. Der Drehpunkt saß bereits 112/112 Mal in der Hand, aber die freie Stützhand, der starre Zeigefinger, die fast schwarzen Gehäuse, die kantigen Schäfte und die fehlenden Details an den Visieren fielen auf.
+- Die erste Überarbeitung bestand den Stadtbesuch mit 112/112 Griffproben und acht Radbildern. Beim Karabiner lagen Kinn und Schaft noch zu dicht zusammen. Finger schnitten durch den Vorderschaft. Schulterabstand, Auflage und Griffwinkel angepasst. Matte Oberflächen und Metall auf zwei Flächen pro Modell zusammengefasst.
+- Bei Tag, Abend, Nacht und Regen beide Seiten verglichen. Die längeren Modelle passten nicht ganz ins Nahbild. Für jedes Modell einen Ausschnitt gewählt. Die Stützhand konnte bei voller Armstreckung abrutschen. Die Reichweite des linken Arms begrenzt jetzt die Lage beider Hände. Beim Test der Abzugsbewegung lief unter Last die automatische Zielhaltung nach 0,9 Sekunden ab. Im Test wird die Zieleingabe bis zur letzten Messung gehalten.
+
+**Bildzeiten, 1600 × 900, keine Änderung der Auflösung**
+
+- Vergleich am Start mit `--fpsmessung --zeit=13` im Wechsel. Je zwölf Sekundenwerte. Alt 1 31,75, neu 1 18,75, alt 2 23,50, neu 2 21,83 FPS. Beim letzten Lauf lagen elf Messwerte nach der Startmeldung (22,64 FPS). Die Rechnerlast schwankte stark. Kein Nachweis eines Leistungsgewinns.
+- Feste Kamerafahrt über 3.907 m, ohne Fotos. Alt d09b60c 23,6 FPS, P95 78,8 ms. Neuer Zwischenstand mit a6cd2af und `--profil` 10,9 FPS, P95 159,7 ms. Jeweils Skala 1,00 und null Bodenfehler. In 68 Stichproben des zweiten Laufs liefen insgesamt drei bis sieben Godot-Prozesse gleichzeitig. Bei 196 Ortsproben lag der Median der GPU-Zeit bei 51,31 ms, der Physik bei 17,81 ms. Diese Belastungsprobe ist kein isolierter Vorher-Nachher-Vergleich. Das Ziel von 30 FPS bleibt offen.
+
+**Belege aus dem Spiel**
+
+- 1 bis 3. Acht unterschiedliche Netze, jeweils zwei Oberflächen im sichtbaren Modell. Der Rauchtest prüft den Mündungspunkt am vorderen Modellrand, die Griffposition in zwei Haltungen sowie drei Gelenke am Abzugsfinger und 15 Gelenke der Stützhand. Die Waffenwerte blieben unverändert.
+- 4 bis 6. `pruefung/stadtbesuch.gd` mit fester Schrittweite für die Vergleichsfotos. 112/112 Griffe, 105 Proben in Bewegung. Maximale Abweichung am rechten Griffpunkt 0,14 mm. Stützfinger bei allen acht Modellen gebeugt. Der linke Mittelfingerknöchel lag bei allen fünf längeren Modellen 11,9 bis 12,4 mm vom Sollpunkt entfernt. Ausschlag am Zeigefinger beim Schuss 0,30 rad, danach 0,00 rad. Das misst Knochenpositionen, keine millimetergenaue Kollisionsfreiheit der Haut.
+- 7 und 8. Alle acht Radbilder mit gefüllter Silhouette. Nahbilder aller Modelle bei Tag, Karabiner zusätzlich abends, nachts und im Regen von beiden Seiten. Die harten Fingerkonturen aus nächster Nähe und vereinzelte Überschneidungen bei der Griffbewegung bleiben sichtbar. Die Aufnahmen und Messprotokolle liegen lokal im Ordner LaLaBerg-Waffengriff.
+- 9. Die Fahrprüfung bleibt streng und meldet jede Überschreitung der 33,33 ms. Keine Änderung der Auflösung, der Schatten, der Personenzahl oder der Spiegelungen im Spiel.
+- 10. Das 250-s-Limit wurde unter paralleler Last mehrfach erreicht, auch ein Versuch mit verkleinertem Testfenster brachte keine Abhilfe. Die Änderung am Startskript wurde entfernt. Der längere Diagnoselauf fand eine konkurrierend benutzte Spielstandsdatei. Prüfläufe erhalten nun pro Prozess eine eigene Datei und kontrollieren ihre Entfernung. Erster vollständiger Durchlauf damit bei 1600 × 900 in 223 s, 368 positive Prüfungen, exit=0, ok=true, keine ERROR-Zeile.
+
+Auf 989a5d5 erneut mit der unveränderten 250-s-Frist in 1600 × 900 geprüft. 368 Prüfungen bestanden, ok=true, exit=0 und kein ERROR. Das Protokoll umfasst 224 s.
+
+Abschlussfahrt auf derselben Strecke mit 989a5d5 und diesem Paket. 29,7 FPS, P95 53,9 ms, schlechteste Sekunde 15 FPS, 2.302 von 5.804 Bildern über 33,33 ms. Skala 1,00, keine Bodenfehler. Westrand 32,0, Klinik 33,0, REWE 25,1, Breslauer Straße 31,8, Katharinenstraße 27,0, Karolinenbrücke 32,8, Hubert-von-Herkomer-Straße 30,0, Hauptplatz 24,5 und Alte Bergstraße 30,8 FPS. In 44 von 50 Stichproben lief nur diese Spielinstanz. Auch bei nur einer Godot-Instanz treten Ruckler auf. Die Last und die zwischenzeitlichen Änderungen an main erlauben keine eindeutige Zuordnung des Unterschieds zur ersten Fahrt. Kriterium 9 bleibt offen, Fahrtest exit=1, stabil=false.
+
 ## Wer arbeitet woran
 
 Codex hat Gelände und Gleise in 5e3fb19 abgeschlossen. Die visuelle Vollabnahme der Stadt bleibt offen.

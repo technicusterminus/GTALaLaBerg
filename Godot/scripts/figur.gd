@@ -841,8 +841,8 @@ var _hand_i := -2
 var _griff: Waffenhand
 
 
-# Nur die Finger aus der vorhandenen Griffanimation übernehmen. Der restliche Arm
-# bleibt beim Gang, beim Ducken und im Sprung frei beweglich.
+# Die rechte Hand führt. Die zweite Hand liegt je nach Modell am Griff
+# oder unter dem Vorderschaft. Die Armbewegung des Gangs bleibt erhalten.
 class Waffenhand extends SkeletonModifier3D:
 	var waffe: Waffe
 	var richtung := Vector3.ZERO
@@ -850,6 +850,17 @@ class Waffenhand extends SkeletonModifier3D:
 	var laenge := .1
 	var finger := PackedInt32Array()
 	var drehungen: Array[Quaternion] = []
+	var stuetzfinger := PackedInt32Array()
+	var umfassen: Array[Quaternion] = []
+	var schale: Array[Quaternion] = []
+	var abzug := PackedInt32Array()
+	var ruhe: Array[Quaternion] = []
+	var druck: Array[Quaternion] = []
+	var impuls := 0.0
+	var schuesse := 0
+	var beugung := 0.0
+	var abzugwinkel := 0.0
+	var schaft := 0.0
 	var faust := Vector3.INF
 	var links := PackedInt32Array()
 	var rechts := PackedInt32Array()
@@ -858,6 +869,7 @@ class Waffenhand extends SkeletonModifier3D:
 
 	func vorbereiten(sk: Skeleton3D, index: int, modell: Waffe, clip: Animation) -> void:
 		waffe = modell
+		schuesse = modell.schuesse
 		hand = index
 		for teil in ["upperarm", "lowerarm", "hand"]:
 			links.append(sk.find_bone(teil + "_l"))
@@ -872,23 +884,66 @@ class Waffenhand extends SkeletonModifier3D:
 				if knochen.get_slice("_",0) not in ["index","middle","ring","pinky","thumb"] or not knochen.ends_with("_r"): continue
 				var i := sk.find_bone(knochen)
 				if i>=0:
+					var pose := clip.rotation_track_interpolate(spur,minf(.25,clip.length))
+					var glied := knochen.get_slice("_",1).to_int()-1
+					if glied<0 or glied>2: continue
+					var name_finger := knochen.get_slice("_",0)
+					if name_finger=="index":
+						abzug.append(finger.size())
+						ruhe.append(sk.get_bone_rest(i).basis.get_rotation_quaternion())
+						if glied==0: pose *= Quaternion(Vector3.BACK,.29)
+						druck.append(pose * Quaternion(Vector3.RIGHT, [.25,.37,.09][glied]))
+						pose = pose * Quaternion(Vector3.RIGHT, [.08,-.13,-.08][glied])
 					finger.append(i)
-					drehungen.append(clip.rotation_track_interpolate(spur,minf(.25,clip.length)))
+					drehungen.append(pose)
+					# Im gespiegelten Rig wechselt das Vorzeichen um Y und Z.
+					var j := sk.find_bone(knochen.trim_suffix("_r")+"_l")
+					if j<0: continue
+					var gespiegelt := Quaternion(pose.x,-pose.y,-pose.z,pose.w)
+					var offen := sk.get_bone_rest(j).basis.get_rotation_quaternion()
+					if name_finger=="index":
+						gespiegelt = offen*Quaternion(Vector3.RIGHT,[.97,1.10,.66][glied])
+					stuetzfinger.append(j)
+					umfassen.append(offen.slerp(gespiegelt,.88 if name_finger!="thumb" else .62))
+					var anteil := .83 if name_finger!="thumb" else .57
+					schale.append(offen.slerp(gespiegelt,anteil))
 		sk.add_child(self)
 		# Erst nach dem Oberkörper und allen anderen Modifikatoren ablesen.
 		sk.skeleton_updated.connect(anlegen)
+
+	func _fingerpose(sk: Skeleton3D, delta: float, gewicht: float) -> void:
+		if schuesse!=waffe.schuesse:
+			impuls = 1.0
+			schuesse = waffe.schuesse
+		else:
+			impuls = move_toward(impuls,0.0,delta*8.0)
+		for i in finger.size():
+			sk.set_bone_pose_rotation(finger[i],drehungen[i])
+		for i in abzug.size():
+			var j := abzug[i]
+			var pose := ruhe[i].slerp(drehungen[j],gewicht).slerp(druck[i],impuls)
+			sk.set_bone_pose_rotation(finger[j],pose)
+			if i==1: abzugwinkel = pose.angle_to(drehungen[j])
+		beugung = 0.0
+		if gewicht<=0.0: return
+		for i in stuetzfinger.size():
+			var j := stuetzfinger[i]
+			var pose := umfassen[i].slerp(schale[i],schaft)
+			var ausgang := sk.get_bone_pose_rotation(j)
+			sk.set_bone_pose_rotation(j,ausgang.slerp(pose,gewicht))
+			beugung = maxf(beugung,ausgang.angle_to(pose)*gewicht)
 
 	func _process_modification_with_delta(delta: float) -> void:
 		if not is_instance_valid(waffe) or not waffe.is_visible_in_tree():
 			anschlag = 0.0
 			return
 		var sk := get_skeleton()
-		for i in finger.size():
-			sk.set_bone_pose_rotation(finger[i],drehungen[i])
 		if finger.is_empty() or -1 in links or -1 in rechts: return
 		anschlag = move_toward(anschlag, 1.0 if richtung.length_squared()>.01 else 0.0, delta*7.0)
-		if anschlag<=0.0: return
 		var gewicht := smoothstep(.2,1.0,anschlag)
+		schaft = move_toward(schaft,0.0 if waffe.art in Waffe.Form.KURZ else 1.0,delta*8.0)
+		_fingerpose(sk,delta,gewicht)
+		if gewicht<=0.0: return
 		var vor := richtung if richtung.length_squared()>.01 else -waffe.global_basis.z.normalized()
 		if absf(vor.y)>.98: return
 		var quer := vor.cross(Vector3.UP).normalized()
@@ -900,18 +955,34 @@ class Waffenhand extends SkeletonModifier3D:
 		var rueck := .155 if lang else (.095 if waffe.art==Waffe.Art.MASCHINE else 0.0)
 		rueckweg = move_toward(rueckweg,rueck,delta*1.6)
 		var inv := sk.global_transform.affine_inverse()
+		var auflage := vor*.007-quer*.039-hoch*.027
+		var unterseite := .001 if waffe.art==Waffe.Art.RAKETENWERFER else .011
+		var weg := .176 if waffe.art==Waffe.Art.MASCHINE else .202
+		auflage = auflage.lerp(vor*weg+quer*.031+hoch*unterseite, schaft)
+		var alt := sk.get_bone_global_pose(links[2]).basis.orthonormalized()
+		var innen := hoch
+		var quergriff := (quer*.79+vor*.61).normalized()
+		var zielbasis := (inv.basis*Basis(innen,quergriff,innen.cross(quergriff))).orthonormalized()
+		var lage := alt.slerp(zielbasis,schaft)
+		var auflagepunkt := inv.basis*(auflage*mass) - lage.y*lerpf(.72,.99, schaft)*laenge
+		var mitte := Vector3(-.26,.83,.018)*laenge
 		if rueckweg>.001:
-			var ziel := sk.get_bone_global_pose(hand).origin + inv.basis*((-vor+quer*.32-hoch*.16)*rueckweg*mass)
+			# Wenn der linke Arm zu kurz wäre, beide Hände gemeinsam zurückführen.
+			# Sonst klafft am ausgestreckten Arm unter dem Schaft ein Luftspalt.
+			var rechte := sk.get_bone_global_pose(hand)
+			var ziel := rechte.origin + inv.basis*((-vor+quer*.47-hoch*.27)*rueckweg*mass)
+			var schulter := sk.get_bone_global_pose(links[0]).origin
+			var elle := sk.get_bone_global_pose(links[1]).origin
+			var radius := schulter.distance_to(elle)+elle.distance_to(sk.get_bone_global_pose(links[2]).origin)
+			var griffweg := ziel+rechte.basis*mitte+auflagepunkt-schulter
+			ziel += (griffweg.limit_length(radius*.99)-griffweg)*schaft
 			_arm(sk,rechts,ziel,inv.basis*(quer*.65-hoch),gewicht)
-		var punkt := sk.get_bone_global_pose(hand)*(Vector3(-.26,.83,.018)*laenge)
-		var auflage := vor*(-.028+rueckweg*1.36)-quer*.033 + hoch*(-.023+rueckweg*.33)
-		var handlage := sk.get_bone_global_pose(links[2])
-		var handziel := punkt + inv.basis*(auflage*mass) - handlage.basis.y*.72*laenge
-		_arm(sk,links,handziel,inv.basis*(-quer*.53-hoch),gewicht)
+		var handziel := sk.get_bone_global_pose(hand)*mitte + auflagepunkt
+		_arm(sk,links,handziel,inv.basis*(-quer*.53-hoch),gewicht,lage)
 
 	# Die zwei Armlängen bestimmen den Ellenbogen. Nur Drehungen anpassen,
 	# ohne das Handgelenk zu verdrehen oder die Unterarme zu skalieren.
-	func _arm(sk: Skeleton3D, kette: PackedInt32Array, ziel: Vector3, seite: Vector3, gewicht: float) -> void:
+	func _arm(sk: Skeleton3D, kette: PackedInt32Array, ziel: Vector3, seite: Vector3, gewicht: float, lage := Basis.IDENTITY) -> void:
 		var a := sk.get_bone_global_pose(kette[0]).origin
 		var b := sk.get_bone_global_pose(kette[1]).origin
 		var c := sk.get_bone_global_pose(kette[2])
@@ -928,7 +999,7 @@ class Waffenhand extends SkeletonModifier3D:
 		var unten := Quaternion((c.origin-b).normalized(),(a+achse*d-e).normalized())
 		var eltern := sk.get_bone_global_pose(sk.get_bone_parent(kette[0])).basis.orthonormalized()
 		var ziele := [Basis(oben)*sk.get_bone_global_pose(kette[0]).basis.orthonormalized(),
-			Basis(unten)*sk.get_bone_global_pose(kette[1]).basis.orthonormalized(),c.basis.orthonormalized()]
+			Basis(unten)*sk.get_bone_global_pose(kette[1]).basis.orthonormalized(),lage if kette==links else c.basis.orthonormalized()]
 		for i in 3:
 			var lokal: Basis = eltern.transposed()*ziele[i]
 			var q := sk.get_bone_pose_rotation(kette[i]).slerp(lokal.get_rotation_quaternion(),gewicht)
@@ -1164,6 +1235,7 @@ const MIMIK_NAH := 30.0          ## weiter weg sieht niemand ein Gesicht: dann n
 ## Bewegung, Wegfindung und Kontakt mit dem Spieler laufen weiterhin in der Physik.
 var strassenanimation := false
 var _posenrest := 0.0
+var _posentakt := false
 var _mimik: Array = []           ## [MeshInstance3D, {Form: Index}]
 var _gefuehl_ziel := {}
 var _gefuehl_jetzt := {}
@@ -1242,23 +1314,32 @@ func _process(delta: float) -> void:
 	# Hinter der Kamera benoetigen auch nahe Passanten keine Gesichts- und
 	# Fusskorrektur. Im Randbereich den ganzen Koerper im Bild behalten.
 	var ausser_sicht := false
-	if strassenanimation and distanz > 2.5**2:
+	# Auch entfernte Zugfahrgäste und Helfer haben vollständige Skelette.
+	# Nur außerhalb des Kamerabilds zusammenfassen. Kein Taktwechsel für
+	# den Spieler, einmalige Aktionen oder bewegte Werkzeuge in der Nähe.
+	var fern := echt and _spielerprofil<0 and _griff==null and distanz>80.0**2 \
+		and _aktuell in ["Idle","Idle_Neutral","Walk","Sitzen","Sitzen_Reden","Reden"]
+	if (strassenanimation or fern) and distanz > 2.5**2:
 		var mitte := global_position + Vector3.UP
 		if not kam.is_position_in_frustum(mitte):
 			var sicher := mitte - kam.global_basis.z * 2.1
 			ausser_sicht = not kam.is_position_in_frustum(sicher)
-	if strassenanimation and _anim != null:
-		var takt := 1.0/15.0 if distanz > 42.0**2 else (1.0/24.0 if distanz > 18.0**2 else 0.0)
+	if _anim != null and (strassenanimation or ausser_sicht or _posentakt):
+		var takt := 0.0
+		if strassenanimation:
+			takt = 1.0/15.0 if distanz > 42.0**2 else (1.0/24.0 if distanz > 18.0**2 else 0.0)
 		if ausser_sicht:
-			takt = 0.18
+			takt = .35 if fern else .18
 		if takt > 0.0:
+			_posentakt = true
 			if _anim.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
 				_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 			_posenrest += delta
 			if _posenrest >= takt:
 				_anim.advance(_posenrest)
 				_posenrest = 0.0
-		elif _anim.callback_mode_process == AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		elif _posentakt:
+			_posentakt = false
 			_anim.advance(_posenrest)
 			_posenrest = 0.0
 			_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
