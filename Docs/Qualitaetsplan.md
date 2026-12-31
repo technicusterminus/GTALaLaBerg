@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; neu `strassenschilder.gd`, `strassenschild.gdshader`, `strecke/strassenschilder.json`, `Tools/baue_strassenschilder.py`, `pruefung/strassenschilder.gd`; neu `freileitung.gd`, `leitung.gdshader`, `holzmast.gdshader`, `strecke/freileitungen.json`, `Tools/baue_freileitungen.py`, `pruefung/freileitung.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1425,7 +1425,22 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
 - **Bildrate (offen):** Bei (−478, 470) je drei ungestörte Läufe: vorher 36,1, mit den neuen Teilen 34,5 Bilder je Sekunde,
   2.160 gegen 2.350 Zeichenaufrufe. Danach Rinnen und Fallrohre ohne eigenen Schatten und in Feldern von 250 m.
   Die Messung dieser Einsparung steht aus, weil andere Prüfungen den Rechner belegten. Vergleichsstand ist 5ddcf0a1.
-- **Offen in Paket 6:** Verkehrs- und Straßennamenschilder, Gullys und Kanaldeckel außerhalb der Innenstadt, Kabel, Abnutzung.
+
+### Teil E: Schilder, Gullys und Kanaldeckel (Claude, 31.12.2026)
+
+- **Straßennamen** (`strassenschilder.gd`, `Tools/baue_strassenschilder.py`): 203 echte Namen aus OpenStreetMap an 240
+  vorgesehenen Ecken, außerhalb der Altstadt am Pfosten, in der Altstadt an der Hauswand.
+- **Verkehrszeichen:** Zeichen 205, 306, 267 und 357 an 164 vorgesehenen Stellen, aus dem Straßennetz abgeleitet. Der
+  wirkliche Bestand ist nicht belegt.
+- **Gullys und Deckel:** Gullys am Bordstein, Kanaldeckel in der Fahrbahn, je Feld von 45 m ein Netz.
+- **Wo kein Platz ist, entfällt das Schild:** Fahrbahn, Türen, Fenster, Erker, Fallrohre und Ladengesimse bleiben frei.
+- **Prüfung** (`pruefung/strassenschilder.gd`, im Rauchtest): Schilder neben der Fahrbahn, auf dem Boden, aus 6 m sichtbar,
+  in Altstadtgassen nicht frei im Weg, Gullys und Deckel auf der Fahrbahn, Pfosten kippen beim Anfahren.
+  Rauchtest: 454 Prüfungen bestanden, kein Skriptfehler.
+- **Lücke im Straßennetz:** `netz.json` endet bei x = 94. Östlich davon (Neue Bergstraße, Bayertor, Schwaighof) fehlen
+  deshalb Gullys und Kleinteile. Namen und Kreuzungen reichen auch dorthin.
+- **Bildrate (offen):** Kosten der Schilder bisher nur unter Fremdlast gemessen und damit nicht verwertbar.
+- **Offen in Paket 6:** Kabel, Abnutzung, Straßennetz im Osten, Prüfung von 20 Straßenzügen.
 
 ## Besitz und Aufstieg (Claude, 29.12.2026)
 
