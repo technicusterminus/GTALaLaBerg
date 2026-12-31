@@ -34,6 +34,16 @@ uniform sampler2D inselkarte : hint_default_black, filter_linear, repeat_disable
 // (dieselben Zahlen wie in moebel.gd). Godot-Meter, (x, z).
 const vec2 ALTSTADT_MITTE = vec2(110.0, -40.0);
 const float ALTSTADT_R = 330.0;
+
+// Im Kreis der Altstadt liegen auch die breiten Straßen am Hang: Neue Bergstraße, Hofgraben,
+// Epfenhauser, Malteser- und Winklhoferstraße. Sie sind asphaltiert, nicht gepflastert.
+bool asphaltviertel(vec2 p) {
+	if ((p.x > 165.0 && p.y < -45.0) || (p.x > 300.0 && p.y < 98.0) || p.x > 418.0) { return true; }
+	float neue_berg = p.y < 70.0 ? 48.0-(p.y-18.0)*0.29 : 33.0-(min(p.y,265.0)-70.0)*0.128;
+	if (p.y > 18.0 && p.x > neue_berg-7.0 && (p.x < neue_berg+12.0 || (p.y > 118.0 && p.x <= 115.0))) { return true; }
+	float grenze = p.x < 185.0 ? 118.0 : p.x < 240.0 ? min(118.0+(p.x-185.0)*0.63,137.0) : max(137.0-(p.x-240.0)*0.2,117.0);
+	return p.x > 115.0 && p.y > grenze;
+}
 // Wahrzeichen mit eigener Fassade. Hoehen aus den Stadtdaten gemessen.
 const vec2 SCHMALZTURM = vec2(49.5, -18.5);
 const vec2 RATHAUS = vec2(-49.8, -30.6);
@@ -285,12 +295,22 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, in
 
 #include "res://shader/katharinenvorstadt.gdshaderinc"
 #include "res://shader/fassadentiefe.gdshaderinc"
+#ifndef STADTBODEN
+#include "res://shader/stadtmauer.gdshaderinc"
+varying flat int mauerstueck;
+#endif
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	relativ = welt - CAMERA_POSITION_WORLD;
 	vec2 raster = (welt.xz-vec2(5.0,0.0))/10.0;
 	gitterpunkt = float(all(lessThan(abs(raster-round(raster)),vec2(0.0003))));
+#ifndef STADTBODEN
+	mauerstueck = 0;
+	if ((gebaeudeblock ? int(round(UV2.x))==3 && int(round(UV2.y))==2 : stil==3 && fassade==2) && an_der_stadtmauer(welt.xz)) {
+		mauerstueck = 1;
+	}
+#endif
 	if (gebaeudeblock ? int(round(UV2.x))==4 : oben) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 	}
@@ -344,6 +364,7 @@ void fragment() {
 	float u = dot(welt.xz, t);
 	float abstand = length(VERTEX);
 	float altstadt = 1.0 - smoothstep(ALTSTADT_R - 40.0, ALTSTADT_R + 40.0, distance(welt.xz, ALTSTADT_MITTE));
+	if ((art == 5 || art == 6) && altstadt > 0.0 && asphaltviertel(welt.xz)) { altstadt = 0.0; }
 
 	// Die Farben der Stadtdaten sind sRGB-Werte aus der Palette in
 	// prepare-stadt.cjs. Godot rechnet linear - ohne Umrechnung wurde jeder Ton
@@ -533,6 +554,8 @@ void fragment() {
 			// Nachts: Bueros und Flure kaltweiss, nicht ueberall.
 			float buero = step(0.5, hash21(vec2(floor(zg.x / 3.0), fn) + 3.0));
 			leuchten += vec3(0.80, 0.88, 1.0) * nacht * (glas * buero * 0.45 + zu_fein * 0.05);
+		} else if (wandart == 2 && mauerstueck == 1) {
+			stadtmauer(u, welt.y, c, rau, spek, hoehe);
 		} else if (wandart == 2) {
 			// Halle: Trapezblech mit senkrechten Rippen alle 25 cm, Schmutz- und Rostspuren.
 			float r = u / 0.25;

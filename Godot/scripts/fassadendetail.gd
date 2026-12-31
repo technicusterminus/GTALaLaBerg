@@ -805,6 +805,9 @@ func _ladenband(wurzel: Node3D) -> void:
 		wurzel.set_meta(&"laeden_fertig",true)
 
 
+var verdeckte_laeden := 0   ## Schaufenster, vor denen unmittelbar eine Mauer steht
+
+
 func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 	var rahmen: Array[Transform3D] = []
 	var licht := PackedVector3Array()
@@ -829,6 +832,10 @@ func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 		var punkt := Vector2(mitte.x,mitte.z)
 		if HauptplatzDaten.hat_eigene_front(punkt,Vector2(rechts.x,rechts.z)):
 			continue
+		# Direkt hinter der Stadtmauer sieht niemand einen Laden, nur sein Rahmen ragte durch die Steine.
+		if preload("res://scripts/hallendetail.gd").an_der_stadtmauer(punkt,0.9):
+			verdeckte_laeden += 1
+			continue
 		# Vorhandene Schreinerarbeit der Bergstraße freilassen.
 		var bestand := false
 		if Rect2(79,1,54,44).has_point(punkt):
@@ -843,6 +850,8 @@ func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 			licht.append(mitte+basis.z*0.53+Vector3.UP*1.15)
 	if not rahmen.is_empty():
 		_mehrfach(wurzel,"laden_rahmen",rahmen)
+	if "--fassadenzahl" in OS.get_cmdline_user_args():
+		print("LALABERG_LADEN ",wurzel.name," rahmen=",rahmen.size()," verdeckt gesamt=",verdeckte_laeden)
 	_lichtpunkte(wurzel,licht,"auslagen")
 
 

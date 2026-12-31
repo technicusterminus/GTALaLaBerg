@@ -209,6 +209,12 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("netz_osten", kreisel >= polizei.netz_alt and polizei._astar.get_id_path(platz, kreisel).size() > 20
 			and polizei._astar.get_id_path(kreisel, platz).size() > 20) and ok
 
+	# Hallen mit Toren und Dachkanten, Stadtmauer am echten Verlauf (Bayertor bis Sandauer Tor).
+	ok = _pruefe("hallen_bauteile", hallendetail.gestellt.get("Tor",0) > 10 and hallendetail.gestellt.get("Attika",0) > 100
+			and hallendetail.gestellt.get("Sockel",0) > 100) and ok
+	ok = _pruefe("stadtmauer_verlauf", hallendetail.an_der_stadtmauer(Vector2(299.5,-147.5),0.5)
+			and hallendetail.an_der_stadtmauer(Vector2(126.1,242.3),0.5) and not hallendetail.an_der_stadtmauer(Vector2.ZERO,20.0)) and ok
+
 	# Freileitung am westlichen Stadtrand, sie läuft dort über eine Sektorgrenze.
 	await _gehe_zu(Vector3(-1990.0, 30.0, 0.0))
 	var leitung: Dictionary = await load("res://pruefung/freileitung.gd").pruefe(self)
