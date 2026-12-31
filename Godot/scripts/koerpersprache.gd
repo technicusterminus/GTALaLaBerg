@@ -13,6 +13,11 @@ const HALS_ANTEIL := 0.4
 var blick_ort := Vector3.INF      ## Weltort, zu dem der Kopf schaut; INF = geradeaus
 var vorn := Vector3.FORWARD       ## Blickrichtung des Koerpers in der Welt (vom Passanten)
 var haende := 0.0                 ## Ziel: 1 = Haende hoch
+var arbeit := -1
+const Arbeitsmittel := preload("res://scripts/arbeitsmittel.gd")
+var _werkzeug: Arbeitsmittel
+var _schreiben := 0.0
+var _takt := 0.0
 
 var _blick := 0.0
 var _hoch := 0.0
@@ -31,7 +36,7 @@ func _ready() -> void:
 
 
 func ruht() -> bool:
-	return _blick <= 0.0 and _hoch <= 0.0 and haende <= 0.0 and not blick_ort.is_finite()
+	return arbeit < 0 and _schreiben <= 0.0 and _blick <= 0.0 and _hoch <= 0.0 and haende <= 0.0 and not blick_ort.is_finite()
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -40,19 +45,48 @@ func _process_modification_with_delta(delta: float) -> void:
 		return
 	_hoch = move_toward(_hoch, haende, delta * 3.5)
 	_blick = move_toward(_blick, 1.0 if blick_ort.is_finite() else 0.0, delta * 2.5)
-	if _blick <= 0.0 and _hoch <= 0.0:
+	_schreiben = move_toward(_schreiben, 1.0 if arbeit >= 0 else 0.0, delta * 4.0)
+	if _werkzeug != null:
+		_werkzeug.visible = arbeit >= 0 and _schreiben > 0.84
+	if _blick <= 0.0 and _hoch <= 0.0 and _schreiben <= 0.0:
 		return
 	var inv := sk.global_basis.inverse()
 	var oben := (inv * Vector3.UP).normalized()
 	var vor := (inv * vorn).slide(oben).normalized()
 	if vor.length_squared() < 0.5:
 		return
+	if _schreiben > 0.0 and haende == 0.0:
+		_dienst(sk, oben, vor, delta)
 	if _hoch > 0.0:
 		var w := smoothstep(0.0, 1.0, _hoch)
 		_arm(sk, "l", oben, vor, w)
 		_arm(sk, "r", oben, vor, w)
 	if _blick > 0.0:
 		_kopf(sk, oben, vor, delta)
+
+
+func _dienst(sk: Skeleton3D, oben: Vector3, vor: Vector3, delta: float) -> void:
+	if _k.hand_r < 0 or _k.hand_l < 0: return
+	_takt = fmod(_takt + delta, 48.0)
+	var rechts := vor.cross(oben).normalized()
+	var hub := sin(_takt * (1.7 if arbeit == 0 else 3.8))
+	var strich := sin(_takt * (5.0 if arbeit == 0 else 11.0))
+	var gewicht := smoothstep(0.0, 1.0, _schreiben)
+	for s: String in ["l","r"]:
+		var schreibt := s == "r"
+		var aussen := rechts if schreibt else -rechts
+		var hoch := (0.50 if arbeit == 0 else 0.35) + 0.095*hub if schreibt else 0.11
+		_richte(sk, _k["upperarm_"+s], -oben + vor*0.49 + aussen*0.11, gewicht)
+		_richte(sk, _k["lowerarm_"+s], vor + oben*hoch - aussen*(0.39+0.07*strich if schreibt else 0.22), gewicht)
+		_richte(sk, _k["hand_"+s], vor - aussen*0.63 - oben*(0.32 if schreibt else 0.02), gewicht)
+	if arbeit < 0 or _schreiben < 0.85: return
+	if _werkzeug == null:
+		_werkzeug = Arbeitsmittel.new()
+		add_child(_werkzeug)
+		_werkzeug.einrichten(arbeit)
+	var links := sk.global_transform * _global(sk, _k.hand_l)
+	var hand := sk.global_transform * _global(sk, _k.hand_r)
+	_werkzeug.halte(links.origin + links.basis.y.normalized()*0.06, hand.origin + hand.basis.y.normalized()*0.06, vorn, arbeit)
 
 
 ## Lage eines Knochens im Skelettraum aus den aktuellen Posen.

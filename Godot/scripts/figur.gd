@@ -132,6 +132,8 @@ func ziele_im_gehen(an: bool) -> void:
 		_oberkoerper.name = "Oberkoerper"
 		sk.add_child(_oberkoerper)
 		_oberkoerper.richte_ein(sk, lib.get_animation("Pistol_Aim_Neutral"), 0.3)
+		if _griff != null and _griff.get_parent() == sk:
+			sk.move_child(_griff, -1)
 	_oberkoerper.ziel = 1.0 if an else 0.0
 
 
@@ -294,6 +296,8 @@ func faerbe(farben: Dictionary) -> void:
 ## greift ueber die Materialnamen der Quaternius-Modelle.
 const Strassenhaltung := preload("res://scripts/strassenhaltung.gd")
 var haltung: Strassenhaltung
+var _spielerprofil := -1
+var _spielergesicht: Strassenhaltung
 var _schrittphase := 0.0
 
 func einkleiden(samen: int) -> void:
@@ -753,7 +757,7 @@ static func mensch_bereit(nummer: int) -> bool:
 
 
 ## Ein echter Mensch: nummer waehlt umlaufend aus MENSCHEN.
-static func mensch(nummer: int) -> Figur:
+static func mensch(nummer: int, spielerprofil := -1) -> Figur:
 	if not mensch_verfuegbar():
 		return neu(nummer)
 	var name: String = MENSCHEN[posmod(nummer, MENSCHEN.size())]
@@ -767,6 +771,7 @@ static func mensch(nummer: int) -> Figur:
 	f.name = "Mensch"
 	f.echt = true
 	f.mensch_name = name
+	f._spielerprofil = spielerprofil
 	f.frau = name.begins_with("Frau") or name == "Seniorin"
 	f._innen.rotation.y = PI
 	f.add_child(f._innen)
@@ -833,6 +838,136 @@ static func _haare_schneiden(modell: Node) -> void:
 
 var _hand_sk: Skeleton3D
 var _hand_i := -2
+var _griff: Waffenhand
+
+
+# Nur die Finger aus der vorhandenen Griffanimation übernehmen. Der restliche Arm
+# bleibt beim Gang, beim Ducken und im Sprung frei beweglich.
+class Waffenhand extends SkeletonModifier3D:
+	var waffe: Waffe
+	var richtung := Vector3.ZERO
+	var hand := -1
+	var laenge := .1
+	var finger := PackedInt32Array()
+	var drehungen: Array[Quaternion] = []
+	var faust := Vector3.INF
+	var links := PackedInt32Array()
+	var rechts := PackedInt32Array()
+	var anschlag := 0.0
+	var rueckweg := 0.0
+
+	func vorbereiten(sk: Skeleton3D, index: int, modell: Waffe, clip: Animation) -> void:
+		waffe = modell
+		hand = index
+		for teil in ["upperarm", "lowerarm", "hand"]:
+			links.append(sk.find_bone(teil + "_l"))
+			rechts.append(sk.find_bone(teil + "_r"))
+		var mitte := sk.find_bone("middle_01_r")
+		if mitte>=0:
+			laenge = sk.get_bone_rest(mitte).origin.length()
+		if clip!=null:
+			for spur in clip.get_track_count():
+				if clip.track_get_type(spur)!=Animation.TYPE_ROTATION_3D: continue
+				var knochen := String(clip.track_get_path(spur).get_concatenated_subnames())
+				if knochen.get_slice("_",0) not in ["index","middle","ring","pinky","thumb"] or not knochen.ends_with("_r"): continue
+				var i := sk.find_bone(knochen)
+				if i>=0:
+					finger.append(i)
+					drehungen.append(clip.rotation_track_interpolate(spur,minf(.25,clip.length)))
+		sk.add_child(self)
+		# Erst nach dem Oberkörper und allen anderen Modifikatoren ablesen.
+		sk.skeleton_updated.connect(anlegen)
+
+	func _process_modification_with_delta(delta: float) -> void:
+		if not is_instance_valid(waffe) or not waffe.is_visible_in_tree():
+			anschlag = 0.0
+			return
+		var sk := get_skeleton()
+		for i in finger.size():
+			sk.set_bone_pose_rotation(finger[i],drehungen[i])
+		if finger.is_empty() or -1 in links or -1 in rechts: return
+		anschlag = move_toward(anschlag, 1.0 if richtung.length_squared()>.01 else 0.0, delta*7.0)
+		if anschlag<=0.0: return
+		var gewicht := smoothstep(.2,1.0,anschlag)
+		var vor := richtung if richtung.length_squared()>.01 else -waffe.global_basis.z.normalized()
+		if absf(vor.y)>.98: return
+		var quer := vor.cross(Vector3.UP).normalized()
+		var hoch := quer.cross(vor)
+		# Bei langen Modellen die rechte Hand zum Körper zurücknehmen. So
+		# erreicht die Stützhand den Vorderschaft ohne gedehnte Knochen.
+		var lang := waffe.art in [Waffe.Art.SCHROTFLINTE,Waffe.Art.RAKETENWERFER,Waffe.Art.PRAEZISION,Waffe.Art.KARABINER]
+		var mass := clampf(laenge*(sk.global_transform*sk.get_bone_global_pose(hand)).basis.y.length()/.103,.62,1.10)
+		var rueck := .155 if lang else (.095 if waffe.art==Waffe.Art.MASCHINE else 0.0)
+		rueckweg = move_toward(rueckweg,rueck,delta*1.6)
+		var inv := sk.global_transform.affine_inverse()
+		if rueckweg>.001:
+			var ziel := sk.get_bone_global_pose(hand).origin + inv.basis*((-vor+quer*.32-hoch*.16)*rueckweg*mass)
+			_arm(sk,rechts,ziel,inv.basis*(quer*.65-hoch),gewicht)
+		var punkt := sk.get_bone_global_pose(hand)*(Vector3(-.26,.83,.018)*laenge)
+		var auflage := vor*(-.028+rueckweg*1.36)-quer*.033 + hoch*(-.023+rueckweg*.33)
+		var handlage := sk.get_bone_global_pose(links[2])
+		var handziel := punkt + inv.basis*(auflage*mass) - handlage.basis.y*.72*laenge
+		_arm(sk,links,handziel,inv.basis*(-quer*.53-hoch),gewicht)
+
+	# Die zwei Armlängen bestimmen den Ellenbogen. Nur Drehungen anpassen,
+	# ohne das Handgelenk zu verdrehen oder die Unterarme zu skalieren.
+	func _arm(sk: Skeleton3D, kette: PackedInt32Array, ziel: Vector3, seite: Vector3, gewicht: float) -> void:
+		var a := sk.get_bone_global_pose(kette[0]).origin
+		var b := sk.get_bone_global_pose(kette[1]).origin
+		var c := sk.get_bone_global_pose(kette[2])
+		var l := a.distance_to(b)
+		var r := b.distance_to(c.origin)
+		var achse := (ziel-a).normalized()
+		if minf(l,r)<.001 or achse.is_zero_approx(): return
+		var d := clampf(a.distance_to(ziel),absf(l-r)+.0001,l+r-.0001)
+		var x := (l*l-r*r+d*d)/(2.0*d)
+		var knick := seite.slide(achse).normalized()
+		if knick.is_zero_approx(): return
+		var e := a+achse*x+knick*sqrt(maxf(0,l*l-x*x))
+		var oben := Quaternion((b-a).normalized(),(e-a).normalized())
+		var unten := Quaternion((c.origin-b).normalized(),(a+achse*d-e).normalized())
+		var eltern := sk.get_bone_global_pose(sk.get_bone_parent(kette[0])).basis.orthonormalized()
+		var ziele := [Basis(oben)*sk.get_bone_global_pose(kette[0]).basis.orthonormalized(),
+			Basis(unten)*sk.get_bone_global_pose(kette[1]).basis.orthonormalized(),c.basis.orthonormalized()]
+		for i in 3:
+			var lokal: Basis = eltern.transposed()*ziele[i]
+			var q := sk.get_bone_pose_rotation(kette[i]).slerp(lokal.get_rotation_quaternion(),gewicht)
+			sk.set_bone_pose_rotation(kette[i],q)
+			eltern = ziele[i]
+
+	func anlegen() -> void:
+		if not is_instance_valid(waffe) or not waffe.visible: return
+		var sk := get_skeleton()
+		if sk==null or not sk.is_visible_in_tree(): return
+		var t := sk.global_transform * sk.get_bone_global_pose(hand)
+		# Griffmitte innerhalb der gekrümmten Finger, nicht auf dem Handrücken.
+		# Rechter Handknochen des MPFB-Rigs, Maß vom Gelenk bis zum Mittelfinger.
+		var mass := clampf(laenge*t.basis.y.length()/.103,.62,1.10)
+		var lokal := Vector3(-.26,.83,.018) if not finger.is_empty() else Vector3(0,.70,0)
+		faust = t*(lokal*laenge)
+		var vorn := t.basis*Vector3(-.04,.982,-.18)
+		var oben := t.basis*Vector3(.35,.17,.92)
+		var lage := Transform3D(Basis.looking_at(vorn,oben),faust)
+		waffe.anlegen(lage,richtung,mass*.82)
+
+
+func halte_waffe(waffe: Waffe, richtung: Vector3) -> bool:
+	if _griff==null:
+		if not hand_ort().is_finite(): return false
+		var pose: Animation
+		if echt and _anim!=null and _anim.has_animation("Pistol_Aim_Neutral"):
+			pose = _anim.get_animation("Pistol_Aim_Neutral")
+		_griff = Waffenhand.new()
+		_griff.vorbereiten(_hand_sk,_hand_i,waffe,pose)
+	_griff.richtung = richtung
+	_griff.anlegen()
+	return _griff.faust.is_finite()
+
+
+func griff_sitzt(waffe: Waffe) -> bool:
+	return _griff!=null and _griff.waffe==waffe and _griff.faust.is_finite() \
+		and (not echt or _griff.finger.size()>=12) and _griff.faust.distance_to(waffe.griffmitte())<.001 \
+		and waffe.muendung().is_finite() and waffe.muendung().distance_to(_griff.faust)>.07
 
 
 ## Weltlage der rechten Handflaeche (fuer die Waffe), oder NAN-Vektor ohne Skelett.
@@ -1043,6 +1178,14 @@ var _augen_zu := false
 
 
 func _mimik_einrichten() -> void:
+	# Anpassungen von Susn und den Kindern sind erst nach der Wahl vollständig.
+	if _spielerprofil in [0,1,2,3] and _spielergesicht==null and not is_queued_for_deletion():
+		var skelette := _innen.find_children("*","Skeleton3D",true,false)
+		if not skelette.is_empty():
+			var sk := skelette[0] as Skeleton3D
+			if sk.find_bone("head")>=0:
+				_spielergesicht = Strassenhaltung.new()
+				_spielergesicht.spielergesicht(sk,_spielerprofil,mensch_name)
 	_mimik.clear()
 	for mi: MeshInstance3D in _innen.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null:
@@ -1055,6 +1198,24 @@ func _mimik_einrichten() -> void:
 		if not d.is_empty():
 			_mimik.append([mi, d])
 	_blinzel_uhr = randf_range(0.5, 4.0)
+
+
+## Für die Prüfung aller vier Profile, auch im pausierten Auswahlfenster.
+func spielergesicht_bereit() -> bool:
+	if _spielergesicht==null or _spielergesicht.active or haltung!=null: return false
+	var augen := _spielergesicht.augen
+	if augen==null: return false
+	var linse := augen.get_active_material(0) as ShaderMaterial
+	if linse==null or linse.shader!=preload("res://shader/strassenaugen.gdshader"): return false
+	if linse.get_shader_parameter("atlas")==null: return false
+	var haare := false
+	var haut := false
+	for teil in _spielergesicht.kopfteile:
+		var stoff := teil.get_active_material(0) as ShaderMaterial
+		if stoff==null or stoff.get_shader_parameter("atlas")==null: return false
+		if stoff.shader==preload("res://shader/strassenhaar.gdshader"): haare = true
+		if stoff.shader==preload("res://shader/strassenhaut.gdshader"): haut = true
+	return haare and (haut or _spielerprofil==0) and not _mimik.is_empty()
 
 
 ## Gefuehl: "Angst", "Wut", "Traurig", "Staunen", "Laecheln", "Lachen" oder "" (neutral).
@@ -1122,11 +1283,12 @@ func _process(delta: float) -> void:
 	# Das Lid schließt zügig und öffnet sich etwas langsamer.
 	var lid := smoothstep(0.0,0.099,_blinzel)*(1.0-smoothstep(0.114,0.175,_blinzel))
 	if _augen_zu: lid = 1.0
-	if haltung!=null and haltung.augen!=null:
+	var kopfdetails := haltung if haltung!=null else _spielergesicht
+	if kopfdetails!=null and kopfdetails.augen!=null:
 		var rand := smoothstep(0.72,1.0,lid)
 		if rand!=_lidrand:
 			_lidrand=rand
-			haltung.augen.set_instance_shader_parameter("lidrand",rand)
+			kopfdetails.augen.set_instance_shader_parameter("lidrand",rand)
 	# Sprechen: je Silbe eine Mundstellung, weich verbunden.
 	if jetzt < _sprechen_bis:
 		_silbe_uhr -= delta

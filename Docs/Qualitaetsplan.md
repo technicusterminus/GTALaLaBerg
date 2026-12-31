@@ -127,6 +127,45 @@ Lechwehr) muss neu vertont werden, kostet beim Sprachdienst unter einem Cent.
   frontal trifft. `umgehung.gd` führt sie herum und hinauf. Rund um das Klinikum kommen 10 von 10 an, vorher blieben mehrere stecken
   (`pruefung/streife_klinik.gd`).
 
+## Klassisches Landsberg · Stadtstimmen, Griff und Lech (31.12.2026)
+
+Im Godot-Projekt hatten Alltagsgespräche bislang Untertitel. Am Arbeitsziel warteten die Leute.
+Die Radiodateien fehlten lokal, die Waffen drehten um ihren Modellursprung, beim Absprung aus
+dem Wasser fehlte der Vortrieb. Ziel sind erkennbare Stimmen und Tätigkeiten, ein stabiler Griff
+und ein verlässlicher Wechsel zwischen Schwimmen und Gehen. Maßstab ist die Lesbarkeit dieser
+Aktionen während der freien Fahrt und zu Fuß in GTA V.
+
+| Abnahme | Ergebnis |
+|---|---|
+| 1. Ursprüngliches Landsberg, 90 Sektoren | Freistart vor dem Klinikum. 108 Autos, 711 Passanten und 3.398 parkende Fahrzeuge beim Testlauf. |
+| 2. Getrennte Bedienung für Spieler und Tests | Beide lokalen CMD-Dateien zeigen auf das Projekt Godot. Die automatischen Läufe nutzten einen separaten Desktop, Dummy-Ton, Testkonto und freie Maus. |
+| 3. Alle Dialoge lokal abspielbar | `Tools/baue_stadtstimmen.py --pruefen` verglich Text, Datei, Pegel und Sprechdauer. 239 verschiedene Ogg-Dateien, zusammen 443,1 s. |
+| 4. Frage und Antwort | `stadtbesuch.gd` löst E aus. Auf „Servus!“ folgt „Grüß dich! Ich muss noch schnell zum Einkaufen.“ Der Passant darf vor der zweiten Antwort entladen werden. |
+| 5. Reichweite und Priorität | Bei 1 m spielt der direkt angesprochene Gast, bei 46 m bleibt er still. Die Reichweite beträgt 21 m, maximal 16 Aufnahmen bleiben im Speicher. |
+| 6. Ende des Tons | Zuhören und Abbruch stoppen die Stimme. Der Tonspieler pausiert mit der Spielwelt. Keine akustische Beurteilung über Lautsprecher. |
+| 7. Arbeit, Mittag, Nachmittag, Heimkehr | 349 Personen mit vier Tagesprofilen auf den bestehenden Gehwegen im Rauchtest. `stadtbesuch.gd` prüft mit einem Testpassanten die Schichtgrenzen, bewegten Stift, Unterbrechung für einen Dialog und Heimkehr. |
+| 8. Freie Fahrt | F an einem fremden geparkten Wagen öffnet die Tür, übergibt das Fahrzeug und löst einen Fahndungsstern aus. Anfahren und Aussteigen sind geprüft. |
+| 9. Radio | 78 lokale Aufnahmen mit der Quelle abgeglichen. In `pruefung/radio.gd` vier passende Ansagen, 100 Übergänge ohne Wiederholung oder Stille, im zweiten Lauf 45 Wortbeiträge. |
+| 10. Handkontakt | `stadtbesuch.gd` prüft acht Modelle, gesenkt und angelegt, je sieben gerenderte Bilder. 112/112 unter 1 mm, maximal 0,233 mm Abstand zum Griffpunkt der rechten Hand. Bei 105 Bildern betrug das Schritttempo mehr als 0,5 m/s. Für die linke Hand liegen Seitenansichten von Pistole und Karabiner vor. |
+| 11. Lech | `schwimmen.gd` mit 17 erfolgreichen Prüfungen. 1,94 m vorwärts beim Sprung, Ausstieg an beiden getesteten Ufern, auf dem Teststeg auch ohne Anlauf. Eine niedrige Decke blockiert das Hochziehen. |
+| 12. Gesichter | Die vier Startprofile binden ihre menschlichen Gesichts-, Augen- und Haarmaterialien ein. Mimik und Lidschlag bleiben aktiv. |
+
+**Testverfahren.** Nach Zeitüberschreitungen beim Wechsel vom Klinikum zum Hauptplatz arbeitet der verdeckte Rauchtest mit dem Zeitbudget des Fotomodus für den Aufbau der Straßen. Die Serienprüfung beginnt mit leerem Wiederholungsspeicher für das Radio, da die Fahrzeugprüfungen zuvor bereits den Standardsender einschalten. Ein Versuch mit mehr Physikschritten je Bild störte die zeitabhängigen Prüfungen von Kasse und Streife und wurde verworfen. Simulationsfrequenz, Fristen, Prüffälle und das eigentliche Spiel bleiben gleich.
+
+**Gesamtlauf.** Auf 4d23742 mit Schildern und Freileitungen meldete der Test nach 245 Sekunden `ok=true` ohne ERROR. 352 Zeilen mit `LALABERG_PRUEFUNG`, insgesamt 481 Erfolgszeilen. Beim anschließenden Beenden lief die 250-Sekunden-Frist des Helfers aus, Exit 1. Bei unverändertem Spielstand und 370 Sekunden Frist meldete der Test nach 277,3 Sekunden erneut `ok=true` und 481 Erfolgszeilen ohne ERROR. Der Prozess beendete sich regulär mit Exit 0. Die Schlusswerte von 2 und 4 Bildern/s stammen aus dem letzten Sektorwechsel unter Last.
+
+**Leistung offen.** Am Klinikum, 1280 × 720, Forward+, je zwölf Sekundenwerte aus `--fpsmessung`.
+Vorher 7,33, nachher 8,50, vorher 16,67, nachher 22,00 Bilder/s. Die vier Läufe erfolgten
+nacheinander vor dem letzten Umbau von Griff und Ufer. Unterschiedliche Last durch Nachladen
+und andere Prozesse lässt keinen belastbaren Geschwindigkeitsgewinn erkennen. 60 Bilder/s
+sind nicht belegt.
+
+**Grenzen.** Arbeitsziele liegen auf den vorhandenen Routen, ohne garantierten Zutritt zu
+einer bestimmten Wohnung oder Firma. Die Sprachvarianten beruhen auf derselben synthetischen
+Grundstimme. Die Ufer wurden punktuell geprüft. Die Finger haben keine Einzelkollision. Bei extremen Zielwinkeln verwendet die Stützhand die ursprüngliche Animation. Die fiktive Ortschaft Eisenried und die
+Tierfiguren gehören zur separaten Besenrein-Fassung. Diese Änderungen gelten für die Menschen
+und die Sektorkarte unter `Godot/`.
+
 ## Überblick
 
 | Nr. | Paket | Status |

@@ -71,6 +71,10 @@ func _pruefe_klinikportal() -> bool:
 
 
 func _rauchtest_ablauf() -> void:
+	# Wie beim Fotodurchlauf mehr Aufbauarbeit je Bild zulassen.
+	fassaden.scheibe_us = 12000
+	strassendetail.scheibe_us = 12000
+	strassenschilder.scheibe_us = 12000
 	var ok := true
 	while auto == null:
 		await get_tree().process_frame
@@ -91,6 +95,13 @@ func _rauchtest_ablauf() -> void:
 
 	# Vom ersten Bild an alle acht Plätze, ohne Kauf oder Missionsfortschritt.
 	var ausruestung := spieler.waffe
+	var ursprung := ausruestung.art
+	for art in Waffe.NAMEN.size():
+		ausruestung.setze_art(art)
+		var unten := spieler._figur.halte_waffe(ausruestung, Vector3.ZERO) and spieler._figur.griff_sitzt(ausruestung)
+		var angelegt := spieler._figur.halte_waffe(ausruestung, Vector3.FORWARD) and spieler._figur.griff_sitzt(ausruestung)
+		ok = _pruefe("griff_%d" % art, unten and angelegt) and ok
+	ausruestung.setze_art(ursprung)
 	var altstand := Konto._spielstand({"waffen":513, "geld":123, "flags":{"katze":true}, "kapitel":4})
 	ok = _pruefe("startinventar", Konto._stand.waffen == 255 and Konto._spielstand().waffen == 255) and ok
 	ok = _pruefe("altinventar", altstand.waffen == 767 and altstand.geld == 123 and altstand.flags.katze and altstand.kapitel == 4) and ok
@@ -231,6 +242,8 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("verkehr_knoten_bewegt=%.1f" % knoten, knoten > 1.0) and ok
 	await _bild_am_ort()
 	ok = _pruefe("lech_pegel", is_finite(spieler.wasser.pegel(Vector3(-232,0,88)))) and ok
+	var sprung := Spieler.wassersprung(Vector3.RIGHT*0.2,false)
+	ok = _pruefe("wassersprung",sprung.x>=3.0 and sprung.y>=6.4 and Spieler.wassersprung(Vector3.FORWARD,true).z < -sprung.x and Spieler.wassersprung(Vector3.ZERO,false).slide(Vector3.UP).is_zero_approx()) and ok
 	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
 	ok = _pruefe_aussenkanten() and ok
@@ -298,16 +311,19 @@ func _rauchtest_ablauf() -> void:
 	wegprobe.bewege(plan.rest)
 	plan.plane(wegprobe)
 	ok = _pruefe("alltag_halt", plan.phase == 0 and plan.rest < 0.1) and ok
+	ok = _pruefe("alltag_dienst", plan.im_dienst() and plan.antwort()==plan.ANTWORTEN[1]) and ok
 	var vor_pause := wegprobe.ort
 	uhr.stunde = 12.5
 	plan.plane(wegprobe)
 	ok = _pruefe("alltag_pause", plan.phase == 1 and wegprobe.ort == vor_pause and wegprobe.richtung == -1 and plan.rest > 1) and ok
+	ok = _pruefe("alltag_dienstpause", not plan.im_dienst()) and ok
 	wegprobe.bewege(plan.rest)
 	uhr.stunde = 2.0
 	plan.plane(wegprobe)
 	wegprobe.bewege(plan.rest)
 	ok = _pruefe("alltag_heim", plan.phase == 6 and absf(plan.position_auf_weg(wegprobe)-plan.ziele[6]) < 0.1) and ok
 	uhr.free()
+	ok = _pruefe_stadtstimmen() and ok
 	var rand := stadt._material("Bordstein",[0.42,0.42,0.4],false,Vector2i(-2,1))
 	ok = _pruefe("bordstein_kalk",rand.shader == preload("res://shader/bordstein.gdshader") and rand.get_shader_parameter("kalk")!=null) and ok
 	var auswahl := preload("res://scripts/figurenwahl.gd").new()
@@ -333,6 +349,7 @@ func _rauchtest_ablauf() -> void:
 		var art_ok: bool = spieler._figur.mensch_name == ["Frau_jung","Mann_jung","Kind","Kind"][i]
 		var form := spieler._spielform.shape as CapsuleShape3D
 		ok = _pruefe("startfigur_"+auswahl.NAMEN[i],art_ok and is_equal_approx(form.height,auswahl.HOEHEN[i]) and is_equal_approx(kamera.hoehe,spieler.augenhoehe)) and ok
+		ok = _pruefe("gesicht_"+auswahl.NAMEN[i],spieler._figur.spielergesicht_bereit()) and ok
 	auswahl._input(rechts)
 	ok = _pruefe("figuren_umlauf",auswahl.index == 0) and ok
 	var start := InputEventJoypadButton.new()
@@ -374,8 +391,37 @@ func _rauchtest_ablauf() -> void:
 	get_tree().quit(0 if ok else 1)
 
 
-## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
-## Nachrichten des Senders (wenn die Sprachdateien da sind).
+func _pruefe_stadtstimmen() -> bool:
+	const Stimme := preload("res://scripts/stadtstimme.gd")
+	var gruss := Stimme.aufnahme("Servus!")
+	var ok := _pruefe("stadtstimme_gruss", gruss != null and gruss.get_length() > 0.2 and gruss.get_length() < 0.96)
+	var alle := Stimme._katalog.size() >= 239
+	for text: String in Stimme._katalog:
+		var klang := Stimme.aufnahme(text)
+		if klang == null or klang.get_length() < 0.2:
+			alle = false
+			print("Stadtstimme fehlt bei ", text)
+	ok = _pruefe("stadtstimmen_%d" % Stimme._katalog.size(), alle and Stimme._speicher.size() <= Stimme.MERKEN) and ok
+	var gast := Passant.new()
+	add_child(gast)
+	# Die zwei Hörabstände werden innerhalb desselben Physikbilds geprüft.
+	gast.sync_to_physics = false
+	gast.global_position = get_viewport().get_camera_3d().global_position + Vector3.RIGHT
+	gast.begegne(spieler, "Servus!", 1.0, "Wave")
+	ok = _pruefe("stadtstimme_antwort", gast._stimme != null and gast._stimme.playing and gast._stimme.direkt) and ok
+	gast.begegne(spieler, "", 1.0, "Idle")
+	ok = _pruefe("stadtstimme_zuhoeren", gast._stimme != null and not gast._stimme.playing) and ok
+	gast.sage("Jetzt geht’s heim.", 2.0)
+	ok = _pruefe("stadtstimme_heimweg", gast._stimme != null and gast._stimme.playing and not gast._stimme.direkt) and ok
+	gast.gespraech_beenden()
+	ok = _pruefe("stadtstimme_ende", gast._stimme != null and not gast._stimme.playing) and ok
+	gast.global_position += Vector3.RIGHT * 45.0
+	gast.sage("Servus!", 1.0)
+	ok = _pruefe("stadtstimme_hoerweite", gast._stimme != null and not gast._stimme.playing) and ok
+	gast.free()
+	return ok
+
+
 func _pruefe_radiosprache() -> bool:
 	var vorher := radio.nummer
 	# Frühere Prüfungen (Panzerfahrt, Schüsse) haben selbst Meldungen ausgelöst; sie sperren Wiederholungen.
@@ -405,7 +451,7 @@ func _pruefe_radiosprache() -> bool:
 	print("LALABERG_RADIOSPRACHE gruppen=%d eins=%s zwei=%s" % [radio._sprache.size(),
 			eins[0] if eins.size() == 2 else "-", zwei[0] if zwei.size() == 2 else "-"])
 	if radio._sprache.is_empty():
-		return _pruefe("radiosprache_ohne_dateien", true)
+		return _pruefe("radiosprache_ohne_dateien", false)
 	var meldung_ok := _pruefe("radio_eilmeldung_unterbricht=%s_zurueck=%s" % [unterbrochen, zurueck],
 			not zu_frueh and unterbrochen and zurueck and radio._sprache.size() == 13)
 	return meldung_ok and _pruefe("radiosprache", eins.size() == 2 and eins[0] == "ereignis_autodiebstahl"
@@ -658,11 +704,15 @@ func _pruefe_bude() -> bool:
 
 
 func _pruefe_radio() -> bool:
+	radio._begruessung.clear()
+	# Frische Sitzung einschließlich Wiederholungsschutz. Die vorangehenden
+	# Fahrzeugtests haben bereits den Standardsender eingeschaltet.
+	radio._zuletzt.clear()
 	radio.nummer = 0
 	radio.fahrt(true)
 	radio.weiter()
 	var an := radio.laeuft()
-	# Beim Einschalten spricht manchmal zuerst der Moderator, danach muss Musik kommen.
+	var ansagen := radio._zwischen and str(radio._player.stream.get_meta("datei", "")) == "Elektronische-Nachtfahrt_an_3e02.ogg"
 	if radio._zwischen:
 		radio._fertig()
 	var erster := radio.sender_name()
@@ -671,6 +721,10 @@ func _pruefe_radio() -> bool:
 	for name_soll: String in ["Blasmusik","Klassik","Lech","Aus"]:
 		radio.weiter()
 		sender_ok = sender_ok and radio.sender_name() == name_soll
+		if name_soll != "Aus":
+			var datei: String = name_soll + "_an_" + Radio.EINSTIEG[radio.nummer-1] + ".ogg"
+			ansagen = ansagen and radio.laeuft() and radio._zwischen and str(radio._player.stream.get_meta("datei", "")) == datei
+	sender_ok = _pruefe("radiostart_vier_moderationen", ansagen) and sender_ok
 	var aus := not radio.laeuft() and radio.nummer == 0
 	radio.fahrt(false)
 	return _pruefe("radio_%s_laeuft=%s_aus=%s" % [erster, an, aus],

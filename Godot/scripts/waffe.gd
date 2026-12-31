@@ -37,6 +37,10 @@ var _traeger: WeakRef
 
 var _letzter_schuss := -10.0
 var _modell := Node3D.new()
+# Der Griff liegt bei den importierten Modellen an einer anderen Stelle
+# als bei den aus Einzelteilen gebauten Varianten.
+var _griff := Vector3.ZERO
+var _lauf := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -119,9 +123,25 @@ func muendung_abstand() -> float:
 	return KENNZAHLEN[art]["muendung"]
 
 
-## Die Muendung in Weltlage: das Modell zeigt nach -Z, der Ursprung liegt am Griff.
+## Weltlage der Endpunkte, auch bei einer verkleinerten Darstellung.
 func muendung() -> Vector3:
-	return global_position - global_basis.z.normalized() * muendung_abstand()
+	return global_transform * _lauf
+
+
+func griffmitte() -> Vector3:
+	return global_transform * _griff
+
+
+## Der Drehpunkt bleibt in der geschlossenen Faust. Die Handgröße beeinflusst
+## nur das sichtbare Modell, die Zielrichtung bleibt davon unabhängig.
+func anlegen(faust: Transform3D, richtung: Vector3, mass: float) -> void:
+	var basis := faust.basis
+	if richtung.length_squared()>0.001:
+		var oben := Vector3.UP if absf(richtung.y)<0.998 else faust.basis.y
+		if absf(oben.dot(richtung))>0.998: oben = Vector3.RIGHT
+		basis = Basis.looking_at(richtung,oben)
+	basis = basis.scaled(Vector3.ONE*mass)
+	global_transform = Transform3D(basis,faust.origin-basis*_griff)
 
 
 ## Muendungsblitz: kurzes Licht und ein heller Stern an der Muendung, ein Bild lang.
@@ -187,10 +207,26 @@ func _lade_glb() -> bool:
 		return false
 	n.scale = Vector3.ONE * (float(k["laenge"]) / box.size.x)
 	n.rotation.y = deg_to_rad(float(k["drehung"]))
-	# Hinten (Griff) knapp hinter dem Ursprung, mittig in X und auf Handhoehe.
+	# Den Bezugsrahmen für Miniaturen und den Gürtel der Streife beibehalten.
 	var neu := _huelle(n)
 	n.position += Vector3(-(neu.position.x + neu.size.x / 2.0), -(neu.position.y + neu.size.y * 0.7),
 			0.1 - neu.end.z)
+	# Griff und Lauf in der Seitenansicht der vier GLBs vermessen.
+	# Angaben ab Hinterkante und Unterseite nach der Normierung auf Meter.
+	var hinten := Vector3(0,-neu.size.y*0.7,0.1)
+	match art:
+		Art.PISTOLE:
+			_griff = hinten + Vector3(0,.044,-.040)
+			_lauf = hinten + Vector3(0,.121,-.260)
+		Art.MASCHINE:
+			_griff = hinten + Vector3(0,.091,-.047)
+			_lauf = hinten + Vector3(0,.223,-.500)
+		Art.SCHROTFLINTE:
+			_griff = hinten + Vector3(0,.090,-.241)
+			_lauf = hinten + Vector3(0,.140,-.850)
+		Art.RAKETENWERFER:
+			_griff = hinten + Vector3(0,.084,-.333)
+			_lauf = hinten + Vector3(0,.304,-.800)
 	for m: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return true
@@ -209,9 +245,12 @@ func _huelle(wurzel: Node3D) -> AABB:
 
 func _baue_modell() -> void:
 	for c in _modell.get_children():
+		c.hide()
 		c.queue_free()
 	if MODELLE.has(art) and _lade_glb():
 		return
+	_griff = Vector3(0,-.08,0)
+	_lauf = Vector3.FORWARD*muendung_abstand()
 	var metall := StandardMaterial3D.new()
 	metall.albedo_color = Color(0.09, 0.09, 0.10)
 	metall.metallic = 0.6
@@ -221,6 +260,8 @@ func _baue_modell() -> void:
 	match art:
 		Art.PRAEZISION, Art.KARABINER:
 			var lang := art==Art.PRAEZISION
+			_griff = Vector3(0,-.094,-.04)
+			_lauf = Vector3(0,.013,-.96 if lang else -.705)
 			_kasten(Vector3(0.064,0.088,0.44),Vector3(0,0,-0.21),metall)
 			_kasten(Vector3(0.055,0.115,0.28),Vector3(0,-0.04,0.15),oliv)
 			_kasten(Vector3(0.045,0.14,0.067),Vector3(0,-0.09,-0.04),metall)
@@ -233,22 +274,32 @@ func _baue_modell() -> void:
 				_rohr(0.046,0.09,Vector3(0,0.10,-0.29),oliv)
 		Art.SCHNELLPISTOLE:
 			_schnellpistole()
+			_griff = Vector3(0,-.082,-.001)
 		Art.REVOLVER:
+			_griff = Vector3(0,-.072,0)
+			_lauf = Vector3(0,.028,-.35)
 			_rohr(0.049,0.083,Vector3(0,0,-0.077),metall)
 			_rohr(0.019,0.24,Vector3(0,0.028,-0.23),metall)
 			_kasten(Vector3(0.046,0.13,0.072),Vector3(0,-0.064,0.0),oliv)
 			_kasten(Vector3(0.032,0.021,0.20),Vector3(0,0.0,-0.212),metall)
 		Art.PISTOLE:
+			_lauf = Vector3(0,0,-.19)
 			_kasten(Vector3(0.05, 0.07, 0.22), Vector3(0, 0, -0.08), metall)
 			_kasten(Vector3(0.04, 0.10, 0.05), Vector3(0, -0.08, 0.0), metall)
 		Art.MASCHINE:
+			_griff = Vector3(0,-.10,-.05)
+			_lauf = Vector3(0,0,-.56)
 			_kasten(Vector3(0.06, 0.09, 0.40), Vector3(0, 0, -0.15), oliv)
 			_kasten(Vector3(0.04, 0.12, 0.05), Vector3(0, -0.10, -0.05), metall)
 			_kasten(Vector3(0.03, 0.03, 0.22), Vector3(0, 0.0, -0.45), metall)
 		Art.SCHROTFLINTE:
+			_griff = Vector3(0,-.015,-.04)
+			_lauf = Vector3(0,-.04,-.60)
 			_kasten(Vector3(0.06, 0.08, 0.50), Vector3(0, 0, -0.22), oliv)
 			_kasten(Vector3(0.05, 0.05, 0.40), Vector3(0, -0.04, -0.40), metall)
 		Art.RAKETENWERFER:
+			_griff = Vector3(.05,-.05,0)
+			_lauf = Vector3(.05,.06,-.55)
 			_kasten(Vector3(0.16, 0.16, 0.70), Vector3(0.05, 0.06, -0.2), oliv)
 			_kasten(Vector3(0.05, 0.09, 0.05), Vector3(0.05, -0.05, 0.0), metall)
 

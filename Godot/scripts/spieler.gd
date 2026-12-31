@@ -82,9 +82,10 @@ func _ready() -> void:
 	add_child(_koerper)
 	if Figur.verfuegbar() or Figur.mensch_verfuegbar():
 		# Die Spielfigur ist ein echter Mensch (MPFB, siehe Figur.mensch), nicht mehr die Puppe.
-		_figur = Figur.mensch(0)
+		_figur = Figur.mensch(0,1)
 		_koerper.add_child(_figur)
 		_figur.passe_an()
+		_figur.halte_waffe(waffe,Vector3.ZERO)
 		umziehen(int(Konto._stand.get("outfit",0)))
 		mesh.visible = false
 		nase.visible = false
@@ -297,6 +298,8 @@ func waehle_waffe(art: int) -> void:
 	_weggesteckt = false
 	waffe.visible = _liegt_noch<=0.0 and not schwimmt and Nahkampf.schlag < 0
 	waffe.setze_art(art)
+	if _figur!=null:
+		_figur.halte_waffe(waffe,-waffe.global_basis.z.normalized() if _zielt() else Vector3.ZERO)
 	Schaden.rueckmeldung(get_tree(), Waffe.NAMEN[art])
 
 
@@ -445,18 +448,10 @@ func _ziele_und_feuere() -> void:
 	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 520.0
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
-	# In Ruhestellung zeigt die Mündung neben dem Bein zum Boden.
-	var ruhe := Vector3.DOWN+_koerper.global_basis.x*0.30-_koerper.global_basis.z*0.28
-	waffe.global_basis = Basis.looking_at(dir if _zielt() or _figur == null else ruhe.normalized())
-	# Die Waffe liegt in der rechten Hand und laeuft mit der Animation mit; im Anschlag sitzt
-	# sie vor der rechten Schulter.
-	if _figur != null:
-		if Time.get_ticks_msec() / 1000.0 < _zielt_bis:
-			waffe.global_position = _anschlag(dir) - dir * waffe.muendung_abstand()
-		else:
-			var hand := _figur.hand_ort()
-			if not is_nan(hand.x):
-				waffe.global_position = hand
+	# In Ruhe gibt das Handgelenk die Richtung vor. Beim Zielen dreht die
+	# Waffe um die Handfläche, auch während die Schulter noch in Bewegung ist.
+	if _figur==null or not _figur.halte_waffe(waffe,dir if _zielt() else Vector3.ZERO):
+		waffe.global_basis = Basis.looking_at(dir)
 	if Input.is_action_pressed("feuer") and not gesperrt and not Waffenrad.offen \
 			and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Gamepad.aktiv and Gamepad.zu_fuss())):
 		_koerper.rotation.y = atan2(-dir.x, -dir.z)
@@ -470,13 +465,12 @@ func feuere_auf(ziel: Vector3) -> bool:
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
 	var muendung := brust + dir * (0.45 + waffe.muendung_abstand())
-	# Mit Figur: die Waffe geht in den Anschlag, die Kugel kommt aus der Muendung vor der
-	# rechten Schulter (Zielanimation Pistol_Aim_Neutral).
 	if _figur != null:
 		_zielt_bis = Time.get_ticks_msec() / 1000.0 + 0.9
-		waffe.global_basis = Basis.looking_at(dir)
-		muendung = _anschlag(dir)
-		waffe.global_position = muendung - dir * waffe.muendung_abstand()
+		if _figur.halte_waffe(waffe,dir):
+			muendung = waffe.muendung()
+		else:
+			muendung = _anschlag(dir)
 	return waffe.feuern(muendung, (ziel - muendung).normalized(), self)
 
 
@@ -588,7 +582,7 @@ func _anschlag(dir: Vector3) -> Vector3:
 
 func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
 	ducke(false, true)
-	var neu := Figur.mensch(nr)
+	var neu := Figur.mensch(nr,profil)
 	if neu == null:
 		return
 	if _figur != null:
@@ -617,6 +611,7 @@ func waehle_modell(nr: int, hoehe: float, profil: int) -> void:
 		neu._anim.add_animation_library("",bibliothek)
 	neu.passe_an()
 	neu.spiele("Idle")
+	neu.halte_waffe(waffe,Vector3.ZERO)
 	var form := _spielform.shape as CapsuleShape3D
 	form.radius = 0.26 if nr == 10 else 0.35
 	_standhoehe = hoehe
@@ -654,27 +649,59 @@ var _ausstieg := Vector3.INF
 var _start_ufer := Vector3.ZERO
 var _kletterzeit := 0.0
 var _uferhaltung := Transform3D.IDENTITY
+var _sprung_gemerkt := 0.0
 
-func _uferplatz(pegel: float, vor: Vector3) -> Vector3:
+# Auch ein leicht geneigter Stick gibt einen ganzen Beinschlag. Ohne Richtung
+# bleibt der Sprung auf der Stelle, sofern keine Uferkante erreichbar ist.
+static func wassersprung(richtung: Vector3, kraul: bool) -> Vector3:
+	var vor := richtung.slide(Vector3.UP)
+	if vor.length_squared() <= 0.01:
+		vor = Vector3.ZERO
+	return vor.normalized() * (4.05 if kraul else 3.25) + Vector3.UP * 6.4
+
+func _uferplatz(pegel: float, vor: Vector3, absprung := false) -> Vector3:
 	var raum := get_world_3d().direct_space_state
-	for abstand: float in [0.85,1.22,1.56]:
+	var weiten := [0.85,1.22,1.56,1.94,2.25] if absprung else [0.85,1.22,1.56]
+	for abstand: float in weiten:
 		var ort := global_position+vor*abstand
 		ort.y = pegel
+		if not Kartenkante.enthaelt(Vector2(ort.x,ort.z)): continue
 		var q := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*2.35,ort-Vector3.UP*0.32,1,[get_rid()])
 		var hit := raum.intersect_ray(q)
 		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7: continue
 		var ziel: Vector3 = hit.position+Vector3.UP*0.09
+		# Auf Stufen kann der nächste Wasserspiegel höher liegen. Dort würde
+		# die Figur nach dem Hochziehen sofort wieder ins Schwimmen wechseln.
+		if ziel.y < wasser.pegel(ziel)-0.30: continue
 		var hoch := Vector3.UP*(ziel.y-global_position.y)
 		if test_move(global_transform,hoch): continue
 		if test_move(global_transform.translated(hoch),vor*abstand,null,0.001,true): continue
 		return ziel
 	return Vector3.INF
 
+func _ufer_suchen(pegel: float, vor: Vector3, sprung: bool) -> Vector3:
+	var ziel := _uferplatz(pegel,vor,sprung)
+	if ziel.is_finite() or not sprung:
+		return ziel
+	# Bei schräger Ankunft möglichst senkrecht zur Kaimauer hochsteigen.
+	# Nur beim Tastendruck weiter auffächern, nie fortlaufend im Fluss.
+	if is_on_wall():
+		var wand := -get_wall_normal().slide(Vector3.UP).normalized()
+		if wand.dot(vor)>0.21:
+			ziel = _uferplatz(pegel,wand,true)
+			if ziel.is_finite(): return ziel
+	for winkel: float in [-0.38,0.38,-0.77,0.77]:
+		ziel = _uferplatz(pegel,vor.rotated(Vector3.UP,winkel),true)
+		if ziel.is_finite(): return ziel
+	return Vector3.INF
+
 func _schwimmen(delta: float, richtung: Vector3) -> bool:
 	if _ausstieg.is_finite():
 		_kletterzeit = minf(1.0,_kletterzeit+delta*2.15)
-		global_position = _start_ufer.lerp(_ausstieg,smoothstep(0.52,1.0,_kletterzeit))
-		global_position.y = lerpf(_start_ufer.y,_ausstieg.y,smoothstep(0.0,0.6,_kletterzeit))
+		# Erst anheben, dann über die Kante. Das entspricht exakt den beiden
+		# geprüften Wegen der Kapsel, auch bei einer senkrechten Mauer.
+		global_position = _start_ufer.lerp(_ausstieg,smoothstep(0.55,1.0,_kletterzeit))
+		global_position.y = lerpf(_start_ufer.y,_ausstieg.y,smoothstep(0.0,0.55,_kletterzeit))
 		# Aus dem letzten Schwimmzug mit dem Rumpf nach oben kommen.
 		if _figur != null:
 			var anteil := smoothstep(0.0,0.64,_kletterzeit)
@@ -686,22 +713,36 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 			_schwimmende()
 		return true
 	var pegel := wasser.pegel(global_position)
-	if is_finite(pegel) and global_position.y<pegel-0.44 and richtung.length_squared()>0.01:
+	# Kurzer Tastendruck kurz vor dem Eintauchen. Der nächste Schwimmzug
+	# löst ihn einmalig ein, Halten löst nach der Landung keinen Sprung aus.
+	_sprung_gemerkt = maxf(0.0,_sprung_gemerkt-delta)
+	if gesperrt or not is_finite(pegel) or (not schwimmt and velocity.y>2.0):
+		_sprung_gemerkt = 0.0
+	elif Input.is_action_just_pressed("springen") and (schwimmt or global_position.y<=pegel-0.44 or (
+			not is_on_floor() and velocity.y<=0.0 and global_position.y<pegel+0.38)):
+		_sprung_gemerkt = 0.22
+	var sprung := _sprung_gemerkt>0.0
+	if is_finite(pegel) and global_position.y<=pegel-0.44 and (schwimmt or velocity.y<=2.0) and (sprung or richtung.length_squared()>0.01):
 		var vor := richtung.normalized()
+		if richtung.length_squared()<=0.01:
+			vor = kamera.vorwaerts() if kamera!=null else -_koerper.global_basis.z
 		var rand := not is_finite(wasser.pegel(global_position+vor*0.52))
-		if rand or is_on_wall():
-			_ausstieg = _uferplatz(pegel,vor)
+		if sprung or rand or is_on_wall():
+			_ausstieg = _ufer_suchen(pegel,vor,sprung)
 			if _ausstieg.is_finite():
+				_sprung_gemerkt=0.0
 				_start_ufer=global_position
 				_kletterzeit=0.0
 				velocity=Vector3.ZERO
 				schwimmt=true
 				waffe.hide()
+				var blick := _ausstieg-_start_ufer
+				_koerper.rotation.y = atan2(-blick.x,-blick.z)
 				if _figur != null:
 					_uferhaltung = _figur.transform
 					_figur.spiele("Jump_Start",1.0)
 				return true
-			if rand: richtung=Vector3.ZERO
+			if rand and not sprung: richtung=Vector3.ZERO
 	if is_on_floor() and not schwimmt and not is_finite(pegel):
 		_ufer = global_position
 	if global_position.y < -15.0:
@@ -717,8 +758,8 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 	var z := pegel-0.91
 	velocity = richtung*(3.25 if Input.is_action_pressed("rennen") else 2.05)
 	velocity.y = clampf((z-global_position.y)*8,-2.5,4.0)
-	if Input.is_action_just_pressed("springen") and not gesperrt:
-		velocity.y = 6.4
+	if sprung:
+		velocity = wassersprung(richtung, Input.is_action_pressed("rennen"))
 		_schwimmende()
 	velocity = Kartenkante.bremse(global_position,velocity)
 	move_and_slide()
@@ -745,6 +786,7 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 	return true
 
 func _schwimmende() -> void:
+	_sprung_gemerkt=0.0
 	_ausstieg=Vector3.INF
 	schwimmt = false
 	if _zug != null: _zug.zuruecksetzen()

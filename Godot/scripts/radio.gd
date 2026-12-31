@@ -9,6 +9,9 @@ extends Node
 const SENDER := ["Blasmusik", "Klassik", "Lech", "Elektronische Nachtfahrt"]
 const NACHTFAHRT := 4
 const FOLGE := [0, NACHTFAHRT, 1, 2, 3]
+# Sepps „Griaß Gott“, Dr. Lerchs Gruß an den Hauptplatz, Kiki und DJ Nebel.
+# Die Textkennungen stammen aus Tools/erzeuge_radio_sprache.py.
+const EINSTIEG := ["cd07", "be22", "0c0e", "3e02"]
 const LECH_BEI_NACHT := preload("res://audio/lech_bei_nacht.ogg")
 
 var nummer := 0
@@ -27,6 +30,7 @@ var _pegel := {}                ## Datei -> dB
 var _angleich := 0.0            ## für das laufende Stück
 var _grund_db := LAUT_DB
 var _sprache_geladen := false
+var _begruessung := {}          ## Einmal je Sender und Spielsitzung.
 var _ereignis := ""             ## die naechste Eilmeldung (Art), leer = keine
 var _ereignis_zeit := -1000.0
 var _gemeldet := {}             ## Art -> Zeitpunkt der letzten Meldung (nicht staendig dasselbe)
@@ -92,7 +96,17 @@ func _aktualisiere() -> void:
 	_index = randi() % _laeuft.size()
 	_zwischen = false
 	_titel_ab = 0.0
-	# Wie im echten Radio: beim Einschalten oft mitten in die Moderation.
+	# Beim ersten Einschalten meldet sich der jeweilige Moderator. Danach
+	# bleibt der Wechsel zwischen Musik, Nachrichten und Reklame erhalten.
+	if not _begruessung.has(nummer):
+		_lade_sprache()
+		var gruppe := String(SENDER[nummer-1]).replace(" ", "-") + "_an"
+		var ansage := _waehle(gruppe, EINSTIEG[nummer-1])
+		if ansage != null:
+			_begruessung[nummer] = true
+			_zwischen = true
+			_starte(ansage)
+			return
 	if randf() < 0.4:
 		if _spiele_zwischen():
 			return
@@ -219,13 +233,18 @@ func waehle_zwischen() -> Array:
 
 
 ## Lädt erst das gewählte Stück: alle auf einmal gäbe beim ersten Einsteigen einen Ruckler.
-func _waehle(gruppe: String) -> AudioStream:
+func _waehle(gruppe: String, bevorzugt := "") -> AudioStream:
 	var liste: Array = _sprache.get(gruppe, []).duplicate()
 	if liste.size() > 1:
 		liste.erase(_zuletzt.get(gruppe, ""))
 	if liste.is_empty():
 		return null
 	var pfad: String = liste.pick_random()
+	if not bevorzugt.is_empty():
+		for datei: String in liste:
+			if datei.get_file() == gruppe + "_" + bevorzugt + ".ogg":
+				pfad = datei
+				break
 	_zuletzt[gruppe] = pfad
 	var klang := AudioStreamOggVorbis.load_from_file(pfad)
 	if klang != null:
@@ -237,20 +256,21 @@ func _lade_sprache() -> void:
 	if _sprache_geladen:
 		return
 	_sprache_geladen = true
-	var ordner := ProjectSettings.globalize_path("res://daten/radio_sprache")
-	if not DirAccess.dir_exists_absolute(ordner):
-		# Der Konverter lief seit dem Hinzukommen der Clips nicht: aus den Quelldaten lesen.
-		ordner = ProjectSettings.globalize_path("res://").path_join("../Content/SourceData/Generiert/radio_sprache").simplify_path()
-	if not DirAccess.dir_exists_absolute(ordner):
-		return
-	for n in DirAccess.get_files_at(ordner):
-		if not n.ends_with(".ogg") or FileAccess.get_size(ordner + "/" + n) < 1000:   # LFS-Zeiger
-			continue
-		# Gruppe = alles vor der letzten Kennung: Lech_an_3f2a.ogg -> Lech_an
-		var gruppe := n.get_basename().rsplit("_", true, 1)[0]
-		if not _sprache.has(gruppe):
-			_sprache[gruppe] = []
-		_sprache[gruppe].append(ordner + "/" + n)
+	# Ein teilweise gefülltes Datenverzeichnis darf vollständige Quelldateien
+	# nicht verdecken. LFS-Zeiger sind keine Tonaufnahmen.
+	var vorhanden := {}
+	var basis := ProjectSettings.globalize_path("res://")
+	for ordner: String in [basis.path_join("daten/radio_sprache"), basis.path_join("../Content/SourceData/Generiert/radio_sprache").simplify_path()]:
+		if not DirAccess.dir_exists_absolute(ordner): continue
+		for n in DirAccess.get_files_at(ordner):
+			var pfad := ordner.path_join(n)
+			if vorhanden.has(n) or not n.ends_with(".ogg") or FileAccess.get_size(pfad) < 1000:
+				continue
+			vorhanden[n] = true
+			var gruppe := n.get_basename().rsplit("_", true, 1)[0]
+			if not _sprache.has(gruppe):
+				_sprache[gruppe] = []
+			_sprache[gruppe].append(pfad)
 
 
 func _naechster_titel() -> void:
