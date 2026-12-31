@@ -24,6 +24,8 @@ const BAUTEN := [
 var bauten: Array = BAUTEN.duplicate()   ## der Rauchtest setzt einen eigenen Bau dazu
 var _strahler: Array[SpotLight3D] = []
 var _uhr := 0.0
+var _gemeldet := -1
+var _zuletzt := Vector3(INF, INF, INF)   ## Kamera bei der letzten Zuteilung
 
 
 func _ready() -> void:
@@ -47,18 +49,30 @@ func leuchtend() -> int:
 func _process(delta: float) -> void:
 	var nacht := Wetter.nachtwert
 	_uhr -= delta
+	# Nach einem Sprung der Kamera (Neustart, Zwischensequenz, Fotoblick) sofort neu zuteilen
+	# und ohne Einblenden: sonst stehen die Tuerme die ersten Sekunden dunkel.
+	var kam_jetzt := get_viewport().get_camera_3d()
+	var sprung := kam_jetzt != null and kam_jetzt.global_position.distance_to(_zuletzt) > 50.0
+	if sprung:
+		_uhr = 0.0
 	if _uhr > 0.0:
 		for s in _strahler:
 			if s.visible:
 				s.light_energy = move_toward(s.light_energy, float(s.get_meta("kraft", 0.0)) * nacht, delta * 4.0)
 		return
 	_uhr = 2.0
-	var kam := get_viewport().get_camera_3d()
+	var kam := kam_jetzt
+	if kam != null:
+		_zuletzt = kam.global_position
 	if nacht < 0.02 or kam == null:
 		for s in _strahler:
 			s.visible = false
 		return
 	verteile(Vector2(kam.global_position.x, kam.global_position.z))
+	if sprung:
+		for s in _strahler:
+			if s.visible:
+				s.light_energy = float(s.get_meta("kraft", 0.0)) * nacht
 
 
 ## Teilt die Strahler den Wahrzeichen um hier (x, z) zu, die naechsten zuerst.
@@ -90,6 +104,10 @@ func verteile(hier: Vector2) -> void:
 				s.visible = true
 	for i in range(frei, _strahler.size()):
 		_strahler[i].visible = false
+	if frei != _gemeldet:
+		_gemeldet = frei
+		print("LALABERG_ANSTRAHLUNG strahler=%d bauten=%d erster=%s" % [frei, nah.size(),
+				_strahler[0].global_position if frei > 0 else Vector3.ZERO])
 
 
 ## Fuer jeden Strahler: Standort am Boden und Zielpunkt am Bau. Ohne geladenen Boden
