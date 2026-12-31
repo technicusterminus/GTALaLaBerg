@@ -12,6 +12,10 @@ const REICHWEITE := 28.0       ## weiter weg hoert man niemanden reden (m)
 ## Die Sprachmodelle kennen kein Alter: Kinder klingen hoeher und schneller, Alte tiefer
 ## und langsamer (pitch_scale verschiebt beides).
 const TONLAGE := {"kind": 1.2, "jung": 1.05, "senior": 0.9, "seniorin": 0.93}
+## Eigene Ausgabe fuer Stimmen: die Aufnahmen sind studiotrocken und klingen dadurch vorgelesen.
+## Ohne Nahbesprechungsbass, mit etwas weniger Glanz und einer kurzen Reflexion von den
+## Hauswaenden, danach in den Gassenhall der Strasse (Ton.STRASSE), wenn es ihn gibt.
+const BUS := &"LaLaBerg_Stimmen"
 
 static var _cache := {}
 static var _vorhanden := {}   ## Dateiname -> true (einmal eingelesen)
@@ -58,11 +62,40 @@ static func spiele(sprecher: Node3D, figur: Figur, samen: int, text: String) -> 
 	p.max_distance = REICHWEITE + 6.0
 	p.volume_db = -2.0
 	p.pitch_scale = float(TONLAGE.get(stimme, 1.0)) * randf_range(0.97, 1.03)
+	p.bus = _bus()
+	# Mit dem Abstand verliert die Stimme die Hoehen, wie draussen.
+	p.attenuation_filter_cutoff_hz = 5200.0
+	p.attenuation_filter_db = -14.0
 	sprecher.add_child(p)
 	p.position = Vector3(0, 1.6, 0)
 	p.finished.connect(p.queue_free)
 	p.play()
 	return klang.get_length() / p.pitch_scale
+
+
+static func _bus() -> StringName:
+	if AudioServer.get_bus_index(BUS) >= 0:
+		return BUS
+	var bus := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(bus, BUS)
+	var tief := AudioEffectHighPassFilter.new()
+	tief.cutoff_hz = 140.0
+	AudioServer.add_bus_effect(bus, tief)
+	var glanz := AudioEffectHighShelfFilter.new()
+	glanz.cutoff_hz = 7000.0
+	glanz.gain = 0.7
+	AudioServer.add_bus_effect(bus, glanz)
+	var wand := AudioEffectReverb.new()
+	wand.room_size = 0.22
+	wand.damping = 0.7
+	wand.predelay_msec = 12.0
+	wand.wet = 0.07
+	wand.dry = 1.0
+	AudioServer.add_bus_effect(bus, wand)
+	if AudioServer.get_bus_index(Ton.STRASSE) >= 0:
+		AudioServer.set_bus_send(bus, Ton.STRASSE)
+	return BUS
 
 
 static func _lade(name: String) -> AudioStream:
