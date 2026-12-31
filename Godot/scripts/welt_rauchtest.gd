@@ -1094,6 +1094,15 @@ func _pruefe_steuerung() -> bool:
 	var gefahren := auto.linear_velocity.length()
 	print("LALABERG_STEUERUNG auto dreh=%.3f tempo=%.1f vorwaerts=%.2f" % [dreh, gefahren,
 			vorn0.dot(auto.linear_velocity)])
+	if vorn0.dot(auto.linear_velocity) <= 0.5 and gefahren >= 0.5:
+		var rumpf := BoxShape3D.new()
+		rumpf.size = Vector3(2.4, 1.2, 5.4)
+		var nah := PhysicsShapeQueryParameters3D.new()
+		nah.shape = rumpf
+		nah.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
+		nah.exclude = [auto.get_rid()]
+		for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(nah):
+			print("LALABERG_STEUERUNG auto bei %s beruehrt %s %s" % [auto.global_position, t.collider.get_path(), t.collider.global_position])
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
 	ok = _pruefe_radiosprache() and ok
