@@ -38,6 +38,9 @@ func _ready() -> void:
 			fest[e.nr] = true
 	for nr in verkehr.autos.size():
 		var a: Verkehrsauto = verkehr.autos[nr]
+		# Auf der Kraftfahrstraße fahren nur ihre eigenen Wagen, keine Räder aus der Stadt.
+		if a.has_meta("b17"):
+			continue
 		if a.get_script() != Verkehrsauto or a.polizei or not a.weg.rund or a.breiten.is_empty():
 			continue
 		var kurs := {"route": a.weg.route, "breiten": a.breiten, "klassen": a.klassen, "klasse": a.klasse,

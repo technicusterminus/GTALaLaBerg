@@ -26,6 +26,7 @@ var gruppe := 0
 var phase := 0
 var anzahl_phasen := 2
 var mast_versatz := Vector2(4.25, 0.0)
+var verkehrt := false     ## Im Export steht die Fahrtrichtung dieser Ampel umgekehrt.
 var gegenseite := false  ## Mast auf anderer Straßenseite, Blickrichtung bleibt gleich.
 
 var _zustand := Zustand.ROT
@@ -187,3 +188,10 @@ func _modell(eltern: Node3D, mesh: Mesh, material: Material, ort: Vector3) -> Me
 	instanz.visibility_range_end = 320.0
 	eltern.add_child(instanz)
 	return instanz
+
+
+## 1 für Verkehr auf diese Ampel zu, -1 für die Gegenrichtung, 0 für die Querstraße.
+## Das Modell schaut quer zur Fahrt, +X zeigt vom Fahrer aus nach rechts.
+func gilt_fuer(fahrt: Vector3) -> float:
+	var rechts := global_basis.x
+	return fahrt.dot(Vector3(rechts.z,0,-rechts.x)) * (-1.0 if verkehrt else 1.0)

@@ -129,6 +129,7 @@ func _flur(x: float, z: float) -> float:
 	if not _raster.has(e):
 		var datei := "res://strecke/fuchstal/%d_%d.bin" % [e.x,e.y]
 		_raster[e] = FileAccess.get_file_as_bytes(datei).to_float32_array()
+		preload("res://scripts/b17.gd").anschliessen(e,_raster[e])
 	var a: PackedFloat32Array = _raster[e]
 	var u := clampf((x-e.x)/8.0,0.0,50.0)
 	var v := clampf((z-e.y)/8.0,0.0,50.0)

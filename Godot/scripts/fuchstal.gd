@@ -10,6 +10,7 @@ var weite:=preload("res://scripts/flurferne.gd").new()
 var bahn := preload("res://scripts/fuchstalbahn.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
+var b17 := preload("res://scripts/bundesstrasse.gd").new()
 var saum := preload("res://scripts/landschaftssaum.gd").new()
 
 var flugzeuge := []
@@ -29,6 +30,8 @@ func _ready() -> void:
 	add_child(weite)
 	add_child(bahn)
 	bahn.damm._flurland.weite=weite
+	b17.verkehr=welt.verkehr
+	add_child(b17)
 	welt.stadt.ready.connect(saum.beginnen.bind(welt.stadt,bahn.damm),CONNECT_ONE_SHOT)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self
@@ -254,6 +257,7 @@ func _lade(e:Vector2i) -> void:
 	var a:=FileAccess.get_file_as_bytes(pfad+".bin").to_float32_array()
 	if a.size()<2601:return
 	preload("res://scripts/erpftinger_strasse.gd").anschliessen(e,a)
+	preload("res://scripts/b17.gd").anschliessen(e,a)
 	var gruppe:=Node3D.new()
 	add_child(gruppe)
 	aktiv[e]=[gruppe,a]

@@ -34,6 +34,10 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 				continue
 		if diff.dot(vor) / dist < 0.5:
 			continue  # nicht voraus
+		# Gegenverkehr auf der anderen Spur mit freiem Spiegelabstand. Sonst bleiben auf Straßen
+		# unter 6 m Breite beide voreinander stehen und dahinter wächst ein Stau.
+		if vor.dot(a.vorwaerts()) < -0.7 and absf(diff.dot(Vector3(-vor.z,0,vor.x))) > 2.1+auto.mehrbreite+a.mehrbreite:
+			continue
 		beste = minf(beste, dist-zusatz)
 	if beste >= ABSTAND_AUTO:
 		return 1.0
@@ -55,6 +59,10 @@ static func vor_ampel(auto: Verkehrsauto) -> float:
 			continue
 		if diff.dot(vor) / dist < 0.7:
 			continue  # nicht voraus auf der Strecke
+		# Nur die Ampel der eigenen Fahrtrichtung gilt. Vor dem Rot der Querstraße oder der
+		# Gegenrichtung blieben Wagen sonst mitten auf der Kreuzung stehen und sperrten sie.
+		if a.gilt_fuer(vor) < 0.35:
+			continue
 		bremse = minf(bremse, clampf((dist - 3.5) / 9.0, 0.0, 1.0))
 	return bremse
 
@@ -145,7 +153,8 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 		# Fahrbahnrand plus die halbe Wagenlaenge (rund 2,1 m).
 		var puffer := Verkehrsauto.kreuzung_breiten[k] * 0.5 + 2.1
 		var relevanz := puffer + 11.0
-		if eigener > relevanz:
+		# Wer die Haltelinie schon hinter sich hat, räumt die Kreuzung.
+		if eigener > relevanz or eigener < puffer - 1.0:
 			continue
 		for andere: Verkehrsauto in Verkehrsauto.kreuzung_autos.get(k, []):
 			if andere == auto or not is_instance_valid(andere) or andere.geparkt \

@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+import baue_b17
 import erzeuge_flurkarte as flurkarte
 
 WURZEL = Path(__file__).resolve().parents[1]
@@ -122,7 +123,7 @@ def ringe_schliessen(teile):
     return fertig
 
 
-def karte(osm, achse):
+def karte(osm, achse, strassen):
     """Flurkarte des ganzen Streifens und eine Maske für alles, was kein Feld ist."""
     groesse = (round((X1 - X0) * FEIN) + 1, round((Z1 - Z0) * FEIN) + 1)
     bild = Image.new("RGB", groesse, WIESE)
@@ -143,9 +144,14 @@ def karte(osm, achse):
         if art.startswith("waterway="):
             d.line(P(ringe[0][1]), fill=WASSER, width=6, joint="curve")
     wege = [(BREITE[a[8:]], a[8:], r[0][1]) for a, r in osm if a.startswith("highway=") and a[8:] in BREITE]
+    # Die Züge der B 17 malt die ausgerundete Achse, unter der ausgebauten Fahrbahn.
+    gebaut = {tuple(q) for _, r in baue_b17.quelle() for q in r}
+    wege = [w for w in wege if not all((round(x, 1), round(z, 1)) in gebaut for x, z in w[2])]
     for b, art, r in sorted(wege, key=lambda w: (w[1] not in UNBEFESTIGT, w[0])):
         d.line(P(r), fill=WEG if art in UNBEFESTIGT else ASPHALT if art in HAUPTSTRASSE else STRASSE,
                 width=max(2, round(b * FEIN)), joint="curve")
+    for p, halb in strassen[::-1]:
+        d.line(P(p), fill=ASPHALT, width=round(2 * float(np.median(halb)) * FEIN), joint="curve")
     d.line(P(achse), fill=GLEIS, width=14, joint="curve")
     return bild
 
@@ -331,6 +337,7 @@ def main():
     if len(sys.argv) > 1:
         gelaende(Hoehe(sys.argv[1])).astype("<f4").tofile(NATUR)
     h = mit_bahn(np.fromfile(NATUR, "<f4").reshape(REIHEN, SPALTEN).astype(float), gleis)
+    h, strassen = baue_b17.strasse(h, gleis)
     h.astype("<f4").tofile(ZIEL / "hoehen.bin")
 
     def hoehe(x, z):
@@ -339,7 +346,7 @@ def main():
         u, v = u - i, v - j
         return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - v) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * v
 
-    bild = karte(osm, achse)
+    bild = karte(osm, achse, strassen)
     Image.fromarray(felder(bild)).save(ZIEL / "schlaege.bin", format="PNG", optimize=True)
     wald, haus = baeume(bild, achse, halte), haeuser(osm, hoehe)
     for k in range((Z1 - Z0) // LANG):

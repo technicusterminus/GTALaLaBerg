@@ -1737,6 +1737,8 @@ Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (
 - **Echtes Gelände (31.12.2026):** Östlich der Bahn (X -1355 bis -495, Z 2180 bis 7812) ersetzen Höhendaten die erfundenen Hügel, dazu kommen
   B 17, Feldwege, Wald (13 809 Bäume), Stausee, 101 Häuser und 271 Schläge. `Tools/baue_bahnflur.py`, `bahnflur.gd`, Prüfung `pruefung/bahnflur.gd`.
   Das Gelände wird im Hintergrund gerechnet, im Hauptthread bleiben je Abschnitt rund 12 bis 23 ms. Anteil an der Bildzeit außerhalb der Stadt rund 2 bis 3 ms.
-- **Offen:** Die B 17 ist südlich der Stadt nur auf den Boden gemalt, der Verkehr endet weiter an der Stadtkante. Der Stausee ist eine flache Farbfläche.
+- **B 17 befahrbar (31.12.2026):** Fahrbahn mit Markierung und Leitpfosten von der Schongauer Straße bis zum Südrand, 14 Wagen auf einem
+  14 km langen Rundkurs, drei Stauursachen im Stadtverkehr behoben. [B 17](B17.md), Prüfung `pruefung/b17.gd`.
+- **Offen:** Unterführungen und Brücken der B 17, Polizeinetz südlich der Stadt. Der Stausee ist eine flache Farbfläche.
   Brücken der B 17 und die Haushöhen fehlen in den Daten.
 - **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.
