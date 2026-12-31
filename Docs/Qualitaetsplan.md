@@ -1702,6 +1702,10 @@ Der alte Zweig bleibt unverändert, darin liegt auch das aus Höhendaten gebaute
 **Merken:** Jede Änderung an `rueckweg.gd` oder den anderen Dateien in `vorlagen.gd` entwertet alle gebackenen Bodenpakete und damit die
 Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (`auf_gleis`).
 
-- **Offen:** Am Bahnhof Landsberg steht an der RB 69 das Bahnsteigdach als massiver Block vor allen vier Türen (`pruefung/mitfahrt.gd`, „Vier freie Durchgänge“).
+- **Behoben (31.12.2026):** Am Bahnhof Landsberg stand das Bahnsteigdach der RB 69 als massiver Block vor allen vier Türen. `rueckweg.gd` öffnete
+  es nur bei Wänden über 11 m, seit der Geländekorrektur enden sie bei 10,99 m. Schwelle jetzt 10,5 m, Traufe, Stützen und Lampen 16 cm tiefer.
+  Neu gebacken und übernommen: nur `S_N1_P0`, `waende.res` und die beiden `bestand.tres`. `pruefung/mitfahrt.gd`: 0 Fehler (bisher 1).
+- **Behoben (31.12.2026):** `pruefung/mitfahrt.gd` lud seit fca25bac nicht mehr, weil `waffe.gd` das Autoload `Konto` nutzt, das beim Laden einer
+  Prüfung mit `-s` noch fehlt. Prüfungen dürfen Zug, Figur und Waffe nicht per `preload` oder festem Typ einbinden.
 - **Offen:** Südliche Übergänge ohne gezeichneten Weg quer über das Gleis.
 - **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.

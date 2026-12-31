@@ -3,10 +3,10 @@
 [resource]
 metadata/quellen = {
 "res://scripts/brueckenmodell.gd": "a6e0ad31d3d6f4b0e627f18252ebbce7",
-"res://scripts/rueckweg.gd": "912e3c64d82d7112234ab3b4565502ac",
+"res://scripts/rueckweg.gd": "14261167d5324045fd7d7f39d7b75164",
 "res://scripts/stadtstrecke.gd": "0f4c0cd8ec9a610993bd8945919c30ce",
 "res://scripts/wohngarten.gd": "e7515d08012b96435d4ef3249a05d1ba",
-"res://strecke/einschnitt.json": "50953ec537c88e45234df85f7f1bfa81",
+"res://strecke/einschnitt.json": "a098e33149c6f784afe50efcbad2129b",
 "res://strecke/rueckweg.json": "496d911cb33b96f3fc11437569da1605",
 "res://strecke/stadtstrecke.json": "93171c83b27d11d6b8c8d65b719094c0"
 }

@@ -2,9 +2,9 @@ extends SceneTree
 ## Ganze Fahrgastfahrt mit echter F-Eingabe. Die Zugphysik wird zwischen den
 ## Prüfpunkten in festen Schritten ausgeführt, die übrige Welt läuft normal.
 
-const Regionalbahn := preload("res://scripts/regionalbahn.gd")
+# Ohne festen Typ: Der Zug hängt über Figur und Waffe am Autoload Konto, das beim Laden der Prüfung noch fehlt.
 var welt: Node3D
-var bahn: Regionalbahn
+var bahn: Node3D
 var fehler := 0
 var bildordner := ""
 
@@ -80,10 +80,10 @@ func _pruefe() -> void:
 		welt.wetter._regen_uhr=INF
 		welt.wetter.regen=0.0
 		welt.wetter.stunde=10.7
-	var body := bahn.wagen[0]
-	var gruppe := bahn.gruppen[0]
-	var s := gruppe.seite
-	var lage := bahn.wagenlage(0,bahn.halte[1])
+	var body: Node3D = bahn.wagen[0]
+	var gruppe: Node3D = bahn.gruppen[0]
+	var s: float = gruppe.seite
+	var lage: Transform3D = bahn.wagenlage(0,bahn.halte[1])
 	var ort := Vector3(s*2.85,0.53,gruppe.TUER_Z)
 	welt.spieler.global_position = lage*ort
 	welt.spieler.aktiv(false)
@@ -98,8 +98,8 @@ func _pruefe() -> void:
 					freier_korridor = false
 	_check("Kein generiertes Straßenmöbel ragt in den Zug",freier_korridor)
 	_check("Ehemaliger Baum am Fensterplatz erkannt",preload("res://scripts/rueckweg.gd").im_lichtraum(Vector3(-606.158,6.97,-192.537),3.0))
-	var erster := gruppe.an_bord
-	var zweiter := gruppe.wartende[1]
+	var erster: Node3D = gruppe.an_bord
+	var zweiter: Node3D = gruppe.wartende[1]
 	_check("Ankunft Schule Richtung Bahnhof",_zum_halt(1) and bahn.richtung==-1)
 	_check("Gegenüberliegende Türen verriegelt",bahn.einstieg(lage*Vector3(-ort.x,ort.y,ort.z)).is_empty())
 	var offene := 0
