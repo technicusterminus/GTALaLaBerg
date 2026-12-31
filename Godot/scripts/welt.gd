@@ -37,6 +37,7 @@ var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
 var moebel := Moebel.new()
+var anstrahlung := Anstrahlung.new()   ## nachts angestrahlte Wahrzeichen
 var fassaden := Fassadendetail.new()
 var gras := Gras.new()
 var platz := Platz.new()
@@ -105,6 +106,7 @@ func _ready() -> void:
 	moebel.stadt = stadt
 	moebel.rasen = gras
 	add_child(moebel)
+	add_child(anstrahlung)
 	fassaden.stadt = stadt
 	add_child(fassaden)
 	gras.stadt = stadt

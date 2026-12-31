@@ -370,6 +370,22 @@ func _rauchtest_ablauf() -> void:
 
 ## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
 ## Nachrichten des Senders (wenn die Sprachdateien da sind).
+## Nachts stehen Wahrzeichen im Licht von Bodenstrahlern: ein Bau neben dem Spieler bekommt
+## Strahler auf Strassenhoehe, die nach oben auf ihn zeigen.
+func _pruefe_anstrahlung() -> bool:
+	var p := spieler.global_position
+	anstrahlung.bauten.append([Vector2(p.x + 12.0, p.z), 20.0, 3.0, 3, Vector2.ZERO])
+	anstrahlung.verteile(Vector2(p.x, p.z))
+	var richtig := 0
+	for s: SpotLight3D in anstrahlung.find_children("*", "SpotLight3D", false, false):
+		if s.visible and s.global_position.distance_to(p + Vector3(12, 0, 0)) < 20.0 \
+				and -s.global_basis.z.y > 0.3 and absf(s.global_position.y - p.y) < 6.0:
+			richtig += 1
+	anstrahlung.bauten.pop_back()
+	print("LALABERG_ANSTRAHLUNG richtig=%d" % richtig)
+	return _pruefe("anstrahlung", richtig == 3)
+
+
 ## Ein Verkehrswagen wird gesprengt: nach dem Brand fliegt er in die Luft, Truemmer fliegen,
 ## ein Brandfleck bleibt, das Bild bebt.
 func _pruefe_explosion() -> bool:
@@ -1119,6 +1135,7 @@ func _pruefe_steuerung() -> bool:
 	ok = _pruefe_radiosprache() and ok
 	ok = _pruefe_passantenstimme() and ok
 	ok = await _pruefe_explosion() and ok
+	ok = _pruefe_anstrahlung() and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
 	return ok
