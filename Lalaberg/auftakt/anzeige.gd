@@ -12,6 +12,7 @@ var fett := SystemFont.new()
 var hand := SystemFont.new()
 var welt
 var pad := false
+var nachbarn:=false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -37,13 +38,62 @@ func _taste(x: float,y: float,t: String) -> void:
 	_tafel(x,y,34,32,GOLD,7)
 	_schrift(x+17,y+24,t,20,TINTE,fett,true)
 
+func _gespraech(r) -> void:
+	if r.seit<0.42 or r.seit>r.DAUER-0.48: return
+	var wer=r.sprecher()
+	var kamera:=get_viewport().get_camera_3d()
+	var kopf:Vector3=wer.modell.global_position+Vector3.UP*1.72
+	if not kamera or not kamera.is_position_in_frustum(kopf): return
+	var punkt:=kamera.unproject_position(kopf)
+	var zeile:String=r.text[r.teil()]
+	var farbe:=LINDE if r.teil()==1 else GOLD
+	var ort:float=size.y-225
+	var breite:=maxf(385,normal.get_string_size(zeile,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+52)
+	var x:=(size.x-breite)*0.5
+	_tafel(x,ort,breite,83,DUNKEL,14)
+	_schrift(x+22,ort+29,wer.person.name+"  ·  "+wer.person.beruf,19,farbe,fett)
+	_schrift(x+22,ort+63,zeile,24,HELL)
+	for i in 3:
+		draw_circle(Vector2(x+breite-57+14*i,ort+22),4,farbe if i==r.teil() else Color("506568"))
+	# Die Markierung verbindet die Stimme mit der Figur, ohne Gesichter
+	# zu verdecken oder über die Karte und das Ziel zu zeichnen.
+	if punkt.y<142 or punkt.y>ort-10 or (welt.frei.aktiv and punkt.x<325 and punkt.y<418): return
+	_tafel(punkt.x-20,punkt.y-28,40,23,DUNKEL,10)
+	for i in 3:
+		var halb:=3.6+2.6*sin(r.seit*11.0+2.25*i)
+		var pos:=punkt+Vector2((i-1)*8,-16)
+		draw_line(pos-Vector2.UP*halb,pos+Vector2.UP*halb,farbe,3,true)
+
+func _umsehen() -> void:
+	var kamera:=get_viewport().get_camera_3d()
+	var belegt:Array[Rect2]=[]
+	var hier:Vector3=welt.frei.wagen.global_position if welt.frei.aktiv else welt.figuren[welt.aktiv].global_position
+	for g in welt.alltag.wege:
+		if g.modell.global_position.distance_squared_to(hier)>14*14: continue
+		var kopf:Vector3=g.modell.global_position+Vector3.UP*1.83
+		if not kamera.is_position_in_frustum(kopf): continue
+		var p:=kamera.unproject_position(kopf)
+		if p.x<150 or p.x>size.x-150 or p.y<238 or p.y>size.y-245: continue
+		if welt.frei.aktiv and p.x<454 and p.y<490: continue
+		var feld:=Rect2(p.x-139,p.y-68,278,62)
+		var verdeckt:=false
+		for alt in belegt:
+			if feld.intersects(alt): verdeckt=true
+		if verdeckt: continue
+		belegt.append(feld.grow(10))
+		_tafel(feld.position.x,feld.position.y,278,62,DUNKEL,12)
+		_schrift(p.x,p.y-43,g.person.name+" · "+g.person.beruf,17,GOLD,fett,true)
+		_schrift(p.x,p.y-19,"Im Gespräch" if g.partner!=null else g.person.taetigkeit(),18,HELL,normal,true)
+		if belegt.size()>=3: break
+
 func _draw() -> void:
 	if not welt or not welt.bereit: return
 	var b:=size.x
 	var h:=size.y
 	var w=welt
-	var u:=int(w.uhr)
-	var jetzt:="%02d:%02d" % [(6+u/3600)%24,(u/60)%60]
+	var frei:bool=w.freie_stadt()
+	var u:=int(w.alltag.minute*60) if frei else int(w.uhr)
+	var jetzt:="%02d:%02d" % [((0 if frei else 6)+u/3600)%24,(u/60)%60]
 	var offen: bool=w.phase==w.S.WAHL
 	_tafel(30,26,407,88,DUNKEL)
 	_tafel(42,38,64,64,ROST,10)
@@ -56,7 +106,7 @@ func _draw() -> void:
 	draw_arc(Vector2(b-222,70),24,-PI/2,-PI/2+TAU*(clampf((1080.0-u)/120.0,0.0,1.0) if offen else 1.0),60,farbe,4,true)
 	draw_line(Vector2(b-222,70),Vector2(b-222,55),farbe,3,true)
 	draw_line(Vector2(b-222,70),Vector2(b-210,77),farbe,3,true)
-	_schrift(b-182,67,jetzt+(":%02d" % (u%60) if w.phase==w.S.FAHRT else " Uhr"),24,HELL,fett)
+	_schrift(b-182,67,jetzt+(":%02d" % (u%60) if w.phase==w.S.FAHRT else (" Stadtzeit" if frei else " Uhr")),20 if frei else 24,HELL,fett)
 	_schrift(b-182,94,"Hauskasse  %d €" % w.geld,18,farbe,fett)
 	if offen:
 		var rest:=maxi(0,1080-u)
@@ -109,12 +159,15 @@ func _draw() -> void:
 		var punkte:=PackedVector2Array([p+Vector2(-13,-9),p+Vector2(0,0),p+Vector2(13,-9)])
 		draw_polyline(punkte,DUNKEL,9,true)
 		draw_polyline(punkte,col,5,true)
+	if frei and nachbarn and w.redezeit<=0: _umsehen()
 	if w.redezeit>0 and w.satz!="":
 		var breite:=minf(b-120,normal.get_string_size(w.satz,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+160)
 		var xx:=(b-breite)/2
 		_tafel(xx,h-201,breite,51,DUNKEL,9)
 		_schrift(xx+18,h-168,w.stimme,21,GOLD,fett)
 		_schrift(xx+123,h-168,w.satz,22,HELL,normal)
+	elif frei and w.alltag.unterhaltung:
+		_gespraech(w.alltag.unterhaltung)
 	_tafel(30,h-125,b-60,99,DUNKEL)
 	var x:=49.0
 	for i in 4:
@@ -133,6 +186,10 @@ func _draw() -> void:
 	var t: String="LB/RB  Wechsel      Y  Buch      Menü  Neustart" if pad else "Tab  Wechsel      B  Küchenbuch      N  Neustart"
 	_tafel(b-466,126,436,39,Color("102327dd"),9)
 	_schrift(b-248,152,t,17,HELL,fett,true)
+	if frei:
+		_tafel(b-242,174,212,37,DUNKEL,10)
+		var taste:="←" if pad else "H"
+		_schrift(b-136,199,taste+("   Namen ausblenden" if nachbarn else "   Wer ist hier?"),17,GOLD if nachbarn else LINDE,fett,true)
 
 func _buch(x: float,y: float) -> void:
 	var w=welt

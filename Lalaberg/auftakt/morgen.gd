@@ -10,6 +10,7 @@ const Begegnung := preload("res://linie/begegnung.gd")
 const Alltag := preload("res://linie/alltag.gd")
 const Berufsverkehr := preload("res://linie/berufsverkehr.gd")
 var alltag:Alltag
+var tageslicht:=preload("res://linie/tageslicht.gd").new()
 var autos:Berufsverkehr
 var leerprobe:=false
 var linie: Kurs
@@ -84,6 +85,7 @@ var _wechsel := -1
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var stadtprobe: bool="--stadtprobe" in args and "--testkonto" in args and "--kein-mausfang" in args
+	var tagprobe: bool="--tagprobe" in args and "--testkonto" in args and "--kein-mausfang" in args
 	leerprobe=stadtprobe and "--leer" in args
 	if "--werkring" in args or "--fahrprobe" in args or ("--fpsmessung" in args and not stadtprobe):
 		get_tree().change_scene_to_file.call_deferred("res://werkring.tscn")
@@ -98,6 +100,7 @@ func _ready() -> void:
 		konto="user://besenrein_102_test.json"
 		if "--morgenprobe" in args: konto="user://besenrein_102_probe.json"
 		if stadtprobe: konto="user://besenrein_freifahrt_probe.json"
+		if tagprobe: konto="user://besenrein_tag_probe.json"
 	_inputmap()
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_licht()
@@ -165,13 +168,17 @@ func _ready() -> void:
 	ebene.add_child(hud)
 	hud.welt=self
 	_klangvorrat()
-	if not "--morgenprobe" in args and not stadtprobe: laden()
+	if not "--morgenprobe" in args and not stadtprobe and not tagprobe: laden()
 	_bild()
 	_kamera(0)
 	bereit=true
 	if phase==S.BOGEN:
 		sagen("Zenta","Tobi. Du hast die Pfanne zu heiß.",6.0)
-	if stadtprobe:
+	if tagprobe:
+		var tag=load("res://pruefung/tag.gd").new()
+		add_child(tag)
+		tag.start.call_deferred(self)
+	elif stadtprobe:
 		var fahrt=load("res://pruefung/freifahrt.gd").new()
 		add_child(fahrt)
 		fahrt.start.call_deferred(self)
@@ -236,6 +243,7 @@ func _licht() -> void:
 	reflex.light_color=Color("c4dfff")
 	reflex.light_energy=0.17
 	add_child(reflex)
+	tageslicht.einrichten(env,licht,reflex)
 
 func _inputmap() -> void:
 	var tasten:={"li":[KEY_A,KEY_LEFT],"re":[KEY_D,KEY_RIGHT],"vor":[KEY_W,KEY_UP],"zur":[KEY_S,KEY_DOWN],
@@ -286,6 +294,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		if buch: speichern()
 		return
 	if buch or tritt>0: return
+	if freie_stadt() and (k==KEY_H or j==JOY_BUTTON_DPAD_LEFT):
+		hud.nachbarn=not hud.nachbarn
+		return
 	if frei.aktiv:
 		if k==KEY_E or j==JOY_BUTTON_A: _aktion=true
 		return
@@ -339,6 +350,9 @@ func sagen(wer: String,text: String,dauer:=4.6) -> void:
 
 func _raum() -> int:
 	return raeume[aktiv]
+
+func freie_stadt() -> bool:
+	return _raum()==BUS and phase in [S.BOGEN,S.ENDE] and tritt<=0
 
 func raumname() -> String:
 	if _raum()==BUS:
@@ -757,8 +771,11 @@ func _kamera(dt: float) -> void:
 	var blick:=Transform3D.IDENTITY
 	var env: Environment=$WorldEnvironment.environment
 	env.fog_enabled=aussenraum
-	$Morgensonne.light_energy=0.30 if aussenraum else 0.39
-	env.ambient_light_energy=0.25 if aussenraum else 0.30
+	var draussen:=freie_stadt()
+	tageslicht.stellen(alltag.minute/60.0,draussen)
+	if not draussen:
+		$Morgensonne.light_energy=0.30 if aussenraum else 0.39
+		env.ambient_light_energy=0.25 if aussenraum else 0.30
 	env.background_mode=Environment.BG_SKY if aussenraum or _raum()==EG else Environment.BG_COLOR
 	var fov:=39.0
 	var fokus:=Vector3(clampf(p.x*0.55,-2.3,2.3),0.93,p.z*0.64-0.10)
@@ -923,7 +940,7 @@ func _physics_process(dt: float) -> void:
 	for k in kuechen: k.uhr(uhr)
 	if alltag.visible:
 		var ort:=frei.wagen.global_position if frei.aktiv else figuren[aktiv].global_position
-		alltag.laufen(dt,ort,frei.wagen.global_position)
+		alltag.laufen(dt,ort,frei.wagen.global_position,freie_stadt(),uhr)
 		if autos.visible:
 			autos.fahren(dt,ort,frei.wagen.global_position,linie.position_bus() if aussen.bus.visible else Vector3.INF)
 	_kamera(dt)
@@ -945,6 +962,7 @@ func speichern() -> void:
 		orte.append([raeume[i],p.x,p.z,figuren[i].rotation.y,strecke[i]])
 	var auto:=frei.wagen.global_position
 	var daten:={"kurs":linie.daten(),"wagen":[auto.x,auto.y,auto.z,frei.wagen.global_rotation.y,frei.aktiv],"fassung":1,"phase":phase,"aktiv":aktiv,"weg":weg,"stock":stock,"uhr":uhr,"orte":orte}
+	daten["stadt"]=alltag.daten()
 	var datei:=FileAccess.open(konto+".neu",FileAccess.WRITE)
 	gespeichert=false
 	if not datei: return
@@ -990,6 +1008,7 @@ func laden() -> void:
 	tritt=0.0
 	winkel=0
 	linie.laden(d.get("kurs",[]))
+	alltag.laden(d.get("stadt",{}))
 	if phase==S.FAHRT and not d.has("kurs"): linie.starte(false)
 	laufstart=figuren[0].position
 	frei.neu()
@@ -1000,6 +1019,8 @@ func laden() -> void:
 	_bild()
 
 func neu() -> void:
+	alltag.laden({})
+	hud.nachbarn=false
 	tritt=0
 	winkel=0
 	linie.neu()

@@ -14,6 +14,7 @@ static var _formen := {}
 static var _netze := {}
 static var _shader: Shader
 var _stoff := ShaderMaterial.new()
+var _figur: MeshInstance3D
 var _punkte := PackedVector3Array()
 var _normalen := PackedVector3Array()
 var _farben := PackedColorArray()
@@ -25,6 +26,7 @@ var _schritt := 0.0
 var _zuletzt := -1.0
 var _hoehe := 1.0
 var _haltung := Vector3.ZERO
+var _aufmerksamkeit := Vector2.ZERO
 
 # Lokale Modellmaße in Zentimetern. Unterarm, Unterschenkel und Fuß
 # drehen um eigene Gelenke. Die Standsohle bleibt parallel zum Pflaster.
@@ -33,6 +35,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec4 gang;
 uniform vec3 geste;
+uniform vec4 mimik;
 uniform vec3 jacke;
 uniform vec3 schal;
 
@@ -78,9 +81,19 @@ void vertex(){
 			if(teil==2){
 				float lid=smoothstep(.02,.115,abs(mod(t,3.83)-2.4));
 				p.y=119.0+(p.y-119.0)*mix(.06,1.0,lid);
+			}else if(s < -1.5){
+				p.y+=.82*mimik.x+.28*mimik.y;
+			}else if(s < -.5){
+				p.y+=(p.y-107.05)*1.22*mimik.x;
+				p.z+=.24*mimik.x;
 			}
-			float nick=.025*atem+.34*geste.y+.105*sin(t*5.0)*geste.z;
-			float blick=.14*sin(t*.96)-.17*geste.y+.19*geste.x;
+			float nick=.025*atem+.34*geste.y+.074*sin(t*5.0)*geste.z+.117*mimik.y-.13*abs(mimik.w);
+			float blick=.14*sin(t*.96)-.17*geste.y+.19*geste.x+mimik.w;
+			if(abs(mimik.z)>.001){
+				mat2 neigung=rad(mimik.z);
+				p.xy=neigung*(p.xy-vec2(0.0,104.0))+vec2(0.0,104.0);
+				n.xy=neigung*n.xy;
+			}
 			p.yz=rad(nick)*(p.yz-vec2(104.0,0.0))+vec2(104.0,0.0);
 			p.xz=rad(blick)*p.xz;
 			n.yz=rad(nick)*n.yz;
@@ -131,27 +144,35 @@ void fragment(){
 """
 
 func baue(nr: int) -> void:
-	var typ:=posmod(nr,8)
-	var farbe:=posmod(nr*7,11)
-	_versatz=fposmod(nr*2.39996,TAU)
-	_schritt=_versatz
-	_hoehe=.89+.016*posmod(nr*3,13)
 	if not _shader:
 		_shader=Shader.new()
 		_shader.code=BEWEGUNG
+		for typ in FELL.size(): _netze[typ]=_modell(typ)
 	_stoff.shader=_shader
+	_figur=MeshInstance3D.new()
+	_figur.material_override=_stoff
+	_figur.rotation.y=PI
+	_figur.extra_cull_margin=.46
+	add_child(_figur)
+	zuweisen(nr)
+
+# Identität und Gangart gehören zur Person, nicht zum freien Platz im Pool.
+func zuweisen(nr: int) -> void:
+	var typ:=posmod(nr,FELL.size())
+	var farbe:=posmod(nr*7,JACKEN.size())
+	_versatz=fposmod(nr*2.39996,TAU)
+	_schritt=_versatz
+	_hoehe=.89+.016*posmod(nr*3,13)
+	_haltung=Vector3.ZERO
+	_aufmerksamkeit=Vector2.ZERO
+	_stoff.set_shader_parameter("geste",Vector3.ZERO)
+	_stoff.set_shader_parameter("mimik",Vector4.ZERO)
 	_stoff.set_shader_parameter("jacke",_ton(JACKEN[farbe]))
 	_stoff.set_shader_parameter("schal",_ton(SCHALS[farbe]))
-	if not _netze.has(typ):
-		_netze[typ]=_modell(typ)
-	var figur:=MeshInstance3D.new()
-	figur.mesh=_netze[typ]
-	figur.material_override=_stoff
-	figur.rotation.y=PI
-	figur.scale=Vector3(.88+.04*posmod(nr*2,7),_hoehe,.96+.03*(typ%4))
-	figur.extra_cull_margin=.46
-	add_child(figur)
+	_figur.mesh=_netze[typ]
+	_figur.scale=Vector3(.88+.04*posmod(nr*2,7),_hoehe,.96+.03*(typ%4))
 	belebe(0.0,0.0,0)
+	_zuletzt=-1.0
 
 func _ton(hex: String) -> Vector3:
 	var f:=Color(hex)
@@ -164,9 +185,22 @@ func belebe(zeit: float, tempo: float, geste: int) -> void:
 	_schritt=fposmod(_schritt+dt*TAU*minf(1.48,tempo/(_hoehe*1.38*maxf(gang,.01))),TAU)
 	var ziel:=Vector3.ZERO
 	if geste>=1 and geste<=3: ziel[geste-1]=1.0
+	var blick:=Vector2.ZERO
+	if geste==4 or geste==5: blick[geste-4]=1.0
+	var ausdruck:=_haltung.z>0 or _aufmerksamkeit!=Vector2.ZERO
 	if _haltung!=ziel:
 		_haltung=_haltung.move_toward(ziel,dt*4.5)
 		_stoff.set_shader_parameter("geste",_haltung)
+	if ausdruck or geste>=3:
+		_aufmerksamkeit=_aufmerksamkeit.move_toward(blick,dt*3.4)
+		# Sprechpausen, einzelnes Nicken und prüfender Blick werden nur
+		# für Beteiligte berechnet. Die letzte Überblendung löscht die Mimik.
+		var t:=zeit+_versatz
+		var mund:=_haltung.z*maxf(0.0,.36+.46*sin(t*18.6)+.18*sin(t*29.0))
+		var nicken:=_aufmerksamkeit.x*smoothstep(.32,1.0,sin(t*3.65))
+		var schraeg:=_aufmerksamkeit.x*(.082+.025*sin(t*1.35))
+		var suche:=_aufmerksamkeit.y*(.38*sin(t*1.52)-.12)
+		_stoff.set_shader_parameter("mimik",Vector4(mund,nicken,schraeg,suche))
 	_stoff.set_shader_parameter("gang",Vector4(zeit+_versatz,sin(_schritt)*gang,cos(_schritt)*gang,gang))
 
 # Zwei Farbkanäle für Stoff und Besatz. Die anderen Teile tragen ihre
@@ -278,7 +312,10 @@ func _gesicht(typ: int) -> void:
 	_oval("ffe3bc",-1,114,21.7+laenge,1,.6,.3)
 	for s: float in SEITEN:
 		_oval(fell,14*s,111,3,9,7,11)
+		# Negative Seitenwerte am Kopf markieren Mund und Brauen.
+		_gelenk=Vector2(1,-1)
 		_oval("59323b",s*2.7,106.4,19.5+laenge,3,.58,.64,.19*s)
+		_gelenk=Vector2(1,0)
 		_oval(hell,s*6,110,16.3,6.8,4.7,laenge+3.1)
 		match typ:
 			0,2:
@@ -298,6 +335,7 @@ func _gesicht(typ: int) -> void:
 				var r:=10.0 if typ==7 else (5.0 if typ==5 else 7.0)
 				_oval(fell,17*s,131,0,r,r+1,5)
 				_oval("dc927e",17*s,131,3,r*.72,r*.74,3)
+		_gelenk=Vector2(1,-2)
 		_oval(TINTE,s*8,126,16,4.4,1.1,1,-s*.15)
 		_gelenk=Vector2(2,s)
 		_oval(TINTE,8*s,119,16.8,5.1,5.8,2.9)

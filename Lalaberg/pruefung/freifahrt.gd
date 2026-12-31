@@ -104,7 +104,7 @@ func _strassenblick(i:int) -> void:
 	var person:Node3D
 	for g in auswahl.wege:
 		var m:Node3D=g.modell
-		var d:=m.position.distance_to(p)-(13 if g.paar else 0)
+		var d:=m.position.distance_to(p)-(13 if g.partner!=null else 0)
 		if d<dist:
 			person=m
 			dist=d

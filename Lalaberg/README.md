@@ -18,6 +18,7 @@ Mit **Besenrein.cmd** unter Windows starten oder in Godot 4.7.2 die Datei `Lalab
 | Küchenbuch und Pause | B oder Esc | Y |
 | Neuen Morgen beginnen | N, dann Enter | Menü, dann A |
 | Umsehen im Freien | J und L | Rechter Stick |
+| Namen, Berufe und Tätigkeiten in der freien Stadt ein- und ausblenden | H | Steuerkreuz links |
 | Riedl fahren | WASD, Leertaste für Handbremse | Linker Stick, RT und LT, X für Handbremse |
 | Auto zurücksetzen | R | Steuerkreuz unten |
 | Perspektive in Bus und Auto | V | Steuerkreuz oben |
@@ -47,6 +48,14 @@ Vor den Läden, an der Gärtnerei und auf dem Markt gehen die Bewohner allein un
 
 Für den Weg nach Eisenried wende auf der ersten Querstraße, fahre mit der Karte nach links bis zum Bahnhof Westwerk und biege dort nach Norden ab. Die goldene Linie auf der Karte zeigt die Landstraße. Die Schnellreise entfällt. Beim Einsteigen in die Linie 26 übernimmt der Gegenverkehr der Busfahrt. Zu Fuß laufen die Fahrzeuge der freien Stadt wieder.
 
+### Wer ist hier?
+
+Geh vor dem Gespräch mit Pia aus der 102. Bei der Bank neben dem Kosthaus treffen sich morgens oft Nachbarn. Bleib bei ihnen stehen. Wenn zwei Leute aufeinander zugehen, können sie für einen kurzen Plausch anhalten. Der Name und die Farbe am unteren Bildrand wechseln mit der Stimme. Du musst nichts drücken. Die Gespräche erscheinen als Untertitel mit Mimik und Gesten. Sie sind nicht vertont.
+
+Mit **H** oder dem **Steuerkreuz nach links** siehst du die Namen, Berufe und aktuellen Tätigkeiten von bis zu drei Bewohnern in deiner Nähe. Probiere das am Bahnhof Westwerk, am Markt im Torberg, an der Haltestelle Auen oder am Schichttor in Eisenried. Bürozeiten, Brotzeit, Feierabend und Nachtschicht bringen unterschiedliche Bewohner auf die Straße.
+
+Die **Stadtzeit** läuft beim freien Erkunden vor Pia und nach dem Frühstück. Eine echte Sekunde entspricht hier einer Minute, ein Tag dauert 24 Minuten. Das Küchenbuch pausiert die Stadtzeit. Sie bleibt im Spielstand erhalten. Die Geschichte in der 102 und die Linie 26 haben ihre eigene Uhr. Du kannst deshalb vor dem Gespräch mit Pia auch bis abends fahren und später immer noch den Werkbus um 06:18 Uhr nehmen.
+
 ## Fahrprobe am Werkring
 
 Der Riedl 26 steht am Güterufer im Westwerk bereit. Die Straße ist eine geschlossene Schleife von rund 951 Metern. Für einen Eindruck vom Fahrwerk zuerst bis 50 km/h beschleunigen, dann vor dem ersten Bogen kurz einlenken und die Handbremse antippen. Beim Loslassen gegenlenken.
@@ -75,6 +84,12 @@ Die Messung der freien Fahrt verwendet das echte Fahrwerk, acht festgelegte Star
 
 ```powershell
 python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --disable-vsync --log-file "$env:TEMP/freifahrt.log" -- --stadtprobe --fpsmessung "--bilder=$env:TEMP/"
+```
+
+Die Tagesprobe beobachtet sechs Orte und überprüft Schichten, spontane Wortwechsel, Blickkontakt, Abschied, Speichern, Laden und den Lichtwechsel. Die Beobachtungspunkte und die Tageszeit werden für diese Prüfung vorgegeben. Wer sich begegnet, entscheidet die laufende Simulation.
+
+```powershell
+python Tools/teste_godot_verdeckt.py "$env:GODOT" --audio-driver Dummy --path Lalaberg --resolution 1280x720 --disable-vsync --fixed-fps 10 --quit-after 6000 --log-file "$env:TEMP/tag.log" -- --tagprobe "--bilder=$env:TEMP/"
 ```
 
 Die Morgenprobe führt durch beide Entscheidungen und über die gesamte Busstrecke.

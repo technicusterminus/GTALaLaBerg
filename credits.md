@@ -9,6 +9,8 @@ Für den Auftakt in der 102 und die eigenständige Fahrprobe im Ordner `Lalaberg
 | Moosrain, Westwerk, Torberg, Laa, Landstraße und Eisenried | Eigene Geometrie, Straßennetz, Vegetation und Materialien in `linie/stadt.gd`, `linie/land.gd`, `linie/kosthaus.gd` und den zugehörigen Shadern. |
 | Linie 26, Haltepunkte, Gegenverkehr und Regionalbahn | Eigene Fahrkurven, Fahrzeuge und Geräusche aus `linie/kurs.gd`, `linie/begegnung.gd` und `auftakt/haltestelle.gd`. |
 | Berufsverkehr, Fußgänger, Fahrräder und Fahrer | Eigene Modelle, Animationen und Wege in `linie/berufsverkehr.gd`, `linie/alltag.gd`, `linie/flaneur.gd` und `linie/radler.gd`. |
+| Bewohner, Tagesabläufe und Gespräche | Eigene fiktive Namen, Schichtpläne und Dialoge in `linie/bewohner.gd`, `linie/plauderei.gd` und `linie/alltag.gd`. |
+| Tageslicht und Nachthimmel | Eigene Lichtkurven und Himmelsfarben in `linie/tageslicht.gd` und `ort/wolken.gdshader`. |
 | Klopfzeichen, Papier, Aufzug, Schritte und Busmotor | Eigene synthetische Geräusche in `auftakt/morgen.gd`. |
 | Küchenbuch und Bedienhinweise | Eigene Gestaltung mit vorhandenen Systemschriften. Das Projekt liefert keine Schriftdateien mit. |
 | Karosserie, Räder, Lampen und Schriftzug des Riedl 26 | Eigene Form und Geometrie, in `auto/karosserie.gd` erzeugt. |

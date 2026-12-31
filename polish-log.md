@@ -165,3 +165,56 @@ Bei 1280 × 720 im Kompatibilitätsmodus ohne VSync, abwechselnd mit abgeschalte
 | Schichttor | 391,99 | 318,67 | 6,58 ms |
 
 Offen bleibt das Ziel gleicher Bildrate bei zusätzlichem Verkehr. Im letzten Vergleich sank der Schnitt um 16,3 %. Die Messfenster belegen keine Mindestbildrate auf einer durchgehenden Fahrt. Die vollständige Busprüfung lief mit fester Schrittweite. Die Figuren folgen wiederkehrenden Wegen. Sie reagieren auf die Spielfigur, haben aber keine eigene Unfallphysik. Das Ausweichen an den Haltestellen und die Vorfahrt wurden nicht in jeder möglichen Verkehrssituation geprüft.
+
+## Tagesabläufe und Begegnungen bis Eisenried
+
+Bearbeitet im separaten Besenrein-Projekt in `Lalaberg/linie/` (Alltag, Bewohner, Dialoge, Tageslicht und Figuren), `Lalaberg/ort/wolken.gdshader`, `Lalaberg/auftakt/morgen.gd`, `Lalaberg/auftakt/anzeige.gd`, den Prüfungen unter `Lalaberg/pruefung/`, der Anleitung, den Quellen und diesem Prüfplan. Parallel bearbeitete Dateien unter `Godot/` bleiben unberührt.
+
+Ausgangslage in 5e5c750. Die Gesprächspaare stehen unbegrenzt still, die übrigen Wege wiederholen sich unabhängig von der Uhrzeit. Das freie Erkunden vor Pia hält die Uhr bei 06:12 Uhr an. Vor der Umsetzung festgelegte Prüfziele
+
+1. Im Moosrain, Westwerk, Torberg, auf dem Land und in Eisenried unterscheidbare Bewohner mit festen Namen und wiedererkennbarem Aussehen.
+2. Zu verschiedenen Tageszeiten wechseln Ziel, Tempo, Aktivität und Belebung. Eine Pause hält den Tagesablauf an.
+3. Treffen entstehen beim Zusammenlaufen passender Wege. Kein Gespräch aus großer Distanz oder über die Straße hinweg.
+4. Zwei Beteiligte halten an, wenden sich einander zu, wechseln die Sprechrolle mindestens zweimal und gehen danach weiter.
+5. Untertitel in der Nähe zeigen Sprecher und Ortsbezug, haben Abstand zum Fahrbild und lassen der Geschichte Vorrang.
+6. Begegnungen haben eine Sperrzeit. Fern der Kamera bleiben Tageszeit und Identität erhalten.
+7. Speichern und Laden erhält den freien Tagesverlauf. Neustart setzt ihn zurück. Frühere Spielstände sind lesbar.
+8. Die Wahl um 06:16 Uhr und Abfahrt um 06:18 Uhr sowie Hin- und Rückfahrt funktionieren unverändert.
+9. An denselben acht Messstellen bleibt die Stadt mit Autos und Fahrrädern belebt. Ziel 60 FPS. Alt und neu jeweils zweimal im Wechsel messen.
+10. Prüfungen ohne Mausfang und Ton auf separatem Desktop. Bilder von Begegnungen und von unterschiedlichen Tageszeiten sichern.
+
+### Spielprüfung der Tageswege
+
+| Nr. | Nachweis in der Tages- und Morgenprobe |
+|---|---|
+| 1 | 1.423 Bewohnerprofile mit zugewiesenem Modell, Beruf und Laufweg. 24 lokale Berufe, vier Schichtmuster und acht Grundformen. Die Figur am Bahnhof behält nach Ortswechsel und Laden Nummer, Namenskürzel und Modellvariante. |
+| 2 | Der Test läuft jeden Plan in Drei-Minuten-Schritten ab. Für alle Profile mindestens drei verschiedene Zielarten, höchstens 2 m/s und Positionen innerhalb der Weggrenzen. Am Westwerk sind um 12:36 Uhr 37 Personen im Umkreis aktiv, um 23:05 Uhr 30. Das Küchenbuch hält Uhr und Standort fest. |
+| 3 | Alle sechs Beobachtungsorte ergaben ohne vorgegebene Dialogpartner eine Begegnung im Abstand von 1,00 bis 1,95 m. Die Simulation verlangt räumliche Annäherung auf annähernd parallelen Gehwegen. |
+| 4 | An allen sechs Orten Blickkontakt, Stillstand während der Antwort, Wechsel A–B–A, Verabschiedung und Fortsetzung des Wegs geprüft. Nach dem ersten Lauf haben die Dorfbewohner überlappende Wege an den Einfahrten bekommen. Wer sein Ziel schon erreicht hat, braucht für ein Gespräch ein Gegenüber mit mindestens 1,90 m Restweg. |
+| 5 | 72 Wortwechsel mit 216 verschiedenen Zeilen, als Untertitel mit Namenskürzel, Beruf und Gesten. Geschichte vor Stadtgespräch. Bilder von drei aufeinanderfolgenden Zeilen je Ort sowie eigene Prüfung der Anzeige per H und Steuerkreuz links. |
+| 6 | Nach dem Abschied sind beide Personen vorübergehend für neue Gespräche gesperrt. Beim Verlassen des Viertels wird das Modell frei. Der Plan bleibt unabhängig vom Modell gespeichert. |
+| 7 | Neue Stadtzeit auf weniger als 0,001 Minuten genau geladen. Alter Spielstand ohne Stadtzeit öffnet sich um 06:12 Uhr. Neuer Morgen setzt die Tageswege zurück. |
+| 8 | Morgenprobe 99/99 einschließlich beider Frühstückswege und aller Halte auf 12.897 m Busfahrt. Die separate Stadtzeit läuft nur im freien Modus. |
+| 9 | Vier Fahrproben mit je 32/32 Prüfungen. Alle drei Arten von Verkehr waren an jeder Messstelle unterwegs. Am Torberg betrug das niedrigste Abschnittsmittel der zweiten Fahrt mit Tagesplänen 129,08 FPS. |
+| 10 | Tagesprobe 86/86 auf separatem Testdesktop mit Dummy-Treiber, Testkonto und sichtbarem, freiem Mauszeiger. 23 Aufnahmen einschließlich der normalen Fußperspektive am Bahnhof. Die Testkamera und die Uhr wechseln für die Bilder gezielt den Standort und die Tageszeit. |
+
+Verbleibende Grenzen. Das Spiel simuliert lokale Erledigungen auf ausgewählten Gehwegen. Die Figuren gehen dafür nicht bis in Wohnungen oder Betriebe hinein. Beruf und Schicht wählen aus festen Abläufen, Wege und Dialoge wiederholen sich. Bei engem Gedränge können sich Modelle noch überschneiden. Der Spielstand merkt sich Verzögerungen und Gesprächspausen. Ein laufender Satz endet beim Laden. Es gibt keine eingesprochenen Dialoge.
+
+### Vergleich mit 5e5c750 inklusive Verkehr
+
+Godot 4.7.2, AMD Radeon PRO Graphics, Kompatibilitätsmodus, 1280 × 720, VSync aus. Die vier `--fpsmessung`-Läufe erfolgten abwechselnd in der Reihenfolge alt, neu, alt, neu. Jeweils acht Abschnitte mit 3,2 Sekunden Messzeit und rund 31 m Bewegung. Das erste Paar ergab 219,00 und 208,92 FPS. Ein fremder Rauchtest startete während der ersten neuen Fahrt. Der zweite Vergleich wartete daher auf dessen Ende.
+
+| Abschnitt | Bisher in FPS | Mit Tagesabläufen in FPS | 95. Perzentil der neuen Bildzeit |
+|---|---:|---:|---:|
+| Moosrain | 181,23 | 189,49 | 9,80 ms |
+| Westwerk | 182,94 | 189,71 | 10,80 ms |
+| Torberg | 138,96 | 129,08 | 14,63 ms |
+| Nordstraße | 230,30 | 242,94 | 8,18 ms |
+| Auen | 383,74 | 350,54 | 6,02 ms |
+| See | 352,17 | 349,84 | 6,42 ms |
+| Eisenried | 275,20 | 273,84 | 7,34 ms |
+| Schichttor | 311,15 | 271,50 | 7,24 ms |
+
+Im zweiten Paar lag der Schnitt bei 256,93 und 249,59 FPS. Der Unterschied beträgt rund 2,9 Prozent. Die kurzen Abschnitte garantieren keine Mindestbildrate über die gesamte Strecke. Die Forderung nach unveränderter Leistung bleibt offen.
+
+Der vor dem Commit separat über `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` ausgeführte Bestandstest des anderen Projekts `Godot/` meldete Exitcode 0, ok=true und keine ERROR-Zeile. Die dortige Abschlussanzeige von 6 FPS gehört zur maßstäblichen Stadt und ging nicht in die Messung der freien Fahrt in Besenrein ein.
