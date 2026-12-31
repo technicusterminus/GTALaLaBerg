@@ -192,6 +192,12 @@ func _rauchtest_ablauf() -> void:
 	# Ueberholen: ein Wagen faehrt auf ein stehendes Hindernis zu und schert aus.
 	ok = await _pruefe_ueberholen() and ok
 
+	# Freileitung am westlichen Stadtrand, sie läuft dort über eine Sektorgrenze.
+	await _gehe_zu(Vector3(-1990.0, 30.0, 0.0))
+	var leitung: Dictionary = await load("res://pruefung/freileitung.gd").pruefe(self)
+	for merkmal in leitung:
+		ok = _pruefe("leitung_" + merkmal, leitung[merkmal]) and ok
+
 	# Kontakt-Einsatz: bei drei Sternen laufen Beamte los und nehmen fest.
 	ok = await _pruefe_kontakt() and ok
 
@@ -1036,6 +1042,18 @@ func _pruefe_fahndung() -> bool:
 # --- Aufbau -----------------------------------------------------------------
 
 
+## Nennt alles, was der Wagen der Spielfigur gerade berührt.
+func _nenne_beruehrung() -> void:
+	var huelle := BoxShape3D.new()
+	huelle.size = Vector3(2.4, 1.2, 5.4)
+	var frage := PhysicsShapeQueryParameters3D.new()
+	frage.shape = huelle
+	frage.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
+	frage.exclude = [auto.get_rid()]
+	for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(frage):
+		print("LALABERG_STEUERUNG beruehrt %s %s" % [t.collider, t.collider.global_position])
+
+
 ## Drueckt "links" zu Fuss und "vorwaerts + links" im Wagen und misst, wohin es geht.
 func _pruefe_steuerung() -> bool:
 	var ok := true
@@ -1076,14 +1094,7 @@ func _pruefe_steuerung() -> bool:
 		# Wer steht im Weg? Der Ausfall kam einmal in drei Läufen vor.
 		print("LALABERG_STEUERUNG auto ort=%s fahrer=%s gang=%s schlaeft=%s laden=%s" % [auto.global_position,
 				auto.fahrer != null, auto.engine_force, auto.sleeping, laeden.offen])
-		var huelle := BoxShape3D.new()
-		huelle.size = Vector3(2.4, 1.2, 5.4)
-		var frage := PhysicsShapeQueryParameters3D.new()
-		frage.shape = huelle
-		frage.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
-		frage.exclude = [auto.get_rid()]
-		for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(frage):
-			print("LALABERG_STEUERUNG beruehrt %s %s" % [t.collider, t.collider.global_position])
+		_nenne_beruehrung()
 	ok = _pruefe("steuerung_auto_faehrt_vor", nach_gas > 2.0) and ok
 	Input.action_press("links")
 	await get_tree().create_timer(1.2).timeout
@@ -1094,15 +1105,9 @@ func _pruefe_steuerung() -> bool:
 	var gefahren := auto.linear_velocity.length()
 	print("LALABERG_STEUERUNG auto dreh=%.3f tempo=%.1f vorwaerts=%.2f" % [dreh, gefahren,
 			vorn0.dot(auto.linear_velocity)])
-	if vorn0.dot(auto.linear_velocity) <= 0.5 and gefahren >= 0.5:
-		var rumpf := BoxShape3D.new()
-		rumpf.size = Vector3(2.4, 1.2, 5.4)
-		var nah := PhysicsShapeQueryParameters3D.new()
-		nah.shape = rumpf
-		nah.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
-		nah.exclude = [auto.get_rid()]
-		for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(nah):
-			print("LALABERG_STEUERUNG auto bei %s beruehrt %s %s" % [auto.global_position, t.collider.get_path(), t.collider.global_position])
+	if vorn0.dot(auto.linear_velocity) <= 0.5:
+		print("LALABERG_STEUERUNG auto ort=%s" % auto.global_position)
+		_nenne_beruehrung()
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
 	ok = _pruefe_radiosprache() and ok
