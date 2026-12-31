@@ -40,7 +40,12 @@ func pruefe(n: String, ok: bool, wert = "") -> void:
 
 func strahl(p: Vector3, hoch := 6.0) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(p+Vector3.UP*hoch,p-Vector3.UP*20,1)
-	q.exclude = [w.auto.get_rid()]
+	# Fahrzeuge gehören nicht zum Boden.
+	var ohne: Array[RID] = [w.auto.get_rid()]
+	for a in w.verkehr.autos:
+		if is_instance_valid(a):
+			ohne.append(a.get_rid())
+	q.exclude = ohne
 	return raum.intersect_ray(q)
 
 
@@ -102,10 +107,9 @@ func _statik() -> void:
 	# Naht zur Stadt: quer über die Schongauer Straße ohne Kante.
 	hin(Vector3(-1036,46,2172),Vector3(-1050,38,2200))
 	# Die Stadtkachel lädt im Hintergrund.
-	for i in 90:
+	var frist := Time.get_ticks_msec()+60000
+	while Time.get_ticks_msec()<frist and strahl(Vector3(-1037,45,2174),4.0).is_empty():
 		await warte(10)
-		if not strahl(Vector3(-1037,45,2174),4.0).is_empty():
-			break
 	var stufe := 0.0
 	for x in [-1041.0,-1039.5,-1038.0]:
 		var alt := NAN
@@ -273,10 +277,9 @@ func _fahrt() -> void:
 			break
 	hin(Vector3(-1010,50,2110),Vector3(-1050,38,2200))
 	var ab := _punkt(r,bei)
-	for i in 90:
+	var frist := Time.get_ticks_msec()+60000
+	while Time.get_ticks_msec()<frist and strahl(ab[0],4.0).is_empty():
 		await warte(10)
-		if not strahl(ab[0],4.0).is_empty():
-			break
 	await warte(60)
 	# Frisches Fahrwerk am Startplatz, dann einsteigen und mit Gas, Bremse und Lenkung fahren.
 	auto.queue_free()

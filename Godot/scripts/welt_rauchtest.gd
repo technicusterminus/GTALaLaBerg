@@ -1065,7 +1065,15 @@ func _pruefe_bremsen() -> bool:
 	ampel.anzahl_phasen = 1
 	add_child(ampel)
 	ampel.global_position = Vector3(x0 + 60.0, y, z0 + 3.0)
+	# Wie im Export: +X des Modells zeigt vom Fahrer nach rechts, hier also nach Süden.
+	ampel.rotation.y = -PI * 0.5
 	ampel.test_erzwinge(Ampel.Zustand.ROT)
+	# Davor das Rot einer Querstraße. Es gilt für diesen Wagen nicht.
+	var andere := Ampel.new()
+	andere.anzahl_phasen = 1
+	add_child(andere)
+	andere.global_position = Vector3(x0 + 30.0, y, z0 + 3.0)
+	andere.test_erzwinge(Ampel.Zustand.ROT)
 	var wagen := Verkehrsauto.new()
 	wagen.tempo_ms = 10.0
 	wagen.weg.setze(PackedVector3Array([Vector3(x0, y, z0), Vector3(x0 + 150.0, y, z0)]), false)
@@ -1080,6 +1088,7 @@ func _pruefe_bremsen() -> bool:
 			wagen.position_jetzt().x > x0 + 70.0) and ok
 	wagen.queue_free()
 	ampel.queue_free()
+	andere.queue_free()
 	return ok
 
 
