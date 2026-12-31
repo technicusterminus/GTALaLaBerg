@@ -310,6 +310,10 @@ void vertex() {
 	if ((gebaeudeblock ? int(round(UV2.x))==3 && int(round(UV2.y))==2 : stil==3 && fassade==2) && an_der_stadtmauer(welt.xz)) {
 		mauerstueck = 1;
 	}
+	// Lichtbänder und Hallentore, die der Export an die Stadtmauer gesetzt hat, verschwinden im Mauerkern.
+	if ((gebaeudeblock ? int(round(UV2.x)) : stil)/2 == 6 && an_der_stadtmauer(welt.xz)) {
+		VERTEX -= normalize(NORMAL)*0.25;
+	}
 #endif
 	if (gebaeudeblock ? int(round(UV2.x))==4 : oben) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
