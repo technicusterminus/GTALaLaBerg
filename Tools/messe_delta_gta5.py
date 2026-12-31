@@ -86,9 +86,10 @@ def zaehle(fps):
     }
     if fps:
         werte["bildrate"] = ("Bildrate in der Messfahrt", "FPS", fps)
+    bord = json.loads((W / "Godot/strecke/strassenparker.json").read_text("utf8"))
     ohne = {"Straßennetz": f"{strassen()} km", "Benannte Straßen": len(daten("orte.json")["strassen"]),
             "Bahnstrecke": f"{bahn()} km", "Kreuzungen": len(v["kreuzungen"]), "Ampeln": len(v["ampeln"]),
-            "Fahrende KI-Autos": len(v["autos"]), "Geparkte Autos": len(v["geparkt"])}
+            "Fahrende KI-Autos": len(v["autos"]), "Geparkte Autos": len(v["geparkt"]) + len(bord["geparkt"]) - len(bord["entfernt"])}
     return werte, ohne
 
 
@@ -112,8 +113,11 @@ def main():
     fps = fps_aus(arg[arg.index("--fps") + 1:]) if "--fps" in arg else None
     reihe = D / "messreihe.json"
     alt = json.loads(reihe.read_text("utf8")) if reihe.exists() else []
+    fps_vom = str(date.today())
     if fps is None and alt:
+        # Ohne neue Messfahrt gilt der letzte Wert weiter, mit seinem eigenen Datum.
         fps = alt[-1]["werte"].get("bildrate")
+        fps_vom = alt[-1].get("bildrate_vom", alt[-1]["datum"])
     ref = json.loads((D / "gta5_referenz.json").read_text("utf8"))
     werte, ohne = zaehle(fps)
     zeilen, deckung = [], []
@@ -142,7 +146,7 @@ Erzeugt mit `python Tools/messe_delta_gta5.py` am {date.today():%d.%m.%Y}, Ausga
 """ + "\n".join(zeilen) + f"""
 
 Tageslänge und Bildrate zählen nicht zum Umfang. Für GTA V stehen 30 FPS (ursprüngliche Konsolen) und
-60 FPS (Leistungsmodus der aktuellen). Die LaLaBerg-Bildrate stammt aus `Godot/pruefung/querfahrt.gd`
+60 FPS (Leistungsmodus der aktuellen). Die LaLaBerg-Bildrate stammt aus `Godot/pruefung/querfahrt.gd` vom {date.fromisoformat(fps_vom):%d.%m.%Y}
 auf dem Entwicklungsrechner (Radeon PRO, 1600 × 900). Gleiche Läufe streuen dort um mehrere FPS.
 
 ## Nur bei LaLaBerg gemessen
@@ -162,7 +166,7 @@ Bildqualität, Fahrgefühl, KI-Verhalten und Vertonung brauchen eine eigene Bewe
     if "--nur-zeigen" not in arg:
         (D / "README.md").write_text(text, "utf8", newline="\n")
         neu = {"datum": str(date.today()), "ausgangsstand": stand, "werte": {k: w[2] for k, w in werte.items()},
-               "umfang_prozent": [round(g * 100, 1) for g in gm]}
+               "bildrate_vom": fps_vom, "umfang_prozent": [round(g * 100, 1) for g in gm]}
         if alt and alt[-1]["datum"] == neu["datum"]:
             alt.pop()
         reihe.write_text(json.dumps(alt + [neu], ensure_ascii=False, indent=1) + "\n", "utf8", newline="\n")
