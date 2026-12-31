@@ -1721,5 +1721,10 @@ Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (
   Neu gebacken und übernommen: nur `S_N1_P0`, `waende.res` und die beiden `bestand.tres`. `pruefung/mitfahrt.gd`: 0 Fehler (bisher 1).
 - **Behoben (31.12.2026):** `pruefung/mitfahrt.gd` lud seit fca25bac nicht mehr, weil `waffe.gd` das Autoload `Konto` nutzt, das beim Laden einer
   Prüfung mit `-s` noch fehlt. Prüfungen dürfen Zug, Figur und Waffe nicht per `preload` oder festem Typ einbinden.
-- **Offen:** Südliche Übergänge ohne gezeichneten Weg quer über das Gleis.
+- **Behoben (31.12.2026):** Die vier südlichen Übergänge haben Wegrampen über das Gleis und anschließende Wege (`bahndamm.gd`, `WEGE`).
+- **Echtes Gelände (31.12.2026):** Östlich der Bahn (X -1355 bis -495, Z 2180 bis 7812) ersetzen Höhendaten die erfundenen Hügel, dazu kommen
+  B 17, Feldwege, Wald (13 809 Bäume), Stausee, 101 Häuser und 271 Schläge. `Tools/baue_bahnflur.py`, `bahnflur.gd`, Prüfung `pruefung/bahnflur.gd`.
+  Das Gelände wird im Hintergrund gerechnet, im Hauptthread bleiben je Abschnitt rund 12 bis 23 ms. Anteil an der Bildzeit außerhalb der Stadt rund 2 bis 3 ms.
+- **Offen:** Die B 17 ist südlich der Stadt nur auf den Boden gemalt, der Verkehr endet weiter an der Stadtkante. Der Stausee ist eine flache Farbfläche.
+  Brücken der B 17 und die Haushöhen fehlen in den Daten.
 - **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.

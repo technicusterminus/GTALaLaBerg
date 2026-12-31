@@ -28,6 +28,7 @@ func _ready() -> void:
 	welt=get_parent()
 	add_child(weite)
 	add_child(bahn)
+	bahn.damm._flurland.weite=weite
 	welt.stadt.ready.connect(saum.beginnen.bind(welt.stadt,bahn.damm),CONNECT_ONE_SHOT)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self

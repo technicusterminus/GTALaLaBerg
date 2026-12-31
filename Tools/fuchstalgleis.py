@@ -13,6 +13,7 @@ import numpy as np
 GODOT = Path(__file__).resolve().parents[1] / "Godot"
 STRECKE = GODOT / "strecke"
 ZIEL = STRECKE / "fuchstalbahn.json"
+NATUR = Path(__file__).resolve().parent / "bahnflur_quellen/natur.bin"
 
 # Querschnitte der westlichen Rail-Fläche im vorhandenen Bahnhof (Z, X).
 BAHNHOF = np.array([
@@ -150,11 +151,23 @@ def profil(xz, s):
         hoehen = np.r_[list(stadtprofil(quer[nord])),
                        [boden(x, z) for x, z in quer[~nord]]]
         bodenmax = np.maximum(bodenmax, hoehen)
-    # Im schmalen Anschluss ohne eigene Kacheln den vorhandenen Westrand
-    # als Profilstütze heranziehen. Die Achse bleibt in den OSM-Koordinaten.
-    for stelle in [2460, 2680, 2980, 3380, 3680, 3980, 4280, 4480]:
-        i = np.argmin(abs(z-stelle))
-        bodenmax[i] = boden(-1356., stelle)
+    # Östlich der Flurkacheln trägt Tools/bahnflur_quellen/natur.bin das Gelände (baue_bahnflur.py).
+    # Das Gleis folgt dem über 90 m gemittelten Verlauf, Damm und Einschnitt gleichen den Rest aus.
+    luecke = np.flatnonzero(~nord & ~np.isfinite(bodenmax))
+    a, b = luecke[0]-1, luecke[-1]+1
+    while not np.isfinite(bodenmax[a]):
+        a -= 1
+    natur = np.fromfile(NATUR, "<f4").reshape(705, 87).astype(float)
+    strecke = np.arange(s[a], s[b], 2.)
+    u = np.clip((np.interp(strecke, s, xz[:, 0])+1355)/10, 0, 85.999)
+    v = np.clip((np.interp(strecke, s, z)-2180)/8, 0, 703.999)
+    i, j = u.astype(int), v.astype(int)
+    u, v = u-i, v-j
+    h = ((natur[j, i]*(1-u)+natur[j, i+1]*u)*(1-v)+(natur[j+1, i]*(1-u)+natur[j+1, i+1]*u)*v)
+    glocke = np.exp(-.5*(np.arange(-135, 136)/45)**2)
+    h = np.convolve(np.pad(h, 135, "edge"), glocke/glocke.sum(), "valid")
+    rest = np.interp(strecke, [s[a], s[a]+250, s[b]-250, s[b]], [bodenmax[a]-h[0], 0, 0, bodenmax[b]-h[-1]])
+    bodenmax[a+1:b] = np.interp(s[a+1:b], strecke, h+rest)
     gemessen = np.isfinite(bodenmax)
     if not gemessen[z > 4510].all() or gemessen[nord].mean() < .95:
         raise ValueError("Gleisoberflächen unvollständig, Stadt und Fuchstal-Daten prüfen.")

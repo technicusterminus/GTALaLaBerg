@@ -57,11 +57,15 @@ Die kartierten Streckendaten stammen von [© OpenStreetMap-Mitwirkenden](https:/
 
 In der Stadt liefert das konvertierte Netz der Materialgruppe Rail die Höhe. Die westliche Gleisachse im Bahnhof folgt Querschnitten der dortigen Oberfläche. Im Süden gilt das [Höhenraster der Süderweiterung](../Godot/strecke/fuchstal/Quellen.md) mit Terrain Tiles von Mapzen, auf Grundlage der Copernicus- und EU-DEM-Daten. Beide Oberflächen werden in Gleismitte und auf beiden Seiten mit 1,36 m Abstand abgetastet. Über den größten Messwert wird ein mit begrenzter Steigung ausgerundetes Profil gelegt.
 
-Zwischen Z = 2178 und etwa 4503 liegen die Schienen außerhalb des südlichen Rasters. Die Höhe in dieser Lücke ist ein Modell. Die Stützen entstammen dem benachbarten Geländerand bei X = −1356. Es liegen keine gemessenen Schienenhöhen vor.
+Zwischen Z = 2178 und etwa 4503 liegen die Schienen östlich des südlichen Rasters. Dort und bis X = −495 liefert [baue_bahnflur.py](../Tools/baue_bahnflur.py) das Gelände aus denselben Terrain Tiles, an der Stadt- und Flurkante auf die vorhandenen Randpunkte gezogen. Das Gleis folgt dem über etwa 90 m gemittelten Verlauf, flache Dämme und Einschnitte gleichen den Rest aus. Es liegen keine gemessenen Schienenhöhen vor. Wege, Wald, Wasser und Häuser stammen aus OpenStreetMap, die Aufteilung der Felder und die Haushöhen sind erfunden.
 
-| Z in m | 2460 | 2680 | 2980 | 3380 | 3680 | 3980 | 4280 | 4480 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Y in m | 32,85 | 33,07 | 33,62 | 34,28 | 34,72 | 35,84 | 37,54 | 38,15 |
+Reihenfolge nach neuen Höhendaten, weil Gleis und Gelände voneinander abhängen:
+
+1. `python Tools/baue_bahnflur.py ORDNER_MIT_TERRARIUM_KACHELN` (Zoomstufe 14, Dateinamen `x_y.png`)
+2. `python Tools/fuchstalgleis.py`
+3. `python Tools/baue_bahnflur.py`
+
+Ohne neue Höhendaten genügt Schritt 3. Nach `erzeuge_flurkarte.py` ist er ebenfalls nötig, weil er die Wege an den südlichen Übergängen in die Feldkarte einträgt.
 
 Der [Bahndamm](Bahndamm.md) schließt zwischen Gelände und Fahrkurve an. Die geglättete Linie liegt bei Z = 962 und Z = 5772 lokal bis rund 5,5 m über dem abgetasteten Boden. Die Ausführung an diesen Stellen erfordert eine gesonderte Sichtprüfung.
 
@@ -69,7 +73,7 @@ Zum Erzeugen mit konvertierter Stadt und NumPy genügt `python Tools/fuchstalgle
 
 ## Messergebnisse der Achse
 
-- 3803 Punkte, von Nord nach Süd, 7983,76 m Gesamtlänge. Größter räumlicher Abstand 2,620 m, kleinster Z-Schritt 1,63 m.
+- 3803 Punkte, von Nord nach Süd, 7983,79 m Gesamtlänge. Größter räumlicher Abstand 2,620 m, kleinster Z-Schritt 1,63 m.
 - An den Enden verbleiben 31,17 m und 30,09 m. Gegenüber der verlängerten Tangente der RB 69 beträgt der Achsabstand über 50 m mindestens 4,373 m.
 - Sämtliche 955 X-Werte der Stadtachse und alle verwendeten OSM-Stützpunkte bis zum südlichen Bahnübergang sind innerhalb der Datenpräzision erhalten. Abweichung im Zahlenvergleich jeweils 0 m.
 - Alle 999 nördlichen Messpositionen und alle 1625 Positionen südlich von Z = 4510 besitzen Geländewerte. Maximal 38,05 ‰ Steigung und mindestens 0,184 m Abstand vom höchsten Abtastwert.
@@ -94,6 +98,8 @@ Das Testprogramm verwendet das Testkonto und freien Spielstart. Die Taste F wird
 
 - Nach dem Zusammenführen mit Geratshof, Schranken und Vorspulen (31.12.2026): `FUCHSTAL_ENDE proben=63 fehler=0`. Sechs Ein- und Ausstiege über alle vier Halte, alle neun Übergänge bei jeder Durchfahrt gesichert und danach wieder offen. Bilder aller Übergänge legt `pruefung/segelflug.gd --nur=uebergang --bild=ORDNER/` ab.
 
+- Echtes Gelände (31.12.2026): `pruefung/bahnflur.gd` prüft die Nähte zu Stadt und Fuchstal (unter 2 mm), Kollision gegen Höhenabfrage, Schotter über dem Boden und alle vier Wegrampen ohne Lücke oder Stufe über 9 cm. Mit `--bild=ORDNER/` entstehen Bilder, mit `--tempo` eine Bildratenmessung.
+
 ### Grenzen der Prüfung
 
-Die Fahrt im Zeitraffer misst keine reguläre Bildrate und untersucht keine lückenlose Sicht aus jedem Fenster. Der Zwischenraum am westlichen Rand von Landsberg und die Vegetation am Halt Ellighofen sind vergleichsweise karg. Im ersten Lauf standen dort die Bahnsteige ohne gestalteten Vorplatz auf einer weitgehend leeren Wiese. Im Bild Fahrt ist am linken Horizont noch eine helle Kante erkennbar. Vom Osten blickt man in Unterdießen über ein großes Dach, das einen Teil des abgestellten Zuges verdeckt. Die Sitzhaltung einzelner Fahrgäste, sämtliche Zugänge aus der Umgebung und Fahrten unter allen Wetterbedingungen sind noch nicht abschließend geprüft. Die vorliegenden Messungen sind automatisierte Prüfungen mit nachträglicher Sichtkontrolle der Bilder. Eine manuelle Echtzeitfahrt über die Gesamtstrecke fand dabei nicht statt.
+Die Fahrt im Zeitraffer misst keine reguläre Bildrate und untersucht keine lückenlose Sicht aus jedem Fenster. Die Vegetation am Halt Ellighofen ist vergleichsweise karg. Im ersten Lauf standen dort die Bahnsteige ohne gestalteten Vorplatz auf einer weitgehend leeren Wiese. Im Bild Fahrt ist am linken Horizont noch eine helle Kante erkennbar. Vom Osten blickt man in Unterdießen über ein großes Dach, das einen Teil des abgestellten Zuges verdeckt. Die Sitzhaltung einzelner Fahrgäste, sämtliche Zugänge aus der Umgebung und Fahrten unter allen Wetterbedingungen sind noch nicht abschließend geprüft. Die vorliegenden Messungen sind automatisierte Prüfungen mit nachträglicher Sichtkontrolle der Bilder. Eine manuelle Echtzeitfahrt über die Gesamtstrecke fand dabei nicht statt.

@@ -22,7 +22,7 @@ Auch nördlich von Z 2178 ist ein tragender Oberbau nötig. Die Achse verläuft 
 
 ## Herkunft
 
-Die Fahrkurve und ihre Höhen kommen aus der Fuchstalbahn der Spielwelt. Kartenverlauf © [OpenStreetMap-Mitwirkende, ODbL 1.0](https://www.openstreetmap.org/copyright), Bahnübergänge [11833506896](https://www.openstreetmap.org/node/11833506896), [5237693141](https://www.openstreetmap.org/node/5237693141) und [473655699](https://www.openstreetmap.org/node/473655699). Die Höhen der Stadtkante wurden aus den eigenen Kollisionen S_N3_P4 und S_N2_P4 abgetastet. Für die südlichen Höhenraster siehe [Quellen der Süderweiterung](../Godot/strecke/fuchstal/Quellen.md). Zwischen den vorhandenen Rändern ist das fehlende Gelände modelliert. Es ist keine Vermessung der angrenzenden Ackerflächen.
+Die Fahrkurve und ihre Höhen kommen aus der Fuchstalbahn der Spielwelt. Kartenverlauf © [OpenStreetMap-Mitwirkende, ODbL 1.0](https://www.openstreetmap.org/copyright), Bahnübergänge [11833506896](https://www.openstreetmap.org/node/11833506896), [5237693141](https://www.openstreetmap.org/node/5237693141) und [473655699](https://www.openstreetmap.org/node/473655699). Die Höhen der Stadtkante wurden aus den eigenen Kollisionen S_N3_P4 und S_N2_P4 abgetastet. Für die südlichen Höhenraster siehe [Quellen der Süderweiterung](../Godot/strecke/fuchstal/Quellen.md). Zwischen den vorhandenen Rändern war das Gelände zunächst modelliert. Seit 31.12.2026 kommt es aus Höhendaten, siehe [Fuchstalbahn](Fuchstalbahn.md).
 
 ## Nachmessungen
 
