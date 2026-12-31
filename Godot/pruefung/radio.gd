@@ -16,6 +16,13 @@ func _soll(name: String, ok: bool) -> void:
 func _los() -> void:
 	var r: Node = load("res://scripts/radio.gd").new()
 	root.add_child(r)
+	for i in 4:
+		r.nummer = i+1
+		r.fahrt(true)
+		var datei: String = r._player.stream.get_meta("datei", "") if r._player.stream else ""
+		var anfang: String = ["Blasmusik_an_cd07.ogg", "Klassik_an_be22.ogg", "Lech_an_0c0e.ogg", "Elektronische-Nachtfahrt_an_3e02.ogg"][i]
+		_soll("Einstieg_%d_%s" % [i+1, datei], datei==anfang and r.laeuft() and r._zwischen)
+		r.fahrt(false)
 	r.nummer = 3
 	r.fahrt(true)
 	if r._zwischen: r._fertig()

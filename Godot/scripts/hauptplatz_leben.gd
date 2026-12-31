@@ -208,11 +208,13 @@ func spreche_an() -> bool:
 	_hinweis.hide()
 	var antwort := _lokale_antwort(ziel)
 	ziel.begegne(spieler, "Servus!", 5.0, "Wave")
-	get_tree().create_timer(0.95, false).timeout.connect(_spielantwort.bind(ziel, antwort))
+	get_tree().create_timer(0.95, false).timeout.connect(_spielantwort.bind(weakref(ziel), antwort))
 	return true
 
 
-func _spielantwort(ziel: Passant, antwort: String) -> void:
+func _spielantwort(person: WeakRef, antwort: String) -> void:
+	# Während der Sprechpause kann der Sektor samt Passanten entladen werden.
+	var ziel := person.get_ref() as Passant
 	if is_instance_valid(ziel) and ziel.redet_mit(spieler):
 		if _kann_ansprechen():
 			ziel.begegne(spieler, antwort, 3.3, "Reden")
@@ -267,12 +269,14 @@ func _paar(nahe: Array[Passant]) -> bool:
 			a.begegne(b, satz[0], 5.9, "Wave" if spontan else "Reden")
 			b.begegne(a, "", 5.9, "Idle")
 			var dauer := clampf(String(satz[0]).length() * 0.045, 1.85, 2.85)
-			get_tree().create_timer(dauer, false).timeout.connect(_antwort.bind(a, b, satz[1]))
+			get_tree().create_timer(dauer, false).timeout.connect(_antwort.bind(weakref(a), weakref(b), satz[1]))
 			return true
 	return false
 
 
-func _antwort(a: Passant, b: Passant, satz: String) -> void:
+func _antwort(erste: WeakRef, zweite: WeakRef, satz: String) -> void:
+	var a := erste.get_ref() as Passant
+	var b := zweite.get_ref() as Passant
 	if is_instance_valid(a) and is_instance_valid(b) and a.redet_mit(b) and b.redet_mit(a):
 		a.begegne(b, "", 2.55, "Idle")
 		b.begegne(a, satz, 2.55, "Reden")

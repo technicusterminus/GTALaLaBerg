@@ -69,6 +69,8 @@ var _gespraech_bis := 0.0
 var _naechstes_gespraech := 0.0
 var _gespraech_geste := "Idle"
 var _gespraech_text: Label3D
+const Stadtstimme := preload("res://scripts/stadtstimme.gd")
+var _stimme: Stadtstimme
 # Reaktionen auf den Spieler (Paket 5, reaktionen.gd und koerpersprache.gd)
 var _bedroher: Node3D          ## zielt gerade auf diese Figur
 var _bedroht_bis := 0.0
@@ -229,6 +231,16 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 	_gespraech_text.text = text
 	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
 	_gespraech_text.visible = not text.is_empty()
+	_sprechen(text, partner is Spieler)
+
+
+func _sprechen(text: String, direkt: bool) -> void:
+	if _stimme == null:
+		if text.is_empty() or not Stadtstimme.nah(self):
+			return
+		_stimme = Stadtstimme.new()
+		add_child(_stimme)
+	_stimme.sprich(text, direkt, minf(_gespraech_text.position.y - 0.39, _augenhoehe() - 0.09))
 
 
 func _untertitel() -> void:
@@ -257,6 +269,7 @@ func sage(text: String, dauer: float) -> void:
 	_gespraech_text.position.y = 2.12
 	_gespraech_text.visible = true
 	_sagt_bis = _jetzt() + dauer
+	_sprechen(text, false)
 	if _figur != null:
 		_figur.spreche(minf(dauer, 1.4))
 
@@ -349,13 +362,16 @@ func _reaktionen_spruch(art: String) -> String:
 ## Kopf und Arme ueber die Animation legen (koerpersprache.gd), erst wenn es noetig ist.
 func _koerpersprache(jetzt: float, frei: bool) -> void:
 	var bedroht := frei and _bedroher != null
+	var dienst := frei and not bedroht and tagesplan != null and tagesplan.im_dienst() \
+			and not im_gespraech() and platzphase == Platzphase.WEG and not in_panik() \
+			and jetzt >= _stolpert_bis and _tempo_jetzt < 0.08 and _figur.mensch_name not in ["Kind","Rollstuhlfahrer"]
 	var ziel: Node3D = null
 	if frei:
 		ziel = _bedroher if bedroht else (_blick_ziel if jetzt < _blick_bis and is_instance_valid(_blick_ziel) else null)
 	if _koerper != null and not is_instance_valid(_koerper):
 		_koerper = null
 	if _koerper == null:
-		if ziel == null or not _figur.echt:
+		if (ziel == null and not dienst) or not _figur.echt:
 			return
 		for k in _figur.find_children("*", "Skeleton3D", true, false):
 			_koerper = Koerpersprache.new()
@@ -365,11 +381,16 @@ func _koerpersprache(jetzt: float, frei: bool) -> void:
 		if _koerper == null:
 			return
 	_koerper.haende = 1.0 if bedroht else 0.0
+	_koerper.arbeit = tagesplan.profil if dienst else -1
 	_koerper.blick_ort = ziel.global_position + Vector3(0, 1.55, 0) if ziel != null else Vector3.INF
 	_koerper.vorn = Basis(Vector3.UP, _gier) * Vector3.FORWARD
+	if dienst and ziel == null and sin(jetzt * 0.87 + farbe) > -0.65:
+		_koerper.blick_ort = global_position + Vector3.UP*1.12 + _koerper.vorn*0.48
 
 
 func gespraech_beenden() -> void:
+	if _stimme != null:
+		_stimme.stop()
 	_gespraechspartner = null
 	_gespraech_bis = 0.0
 	if _gespraech_text != null:
@@ -444,6 +465,7 @@ func _pruefe_figur(delta: float) -> void:
 
 func _lege_figur_ab() -> void:
 	set_process(false)
+	_koerper = null
 	_figur.queue_free()
 	_figur = null
 	_figuren_zahl -= 1
@@ -579,6 +601,8 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele("Run", 1.1)
 	elif _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.spiele("Sitzen_Reden" if jetzt < _pause_bis else "Sitzen")
+	elif _koerper != null and _koerper.arbeit >= 0:
+		_figur.spiele("Idle")
 	elif jetzt < _pause_bis and _figur.mensch_name.begins_with("Frau_strasse"):
 		_figur.spiele("Reden")
 	elif weg.halten and weg.am_ende:
