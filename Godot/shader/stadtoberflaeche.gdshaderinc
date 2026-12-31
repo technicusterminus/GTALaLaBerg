@@ -18,6 +18,9 @@ uniform int stil = 0;
 uniform int fassade = 0;
 uniform sampler2D torbild : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D dachstruktur : filter_linear_mipmap_anisotropic, repeat_enable;
+// Falzziegeldeckung als Foto (Poly Haven, CC0): Farbe um 0,22 sowie Neigung und Rauheit.
+uniform sampler2DArray dachfoto : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray dachfotorelief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail_putz : filter_linear_mipmap_anisotropic, repeat_enable;
 // Selbst gerechnete Materialkarten (Tools/baue_innenstadttexturen.py):
 // RG Gefaelle, B Helligkeit um 0,5, A Fuge.
@@ -33,7 +36,6 @@ const vec2 ALTSTADT_MITTE = vec2(110.0, -40.0);
 const float ALTSTADT_R = 330.0;
 // Wahrzeichen mit eigener Fassade. Hoehen aus den Stadtdaten gemessen.
 const vec2 SCHMALZTURM = vec2(49.5, -18.5);
-const float SCHMALZTURM_UHR = 26.3;     // Mitte des Zifferblatts (Wand reicht bis 29,9 m)
 const vec2 RATHAUS = vec2(-49.8, -30.6);
 
 uniform bool platzraster = false;
@@ -54,6 +56,8 @@ float wert(vec2 p) {
 			mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+#include "res://shader/fotoboden.gdshaderinc"
+#define FOTOBODEN
 #include "res://shader/rasen.gdshaderinc"
 #include "res://shader/naesse.gdshaderinc"
 #include "res://shader/wohnraum.gdshaderinc"
@@ -161,6 +165,10 @@ vec3 pflasterkarte(vec4 karte, vec3 granit, float mittel, vec2 p, vec2 e1, vec2 
 	return mix(c,vec3(0.060,0.066,0.036),0.55*moos);
 }
 
+#ifdef STADTBODEN
+#include "res://shader/innenstadtbelag.gdshaderinc"
+#endif
+
 vec3 hauptplatz_granit(vec2 p, float abstand) {
 	vec2 raster = vec2(dot(p, vec2(0.97, 0.24)), dot(p, vec2(-0.24, 0.97))) / vec2(0.19, 0.12);
 	vec2 aa = clamp(fwidth(raster) * 0.55, vec2(0.012), vec2(0.30));
@@ -174,6 +182,9 @@ vec3 hauptplatz_granit(vec2 p, float abstand) {
 	vec3 grund = vec3(0.226, 0.221, 0.210) * (0.90 + 0.14 * rauschen(p * 0.19));
 	return grund * (1.0 + detail * (0.11 * (stein - 0.5) - 0.27 * (1.0 - neben * quer)));
 }
+
+#include "res://shader/turmziegel.gdshaderinc"
+#include "res://shader/turmkopf.gdshaderinc"
 
 // Biberschwanzziegel: Reihen waagerecht, versetzt wie im Mauerverband, unten
 // gerundet mit dem Schatten der Reihe darueber; Patina in grossen Flecken.
@@ -199,6 +210,21 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, in
 	// Schmale Doppelmulde, flacher Reformziegel oder kleine Biberschwanzdeckung.
 	float flachziegel = falzziegel*step(0.78,deckung);
 	mass *= mix(0.94,1.08,fract(deckung*4.7));
+	if (falzziegel>0.5) {
+		vec2 uv = vec2(u,-wp.y)/vec2(2.86,2.05)+vec2(deckung*3.1,deckung*7.7);
+		vec3 foto = texture(dachfoto,vec3(uv,0.0)).rgb/FOTOMITTEL;
+		vec2 neigung = texture(dachfotorelief,vec3(uv,0.0)).rg*2.0-1.0;
+		vec3 entlang = ansicht*vec3(traufe.x,0.0,traufe.y);
+		vec3 hinauf = normalize(cross(norm_blick,entlang));
+		if (dot(hinauf,ansicht[1])<0.0) { hinauf = -hinauf; }
+		norm_blick = normalize(norm_blick+(entlang*neigung.x+hinauf*neigung.y)*0.8*(1.0-smoothstep(40.0,130.0,abs(abstand))));
+		// Regenschatten und Moos in grossen Zuegen, je Haus verschieden alt.
+		float alter = fract(deckung*13.7);
+		float zug = wert(vec2(u*0.24,wp.y*0.14)+2.4)*0.6+wert(vec2(u*1.3,wp.y*0.4))*0.4;
+		vec3 ton = ziegel*mix(1.0,0.72+0.5*zug,0.35+0.65*alter);
+		ton = mix(ton,vec3(0.105,0.108,0.066),smoothstep(0.62,0.86,zug)*alter*0.45*(1.0-altstadt));
+		return ton*mix(vec3(dot(foto,vec3(0.333))),foto,0.35+0.5*alter);
+	}
 	vec2 raster_dach = vec2(u,wp.y)/mass;
 	float reihe = raster_dach.y;
 	float rn = floor(reihe);
@@ -294,6 +320,7 @@ void fragment() {
 	vec3 grundton = gebaeudeblock ? COLOR.rgb : farbe;
 #ifndef HAUSBLOCK
 	if (bad_altweg && alter_badweg(welt.xz)) { discard; }
+	if (turmkopf_ersetzt(welt)) { discard; }
 #endif
 #endif
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
@@ -350,32 +377,28 @@ void fragment() {
 	}
 
 	if (art == 1) {
-		float g = wert(welt.xz / 41.0) * 0.55 + wert(welt.xz / 8.0) * 0.3
-				+ wert(welt.xz / 1.9) * 0.15;
+		// Von oben projiziert zöge sich der Boden an senkrechten Kanten zu Streifen. Dort läuft
+		// das Bild mit der Höhe weiter (Wegkanten aus bodenschnitt.gd, Ufermauern).
+		vec3 boden = welt;
+		bool kante = abs(wn.y) < 0.2;
+		if (kante) { boden.xz += wn.xz * welt.y; }
+		float g = wert(boden.xz / 41.0) * 0.55 + wert(boden.xz / 8.0) * 0.3
+				+ wert(boden.xz / 1.9) * 0.15;
 		// Gruene Flaechen werden Rasen (siehe rasen.gdshaderinc), Erde und Kies bleiben.
 		if (c.g > c.r * 1.05 && c.g > c.b) {
-			c = rasen(c * mix(0.83,1.09,gruenanteil(welt.xz)), welt.xz, abstand);
+			c = rasen(c * mix(0.83,1.09,gruenanteil(boden.xz)), boden.xz, abstand);
 		} else if (abs(grundton.r-0.5)<0.001 && abs(grundton.g-0.5)<0.001
 				&& (abs(grundton.b-0.5)<0.001 || abs(grundton.b-0.25)<0.001)) {
-			c = boeschungsboden(welt.xz,abstand);
+			c = boeschungsboden(boden.xz,abstand);
 		} else if (c.g > c.b * 2.0 && abs(c.r - c.g) < 0.02) {
-			c = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruenanteil(welt.xz)),welt.xz,abstand);
+			c = rasen(vec3(0.105,0.158,0.058)*mix(0.90,1.12,gruenanteil(boden.xz)),boden.xz,abstand);
 		} else {
 			c *= 0.80 + 0.40 * g;
 		}
-		// Die feinen Halme folgen nur den Rasenflächen des Geländes.
-		// Im Fernbereich übernimmt wieder die großflächige Rasenfarbe.
-		if (abstand < 53.0 && c.g>1.05*c.r && c.g>1.3*c.b) {
-			vec2 quer = mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*welt.xz;
-			vec3 halm = texture(wiesendetail,welt.xz*0.53).rgb;
-			vec3 klee = texture(wiesendetail,quer*0.25).rgb;
-			float narbe = dot(mix(halm,klee,0.34),vec3(1.67,3.41,0.82));
-			float nah = 1.0-smoothstep(18.0,53.0,abstand);
-			c *= mix(1.0,clamp(0.15+narbe,0.38,1.55),nah);
-			rau = mix(rau,0.95,nah);
-		}
 		float steil = smoothstep(0.93, 0.72, abs(wn.y));
-		c = mix(c, vec3(0.20, 0.13, 0.07) * (0.8 + 0.4 * g), steil);
+		if (kante) { steil = 0.40; }   // Grasnarbe mit etwas Erde
+		c = mix(c, vec3(0.142, 0.112, 0.062) * (0.8 + 0.4 * g), steil);
+		fotogelaende(c,rau,feinrelief,boden,steil,abstand);
 	} else if (art == 2) {
 		lechwasser(welt, VIEW, mat3(VIEW_MATRIX), TIME, c, n, rau, spek);
 #ifndef STADTBODEN
@@ -927,45 +950,14 @@ void fragment() {
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
 		leuchten += vec3(1.0,0.68,0.42) * nacht * anteil_fenster * 0.08 * (1.0-nah) * (1.0-turm);
 
-		// Schmalzturm: rotbrauner Backstein in Laeufern, oben das Zifferblatt.
+		// Schmalzturm: Kalktuff und Backstein.
 		if (turm > 0.0) {
-			vec2 raster = vec2(u / 0.28, welt.y / 0.085);
-			vec2 aa_ziegel = max(fwidth(raster) * 0.5, vec2(0.009));
-			float lage = floor(raster.y);
-			raster.x += 0.5 * mod(lage, 2.0);
-			vec2 rand = min(fract(raster), 1.0 - fract(raster));
-			float binder = smoothstep(0.033 - aa_ziegel.x, 0.033 + aa_ziegel.x, rand.x);
-			float lager = smoothstep(0.062 - aa_ziegel.y, 0.062 + aa_ziegel.y, rand.y);
-			float detail = 1.0 - smoothstep(0.15, 0.46, max(aa_ziegel.x, aa_ziegel.y));
-			float patina = rauschen(vec2(u, welt.y) * 0.43);
-			// Nach Fotos: unten grau-beiger Kalktuff mit Ziegelflicken, oben blasser,
-			// ausgewaschener Backstein. Kein sattes Rot.
-			float ziegelanteil = smoothstep(0.50,0.74,rauschen(vec2(u*0.55,welt.y*0.38)+3.0)
-					+0.020*(welt.y-21.0));
-			vec3 tuff = vec3(0.315,0.262,0.192)*(0.80+0.34*rauschen(vec2(u,welt.y)*1.9));
-			vec3 grundton = mix(tuff,vec3(0.262,0.138,0.090),ziegelanteil) * (0.81 + 0.24 * patina);
-			vec3 ziegel = grundton * (0.85 + 0.30 * hash21(vec2(floor(raster.x), lage)));
-			vec3 verband = mix(vec3(0.37, 0.28, 0.20), ziegel, binder * lager);
-			vec3 turmfarbe = mix(grundton * 1.07, verband, detail);
-			// Zifferblatt: weisser Ring, dunkles Feld, goldene Zeiger und Ziffern.
-			// Die Mitte je Turmseite liegt in der Seitenmitte - genaehert ueber die
-			// Lage relativ zur Turmachse.
-			vec2 rel = welt.xz - SCHMALZTURM;
-			float seite_u = dot(rel, t);
-			vec2 q = vec2(seite_u, welt.y - SCHMALZTURM_UHR);
-			float r = length(q);
-			float blatt = step(r, 1.45);
-			float ring = step(1.25, r) * blatt;
-			float stunden = step(1.0, r) * step(r, 1.22) * step(0.92, cos(atan(q.x, q.y) * 12.0));
-			float zeiger1 = step(abs(dot(q, vec2(cos(0.5), -sin(0.5)))), 0.06) * step(0.0, dot(q, vec2(sin(0.5), cos(0.5)))) * step(r, 0.75);
-			float zeiger2 = step(abs(dot(q, vec2(cos(-1.4), -sin(-1.4)))), 0.04) * step(0.0, dot(q, vec2(sin(-1.4), cos(-1.4)))) * step(r, 1.1);
-			vec3 uhr = vec3(0.04, 0.06, 0.10);
-			uhr = mix(uhr, vec3(0.85, 0.84, 0.80), ring);
-			uhr = mix(uhr, vec3(0.80, 0.60, 0.20), clamp(stunden + zeiger1 + zeiger2, 0.0, 1.0));
-			turmfarbe = mix(turmfarbe, uhr, blatt);
+			// Uhr, Dach und Laterne stehen im Modell schmalzturm.gd.
+			float ziegeltiefe;
+			vec3 turmfarbe = turmziegel(u, welt.y, ziegeltiefe);
 			c = mix(c, turmfarbe, turm);
-			hoehe = mix(hoehe, 0.007*binder*lager*detail*(1.0-blatt)+0.004*patina, turm);
-			rau = mix(rau, mix(0.85, 0.4, blatt), turm);
+			hoehe = mix(hoehe, ziegeltiefe, turm);
+			rau = mix(rau, 0.85, turm);
 			spek = mix(spek, 0.3, turm);
 		}
 	} else if (art == 3 && abs(wn.y) < 0.97) {
@@ -1012,8 +1004,13 @@ void fragment() {
 		vec3 granit = vec3(0.17, 0.165, 0.155);
 		if (am_hauptplatz(welt.xz)) {
 			vec2 e1 = vec2(0.97,0.24), e2 = vec2(-0.24,0.97);
-			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/2.88);
-			c = pflasterkarte(karte,vec3(0.226,0.224,0.217),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
+			// Betonwerkstein im Format 38 x 24 cm, warmgrau und nur leicht gescheckt.
+			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/5.6);
+			karte.b = mix(0.460,karte.b,mix(0.55,1.0,1.0-karte.a));
+			c = pflasterkarte(karte,vec3(0.248,0.242,0.229),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
+#ifdef STADTBODEN
+			platzdetails(welt.xz,abstand,c,rau,feinrelief);
+#endif
 		} else if (altstadt > 0.5) {
 			// Bei flachem Blick über die Brücke deckt ein Pixel mehrere
 			// Granitsteine ab. Dann nur die gemittelte Steinfarbe zeichnen.
@@ -1340,6 +1337,9 @@ void fragment() {
 		spek = mix(spek,0.35-0.14*freier_stein,nah);
 		c *= 1.0+nah*(freier_stein-0.46)*0.28;
 	}
+#ifdef STADTBODEN
+	if (altstadt>0.5 && (art==5 || art==6)) { gassenbelag(welt.xz,abstand,c,rau,feinrelief); }
+#endif
 	// Am Vorplatz treffen sich mehrere schmale Wege, die der Import als Asphalt
 	// über einen weißen Platz gelegt hat. Unter den Baumkronen bleibt die
 	// Achse vom Vortor zur östlichen Straße frei; die seitlichen Wiesen folgen dem DOP.

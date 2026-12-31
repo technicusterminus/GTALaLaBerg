@@ -84,8 +84,9 @@ func _infostand(ort: Vector3,winkel: float) -> void:
 	_kasten(t,Vector3(0,0.80,0.16),Vector3(3.14,0.10,0.56),HOLZ)
 	_kasten(t.rotated_local(Vector3.RIGHT,0.10),Vector3(0,2.81,-0.10),Vector3(3.88,0.15,1.40),SCHIEFER)
 	_schrift(t,Vector3(0,2.18,0.075),"FLUGSCHULE",0.0040,WEISS)
-	_schrift(t,Vector3(0,1.84,0.075),"G E R A T S H O F",0.0025,Color("#f4be5c"))
-	_schrift(t,Vector3(0,1.25,0.075),"01    Steigflug\n02    Lechbogen\n03    Ziellandung",0.00195,WEISS)
+	_schrift(t,Vector3(0,1.84,0.075),"GERATSHOF  ·  FALKENROT",0.0022,Color("#f4be5c"))
+	_schrift(t,Vector3(0,1.41,0.075),"01    Steigflug\n02    Lechbogen\n03    Ziellandung",0.00195,WEISS)
+	_schrift(t,Vector3(0,0.985,0.075),"3 von 3  ·  Lechblau + Heli",0.00195,Color("#f4be5c"))
 	# Holzbank vor der Tafel.
 	for i in 4:
 		_kasten(t,Vector3(-2.95,0.47,i*0.147),Vector3(2.06,0.07,0.135),HOLZ)

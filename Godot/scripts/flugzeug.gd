@@ -36,7 +36,10 @@ func _ready() -> void:
 	_motor = Ton.schleife(self,"SFX_Rotor",1.3)
 
 func gesperrt_fuer_spieler() -> bool:
-	return false
+	return typ != 0 and not feld.kurs.bestanden()
+
+func sperrtext() -> String:
+	return feld.kurs.freigabehinweis("Lechblau") if gesperrt_fuer_spieler() else ""
 
 func steuerungstext() -> String:
 	return "Falkenrot" if typ==0 else "Lechblau"

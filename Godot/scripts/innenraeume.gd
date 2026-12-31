@@ -3,6 +3,7 @@ const MARKT := Vector3(-1493.3,21.0,2.1)
 const KIRCHE := Vector3(-17.0,6.61,-144.0)
 const TURM := Vector3(9.4,49,-154.8)
 var laden:Laeden
+var besitz: Node   # besitz.gd
 const HAUS:=Vector2(-1598.45,-49.48)
 var zuhause
 var werkstatt
@@ -146,6 +147,8 @@ var materialien := {}
 func angebot(p:Vector3) -> String:
 	if ort==0:
 		if sport.nah(p): return "E  Streetball spielen"
+		var kauf: String = besitz.angebot(p) if besitz != null else ""
+		if not kauf.is_empty(): return kauf
 		var aufstieg := leiter.angebot(p)
 		if not aufstieg.is_empty(): return aufstieg
 		var xz:=Vector2(p.x,p.z)
@@ -179,6 +182,7 @@ func wechsle(spieler:Spieler) -> void:
 		if sport.nah(p):
 			sport.oeffnen()
 			return
+		if besitz != null and besitz.bediene(spieler): return
 	var aktion:=angebot(p)
 	if not aktion.begins_with("E  "):return
 	if aktion.contains("Reifenservice"):

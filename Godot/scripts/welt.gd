@@ -28,10 +28,12 @@ var verkehr := Verkehr.new()
 var polizei := Polizei.new()
 var auftraege := Auftraege.new()
 var laeden := Laeden.new()
+var besitz := preload("res://scripts/besitz.gd").new()
 var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
+var strassendetail := preload("res://scripts/strassendetail.gd").new()
 var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
@@ -39,6 +41,9 @@ var moebel := Moebel.new()
 var fassaden := Fassadendetail.new()
 var gras := Gras.new()
 var platz := Platz.new()
+var innenstadt := preload("res://scripts/innenstadt.gd").new()
+var belebung := preload("res://scripts/belebung.gd").new()
+var verkehrsnaehe := preload("res://scripts/verkehrsnaehe.gd").new()
 var hauptplatz_leben := HauptplatzLeben.new()
 var drehbuch := Drehbuch.new()
 var stadtklang := Stadtklang.new()
@@ -50,6 +55,7 @@ var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
 var panzer: Sonderfahrzeug
 var hubschrauber: Sonderfahrzeug
+var flugplatztaxi
 var farbtreffer := 0
 
 var _rauchtest := false
@@ -66,6 +72,15 @@ var _fotomodus := false
 func _exit_tree() -> void:
 	Figur.ladeauftraege_abschliessen()
 	_bildtempo.aktualisiere(get_viewport(), wetter, false)
+
+
+# Das Testkonto kann auch mit Film oder Figurenwahl geprüft werden.
+# Ausschlaggebend für den direkten Einstieg ist der eigene Startschalter.
+var _freistart := _freies_spiel(OS.get_cmdline_user_args())
+
+
+static func _freies_spiel(args: PackedStringArray) -> bool:
+	return "--spielbeginn=frei" in args
 
 
 func _ready() -> void:
@@ -97,6 +112,8 @@ func _ready() -> void:
 	add_child(gras)
 	platz.stadt = stadt
 	add_child(platz)
+	innenstadt.stadt = stadt
+	add_child(innenstadt)
 	stadtklang.wetter = wetter
 	stadtklang.stadt = stadt
 	add_child(stadtklang)
@@ -112,6 +129,14 @@ func _ready() -> void:
 	for gast in verkehr.passanten:
 		if gast.is_in_group("stadtspaziergang") and gast.begleitung == null and gast.farbe % 5 < 3 and gast.weg.gueltig() and not gast.weg.rund:
 			gast.tagesplan = preload("res://scripts/stadtalltag.gd").new(gast.weg, gast.farbe, wetter)
+	belebung.spieler = spieler
+	belebung.verkehr = verkehr
+	belebung.wetter = wetter
+	add_child(belebung)
+	verkehrsnaehe.spieler = spieler
+	verkehrsnaehe.verkehr = verkehr
+	verkehrsnaehe.wetter = wetter
+	add_child(verkehrsnaehe)
 	hauptplatz_leben.spieler = spieler
 	hauptplatz_leben.platz = platz
 	hauptplatz_leben.karte = karte
@@ -129,6 +154,9 @@ func _ready() -> void:
 	strassenmoebel.stadt = stadt
 	strassenmoebel.polizei = polizei
 	add_child(strassenmoebel)
+	strassendetail.stadt = stadt
+	strassendetail.polizei = polizei
+	add_child(strassendetail)
 	siedlungshof.stadt = stadt
 	add_child(siedlungshof)
 	musik.welt = self
@@ -145,8 +173,15 @@ func _ready() -> void:
 	drehbuch.stadt = stadt
 	drehbuch.welt = self
 	_fotomodus = "--foto" in OS.get_cmdline_user_args()
-	drehbuch.automatisch = not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
+	drehbuch.automatisch = not _freistart and not _rauchtest and not _fotomodus and not sued.direkt and not _direktkurs
 	add_child(drehbuch)
+	besitz.drehbuch = drehbuch
+	besitz.polizei = polizei
+	besitz.stadt = stadt
+	besitz.wetter = wetter
+	add_child(besitz)
+	karte.besitz = besitz
+	innen.besitz = besitz
 	spieler.kamera = kamera
 	spieler.wird_versetzt.connect(_vor_versetzung)
 	spieler.aktiv(false)  # bis unter dem Spawn der Boden steht
@@ -245,7 +280,9 @@ func _startviertel() -> void:
 			frist = mini(start_ms+45000,maxi(frist,Time.get_ticks_msec()+12000))
 		if stand != stadt._geladen.size():
 			stand = stadt._geladen.size()
-			hinweis.text = "Landsberg wird geladen   %d / %d     ·     Enter zum Loslegen" % [stand,stadt.startumfang]
+			hinweis.text = "Landsberg wird geladen   %d / %d" % [stand,stadt.startumfang]
+			if not _freistart:
+				hinweis.text += "     ·     Enter zum Loslegen"
 		await get_tree().process_frame
 	stadt.startaufbau = false
 	hinweis.queue_free()
@@ -272,8 +309,11 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	auto.global_position = _boden(boden + voraus) + Vector3(0, 0.9, 0)
 	auto.rotation.y = kamera.yaw
 	_stelle_marken(start)
+	if not sued.direkt and not _direktkurs:
+		flugplatztaxi = preload("res://scripts/flugplatztaxi.gd").new()
+		add_child(flugplatztaxi)
 	var args := OS.get_cmdline_user_args()
-	if not sued.direkt and not _direktkurs and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and (not "--testkonto" in args or "--figurentest" in args):
+	if not sued.direkt and not _direktkurs and not _rauchtest and not _filmtest and not _fotomodus and not "--fpsmessung" in args and ((not "--testkonto" in args and not _freistart) or "--figurentest" in args):
 		var wahl := preload("res://scripts/figurenwahl.gd").new()
 		add_child(wahl)
 		wahl.zeigen(spieler)
@@ -297,7 +337,10 @@ func _stelle_marken(start: Vector3) -> void:
 	innen.laden=laeden
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
 	drehbuch.bereit = true
+	verkehrsnaehe.bereit = true
 	_stelle_sonderfahrzeuge()
+	if drehbuch.automatisch:
+		besitz.heimkehr(self)
 
 
 ## Nichts weist auf sie hin: keine Saeule, kein Eintrag auf der Karte. Der Panzer
@@ -385,6 +428,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _einsteigen() -> void:
 	if _tuer_fahrt: return
+	if flugplatztaxi and flugplatztaxi.nah():
+		flugplatztaxi.fahren()
+		return
 	# Panzer und Hubschrauber zuerst: wer vor dem Panzer steht, will in den Panzer, auch
 	# wenn daneben ein Auto parkt.
 	var sonder: Sonderfahrzeug = null
@@ -418,7 +464,7 @@ func _einsteigen() -> void:
 		var ki: Verkehrsauto = null
 		var beste: float = STEHLEN_M if park.is_empty() else spieler.global_position.distance_to(park.lage.origin)
 		for v: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
-			if v.ist_ausgeschaltet():
+			if v.ist_ausgeschaltet() or (flugplatztaxi and v == flugplatztaxi.wagen):
 				continue
 			var d := v.global_position.distance_to(spieler.global_position)
 			if d < beste:
@@ -629,6 +675,11 @@ func _process(delta: float) -> void:
 	if not fahrt and spieler.kann_interagieren():
 		var angebot := innen.angebot(spieler.global_position)
 		if angebot!="": hud.hinweis=angebot
+	if flugplatztaxi:
+		if flugplatztaxi.unterwegs:
+			hud.hinweis = "Taxi zum Flugplatz Geratshof"
+		elif flugplatztaxi.nah():
+			hud.hinweis = "F  Taxi zum Flugplatz Geratshof · kostenlos"
 	hud.sterne = polizei.hole_sterne()
 	hud.gesehen = polizei.wird_gesehen()
 	hud.such_anteil = polizei.such_anteil()
@@ -704,6 +755,15 @@ const FOTOS := {
 	"wiese_nah": [Vector2(-1638, 58), 1.5, Vector2(-1633.5, 60.0), -0.7],     # Gras, Blumen schraeg von oben
 	"baum_nah": [Vector2(-1627.5, 57), 1.5, Vector2(-1623.5, 54.4), -0.5],    # Bodendecker unter dem Busch
 	"pflaster_nah": [Vector2(-2, -12), 1.5, Vector2(3, -18), -0.6],           # Fugen am Hauptplatz
+	"kies_nah": [Vector2(-296, 108), 1.7, Vector2(-287, 101), -1.2],            # Kiesbank am Westufer
+	"dach_nah": [Vector2(-880, 830), 24.0, Vector2(-850, 800), 6.0],          # Falzziegel der Vorstadt
+	"turm_kopf": [Vector2(88, -4), 20.0, Vector2(49.65, -18.6), 11.0],        # Winkeldach und Laterne
+	"berg_oben": [Vector2(108, 23), 48.0, Vector2(107.6, 22.6), -30.0],       # Alte Bergstrasse von oben
+	"berg_hoch": [Vector2(69, -10.5), 1.7, Vector2(98, 14), 4.0],              # vom Turm bergauf
+	"platz_kante": [Vector2(35, -21), 1.7, Vector2(-8, -22), 3.5],              # vom Turm auf den Platz
+	"platz_brunnen": [Vector2(-11, 3), 1.7, Vector2(8, -14), 2.0],            # Brunnen mit Turm
+	"platz_oben": [Vector2(0, -5), 85.0, Vector2(-0.5, -5.4), -30.0],         # Hauptplatz von oben
+	"turm_gasse": [Vector2(98, 14.5), 1.7, Vector2(62, -14), 5.5],        # wie das Foto aus der Bergstrasse
 	"boden": [Vector2(-30, -5), 1.7, Vector2(25, -14), -2.0],                # ueber das Pflaster (Naesse, Pfuetzen)
 	# Westen: zwischen Buergermeister-Dr.-Hartmann-Strasse (um x -1650) und JVA (x -650)
 	"west_luft": [Vector2(-1500, 250), 160.0, Vector2(-1000, -250), 0.0],
@@ -799,6 +859,7 @@ func _foto_ablauf() -> void:
 	hud.visible = false
 	karte.visible = false
 	fassaden.scheibe_us = 12000
+	strassendetail.scheibe_us = 12000
 	var blick := Node3D.new()
 	add_child(blick)
 	var kam := Camera3D.new()
@@ -808,10 +869,18 @@ func _foto_ablauf() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--nur="):
 			nur = arg.substr(6)
-	for name: String in FOTOS:
+	# --ansicht=name:x,z,hoehe,zielx,zielz,zielhoehe  (mehrere mit ; getrennt) für freie Standorte
+	var liste := FOTOS.duplicate()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--ansicht="):
+			liste = {}
+			for teil in arg.trim_prefix("--ansicht=").split(";"):
+				var w := teil.get_slice(":", 1).split_floats(",")
+				liste[teil.get_slice(":", 0)] = [Vector2(w[0], w[1]), w[2], Vector2(w[3], w[4]), w[5]]
+	for name: String in liste:
 		if nur != "" and not Array(nur.split(",")).any(func(n: String) -> bool: return name.begins_with(n)):
 			continue
-		var f: Array = FOTOS[name]
+		var f: Array = liste[name]
 		var auge2: Vector2 = f[0]
 		var ziel2: Vector2 = f[2]
 		blick.global_position = Vector3(auge2.x, 0, auge2.y)
@@ -823,9 +892,13 @@ func _foto_ablauf() -> void:
 		var hier: String = stadt.eintrag_fuer(blick.global_position).get("id", "")
 		while hier != "" and not stadt.ist_geladen(hier) and Time.get_ticks_msec() < ladefrist:
 			await get_tree().create_timer(0.25).timeout
+		# Auch der Hintergrund im Nachbarsektor gehört ins Bild.
+		var dort: String = stadt.eintrag_fuer(Vector3(ziel2.x, 0, ziel2.y)).get("id", "")
+		while dort != "" and not stadt.ist_geladen(dort) and Time.get_ticks_msec() < ladefrist:
+			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
-		while (siedlungshof.offen > 0 or fassaden.beschaeftigt()) and Time.get_ticks_msec() < frist:
+		while (siedlungshof.offen > 0 or fassaden.beschaeftigt() or strassendetail.auftraege_aktiv > 0) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
@@ -835,6 +908,13 @@ func _foto_ablauf() -> void:
 		kam.make_current()
 		await get_tree().create_timer(1.5).timeout
 		_bild(name)
+		if "--sichtpruefung" in OS.get_cmdline_user_args():
+			for g in stadt.find_children("*","GeometryInstance3D",true,false):
+				if g.visibility_range_end > 0.0:
+					var b: AABB = g.global_transform*g.get_aabb()
+					var halb := Vector2(b.size.x,b.size.z).length()*0.5
+					if halb > g.visibility_range_end*0.6:
+						print("SICHT %s/%s halb=%.0f sicht=%.0f stueck=%d" % [g.get_parent().name,g.name,halb,g.visibility_range_end,g.multimesh.instance_count if g is MultiMeshInstance3D else 1])
 	get_tree().quit(0)
 
 
@@ -1014,16 +1094,72 @@ static func _dreiecke(m: Mesh) -> int:
 ## Physikzeit und Zeichenaufrufe ausgeben - der ruhige Zustand nach dem Laden.
 func _fps_messung() -> void:
 	drehbuch.automatisch = false
+	# --fpsort=x,z,zielx,zielz misst an einer festen Stelle der Stadt.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fpsort="):
+			var w := arg.trim_prefix("--fpsort=").split_floats(",")
+			var blick := Camera3D.new()
+			blick.far = 4000.0
+			add_child(blick)
+			blick.global_position = Vector3(w[0], 0, w[1])
+			stadt.fokus = blick
+			blick.make_current()
+			await get_tree().create_timer(14.0).timeout
+			blick.global_position = _boden(blick.global_position) + Vector3.UP * 1.7
+			blick.look_at(_boden(Vector3(w[2], 0, w[3])) + Vector3.UP * 3.5)
 	await get_tree().create_timer(25.0).timeout
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# --fpswechsel=Anfang1,Anfang2 misst Gruppen von Netzen nach dem Anfang ihres Namens.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fpswechsel="):
+			for anfang in arg.trim_prefix("--fpswechsel=").split(","):
+				var netze := find_children(anfang+"*","GeometryInstance3D",true,false)
+				await _fps_wechsel("%s(%d)" % [anfang,netze.size()],netze)
+			get_tree().quit(0)
+			return
+	if "--fpswechsel" in OS.get_cmdline_user_args():
+		await _fps_wechsel("innenstadt",[innenstadt._wurzel])
+		get_tree().quit(0)
+		return
 	for i in 12:
 		await get_tree().create_timer(1.0).timeout
 		print("LALABERG_TON pegel=%.1f dB" % AudioServer.get_bus_peak_volume_left_db(0, 0))
-		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk" % [25 + i,
+		print("LALABERG_FPS t=%d fps=%d prozess=%.1fms physik=%.1fms aufrufe=%d dreiecke=%dk gpu=%.2fms" % [25 + i,
 				Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
-				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+				RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 	get_tree().quit(0)
+
+
+## Schaltet Knoten im selben Lauf abwechselnd aus und ein.
+## Fremde Rechnerlast trifft so beide Seiten gleich. Mittlere Zeiten je Bild in ms.
+func _fps_wechsel(name: String, knoten: Array) -> void:
+	var rid := get_viewport().get_viewport_rid()
+	var summe := {true: [0.0, 0.0, 0.0, 0, 0.0], false: [0.0, 0.0, 0.0, 0, 0.0]}
+	for runde in 12:
+		var an := runde % 2 == 0
+		for k in knoten:
+			if is_instance_valid(k):
+				k.visible = an
+		for i in 6:
+			await get_tree().process_frame
+		var bis := Time.get_ticks_msec() + 1500
+		while Time.get_ticks_msec() < bis:
+			await get_tree().process_frame
+			summe[an][0] += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+			summe[an][1] += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+			summe[an][2] += get_process_delta_time() * 1000.0
+			summe[an][3] += 1
+			summe[an][4] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	for k in knoten:
+		if is_instance_valid(k):
+			k.visible = true
+	for an: bool in summe:
+		var n := float(maxi(summe[an][3], 1))
+		print("LALABERG_WECHSEL %s an=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d aufrufe=%d" % [
+				name, an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n, summe[an][4] / n])
 
 
 var _tuer_fahrt := false

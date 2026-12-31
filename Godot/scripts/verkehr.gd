@@ -5,6 +5,10 @@ extends Node3D
 ## MultiMesh. Die Instanzfarbe ist in beiden Entfernungsstufen gleich.
 
 const PARKRASTER := 48.0
+## Parker am Bordstein außerhalb der Katharinenvorstadt, dazu die Fahrspuren neben ihnen
+## (Tools/baue_strassenparker.py).
+const STRASSENPARKER := preload("res://strecke/strassenparker.json")
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 ## Fahrzeuge und Geschosse nutzen dieselbe Ebene. Bodenstrahlen bleiben auf 1,
 ## damit das Ausrichten weder das eigene Dach noch einen Nachbarn trifft.
 const PARK_EBENE := 16
@@ -72,9 +76,21 @@ func _ready() -> void:
 		push_warning("daten/verkehr.json fehlt: python3 Tools/konvertiere_sektoren.py ausfuehren")
 		return
 	_lade_kreuzungen(d["kreuzungen"])
+	if not "--ohne-strassenparker" in OS.get_cmdline_user_args():
+		# Einige ursprüngliche Wagen standen auf einer Fahrlinie.
+		var weg := {}
+		for o: Array in STRASSENPARKER.data.entfernt:
+			weg[Vector2i(o[0], o[1])] = true
+		d["geparkt"] = d["geparkt"].filter(func(g: Dictionary) -> bool: return not weg.has(Vector2i(g["x"], g["y"])))
+		for g: Dictionary in STRASSENPARKER.data.geparkt:
+			g["strasse"] = true
+			d["geparkt"].append(g)
+		for nr: String in STRASSENPARKER.data.spuren:
+			if int(nr) < d["autos"].size():
+				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
 	var breite_route := 0
 	for a: Dictionary in d["autos"]:
-		var route := _route(a["p"])
+		var route := _route(a["p"], Brueckenplan.NETZHOEHE)
 		if route.size() < 2:
 			continue
 		var auto := Verkehrsauto.new()
@@ -348,10 +364,11 @@ func _gehweg(zahlen: Array) -> PackedVector3Array:
 	return r
 
 
-func _route(zahlen: Array) -> PackedVector3Array:
+func _route(zahlen: Array, ueber_asphalt := 0.0) -> PackedVector3Array:
 	var r := PackedVector3Array()
 	for i in range(0, zahlen.size() - 2, 3):
-		r.append(Vector3(zahlen[i], zahlen[i + 2], zahlen[i + 1]) / 100.0)
+		r.append(Vector3(zahlen[i], zahlen[i + 2], zahlen[i + 1]) / 100.0 - Vector3(0, ueber_asphalt, 0))
+	Brueckenplan.hoehen(r)
 	return r
 
 
@@ -379,7 +396,11 @@ func _stelle_geparkte(liste: Array) -> void:
 				weg.y >= -0.1 and weg.y <= 60.1 and absf(weg.x-0.3146*weg.y)<0.15):
 			continue
 		var k := Vector2i(floori(g["x"] / 100.0 / PARKRASTER), floori(g["y"] / 100.0 / PARKRASTER))
-		var modell := waehle_modell(int(g["x"]) * 31 + int(g["y"]), false)
+		var samen := int(g["x"]) * 31 + int(g["y"])
+		if g.has("strasse"):
+			# Höchstens zwei Modelle je Feld: gleiche Wagen zeichnet die Grafikkarte in einem Zug.
+			samen = hash(k) + posmod(hash(samen), 2)
+		var modell := waehle_modell(samen, false)
 		var schluessel := [k, modell]
 		if not gruppen.has(schluessel):
 			gruppen[schluessel] = []
@@ -406,6 +427,10 @@ func _stelle_geparkte(liste: Array) -> void:
 			var ort := Vector3(g["x"], g["z"], g["y"]) / 100.0
 			# Gier (Grad) dreht in Unreal +X Richtung +Y; auf Godots Achsen heisst das -Y-Drehung.
 			var basis := Basis(Vector3.UP, -deg_to_rad(float(g["gier"])))
+			if g.has("kante"):
+				# Zwei Räder auf dem Bordstein (14 cm hoch), er liegt rechts in Fahrtrichtung.
+				basis = basis * Basis(Vector3.RIGHT, -0.085)
+				ort.y += 0.075
 			var schluessel_ort := Vector2i(int(g["x"]),int(g["y"]))
 			if WERKSTATT_PARKER.has(schluessel_ort):
 				var feld: Vector3 = WERKSTATT_PARKER[schluessel_ort]

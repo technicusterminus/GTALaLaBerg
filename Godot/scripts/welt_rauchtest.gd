@@ -81,8 +81,8 @@ func _rauchtest_ablauf() -> void:
 	var fb = sued.bahn
 	ok = _pruefe("zwei_bahnen",is_instance_valid(fb) and fb != bahn and bahn.linie == "RB 69" and bahn.bahnsteigseite == 1 and fb.bahnsteigseite == -1 and fb.wagen.size() == 2 and fb.tueren.size() == 8) and ok
 	if is_instance_valid(fb):
-		ok = _pruefe("fuchstal_halte",fb.halte.size() == 3 and absf(fb.halte[1]-fb.halte[0]-5300)<2 and absf(fb.halte[2]-fb.halte[0]-7922.5)<1 and fb.halte[0]>=28 and fb.gleis.get_baked_length()-fb.halte[2]>=28) and ok
-		ok = _pruefe("fuchstal_steige",fb.gruppen.size() == 2 and fb.gruppen[0].wartende.size() == 3 and fb._steige.size() == 3) and ok
+		ok = _pruefe("fuchstal_halte",fb.halte.size() == 4 and absf(fb.halte[1]-fb.halte[0]-5300)<2 and absf(fb.halte[3]-fb.halte[0]-7922.5)<1 and fb.halte[0]>=28 and fb.gleis.get_baked_length()-fb.halte[3]>=28) and ok
+		ok = _pruefe("fuchstal_steige",fb.gruppen.size() == 2 and fb.gruppen[0].wartende.size() == 4 and fb._steige.size() == 4) and ok
 	ok = _pruefe_klinikportal() and ok
 	var leiter = innen.leiter
 	ok = _pruefe("klinik_leiter",leiter.angebot(leiter.to_global(leiter.UNTEN)).contains("Dachleiter hoch") and leiter.angebot(leiter.to_global(leiter.OBEN)).contains("hinunter")) and ok
@@ -106,6 +106,22 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("gleisprofil",feld != null and feld.get_width()==achse.size() and achse.size()==955 and absf(achse[322][0]+398.8)<0.2) and ok
 	var hang: Dictionary = preload("res://scripts/rueckweg.gd").EINSCHNITT.data.S_N1_P1
 	ok = _pruefe("gleisboeschung",hang.mesh["14"].art=="Rail" and hang.mesh["0"].art=="Gehweg" and hang.kollision.neu.size()%3==0 and hang.kollision.weg.size()>=500) and ok
+	var bplan = preload("res://scripts/brueckenplan.gd")
+	ok = _pruefe("bruecken_hoehe",absf(bplan.hoehe(Vector3(-53,1.9,-578.2))-3.93)<0.2 and bplan.hoehe(Vector3(-53,30,-578.2))==30.0) and ok
+	ok = _pruefe("bruecken_vollzaehlig",bplan.fehlende({"id":"S_N1_N2"}).size()==1 and bplan.fehlende({"id":"S_P0_P2"}).size()==5 and bplan.fehlende({"id":"S_N1_N2","lechbruecken":[{"name":"SandauerBruecke"}]}).is_empty()) and ok
+	# Wanddaten gelten nur mit der Kennung ihres Bodenpakets. Wird eines davon allein erneuert,
+	# fehlen dem Sektor still die Wanddetails.
+	var ungleich := []
+	for e: Dictionary in stadt._eintraege.values():
+		var id: String = e.id
+		if not stadt._wandpakete.has(id):
+			continue
+		var paket := ResourceLoader.load("res://strecke/bodenpakete/%s.res" % id, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if paket == null or paket.get_meta("quelle","") != stadt._wandpakete[id].quelle or paket.get_meta("quelle","") != stadt.bodenquelle(e):
+			ungleich.append(id)
+	if not ungleich.is_empty():
+		print("   Pakete ungleich: ", ungleich)
+	ok = _pruefe("pakete_gleich",stadt._wandpakete.size()==30 and ungleich.is_empty()) and ok
 	ok = _pruefe("steht", steht) and ok
 
 	# Konto: gutschreiben, bezahlen, nicht ueberziehen.
@@ -211,6 +227,19 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("lech_pegel", is_finite(spieler.wasser.pegel(Vector3(-232,0,88)))) and ok
 	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
+	ok = _pruefe_aussenkanten() and ok
+	ok = _pruefe_stosskontakt() and ok
+	var rest := Spieler.wandrest(Vector3(0.08,0,-0.06),Vector3(0.02,0,-0.02),Vector3.LEFT)
+	ok = _pruefe("wand_nur_restweg",rest.is_equal_approx(Vector3(0,0,-0.04)) and Spieler.wandrest(Vector3.RIGHT,Vector3.ZERO,Vector3.LEFT)==Vector3.ZERO and Spieler.wandrest(Vector3.FORWARD,Vector3.FORWARD,Vector3.LEFT)==Vector3.ZERO) and ok
+	ok = _pruefe_zaunabstand() and ok
+	ok = _pruefe_erpfting() and ok
+	var reifen := preload("res://scripts/fahrtechnik.gd")
+	ok = _pruefe("lenken_ohne_pfeifen",reifen.reifenreibung(14.0,0.65,false,true)==0.0 and reifen.reifenreibung(3.0,3.0,true,true)==0.0 and reifen.reifenreibung(15.0,7.0,false,false)==0.0) and ok
+	ok = _pruefe("drift_mit_reibung",reifen.reifenreibung(16.0,7.0,false,true)>0.8 and reifen.reifenreibung(16.0,0.0,true,true)>0.5) and ok
+	ok = _pruefe("taxistand",is_instance_valid(flugplatztaxi) and flugplatztaxi.wagen.position_jetzt().distance_to(Spieler.KLINIKUM.slide(Vector3.UP)+Vector3.UP*28.6)<9.0) and ok
+	ok = _pruefe("start_ohne_dialog",_freies_spiel(PackedStringArray(["--testkonto","--spielbeginn=frei"])) and not _freies_spiel(PackedStringArray())) and ok
+	ok = _pruefe_zugfolge() and ok
+	ok = _pruefe("ausrollen_druck", Auto.auslaufbremsung(14,0.0)<0.6 and Auto.auslaufbremsung(14,1.0)>2.0) and ok
 	ok = _pruefe("vier_reifen", auto.reifen.size()==4 and auto.loch.size()==4) and ok
 	ok = _pruefe("parkfelder", verkehr.geparkt>0 and not verkehr.parkfelder.is_empty()) and ok
 	ok = _pruefe("parkhuellen", verkehr.parkhuellen_vollstaendig() and (Spieler.FUSS_MASKE & Verkehr.PARK_EBENE)!=0) and ok
@@ -330,10 +359,51 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe_ruhe() and ok
 	ok = _pruefe("huelsen_abgebaut", is_instance_valid(fall) and fall.teile.is_empty() and not fall.is_physics_processing()) and ok
 	ok = (await _pruefe_katharina()) and ok
+	# Fehlt hier ein Umzug, laufen Gehende oder Wagen nur noch dort, wo sie zu Beginn verteilt wurden.
+	ok = _pruefe("belebung_gehende=%d_wagen=%d" % [belebung.umgezogen, verkehrsnaehe.umgezogen],
+			belebung.umgezogen > 20 and verkehrsnaehe.umgezogen > 5) and ok
 	print("LALABERG_RAUCHTEST ende pos=%s auto=%s ki_bewegt=%.1f fps=%d ok=%s" % [
 		spieler.global_position, auto.global_position, ki,
 		Engine.get_frames_per_second(), ok])
 	get_tree().quit(0 if ok else 1)
+
+
+## Radio: nach einem Autodiebstahl kommt die Eilmeldung, sonst Moderation, Werbung oder
+## Nachrichten des Senders (wenn die Sprachdateien da sind).
+func _pruefe_radiosprache() -> bool:
+	var vorher := radio.nummer
+	# Frühere Prüfungen (Panzerfahrt, Schüsse) haben selbst Meldungen ausgelöst; sie sperren Wiederholungen.
+	print("LALABERG_RADIOSTAND wartet=%s gemeldet=%s kino=%s" % [radio._ereignis, radio._gemeldet, drehbuch.kino.laeuft()])
+	radio._ereignis = ""
+	radio._gemeldet.clear()
+	radio.nummer = 3   # Lech
+	radio.tat(Schaden.Tat.AUTO_GESTOHLEN)
+	var eins := radio.waehle_zwischen()
+	var zwei := radio.waehle_zwischen()
+	# Eine Eilmeldung unterbricht den laufenden Titel, danach geht er an derselben Stelle weiter.
+	radio.fahrt(true)
+	if radio._zwischen:
+		radio._fertig()
+	var titel := radio._player.stream
+	radio._player.seek(30.0)
+	radio.ereignis("panzer")
+	var zu_frueh := radio.unterbrich()
+	radio._ereignis_zeit -= Radio.EREIGNIS_NACH
+	radio.ereignis("panzer")   # derselbe Panzer darf die Meldung nicht hinausschieben
+	var unterbrochen := radio.unterbrich() and radio._player.stream != titel
+	var stelle := radio._titel_ab
+	radio._fertig()
+	var zurueck := radio._player.stream == titel and radio.laeuft() and stelle > 29.0
+	radio.fahrt(false)
+	radio.nummer = vorher
+	print("LALABERG_RADIOSPRACHE gruppen=%d eins=%s zwei=%s" % [radio._sprache.size(),
+			eins[0] if eins.size() == 2 else "-", zwei[0] if zwei.size() == 2 else "-"])
+	if radio._sprache.is_empty():
+		return _pruefe("radiosprache_ohne_dateien", true)
+	var meldung_ok := _pruefe("radio_eilmeldung_unterbricht=%s_zurueck=%s" % [unterbrochen, zurueck],
+			not zu_frueh and unterbrochen and zurueck and radio._sprache.size() == 13)
+	return meldung_ok and _pruefe("radiosprache", eins.size() == 2 and eins[0] == "ereignis_autodiebstahl"
+			and zwei.size() == 2 and zwei[0] in ["Lech_an", "alle_werbung", "alle_nachrichten"])
 
 
 func _pruefe_dosen() -> bool:
@@ -370,6 +440,114 @@ func _pruefe_ueberholen() -> bool:
 	return ok
 
 
+func _pruefe_aussenkanten() -> bool:
+	const Rand := preload("res://scripts/kartenkante.gd")
+	var frei := true
+	var halt := true
+	var ecken := true
+	for i in Rand.AUSSEN.size():
+		var a: Vector2 = Rand.AUSSEN[i-1]
+		var b: Vector2 = Rand.AUSSEN[i]
+		var n := (b-a).normalized().orthogonal()
+		var mitte := (a+b)*0.5
+		var hinaus := Vector3(n.x,0,n.y)
+		var ort := Vector3(mitte.x,1,mitte.y)-hinaus*0.81
+		var quer := Vector3(n.y,0,-n.x)*4.0
+		var v := Rand.bremse(ort,hinaus*19.0+quer)
+		halt = halt and v.dot(hinaus) < 0.1 and v.is_equal_approx(quer+hinaus*v.dot(hinaus))
+		frei = frei and Rand.enthaelt(mitte-n) and not Rand.enthaelt(mitte+n)
+		frei = frei and Rand.bremse(ort,-hinaus*5.0) == -hinaus*5.0
+		var nach := (Rand.AUSSEN[(i+1)%Rand.AUSSEN.size()]-b).normalized().orthogonal()
+		if (b-a).dot(nach)>0.0:
+			var diagonal := Vector3(n.x+nach.x,0,n.y+nach.y)
+			var anfahrt := Vector3(b.x,3,b.y)-diagonal*0.81
+			var auslauf := Rand.bremse(anfahrt,diagonal*38.0+Vector3.UP)
+			ecken = ecken and auslauf.distance_to(Vector3.UP)<0.14
+	var offen := true
+	for p in [Vector3(-2156,0,1900),Vector3(-1500,0,2180),Vector3(-940,0,2180),
+			Vector3(-1355,0,3400),Vector3(-3120,0,2180),Vector3(-2929,0,6402)]:
+		for v in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			offen = offen and Rand.bremse(p,v*12.0) == v*12.0
+	var ok := _pruefe("kartenrand_auslauf",halt)
+	ok = _pruefe("kartenrand_rueckweg",frei) and ok
+	ok = _pruefe("kartenrand_ecken",ecken) and ok
+	ok = _pruefe("kartenrand_anschluesse",offen) and ok
+	ok = _pruefe("kartenrand_kulisse",sued.find_child("Horizontfläche*",false,false)!=null and sued.find_child("Lechlauf*",false,false)!=null) and ok
+	# Amtliche Häuser hinter der Kante (Fuß plus 2,05 m) stehen auf dem Randgelände.
+	var rand := preload("res://scripts/landschaftssaum.gd").new()
+	rand.laden()
+	var steht := true
+	for fuss in [Vector3(-1498.5,16.03,-1500.5),Vector3(-896.5,13.71,-1406.3),Vector3(-294.9,0.07,-1550.8),
+			Vector3(1094.7,51.77,-145.2),Vector3(1251.3,52.91,127.1),Vector3(381.9,16.28,3675.2)]:
+		steht = steht and absf(rand._hoehe(Vector2(fuss.x,fuss.z))-fuss.y)<1.0
+	ok = _pruefe("kartenrand_viertel",steht) and ok
+	var belegt := true
+	for ort in [Vector2(1296.6,-80.4),Vector2(-1578.2,-1415.7),Vector2(-218.9,-1359.5),Vector2(455.8,4029.4)]:
+		belegt = belegt and rand._belag(ort).r < 0.5
+	ok = _pruefe("kartenrand_strassen",belegt) and ok
+	# Ein Keil von 5,1 bis 16,8 m Höhe muss zur 2,4 m dicken Platte werden, die Fahrbahn bleibt.
+	var platte := [{"pos":PackedVector3Array([Vector3(105.1,5.1,-1492.4),Vector3(105.1,16.8,-1492.4)])}]
+	preload("res://scripts/bodenschnitt.gd").autobahnbruecke({"id":"S_P0_N4","abschnitte":[{"a":"WandBeton"}]},platte)
+	ok = _pruefe("kartenrand_autobahn",absf(platte[0].pos[0].y-14.4)<0.01 and absf(platte[0].pos[1].y-16.8)<0.01
+			and sued.find_child("Autobahnpfeiler*",true,false)!=null) and ok
+	return ok
+
+
+func _pruefe_erpfting() -> bool:
+	const Strasse := preload("res://scripts/erpftinger_strasse.gd")
+	var daten := FileAccess.get_file_as_bytes("res://daten/sektoren/S_N4_P3.col")
+	var boden: PackedVector3Array = stadt._zu_vec3(daten.to_float32_array())
+	var frei := Strasse.durchfahrt({},[],boden)
+	var ok := _pruefe("erpfting_fahrbahn",boden.size()>57 and boden.size()-frei.size()==57 and Strasse.durchfahrt({},[],frei)==frei)
+	var flur := FileAccess.get_file_as_bytes("res://strecke/fuchstal/-2555_1780.bin").to_float32_array()
+	if flur.size()<2601:
+		return _pruefe("erpfting_flur",false)
+	Strasse.anschliessen(Vector2i(-2555,1780),flur)
+	# Die Naht bei X = −2165 verläuft zwischen den Stützstellen −2171 und −2163.
+	var h := lerpf(flur[25*51+48],flur[25*51+49],0.75)
+	return _pruefe("erpfting_anschluss",absf(h-43.39)<0.012) and ok
+
+
+func _pruefe_zaunabstand() -> bool:
+	const Abstand := preload("res://scripts/zaunabstand.gd")
+	var raster := {}
+	Gras._eintragen(raster,Vector3(2.94,1,-1),Vector3(3.2,1,-1),Vector3(2.94,1,1),Vector3.ZERO,true,false)
+	Gras._eintragen(raster,Vector3(-4,1,3),Vector3(4,1,3),Vector3(0,1,6),Vector3.ZERO,false,true)
+	var ende := Abstand.schneidet(raster,Vector3.UP,Vector3.LEFT) and Abstand.schneidet(raster,Vector3.UP,Vector3.RIGHT)
+	var ok := _pruefe("zaun_fahrbahnende",ende)
+	ok = _pruefe("zaun_gehweg",Abstand.schneidet(raster,Vector3(0,1,4),Vector3.RIGHT)) and ok
+	ok = _pruefe("zaun_garten",not Abstand.schneidet(raster,Vector3(0,1,2),Vector3.RIGHT)) and ok
+	return _pruefe("zaun_unter_bruecke",not Abstand.schneidet(raster,Vector3(0,-3,0),Vector3.RIGHT)) and ok
+
+
+func _pruefe_stosskontakt() -> bool:
+	var h := Vector3(0.9,0.5,2.1)
+	var d := Vector3(0,0,-0.2)
+	var ort := Vector3(0,-0.8,-2.55)
+	var trifft := Spieler.stosskontakt(ort,h,d,0.35,1.8)
+	var vorbei := not Spieler.stosskontakt(ort+Vector3.RIGHT*1.5,h,d,0.35,1.8)
+	var oben := not Spieler.stosskontakt(ort+Vector3.UP*2.8,h,d,0.35,1.8)
+	var fort := not Spieler.stosskontakt(ort,h,-d,0.35,1.8)
+	var wurf := Spieler.wurftempo(16.0)
+	var ok := _pruefe("kontakt_nur_im_fahrweg",trifft and vorbei and oben and fort)
+	var knapp := Verkehrsbremse.fussgaengerbremse(0.4,14.0,14.0,1.0/60.0)
+	var halt := Verkehrsbremse.fussgaengerbremse(0.03,14.0,0.1,1.0/60.0)
+	ok = _pruefe("fussgaenger_bremsweg",knapp>0.97 and knapp<1.0 and halt==0.0) and ok
+	return _pruefe("wurf_nach_tempo",wurf.x>7.0 and wurf.y>3.0 and Spieler.wurftempo(3.0).y<0.7) and ok
+
+
+func _pruefe_zugfolge() -> bool:
+	const Stil := preload("res://scripts/schwimmstil.gd")
+	var rund := true
+	for kurve in [Stil.BRUST_OBEN,Stil.BRUST_UNTEN,Stil.KRAUL_OBEN,Stil.KRAUL_UNTEN]:
+		var start := Stil._kurve(kurve,0.0)
+		rund = rund and start.distance_to(Stil._kurve(kurve,0.99999))<0.001
+		for i in 120:
+			var punkt := Stil._kurve(kurve,i/120.0)
+			rund = rund and punkt.is_finite() and punkt.length()>0.2
+	return _pruefe("schwimmzug_ohne_sprung",rund)
+
+
 func _pruefe_kontakt() -> bool:
 	# Der vorherige Helikopterflug kann auf einem Dach oder hinter einem Zaun enden.
 	# Für den Laufkontakt starten beide Figuren auf derselben freien Platzfläche.
@@ -381,6 +559,8 @@ func _pruefe_kontakt() -> bool:
 	mode_offen = mode_offen and laden_ort
 	var hocke := await _pruefe_hocke()
 	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
+	var einsatz: Dictionary = await load("res://pruefung/polizeieinsatz.gd").pruefe(self)
+	var detail: Dictionary = await load("res://pruefung/strassendetail.gd").pruefe(self)
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
 	# Den tatsächlichen Trefferpfad vor der unveränderten Kontaktprobe ausführen.
@@ -395,6 +575,12 @@ func _pruefe_kontakt() -> bool:
 	kampf._treffe(spieler,kampf.SCHLAEGE[0])
 	kampf.ziel=vorher
 	var getroffen:=_pruefe("polizei_nahkampf",beamter.leben<leben_vorher and beamter._griff==0.0)
+	# Bricht die Prüfung mit einem Skriptfehler ab, fehlen ihre letzten Werte.
+	getroffen = _pruefe("einsatz_vollstaendig", einsatz.has("stand") and einsatz.has("beschuss")) and getroffen
+	for merkmal in einsatz:
+		getroffen = _pruefe("einsatz_" + merkmal, einsatz[merkmal]) and getroffen
+	for merkmal in detail:
+		getroffen = _pruefe("detail_" + merkmal, detail[merkmal]) and getroffen
 	for merkmal in streife:
 		getroffen = _pruefe("streife_" + merkmal, streife[merkmal]) and getroffen
 	getroffen = mode_offen and hocke and getroffen
@@ -467,6 +653,9 @@ func _pruefe_radio() -> bool:
 	radio.fahrt(true)
 	radio.weiter()
 	var an := radio.laeuft()
+	# Beim Einschalten spricht manchmal zuerst der Moderator, danach muss Musik kommen.
+	if radio._zwischen:
+		radio._fertig()
 	var erster := radio.sender_name()
 	var nachtstueck := radio._player.stream == Radio.LECH_BEI_NACHT and radio._player.stream.get_length() > 140
 	var sender_ok := Konto.sender() == Radio.NACHTFAHRT
@@ -579,7 +768,7 @@ func _pruefe_sonder() -> bool:
 	# --- Hubschrauber: steigen, fliegen, abstuerzen
 	await _gehe_zu(hubschrauber.position_jetzt() + Vector3(0, 0, 5))
 	var abstand := hubschrauber.position_jetzt().distance_to(spieler.global_position)
-	Konto.gib_fund(Konto.Fund.ROTOR)
+	ok = _pruefe("rettungsheli_ohne_schluessel",not hubschrauber.gesperrt_fuer_spieler()) and ok
 	_einsteigen()
 	ok = _pruefe("heli_eingestiegen abstand=%.1f heli=%s figur=%s" % [
 			abstand, hubschrauber.position_jetzt(), spieler.global_position],
@@ -738,6 +927,7 @@ func _pruefe_wirtschaft() -> bool:
 	await get_tree().create_timer(1.0).timeout
 	ok = _pruefe("verfolgung_gestellt", Konto.hole_art_zahl(3) == 1 and Konto.geld() > geld_v) and ok
 	_aussteigen()
+	ok = _pruefe("ausrollen_gas_aus",auto.fahrer==null and is_zero_approx(auto.engine_force) and not auto._hand_an) and ok
 
 	# --- Revier: alle Wahrzeichen, Bewaehrung, Kopf, Uebernahme
 	ok = _pruefe("revier_marken", revier.reviere.size() == 4
@@ -853,6 +1043,14 @@ func _pruefe_steuerung() -> bool:
 	var weg := spieler.global_position - start
 	var nach_links := -weg.dot(kamera.rechts())
 	print("LALABERG_STEUERUNG fuss links=%.2f vor=%.2f" % [nach_links, weg.dot(kamera.vorwaerts())])
+	if nach_links <= 0.5:
+		# Das Hindernis nennen, sonst bleibt offen, ob die Steuerung oder der Platz schuld ist.
+		var probe := KinematicCollision3D.new()
+		var stoss := spieler.test_move(spieler.global_transform, -kamera.rechts()*0.6, probe)
+		var ding: Node = probe.get_collider() if stoss else null
+		print("LALABERG_STEUERUNG ort=%s hindernis=%s normale=%s fps=%d" % [spieler.global_position,
+				ding.get_path() if ding != null else "keins", probe.get_normal() if stoss else Vector3.ZERO,
+				Engine.get_frames_per_second()])
 	ok = _pruefe("steuerung_fuss_links", nach_links > 0.5) and ok
 	start = spieler.global_position
 	Input.action_press("vorwaerts")
@@ -871,6 +1069,18 @@ func _pruefe_steuerung() -> bool:
 	await get_tree().create_timer(1.0).timeout
 	var nach_gas := vorn0.dot(auto.linear_velocity)
 	print("LALABERG_STEUERUNG auto nach 1 s Gas: %.1f m/s vorwaerts" % nach_gas)
+	if nach_gas <= 2.0:
+		# Wer steht im Weg? Der Ausfall kam einmal in drei Läufen vor.
+		print("LALABERG_STEUERUNG auto ort=%s fahrer=%s gang=%s schlaeft=%s laden=%s" % [auto.global_position,
+				auto.fahrer != null, auto.engine_force, auto.sleeping, laeden.offen])
+		var huelle := BoxShape3D.new()
+		huelle.size = Vector3(2.4, 1.2, 5.4)
+		var frage := PhysicsShapeQueryParameters3D.new()
+		frage.shape = huelle
+		frage.transform = auto.global_transform.translated_local(Vector3.UP * 0.9)
+		frage.exclude = [auto.get_rid()]
+		for t: Dictionary in auto.get_world_3d().direct_space_state.intersect_shape(frage):
+			print("LALABERG_STEUERUNG beruehrt %s %s" % [t.collider, t.collider.global_position])
 	ok = _pruefe("steuerung_auto_faehrt_vor", nach_gas > 2.0) and ok
 	Input.action_press("links")
 	await get_tree().create_timer(1.2).timeout
@@ -883,6 +1093,7 @@ func _pruefe_steuerung() -> bool:
 			vorn0.dot(auto.linear_velocity)])
 	ok = _pruefe("steuerung_auto_links", dreh > 0.02) and ok
 	ok = _pruefe("steuerung_auto_vor", vorn0.dot(auto.linear_velocity) > 0.5 or gefahren < 0.5) and ok
+	ok = _pruefe_radiosprache() and ok
 	_aussteigen()
 	await get_tree().create_timer(0.5).timeout
 	return ok
@@ -902,6 +1113,15 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("fahrschule_bremsen",fahrschule.bremspunkt(Vector2(90,0),0.2) and not fahrschule.bremspunkt(Vector2(90,0),1.0) and not fahrschule.bremspunkt(Vector2(94,0),0.2)) and ok
 	var ort:=sued.piste(0,0)
 	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and sued.weite.kronen==49624 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	var nachweis := ConfigFile.new()
+	nachweis.set_value("punkte","1",230)
+	nachweis.set_value("punkte","2",190)
+	var original: ConfigFile = sued.kurs.best
+	sued.kurs.best = nachweis
+	ok = _pruefe("flugschule_teil",not sued.kurs.bestanden() and sued.kurs.anzahl_bestanden()==2) and ok
+	nachweis.set_value("bestanden","3",true)
+	ok = _pruefe("flugschule_abschluss",sued.kurs.bestanden()) and ok
+	sued.kurs.best = original
 	ok = _pruefe("feldkarten",sued.weite.schlaege.get_size()==Vector2(2000,3600) and sued.weite.bodenlicht.get_size()==Vector2(2000,3600)) and ok
 	var wege:Dictionary=preload("res://scripts/weganschluss.gd").daten
 	var wege_ok:bool=wege.size()>=7 and wege.has("S_N1_P3") and wege["S_N1_P3"].punkte.size()>=3500
@@ -923,8 +1143,12 @@ func _pruefe_flug_und_ufer() -> bool:
 		maschine.typ=typ
 		sued.add_child(maschine)
 		sued.parken(maschine)
+		sued.kurs.best = ConfigFile.new()
+		ok = _pruefe("flugplatz_vor_abschluss_%d" % typ,maschine.gesperrt_fuer_spieler()==(typ==1)) and ok
+		sued.kurs.best = nachweis
 		ok = _pruefe("sportflugzeug_%d" % typ,maschine.propeller!=null and not maschine.fliegt and not maschine.gesperrt_fuer_spieler() and maschine.aussteigen_hinweis().is_empty()) and ok
 		maschine.queue_free()
+	sued.kurs.best = original
 	ok = _pruefe("schirm_kappe",sued.schirm.segel.get_child_count()>=23 and not sued.schirm.aktiv) and ok
 	var fluss:=stadt._material("Water",[0.1,0.3,0.2],false,Vector2i(-1,0))
 	var maske:Texture2D=fluss.get_shader_parameter("ufermaske")
@@ -1112,7 +1336,18 @@ func _pruefe_hocke() -> bool:
 	add_child(mauer)
 	mauer.global_position = vorher + Vector3(0.8, 0.66, 0.0)
 	for i in 2: await get_tree().physics_frame
+	# Passanten kreuzen den Gehweg: Erst messen, wenn niemand in der Sichtlinie steht.
 	var sichtbar := polizei._sieht(streife)
+	var gewartet := 0
+	while not sichtbar and gewartet < 600:
+		if gewartet == 0:
+			var strahl := PhysicsRayQueryParameters3D.create(streife.position_jetzt() + Vector3.UP * 1.8,
+					vorher + Vector3.UP * auge, 25, polizei._ausnahmen(streife))
+			var davor := spieler.get_world_3d().direct_space_state.intersect_ray(strahl)
+			print("HOCKE verdeckt durch ", davor.get("collider"), " bei ", davor.get("position"))
+		gewartet += 1
+		await get_tree().physics_frame
+		sichtbar = polizei._sieht(streife)
 	var ok := _pruefe("hocke", spieler.ducke(true) and spieler.schleicht() and form.height < hoch * 0.7)
 	ok = _pruefe("hocke_sichtschutz", sichtbar and not polizei._sieht(streife)) and ok
 	streife.free()

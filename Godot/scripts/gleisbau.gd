@@ -37,6 +37,12 @@ static func im_lichtraum(ort: Vector3,radius: float) -> bool:
 	return false
 
 
+## Lichtraum beider Bahnen. Steht hier statt in rueckweg.gd, weil jede Änderung dort
+## die gebackenen Bodenpakete und Fassaden entwertet (vorlagen.gd).
+static func auf_gleis(ort: Vector3,radius: float) -> bool:
+	return preload("res://scripts/rueckweg.gd").im_lichtraum(ort,radius) or im_lichtraum(ort,radius)
+
+
 ## Achspunkt, der einer Nord-Süd-Lage am nächsten liegt. Z wächst entlang der Strecke.
 static func index_bei(z: float) -> int:
 	var a := achse()

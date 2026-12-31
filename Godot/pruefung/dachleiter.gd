@@ -113,7 +113,9 @@ func pruefe(welt, leiter) -> Dictionary:
 	ergebnis.leiter_auf = await _weg(true,false)
 	ergebnis.leiter_clip = _handweg>0.08 and _fussweg>0.08
 	ergebnis.leiter_dach = _dach_frei() and _w.innen.angebot(_p.global_position).contains("Dachleiter hinunter")
-	ergebnis.leiter_schluessel = is_instance_valid(_w.hubschrauber) and _w.hubschrauber.gesperrt_fuer_spieler() == (not Konto.hat_fund(Konto.Fund.ROTOR))
+	var heli = _w.hubschrauber
+	ergebnis.leiter_schluessel = is_instance_valid(heli) and not heli.gesperrt_fuer_spieler() and heli.sperrtext().is_empty()
+	ergebnis.leiter_rettungsheli = is_instance_valid(heli) and heli.art == Sonderfahrzeug.Art.HUBSCHRAUBER and heli.flugschule == null
 	await _bild("Flachdach")
 	ergebnis.leiter_ab = await _weg(false,false)
 	ergebnis.leiter_wende = await _weg(true,true)

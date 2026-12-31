@@ -22,9 +22,38 @@ var uebung := false
 var landepunkt := INF
 var anzeige := Label.new()
 
+func erledigt(nr: int) -> bool:
+	if nr <= 0 or nr >= NAMEN.size():
+		return false
+	# Alte Spielstände führten nur positive Bestwerte. Heute zählt auch ein
+	# sauber abgeschlossener Versuch mit null verbleibenden Punkten.
+	var id := str(nr)
+	return best.get_value("bestanden",id,false) == true or int(best.get_value("punkte",id,0)) > 0
+
+func anzahl_bestanden() -> int:
+	var anzahl := 0
+	for nr in range(1,NAMEN.size()):
+		if erledigt(nr):
+			anzahl += 1
+	return anzahl
+
+func bestanden() -> bool:
+	return anzahl_bestanden() == NAMEN.size()-1
+
+func freigabehinweis(geraet: String) -> String:
+	return "%s gesperrt · Flugschule %d/%d · Übe mit Falkenrot" % [geraet,anzahl_bestanden(),NAMEN.size()-1]
+
 func _ready() -> void:
-	if "--testkonto" in OS.get_cmdline_user_args(): datei="user://flugschule_test.cfg"
-	if FileAccess.file_exists(datei): best.load(datei)
+	var args := OS.get_cmdline_user_args()
+	if "--rauchtest" in args or "--filmtest" in args or "--foto" in args or "--fpsmessung" in args \
+			or ("--testkonto" in args and "--kein-mausfang" in args):
+		datei = ""
+	elif "--testkonto" in args:
+		datei = "user://flugschule_test.cfg"
+	if datei != "" and FileAccess.file_exists(datei) and best.load(datei) != OK:
+		best.clear()
+		datei = ""
+		push_warning("Flugschule konnte die Bestwerte nicht lesen. Die Datei bleibt unverändert.")
 	var ebene:=CanvasLayer.new()
 	ebene.layer=4
 	add_child(ebene)
@@ -63,6 +92,8 @@ func leeren() -> void:
 	uebung=false
 
 func start(nr:int) -> void:
+	if nr < 0 or nr >= NAMEN.size() or not is_instance_valid(feld.maschine) or feld.maschine.gesperrt_fuer_spieler():
+		return
 	leeren()
 	aktiv=nr
 	zeit=0.0
@@ -104,14 +135,25 @@ static func durchquert(a:Vector3,b:Vector3,z:Vector3,n:Vector3,r:float) -> bool:
 	return a.lerp(b,-startseite/(ende-startseite)).distance_squared_to(z)<=r*r
 
 func ende(ok:bool,abzug:float=0) -> void:
+	if not uebung or aktiv <= 0 or aktiv >= NAMEN.size():
+		return
 	leeren()
 	var punkte:=maxi(0,roundi(1000-zeit*3-fehler*150-abzug))
-	var rekord:int=best.get_value("punkte",str(aktiv),0)
-	if ok and punkte>rekord:
-		rekord=punkte
-		best.set_value("punkte",str(aktiv),punkte)
-		best.save(datei)
+	var id := str(aktiv)
+	var rekord:int=best.get_value("punkte",id,0)
+	var neu := ok and not erledigt(aktiv)
+	var speicherfehler := false
+	if ok and (neu or punkte>rekord):
+		rekord=maxi(punkte,rekord)
+		best.set_value("punkte",id,rekord)
+		best.set_value("bestanden",id,true)
+		if datei != "" and best.save(datei) != OK:
+			speicherfehler = true
 	ergebnis=("%d Punkte  ·  Bestwert %d" % [punkte,rekord] if ok else "Versuch beendet")+"   |   R  Wiederholen"
+	if neu and bestanden():
+		ergebnis+="\nFlugschule bestanden! Lechblau und der Heli in Geratshof sind frei."
+	if speicherfehler:
+		ergebnis+="\nSpeichern fehlgeschlagen. Dein Fortschritt gilt für diese Fahrt."
 
 func _physics_process(dt:float) -> void:
 	if not uebung:return
@@ -156,6 +198,12 @@ func _process(_dt:float) -> void:
 		anzeige.text=("Schirm offen   ·   A/D lenken   ·   S abfangen" if feld.schirm.offen else "Freifall   ·   Leertaste öffnet den Fallschirm")
 		return
 	var zeile:String="GERATSHOF    /    %s     %03d km/h    ·    %.0f m über Grund" % [NAMEN[aktiv],roundi(p.tempo*3.6),p.hoehe]
+	if not uebung and not bestanden():
+		var offen := PackedStringArray()
+		for nr in range(1,NAMEN.size()):
+			if not erledigt(nr):
+				offen.append(NAMEN[nr])
+		zeile+="\nFür Lechblau und Heli fehlt noch · "+", ".join(offen)
 	if uebung:
 		zeile+="\n%.1f s   ·   " % zeit
 		if aktiv==3:

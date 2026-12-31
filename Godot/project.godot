@@ -40,6 +40,7 @@ texture={
 
 [rendering]
 
+limits/global_shader_variables/buffer_size=196608
 anti_aliasing/quality/screen_space_aa=2
 occlusion_culling/use_occlusion_culling=true
 lights_and_shadows/directional_shadow/size=2048

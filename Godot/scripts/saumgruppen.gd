@@ -82,7 +82,7 @@ func pflanze(achse: Vector2, quer: Vector2, y: float, klasse: int) -> void:
 		var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled_local(groesse/box.size)
 		var mitte := box.get_center()-Vector3.UP*box.size.y*0.5
 		var pos := Vector3(p.x,fuss-0.055,p.y)
-		if preload("res://scripts/rueckweg.gd").im_lichtraum(pos,0.75):
+		if preload("res://scripts/gleisbau.gd").auf_gleis(pos,0.75):
 			continue
 		lagen.append(Transform3D(basis,pos-basis*mitte))
 		if j%3!=0:

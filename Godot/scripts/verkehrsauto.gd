@@ -94,6 +94,11 @@ var _feder := Vector3.ZERO      ## Heben (m), Nicken (rad), Wanken (rad)
 var _feder_v := Vector3.ZERO
 var _rad_hub := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])   ## Einfederung je Rad (m)
 var _radfrage := PhysicsRayQueryParameters3D.new()
+## Die Route kennt nur die Höhe der Straßenmitte. Auf quer geneigter Fahrbahn liegt die Spur
+## tiefer oder höher; nahe Wagen gleichen das mit den ohnehin gemessenen Radstrahlen aus.
+var _bodenlage := 0.0
+var _bodenziel := 0.0
+const BODENAUSGLEICH := 0.4
 var _pose_offen := false
 var _boden_in := randf() * 0.1
 var _lagen: Array = []          ## Radmitten des Modells (Wagenmesh.radlagen)
@@ -103,6 +108,7 @@ var _geschwindigkeit := Vector3.ZERO
 var _stoerung_bis := 0.0
 var _faktor := 1.0
 var _bremse := 1.0
+var _verkehrslimit := 1.0
 var _bremse_objekt := 1.0
 var am_strassenrand := false
 var freier_rand := INF
@@ -400,8 +406,10 @@ func _taste_boden() -> void:
 	if kamera == null or kamera.global_position.distance_to(_lage) > 70.0:
 		for k in 4:
 			_rad_hub[k] = lerpf(_rad_hub[k], 0.0, 0.5)
+		_bodenziel = 0.0
 		return
 	var raum := get_world_3d().direct_space_state
+	var tiefen: Array[float] = []
 	for k in mini(4, _lagen.size()):
 		var l: Vector4 = _lagen[k]
 		var p := global_transform * Vector3(l.x, 0.0, l.z)
@@ -410,8 +418,15 @@ func _taste_boden() -> void:
 		var treffer := raum.intersect_ray(_radfrage)
 		var hub := 0.0
 		if not treffer.is_empty():
-			hub = clampf((treffer["position"] as Vector3).y - p.y, -FEDERWEG, FEDERWEG)
+			hub = (treffer["position"] as Vector3).y - p.y
+			tiefen.append(hub)
+			hub = clampf(hub, -FEDERWEG, FEDERWEG)
 		_rad_hub[k] = lerpf(_rad_hub[k], hub, 0.6)
+	# Mittlere Werte: Ein einzelnes Rad auf dem Bordstein hebt nicht den ganzen Wagen.
+	if tiefen.size() == _lagen.size() and not tiefen.is_empty():
+		tiefen.sort()
+		var n := tiefen.size()
+		_bodenziel = clampf(_bodenlage + (tiefen[(n - 1) / 2] + tiefen[n / 2]) * 0.5, -BODENAUSGLEICH, BODENAUSGLEICH)
 
 
 ## Blinker: vor einer Abbiegung auf der Route, beim Ausscheren zum Ueberholen (links), beim
@@ -677,8 +692,8 @@ var _kurve := 1.0
 
 func _berechne_bremse() -> void:
 	_pruefe_ueberholen()
-	_bremse_objekt = minf(Verkehrsbremse.vor_auto(self, _ueberholt),
-			Verkehrsbremse.vor_spieler(self, _ueberholt))
+	var voraus := Verkehrsbremse.vor_auto(self, _ueberholt)
+	_bremse_objekt = minf(voraus, Verkehrsbremse.vor_spieler(self, _ueberholt))
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
 	var ampel := minf(1.0 if polizei else Verkehrsbremse.vor_ampel(self), Bahnuebergang.bremse(self))
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
@@ -686,11 +701,11 @@ func _berechne_bremse() -> void:
 		_kurve_index = weg.index
 		_kurve_richtung = weg.richtung
 		_kurve = Verkehrsbremse.in_kurve(weg)
-	_bremse = minf(minf(_bremse_objekt, ampel), minf(kreuzung, _kurve))
+	_verkehrslimit = minf(minf(voraus, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
 	_pruefe_hupe(0.12)
 	if _gasse > 0.0:
-		_bremse = minf(_bremse, 0.3)
+		_verkehrslimit = minf(_verkehrslimit, 0.3)
 	_waehle_blinker()
 
 
@@ -881,15 +896,16 @@ func _physics_process(delta_ein: float) -> void:
 	if _bremse_in <= 0.0:
 		_bremse_in = 0.12
 		_berechne_bremse()
-	var sicher := Verkehrsbremse.vor_spieler(self)
-	_bremse=minf(_bremse,sicher)
+	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
+	var frei := tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * flucht * (1.25 if _ueberholt != null else 1.0)
+	var sicher := Verkehrsbremse.vor_spieler(self,null,frei,delta)
+	_bremse = minf(_verkehrslimit,sicher)
 	if sicher<=0.0:
 		_geschwindigkeit=Vector3.ZERO
 		_bewege_teile(delta,distanz<165.0*165.0)
 		return
 	var vorher := _lage
-	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
-	weg.bewege(tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * _bremse * flucht * (1.25 if _ueberholt != null else 1.0) * delta)
+	weg.bewege(frei * _bremse * delta)
 	if weg.blick != Vector3.ZERO:
 		_blick = _blick.lerp(weg.blick, minf(8.0 * delta, 1.0)).normalized()
 	var rechts_soll := Vector3(-_blick.z, 0.0, _blick.x)
@@ -920,7 +936,8 @@ func _physics_process(delta_ein: float) -> void:
 	_seitversatz = lerpf(_seitversatz,ziel,minf(reaktion*delta,1.0))
 	# Das Netz schaut nach +X; Drehung um Y bringt +X auf die Blickrichtung.
 	var gier_vorher := _gier
-	_setze_transform(weg.ort + _rechts * _seitversatz, -atan2(_blick.z, _blick.x))
+	_bodenlage = lerpf(_bodenlage, _bodenziel, minf(14.0 * delta, 1.0))
+	_setze_transform(weg.ort + _rechts * _seitversatz + Vector3(0, _bodenlage, 0), -atan2(_blick.z, _blick.x))
 	_geschwindigkeit = (_lage - vorher) / delta
 	_gierrate = lerpf(_gierrate, wrapf(_gier - gier_vorher, -PI, PI) / delta, minf(5.0 * delta, 1.0))
 	_bewege_teile(delta, distanz < 165.0*165.0)

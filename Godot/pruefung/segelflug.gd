@@ -53,7 +53,9 @@ func _uebergaenge() -> void:
 		w.spieler.global_position=x.position+Vector3(6,30,0)
 		w.stadt.fokus=w.spieler
 		k.make_current()
-		k.global_position=x.position+x.basis.x*17+x.basis.z*9+Vector3.UP*6.5
+		# Am ersten und letzten Übergang stehen Häuser dicht am Gleis: Blick längs der Strecke.
+		var dicht: bool = i==0 or i==b.uebergaenge.size()-1
+		k.global_position=x.position+(x.basis.x*3+x.basis.z*17 if dicht else x.basis.x*17+x.basis.z*9)+Vector3.UP*6.5
 		k.look_at(x.position)
 		b.damm.lade_bei(x.position)
 		var frist := Time.get_ticks_msec()+15000

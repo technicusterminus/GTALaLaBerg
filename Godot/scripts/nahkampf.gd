@@ -182,9 +182,9 @@ func _treffe(s: Node, d: Array) -> void:
 	var art := Schaden.Art.ANPRALL if d[4] else Schaden.Art.BESCHUSS
 	ziel.verletze(float(d[3]), richtung + Vector3.UP * 0.2, art)
 	if d[4] and ziel is Polizist:
-		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN)
+		Schaden.melde(get_tree(), Schaden.Tat.POLIZEI_BESCHOSSEN, false)
 	elif d[4]:
-		Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BESCHOSSEN)
+		Schaden.melde(get_tree(), Schaden.Tat.PASSANT_BESCHOSSEN, false)
 	var p := AudioStreamPlayer3D.new()
 	p.stream = _ton
 	p.volume_db = -2.0 if d[4] else -6.0

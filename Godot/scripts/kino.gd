@@ -41,6 +41,7 @@ var _sprecher_figur := {}   ## Figurenkennung -> Gestalt, fuer die Mundbewegung
 
 
 func _ready() -> void:
+	add_to_group("kino")
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_kam.far = 3000.0

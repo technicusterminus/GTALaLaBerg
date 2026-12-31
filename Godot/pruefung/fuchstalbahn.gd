@@ -106,6 +106,10 @@ func _fahrt(nr: int, fotos: bool) -> void:
 	for i in 150:
 		_takt()
 	await _warte(4)
+	# Der Hinweis entsteht je gezeichnetem Bild. Vier Physikschritte passen in ein einziges.
+	var frist := Time.get_ticks_msec()+600
+	while not welt.hud.hinweis.contains("Fuchstalbahn") and Time.get_ticks_msec()<frist:
+		await process_frame
 	var offen := 0
 	for t: Dictionary in zug.tueren:
 		if t.sperre.disabled:
@@ -140,7 +144,12 @@ func _vorspulen() -> void:
 	e.pressed = true
 	Input.parse_input_event(e)
 	var frist := Time.get_ticks_msec()+20000
-	await _warte(4)
+	# Eingaben wirken erst mit dem nächsten Bild, das länger dauern kann als vier Physikschritte.
+	while not zug.spult and Time.get_ticks_msec() < frist:
+		await process_frame
+	e = InputEventAction.new()
+	e.action = "springen"
+	Input.parse_input_event(e)
 	while zug.spult and Time.get_ticks_msec() < frist:
 		await process_frame
 	_pruefe("Vorgespult",not zug.spult and absf(zug.strecke-zug.halte[2]-zug.VORLAUF) < 40.0 and not zug.kann_spulen(),[vorher,zug.strecke])

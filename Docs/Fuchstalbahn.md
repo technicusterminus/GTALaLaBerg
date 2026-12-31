@@ -3,7 +3,7 @@
 ## Abnahmekriterien für die Gleisachse
 
 1. Durchgehender Verlauf von Nord nach Süd mit strikt wachsenden Z-Werten und maximal 3 m zwischen zwei Stützpunkten.
-2. Die drei Haltepunkte liegen auf explizit markierten, aufsteigenden Achsindizes. An beiden Enden bleiben mindestens 28 m Gleis frei.
+2. Die vier Haltepunkte liegen auf explizit markierten, aufsteigenden Achsindizes. An beiden Enden bleiben mindestens 28 m Gleis frei.
 3. In Landsberg liegen die Wagen über mindestens 48 m auf dem parallelen Bahnhofsgleis mit mehr als 4 m Achsabstand zur RB 69.
 4. Ab dem Zusammenlauf folgt die Achse dem bestehenden Stadtgleis bis Z = 2 178 m mit höchstens 5 cm seitlicher Abweichung an den 2-m-Stützen.
 5. Die beiden OSM-Verbindungswege schließen bis zum Anfang der Fuchstalbahn bei Z = 2 686,62 m an. Abweichung an den Stützstellen höchstens 5 cm.
@@ -17,20 +17,28 @@
 
 1. Zwei unabhängige Triebzüge mit je zwei Wagen. Die RB 69 bedient weiterhin Schule und Bahnhof mit rechts und links gegeneinander gedrehten Triebköpfen und östlichen Türen.
 2. Der Sonderzug steht ohne minutenlange Wartezeit am Gleis 2 in Landsberg bereit. Beim Annähern an einen anderen Halt darf er nur außerhalb der Sichtweite neu bereitgestellt werden.
-3. Alle drei Bahnsteige sind begehbar, mit abgesenkten Enden, Stationsschildern und freier Fläche für jede der vier westlichen Einstiegstüren.
+3. Alle vier Bahnsteige sind begehbar, mit abgesenkten Enden, Stationsschildern und freier Fläche für jede der vier westlichen Einstiegstüren.
 4. Im Halt öffnen genau vier westliche Türen samt Kollision. Die vier östlichen bleiben geschlossen. Von dort aus ist kein Einstieg möglich.
 5. Mit der normalen Einsteigetaste sitzt die Spielfigur am Fenster des richtigen Zugs. HUD und Zuganzeigen nennen das Fahrtziel.
 6. Während der Fahrt bleibt die Figur beim erneuten Drücken im Wagen, sämtliche acht Türsperren sind geschlossen.
-7. Ohne Positionssprung bewegt sich der Zug bis Ellighofen, hält dort, fährt auf derselben Achse nach Unterdießen und fährt dann in umgekehrter Richtung zurück.
-8. An allen drei Halten setzt das Aussteigen die aktive Figur auf den westlichen Bahnsteig. Erneutes Einsteigen führt zur nächsten Fahrt.
-9. Fahrgäste wechseln an allen drei Stationen die Plätze. Eine erneute Bereitstellung lässt niemanden am früheren Ort in der Luft zurück.
+7. Ohne Positionssprung bewegt sich der Zug bis Ellighofen, hält dort und am Geratshof, fährt auf derselben Achse nach Unterdießen und fährt dann in umgekehrter Richtung zurück.
+8. An allen vier Halten setzt das Aussteigen die aktive Figur auf den westlichen Bahnsteig. Erneutes Einsteigen führt zur nächsten Fahrt.
+9. Fahrgäste wechseln an allen vier Stationen die Plätze. Eine erneute Bereitstellung lässt niemanden am früheren Ort in der Luft zurück.
 10. Ein Aufruf der eigenständigen Spielprüfung belegt die Reise mit Ausgaben und optionalen Fotos ohne Änderung der vorhandenen RB-69-Prüfungen.
+11. Neun Übergänge sind nach OpenStreetMap gesichert. Vor dem Zug schließen die Schranken, wartende Wagen halten davor, danach öffnen sie wieder.
+12. Mit der Leertaste lässt sich die Fahrt bis kurz vor den nächsten Halt verkürzen. Nach dem Aufblenden liegt dort Boden und der Ausstieg klappt.
 
 ## Bedienung und Strecke
 
 Am Landsberger Bahnhof fährt die Fuchstalbahn am westlichen Gleis 2. Der Zug trägt grüne Streifen und ockerfarbene Türen. Nahe einer offenen Tür mit F oder der üblichen Einsteigetaste einsteigen. Im Wagen verrät die Innenanzeige den nächsten Halt. Ein erneuter Tastendruck bei offener Tür setzt die Figur auf den Bahnsteig. Diese Sonderfahrt ist ein Spielangebot ohne Bezug zu einem heutigen Fahrplan.
 
-Die Linie wartet nach dem Fahrgastwechsel, bis die Spielfigur einsteigt. Wer sich zuerst einem anderen der drei Halte nähert, findet den unbesetzten Sonderzug dort vor. Die Bereitstellung wechselt nur bei stehendem Zug, wenn der Spieler höchstens 520 m vom Zielhalt entfernt und die Kamera mindestens 650 m vom bisherigen Triebkopf entfernt ist. Während der Reise werden keine Positionen übersprungen.
+Die Linie wartet nach dem Fahrgastwechsel, bis die Spielfigur einsteigt. Wer sich zuerst einem anderen der vier Halte nähert, findet den unbesetzten Sonderzug dort vor. Die Bereitstellung wechselt nur bei stehendem Zug, wenn der Spieler höchstens 520 m vom Zielhalt entfernt und die Kamera mindestens 650 m vom bisherigen Triebkopf entfernt ist. Ohne Tastendruck werden während der Reise keine Positionen übersprungen.
+
+Unterwegs verkürzt die Leertaste die Fahrt. Das Bild blendet ab, der Zug steht danach 230 m vor dem nächsten Halt und fährt normal ein. Kurz vor einem Halt ist das nicht möglich.
+
+Der Haltepunkt Geratshof liegt am Segelflugplatz. Ein Fußweg führt vom Bahnsteig zum Platz (`Tools/baue_haltweg.py`). An dieser Stelle gab es keinen echten Halt, er ist für das Spiel ergänzt.
+
+Die Schranken und Andreaskreuze baut `bahnuebergang.gd`. Die Art der Sicherung folgt den OSM-Angaben. Vor Übergängen ohne Schranke pfeift der Zug. An den südlichen Übergängen fehlt teils noch der gezeichnete Weg quer über das Gleis.
 
 Die Karte zeigt folgende Achspunkte in Spielmetern. Die Spalte km übernimmt historische Kilometerangaben, die Spielelänge misst den räumlichen Weg ab dem Halt auf Gleis 2.
 
@@ -38,6 +46,7 @@ Die Karte zeigt folgende Achspunkte in Spielmetern. Die Spalte km übernimmt his
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Landsberg (Lech) | 16 | −429,475 | 8,087 | 219,080 | 0 | 0 m |
 | Ellighofen | 2563 | −1448,256 | 39,468 | 5278,656 | 5,3 | 5300,681 m |
+| Geratshof | 3106 | −1896 | 56 | 6346 | – | 6487,9 m |
 | Unterdießen | 3787 | −2234,688 | 58,110 | 7690,390 | 7,86 | 7922,500 m |
 
 Der südliche Halt wurde auf Höhe des [ehemaligen Halts Unterdießen](https://www.openstreetmap.org/node/495080606) gesetzt. Er liegt 78,07 m südlich des [Bahnübergangs](https://www.openstreetmap.org/node/473655699) an der Bahnhofstraße. Die Differenz von 62,5 m zwischen der historischen Kilometrierung und dem im Spiel zurückgelegten Weg bleibt sichtbar. Der Haltepunkt Ellighofen ist auf der Achse nach [Kilometer 5,3](https://vergessenebahnen.de/Ex982_1.htm) angenähert. Der [Streckenartikel](https://de.wikipedia.org/wiki/Bahnstrecke_Landsberg_am_Lech%E2%80%93Schongau) führt Unterdießen bei km 7,86. Das [Dokumentationszentrum für Europäische Eisenbahnforschung](https://www.dokumentationszentrum-eisenbahnforschung.org/fuchstalbahn) nennt die gerundeten Kilometer und den Rückbau der Bahnsteige. Die heute im Spiel benutzbaren Bahnsteige mit Rampen, Mobiliar und Überdachung sind ein eigener Entwurf.
@@ -64,7 +73,7 @@ Zum Erzeugen mit konvertierter Stadt und NumPy genügt `python Tools/fuchstalgle
 - An den Enden verbleiben 31,17 m und 30,09 m. Gegenüber der verlängerten Tangente der RB 69 beträgt der Achsabstand über 50 m mindestens 4,373 m.
 - Sämtliche 955 X-Werte der Stadtachse und alle verwendeten OSM-Stützpunkte bis zum südlichen Bahnübergang sind innerhalb der Datenpräzision erhalten. Abweichung im Zahlenvergleich jeweils 0 m.
 - Alle 999 nördlichen Messpositionen und alle 1625 Positionen südlich von Z = 4510 besitzen Geländewerte. Maximal 38,05 ‰ Steigung und mindestens 0,184 m Abstand vom höchsten Abtastwert.
-- Zwei Erzeugungsläufe und eine zusätzliche Prüfung ergaben identische Bytes. SHA-256 `9DA8E450DA3BDA5422A3D07ACBF99FEB09529C812F885CA37B42BED406AEEDF6`.
+- Zwei Erzeugungsläufe und eine zusätzliche Prüfung ergaben identische Bytes. Stand vor dem Halt Geratshof: SHA-256 `9DA8E450DA3BDA5422A3D07ACBF99FEB09529C812F885CA37B42BED406AEEDF6`.
 
 ## Spielprüfung
 
@@ -82,6 +91,8 @@ Das Testprogramm verwendet das Testkonto und freien Spielstart. Die Taste F wird
 - Sichtkontrolle des ersten Laufs ergab eine Überdeckung durch die bisherige Horizontfläche am Fensterplatz und eine im Dach platzierte externe Prüfkamera in Unterdießen. Der zweite Stand nimmt die Horizontfläche im neuen Geländestreifen nur innerhalb von 910 m um die Kamera zurück und zeigt den Bahnhof von Osten.
 - Der Abgleich mit den südlichen Kacheln fand unter 45 289 Baumorten und 161 445 Gebäudevertices keinen X-Abstand unter 5 m zum Gleis bei gleichem Z. In den separat berechneten Flurgehölzen saßen dagegen 15 Instanzen zu nahe an der Strecke und eine an der Bahnsteigkante. Diese werden im zweiten Stand vor dem Laden in den Grafikspeicher ausgefiltert.
 - Im zweiten automatisierten Lauf meldete Godot 4.7.2 `FUCHSTAL_ENDE proben=42 fehler=0`. Nach dem vollständigen Umlauf wurde die Anreise aus dem Süden separat geprüft. Der Zug stand am Halt Unterdießen bereit und die Figur erreichte den Einstieg bei (−2237,209 / 58,606 / 7694,815). Von 19 647 Instanzen der Flurgehölze blieben 19 631, im geprüften Korridor kein Konflikt. Die Sichtprüfung der Bilder Fahrt und Fensterplatz zeigt nun den Zug zwischen den Feldern und den Himmel über dem Fenster. Die Außensicht in Unterdießen zeigt den Triebwagen am Empfangsgebäude.
+
+- Nach dem Zusammenführen mit Geratshof, Schranken und Vorspulen (31.12.2026): `FUCHSTAL_ENDE proben=63 fehler=0`. Sechs Ein- und Ausstiege über alle vier Halte, alle neun Übergänge bei jeder Durchfahrt gesichert und danach wieder offen. Bilder aller Übergänge legt `pruefung/segelflug.gd --nur=uebergang --bild=ORDNER/` ab.
 
 ### Grenzen der Prüfung
 

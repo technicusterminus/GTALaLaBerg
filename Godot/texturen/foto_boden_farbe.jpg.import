@@ -1,0 +1,29 @@
+[remap]
+
+importer="2d_array_texture"
+type="CompressedTexture2DArray"
+uid="uid://ckmd5mrqn5cfe"
+path.bptc="res://.godot/imported/foto_boden_farbe.jpg-32ecf37f480f5cf7062216a2ad359c14.bptc.ctexarray"
+metadata={
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
+}
+
+[deps]
+
+source_file="res://texturen/foto_boden_farbe.jpg"
+dest_files=["res://.godot/imported/foto_boden_farbe.jpg-32ecf37f480f5cf7062216a2ad359c14.bptc.ctexarray"]
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+slices/horizontal=5
+slices/vertical=1

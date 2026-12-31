@@ -33,7 +33,7 @@ func breslauer(stadt: Stadt, plaetze: Dictionary, leer: Callable) -> void:
 				continue
 			var v := Vector2(-1456.30,0.80)+s*entlang+q*quer
 			var ort := Vector3(v.x,0,v.y)
-			if preload("res://scripts/rueckweg.gd").im_lichtraum(ort,0.4):
+			if preload("res://scripts/gleisbau.gd").auf_gleis(ort,0.4):
 				continue
 			var k := stadt.sektor_an(ort)
 			if not plaetze.has(k):

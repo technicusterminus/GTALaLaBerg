@@ -163,8 +163,14 @@ func _physics_process(delta: float) -> void:
 		return
 	_einstieg = false
 	if (_entfernung >= _laenge and _richtung > 0) or (_entfernung <= 0.0 and _richtung < 0):
-		if _richtung > 0 and not Konto.hat_fund(Konto.Fund.ROTOR):
-			Schaden.rueckmeldung(get_tree(), "Zum Fliegen brauchst du den Rotorschlüssel.")
+		if _richtung > 0:
+			var heli = _welt.hubschrauber
+			if is_instance_valid(heli) and not heli.kaputt and heli.position_jetzt().distance_to(HELI) < 7.0:
+				# Auf dem Dach ist die Figur noch zu Fuß. Im Heli steigt sie mit dem rechten Trigger.
+				var pad = get_node("/root/Gamepad")
+				var einsteigen: String = pad.zeichen("einsteigen").replace("ps_dreieck","Dreieck")
+				var steigen: String = pad.zeichen("gas" if pad.aktiv else "springen")
+				Schaden.rueckmeldung(get_tree(), "Rettungsheli frei · %s einsteigen · %s zum Abheben halten" % [einsteigen,steigen])
 		_ende()
 
 

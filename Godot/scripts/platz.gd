@@ -235,7 +235,7 @@ func _ausstatten() -> void:
 				sitzbaenke.append(lagen["Bank"].back())
 			_moebelkollision(Vector3(p.x, y + 0.29, p.y), Vector3(1.73, 0.58, 0.48), bank[1])
 	for p: Vector2 in [Vector2(-8.6, -16.9), Vector2(-7.0, -1.1), Vector2(6.8, -7.4),
-			Vector2(15.1, -19.3), Vector2(-32.0, 17.0), Vector2(-31.0, -31.0), Vector2(31.3, -23.7)]:
+			Vector2(15.1, -19.3), Vector2(-32.0, 17.0), Vector2(-31.0, -31.0)]:
 		var y := boden(p)
 		if not is_nan(y):
 			_pflanzkuebel(bauteil, p, y)

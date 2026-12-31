@@ -89,25 +89,8 @@ func vorbereiten() -> void:
 		var k:=f.get_buffer(8).to_int32_array()
 		flaechen[Vector2i(k[0],k[1])]=_flaeche(_netz(f),mat)
 		_wald(f.get_buffer(12*f.get_32()).to_vector3_array())
-	# Ein gemeinsamer Umriss schließt den Horizont außerhalb der Spielwelt.
-	var punkte:=PackedVector3Array()
-	var normalen:=PackedVector3Array()
-	var ind:=PackedInt32Array()
-	for i in f.get_32():
-		f.seek(f.get_position()+8)
-		var daten:=_netz(f)
-		var start:=punkte.size()
-		punkte.append_array(daten[Mesh.ARRAY_VERTEX])
-		normalen.append_array(daten[Mesh.ARRAY_NORMAL])
-		for j in daten[Mesh.ARRAY_INDEX]:ind.append(start+j)
-	var rand:=[]
-	rand.resize(Mesh.ARRAY_MAX)
-	rand[Mesh.ARRAY_VERTEX]=punkte
-	rand[Mesh.ARRAY_NORMAL]=normalen
-	rand[Mesh.ARRAY_INDEX]=ind
-	var horizont:=ShaderMaterial.new()
-	horizont.shader=preload("res://shader/flurrand.gdshader")
-	_flaeche(rand,horizont)
+	# Weitere, ältere Silhouetten in der Datei gehören nur zur Südkarte.
+	# Den gemeinsamen Horizont baut landschaftssaum.gd am echten Außenprofil.
 	print("FLUR Fernnetz ",flaechen.size()," Kacheln, ",kronen," Kronen")
 
 func nah(k:Vector2i,an:bool) -> void:

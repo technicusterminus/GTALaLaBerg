@@ -159,8 +159,11 @@ func _pruefe() -> void:
 		var ray := PhysicsRayQueryParameters3D.create(wagen.to_global(Vector3(ost*1.15,1.66,z)),
 				wagen.to_global(Vector3(ost*3.50,1.66,z)),1)
 		ray.exclude = [welt.spieler.get_rid()]
-		if welt.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+		var treffer: Dictionary = welt.get_world_3d().direct_space_state.intersect_ray(ray)
+		if treffer.is_empty():
 			freie_tueren += 1
+		else:
+			print("RB69 Tür verstellt ",treffer.collider.get_path()," bei ",treffer.position," Tür ",wagen.to_global(Vector3(ost*1.15,1.66,z)))
 	_check("Vier freie Durchgänge vom Wagen auf den Bahnsteig",freie_tueren==4)
 	_f()
 	_check("F am Bahnhof gibt Fußsteuerung zurück",welt.zugtuer.is_empty() and welt.spieler.get_parent()==welt and welt.spieler.kann_interagieren())

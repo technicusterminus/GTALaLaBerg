@@ -45,7 +45,10 @@ class Kollisionsfeld extends RefCounted:
 const Vorlagen := preload("res://scripts/stadtvorlagen.gd")
 const Profil := preload("res://scripts/strassenprofil.gd")
 const Bordkanten := preload("res://scripts/bordkanten.gd")
+const Gehwegwangen := preload("res://scripts/gehwegwangen.gd")
 const BODENORDNER := "res://strecke/bodenpakete"
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
+const Bodenschnitt := preload("res://scripts/bodenschnitt.gd")
 const FRONTORDNER := "res://strecke/strassenmodelle"
 var _wandpakete := {}
 var _bodenbestand: Dictionary
@@ -88,6 +91,14 @@ func _ready() -> void:
 		_wandpakete = load(wandpfad).get_meta("sektoren",{})
 	print("LALABERG_PAKETE boden=",_bodenbestand.size()," waende=",_wandpakete.size())
 	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
+	# Fototexturen als gemeinsame Vorgabe, auch für die vorgebackenen Materialien.
+	for belag: Shader in [SHADER, SHADER_RAND, preload("res://shader/stadtboden.gdshader"),
+			preload("res://shader/hausblock.gdshader"), preload("res://shader/badmarkierung.gdshader")]:
+		belag.set_default_texture_parameter("bodenfarbe", preload("res://texturen/foto_boden_farbe.jpg"))
+		belag.set_default_texture_parameter("bodenrelief", preload("res://texturen/foto_boden_relief.jpg"))
+		belag.set_default_texture_parameter("dachfoto", preload("res://texturen/foto_dach_farbe.jpg"))
+		belag.set_default_texture_parameter("dachfotorelief", preload("res://texturen/foto_dach_relief.jpg"))
+	preload("res://scripts/schmalzturm.gd").new().baue(self)
 	_fernmaterial.shader = preload("res://shader/fernsicht.gdshader")
 	_fernmaterial.set_shader_parameter("dachhoehen", preload("res://texturen/lechhoehen.png"))
 	var text := FileAccess.get_file_as_string("res://daten/sektoren.json")
@@ -356,6 +367,10 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			for a: Dictionary in e["abschnitte"]:
 				var ecken := f.get_buffer(int(a["v"]) * 12).to_float32_array()
 				var indizes := f.get_buffer(int(a["i"]) * 4).to_int32_array()
+				# Die alten Kartendaten enthalten 372 starre Menschen aus Quadern. Passanten
+				# gehen heute selbst (passant.gd). Der leere Abschnitt hält die Nummern gleich.
+				if a["a"] in ["Haut","Stoff"]:
+					indizes = PackedInt32Array()
 				var abschnitt := {"pos": _zu_vec3(ecken), "idx": indizes}
 				if a.get("uv", false):
 					var uv_bytes := f.get_buffer(int(a["v"]) * 8)
@@ -392,6 +407,9 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
+		flaechen=Brueckenplan.anpassen(e,abschnitte,flaechen)
+		if e.id == "S_N4_P3":
+			flaechen = preload("res://scripts/erpftinger_strasse.gd").durchfahrt(e,abschnitte,flaechen)
 		if sektorindex == Katharinenschule.SEKTOR:
 			flaechen = preload("res://scripts/katharinenschnitt.gd").oeffne(e,abschnitte,flaechen)
 		if sektorindex == Klinikum.SEKTOR:
@@ -404,12 +422,17 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 			flaechen = preload("res://scripts/katharinenweg.gd").schnitt(e,abschnitte,flaechen)
 		if sektorindex in [Vector2i(-2,1),Vector2i(-3,1)]:
 			flaechen = _danziger_platz(e,abschnitte,flaechen)
+		Bodenschnitt.stutze(e,abschnitte)
+		Bodenschnitt.autobahnbruecke(e,abschnitte)
+		if not mit_bodenpaket or (bodenpaket == null and e.id in Bodenschnitt.ROH):
+			flaechen = Bodenschnitt.anpassen(e,abschnitte,flaechen)
 		# Der Rückweg schneidet unter anderem Schuppenwände am Bahnsteig aus.
 		# Erst anschließend die verbleibenden Fassaden in räumliche Gruppen eintragen.
 		# Beim Backen die Rohhöhe lassen, sonst würde die Laufzeitkorrektur
 		# beim nächsten Laden desselben Pakets doppelt angewandt.
 		if mit_bodenpaket and bodenpaket == null:
 			Profil.runde(e.id, flaechen)
+			Gehwegwangen.flaechen(e.id, flaechen)
 		if e.id in ["S_N1_P1","S_N2_N1","S_N2_N2"]:
 			_hanglicht(e,abschnitte)
 		if not pruefmaterial:
@@ -448,7 +471,7 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		var paket: Dictionary = _wandpakete[e.id]
 		if paket.quelle == bodenpaket.get_meta("quelle"):
 			waende = paket
-	var profile:Array=Profil.formen(e.id,bodenpaket) if bodenpaket!=null else []
+	var profile:Array=Gehwegwangen.formen(e.id,Profil.formen(e.id,bodenpaket)) if bodenpaket!=null else []
 	_sperre.lock()
 	_fertig.append({"profile":profile,"waende":waende,"basis":basis, "bodenpaket":bodenpaket, "strassenmodell":strassenmodell, "badwege":zuschnitt.badwege, "sichtwaende":zuschnitt.sichtwaende, "wandindizes":zuschnitt.wandindizes,
 			"bloecke": bloecke,"eintrag": e, "abschnitte": abschnitte, "flaechen": flaechen, "baeume": baeume,
@@ -796,6 +819,7 @@ static func bodenquelle(e: Dictionary) -> String:
 	var zusatz := "-hang2" if preload("res://scripts/rueckweg.gd").EINSCHNITT.data.has(e.id) else ""
 	if preload("res://scripts/weganschluss.gd").daten.has(e.id):
 		zusatz += FileAccess.get_md5(preload("res://scripts/weganschluss.gd").PFAD)
+	zusatz += Brueckenplan.kennung(e.id)
 	if e.id == "S_N3_N1":
 		zusatz += "-annahme1"
 	if e.id == "S_N2_P2":
@@ -806,6 +830,8 @@ static func bodenquelle(e: Dictionary) -> String:
 		zusatz += Vorlagen._abdruck("res://scripts/schulwand.gd")
 	if e.id == "S_N4_N1":
 		zusatz += Vorlagen._abdruck("res://scripts/hausschnitt.gd")
+	if e.id == "S_N4_P3":
+		zusatz += Vorlagen._abdruck("res://scripts/erpftinger_strasse.gd")
 	return zusatz + FileAccess.get_md5(basis+".msh") + FileAccess.get_md5(basis+".col") + var_to_bytes(e.abschnitte).hex_encode().md5_text()
 
 
@@ -939,6 +965,8 @@ func _baue_sektor(d: Dictionary) -> void:
 					var meta: Dictionary = e.abschnitte[netz.get_meta("abschnitt")]
 					if meta.a in ["Road","Gehweg","Sidewalk"] or meta.n=="Bordstein_0":
 						netz.mesh=Profil.netz(id,netz.mesh)
+					if meta.a in ["Gehweg","Sidewalk"]:
+						netz.mesh = Gehwegwangen.netz(id,netz.get_meta("abschnitt"),netz.mesh)
 					if meta.n=="Bordstein_0":
 						netz.mesh = Bordkanten.aus_paket(id,netz.mesh)
 					var hat_uv: bool = meta.get("uv",false) or meta.a == "Laden"
@@ -1034,12 +1062,14 @@ func _baue_sektor(d: Dictionary) -> void:
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
-	if e.has("lechbruecken"):
+	var profile: Array = e.get("lechbruecken", []) + Brueckenplan.fehlende(e)
+	if not profile.is_empty():
 		var bruecken := Lechbruecken.new()
-		for profil in e["lechbruecken"]:
+		for profil: Dictionary in profile:
 			await _ladepause()
 			if not _aufbau.has(id):
 				return
+			Brueckenplan.deck(wurzel, profil, _brueckenbelag.bind(k))
 			bruecken.baue(wurzel, profil)
 	if d.bodenpaket != null:
 		await _ladepause()
@@ -1091,6 +1121,8 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 			Profil.runde(id,felder[Mesh.ARRAY_VERTEX])
 		if im_spiel and meta.n=="Bordstein_0":
 			Bordkanten.schneide(id,felder)
+		if im_spiel and meta.a in ["Gehweg","Sidewalk"]:
+			Gehwegwangen.schneide(id,i,felder)
 		var netz := ArrayMesh.new()
 		netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, felder)
 		var material := _material(meta["a"], meta["c"], a.has("uv"), k,
@@ -1296,6 +1328,10 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 	var boden := art in ["Ground","Water","Road","Rail","Sidewalk","Gehweg","Plaza"]
 	# Nur der Sektor des Inselbads braucht Ausschnitte in den alten Gehwegen.
 	return _material_stadt(art, farbe, boden and (art == "Water" or k != Vector2i(-1,-1)))
+
+
+func _brueckenbelag(art: String, farbe: Array, k: Vector2i) -> Material:
+	return _material(art, farbe, false, k, art == "Sockel")
 
 
 func _belagrelief(m: ShaderMaterial, art: String, ziegel: bool) -> void:

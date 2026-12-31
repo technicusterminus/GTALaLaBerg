@@ -624,6 +624,9 @@ static func _lade_baum(pfad: String) -> Mesh:
 			rinde.shader = preload("res://shader/rinde.gdshader")
 			rinde.set_shader_parameter("struktur", preload("res://texturen/wolkenfeld.png"))
 			rinde.set_shader_parameter("birke", art == "Baum_Birke")
+			rinde.set_shader_parameter("nadelbaum", art == "Baum_Fichte")
+			rinde.set_shader_parameter("rindenfarbe", preload("res://texturen/foto_rinde_farbe.jpg"))
+			rinde.set_shader_parameter("rindenrelief", preload("res://texturen/foto_rinde_relief.jpg"))
 			netz.surface_set_material(i, rinde)
 			holz_index = i
 	if art == "Baum_Birke" and netz is ArrayMesh and holz_index >= 0 and laub_index >= 0:
@@ -767,7 +770,7 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 		inst.multimesh = mm
 		inst.name = name
 		inst.visibility_range_end = sicht
-		wurzel.add_child(inst)
+		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst)
 		n += liste.size()
 	return n
 

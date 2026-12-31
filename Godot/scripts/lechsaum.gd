@@ -53,7 +53,12 @@ func baue(sektor: Node3D) -> void:
 	_kais()
 	_westhang(wurzel)
 	_zeige(wurzel,_weg,"Promenade",preload("res://texturen/pflaster.jpg"))
-	_zeige(wurzel,_kies,"Kiesbank",load("res://daten/texturen/T_Asphalt_Real_D.png") as Texture2D)
+	_zeige(wurzel,_kies,"Kiesbank")
+	var kiesel := ShaderMaterial.new()
+	kiesel.shader = preload("res://shader/kiesbank.gdshader")
+	kiesel.set_shader_parameter("bodenfarbe",preload("res://texturen/foto_boden_farbe.jpg"))
+	kiesel.set_shader_parameter("bodenrelief",preload("res://texturen/foto_boden_relief.jpg"))
+	(wurzel.get_node("Kiesbank") as MeshInstance3D).material_override = kiesel
 	_zeige(wurzel,_gruen,"Schilfgürtel")
 	var boden := StaticBody3D.new()
 	var form := ConcavePolygonShape3D.new()
@@ -132,6 +137,8 @@ func _kais() -> void:
 func _westhang(wurzel: Node3D) -> void:
 	var steine: Array[Transform3D] = []
 	var farben := PackedColorArray()
+	var bloecke: Array[Transform3D] = []
+	var blockfarben := PackedColorArray()
 	var alt := PackedVector3Array()
 	for i in range(1,WEST.size()):
 		var a: Array = WEST[i-1]
@@ -163,19 +170,30 @@ func _westhang(wurzel: Node3D) -> void:
 					r *= 7.0 if felsen else _zufall.randf_range(1.0,3.8)
 				var mass := Vector3(_zufall.randf_range(0.83,1.46),0.46 if not felsen else 0.88,_zufall.randf_range(0.51,1.03))*r
 				var basis := Basis(Vector3.UP,_zufall.randf_range(-PI,PI)) * Basis.from_scale(mass)
-				steine.append(Transform3D(basis,p-Vector3.UP*r*0.18))
+				var lage := Transform3D(basis,p-Vector3.UP*r*0.18)
 				var farbe := Color(0.036,0.033,0.024).lerp(Color(0.23,0.21,0.16),_zufall.randf())
-				farben.append(farbe)
+				if r>0.12:
+					bloecke.append(lage)
+					blockfarben.append(farbe)
+				else:
+					steine.append(lage)
+					farben.append(farbe)
 			# Unterbrochene Seggenbüschel auf dem feuchten Saum, höhere Halme am Wasser.
 			if not felsen and _zufall.randf()<0.90:
 				_schilf(kies.lerp(land,0.45),_zufall.randf_range(0.15,0.36),18)
 			if not ausstieg and not felsen and sin(wasser.z*1.38)+sin(wasser.z*2.7)>-0.38:
 				_schilf(ufer,_zufall.randf_range(0.28,0.73),24)
+	_setze_steine(wurzel,steine,farben,8,4)
+	_setze_steine(wurzel,bloecke,blockfarben,18,10)
+
+
+## Kiesel bleiben grob, die Wasserbausteine daneben sind fein genug für Bruchkanten.
+func _setze_steine(wurzel: Node3D, steine: Array[Transform3D], farben: PackedColorArray, segmente: int, ringe: int) -> void:
 	var kiesel := SphereMesh.new()
 	kiesel.radius = 1.0
 	kiesel.height = 2.0
-	kiesel.radial_segments = 8
-	kiesel.rings = 4
+	kiesel.radial_segments = segmente
+	kiesel.rings = ringe
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -187,9 +205,8 @@ func _westhang(wurzel: Node3D) -> void:
 	var gruppe := MultiMeshInstance3D.new()
 	gruppe.multimesh = mm
 	gruppe.visibility_range_end = 122
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.79
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shader/uferstein.gdshader")
 	gruppe.material_override = mat
 	wurzel.add_child(gruppe)
 

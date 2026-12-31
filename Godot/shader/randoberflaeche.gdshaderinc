@@ -41,6 +41,8 @@ float wert(vec2 p) {
 }
 
 uniform bool rasterwiese = false;
+#include "res://shader/fotoboden.gdshaderinc"
+#define FOTOBODEN
 #include "res://shader/rasen.gdshaderinc"
 #include "res://shader/naesse.gdshaderinc"
 #include "res://shader/wohnraum.gdshaderinc"
@@ -646,6 +648,7 @@ void fragment() {
 	float glanz = 0.25;
 	float metallisch = 0.0;
 	vec3 raumlicht = vec3(0.0);
+	vec3 feinrelief = vec3(0.0);
 	bool platanenschule = welt.x > -1214.0 && welt.x < -1099.0 && welt.z > -634.0 && welt.z < -475.0;
 
 	if (stil == 1) {
@@ -663,7 +666,8 @@ void fragment() {
 			c *= mix(0.72, 1.23, variation);
 		}
 		float hang = 1.0 - smoothstep(0.73, 0.94, abs(wn.y));
-		c = mix(c, vec3(0.16, 0.115, 0.071) * mix(0.85, 1.25, variation), hang * 0.8);
+		c = mix(c, vec3(0.142, 0.112, 0.062) * mix(0.85, 1.25, variation), hang * 0.8);
+		fotogelaende(c,rau,feinrelief,welt,hang,length(blickposition));
 		if (platanenschule && welt.x > -1192.0) {
 			c = schulhof(c, welt.xz);
 		}
@@ -683,7 +687,7 @@ void fragment() {
 		c = ladenzone(UV, rau, glanz, raumlicht);
 	}
 
-	if (hat_detail) {
+	if (hat_detail && stil != 1) {
 		if (stil == 3) {
 			c = fassade(c, UV, rau, glanz, raumlicht);
 		} else {
@@ -937,6 +941,7 @@ void fragment() {
 	}
 	EMISSION = raumlicht;
 	belagrelief(welt, length(VERTEX), mat3(VIEW_MATRIX), naesse, n);
+	n = normalize(n+mat3(VIEW_MATRIX)*feinrelief);
 	NORMAL = normalize(mix(n,mat3(VIEW_MATRIX)*vec3(0.0,1.0,0.0),hofanteil*0.90));
 	ALBEDO = OUTPUT_IS_SRGB ? pow(c, vec3(1.0 / 2.2)) : c;
 	ROUGHNESS = rau;

@@ -1,10 +1,7 @@
 class_name Sonderfahrzeug
 extends AnimatableBody3D
-## Die beiden versteckten Fahrzeuge: ein Panzer und ein Hubschrauber. Beide fahren
-## bzw. fliegen kinematisch, ohne Fahrwerk und Rotorphysik; sie sollen sich finden
-## und benutzen lassen, nicht simuliert werden. Der Panzer steht abseits im
-## Waldstueck, der Hubschrauber auf dem Dach des Klinikums; verschlossen sind sie,
-## bis der passende Kopf gestellt ist (Zuendschluessel, Rotorschluessel).
+## Der Panzer braucht den Zündschlüssel. Der Rettungsheli auf dem Klinikdach
+## ist frei zugänglich. Der Heli in Geratshof gehört zur Flugschule.
 ##
 ## Der Panzer steckt Farbkugeln weg, eine Sprenggranate aber nicht; die duenne Zelle
 ## des Hubschraubers nimmt jeden Treffer krumm. Bei null Leben faellt die Maschine
@@ -13,6 +10,8 @@ extends AnimatableBody3D
 
 enum Art { PANZER, HUBSCHRAUBER, FLUGZEUG }
 
+const Flugschule := preload("res://scripts/flugschule.gd")
+const Kartenkante := preload("res://scripts/kartenkante.gd")
 const SHADER := preload("res://shader/flach.gdshader")
 const PANZER_TEMPO := 12.0
 const PANZER_SCHUB := 5.0
@@ -36,6 +35,7 @@ const HELI_SHADER := preload("res://shader/heli.gdshader")
 var _heli_glb := false
 
 var art := Art.PANZER
+var flugschule: Flugschule
 var fahrer: Node3D
 var kamera: Kamera
 var leben := 0.0
@@ -110,6 +110,7 @@ func _ready() -> void:
 			var ziel: Node3D = paar[1]
 			if ziel != _koerper:
 				ziel.position = teil.position
+			teil.owner = null
 			teil.get_parent().remove_child(teil)
 			teil.position = Vector3.ZERO if ziel != _koerper else teil.position
 			ziel.add_child(teil)
@@ -222,16 +223,18 @@ func setze_fahrer(figur: Node3D) -> void:
 	_steigen = 0.0
 
 
-## Wer den Panzer fahren will, braucht den Zuendschluessel, wer den Hubschrauber
-## fliegen will, den Rotorschluessel.
 func gesperrt_fuer_spieler() -> bool:
-	var fund := Konto.Fund.ZUENDUNG if art == Art.PANZER else Konto.Fund.ROTOR
-	return not Konto.hat_fund(fund)
+	if art == Art.PANZER:
+		return not Konto.hat_fund(Konto.Fund.ZUENDUNG)
+	return flugschule != null and not flugschule.bestanden()
 
 
 func sperrtext() -> String:
-	return "Verschlossen – es fehlt der Zündschlüssel" if art == Art.PANZER \
-			else "Verschlossen – es fehlt der Rotorschlüssel"
+	if not gesperrt_fuer_spieler():
+		return ""
+	if art == Art.PANZER:
+		return "Verschlossen – es fehlt der Zündschlüssel"
+	return flugschule.freigabehinweis("Schulheli")
 
 
 func steuerungstext() -> String:
@@ -244,7 +247,7 @@ func steuerungstext() -> String:
 func aussteigen_hinweis() -> String:
 	if Time.get_ticks_msec() / 1000.0 - _einstieg_zeit < 0.4:
 		return "…"
-	var boden := _boden_y()
+	var boden := _boden_y(global_position)
 	if is_nan(boden):
 		return "Hier geht es nicht hinaus."
 	if global_position.y - boden > 4.0:
@@ -314,9 +317,9 @@ func feuern() -> bool:
 
 # --- Fahren --------------------------------------------------------------------
 
-func _boden_y() -> float:
+func _boden_y(ort: Vector3) -> float:
 	var abfrage := PhysicsRayQueryParameters3D.create(
-			global_position + Vector3(0, 6, 0), global_position - Vector3(0, 200, 0))
+			ort + Vector3(0, 6, 0), Vector3(ort.x, minf(-80.0, ort.y - 200.0), ort.z))
 	var aus: Array[RID] = [get_rid()]
 	if fahrer is CollisionObject3D:
 		aus.append((fahrer as CollisionObject3D).get_rid())
@@ -349,7 +352,7 @@ func _physics_process(delta: float) -> void:
 		_hubschrauber(delta, faehrt)
 	# Am Boden angekommen ist Schluss: der Fahrer klettert heraus.
 	if kaputt and fahrer != null and absf(tempo) < 1.0:
-		var boden := _boden_y()
+		var boden := _boden_y(global_position)
 		if not is_nan(boden) and global_position.y - boden < 4.0:
 			get_tree().call_group("welt", "aussteigen_erzwingen")
 
@@ -367,15 +370,27 @@ func _klang(faehrt: bool) -> void:
 	_dauerton.pitch_scale = 0.85 + 0.35 * clampf(anteil, 0.0, 1.0)
 
 
+func _weiter(delta: float, abstand: float, verzug: float) -> Vector3:
+	var soll := vorwaerts() * tempo
+	var frei := Kartenkante.bremse(_lage, soll, abstand, verzug)
+	if soll != frei:
+		tempo = signf(tempo) * frei.length()
+	return _lage + frei * delta
+
+
 func _panzer(delta: float, faehrt: bool) -> void:
 	var ziel := clampf(_schub, -0.6, 1.0) * PANZER_TEMPO
 	tempo = move_toward(tempo, ziel if faehrt else 0.0, PANZER_SCHUB * delta)
 	# Kettenfahrzeug: dreht auch im Stand, nur langsamer als in Fahrt.
 	var rate := PANZER_DREHUNG * (0.45 + 0.55 * absf(tempo) / PANZER_TEMPO)
 	_gier += _drehen * rate * delta * (1.0 if faehrt else 0.0)
-	var ort := _lage + vorwaerts() * tempo * delta
-	var boden := _boden_y()
-	if not is_nan(boden):
+	var ort := _weiter(delta, 4.5, 6.0)
+	var boden := _boden_y(ort)
+	if is_nan(boden):
+		# Auf das Laden der nächsten Bodenfläche warten. Drehen bleibt möglich.
+		ort = _lage
+		tempo = 0.0
+	else:
 		# Sanft nachfuehren: ueber einen Bordstein rollt der Panzer, er hupft nicht.
 		ort.y = lerpf(ort.y, boden, minf(9.0 * delta, 1.0))
 	_setze_position(ort)
@@ -402,14 +417,14 @@ func _hubschrauber(delta: float, faehrt: bool) -> void:
 	if faehrt:
 		steig_ziel = HELI_STEIGEN if _steigen > 0.5 else -2.0
 	_sinkflug = lerpf(_sinkflug, steig_ziel, minf(2.5 * delta, 1.0))
-	var ort := _lage + vorwaerts() * tempo * delta + Vector3(0, _sinkflug * delta, 0)
-	var boden := _boden_y()
+	var ort := _weiter(delta, 8.0, 12.0)
+	var boden := _boden_y(ort)
+	ort.y += _sinkflug * delta
 	if not is_nan(boden) and ort.y < boden + HELI_BODENABSTAND:
 		ort.y = boden + HELI_BODENABSTAND
 		_sinkflug = maxf(_sinkflug, 0.0)
-	elif is_nan(boden) and fahrer == null:
-		# Der Sektor unter der Maschine ist (noch) nicht geladen: stehen bleiben statt
-		# ins Leere zu fallen.
+	elif is_nan(boden) and _sinkflug < 0.0:
+		# Über einer Ladelücke die Höhe auch mit Pilot halten.
 		ort.y = _lage.y
 		_sinkflug = 0.0
 	# Nase leicht in Fahrtrichtung, Querlage in die Kurve; ohne Neigung schwebt die
