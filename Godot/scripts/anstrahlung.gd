@@ -34,7 +34,7 @@ func _ready() -> void:
 		s.light_color = FARBE
 		s.shadow_enabled = false
 		s.light_specular = 0.2
-		s.spot_attenuation = 0.55
+		s.spot_attenuation = 0.35   # wenig Abfall: auch Giebel und Turmspitze bekommen Licht
 		s.spot_angle_attenuation = 1.6
 		s.visible = false
 		add_child(s)
@@ -98,7 +98,7 @@ func verteile(hier: Vector2) -> void:
 			s.spot_range = hoehe * 1.35 + 8.0
 			s.spot_angle = clampf(rad_to_deg(atan2(float(b[2]) * 1.4, hoehe * 0.6)) + 8.0, 14.0, 40.0)
 			# Hohe Tuerme brauchen mehr Licht, damit die Spitze nicht absaeuft.
-			s.set_meta("kraft", 3.0 + hoehe * 0.12)
+			s.set_meta("kraft", 2.4 + hoehe * 0.1)
 			if not s.visible:
 				s.light_energy = 0.0
 				s.visible = true
@@ -119,7 +119,7 @@ func _standorte(b: Array, raum: PhysicsDirectSpaceState3D) -> Array:
 	var anzahl: int = b[3]
 	var blick: Vector2 = b[4]
 	var aus := []
-	var abstand := breite + 6.0
+	var abstand := breite + 9.0
 	# Kandidaten rundum (oder vor der Fassade); der Strahl von oben trifft auch Nachbardaecher,
 	# also nur Stellen auf der Hoehe der tiefsten, das ist die Strasse.
 	var kandidaten := []
@@ -139,7 +139,7 @@ func _standorte(b: Array, raum: PhysicsDirectSpaceState3D) -> Array:
 	for j in anzahl:
 		var k: Array = gut[int(float(j) * gut.size() / anzahl)]
 		var p: Vector2 = k[0]
-		aus.append([Vector3(p.x, float(k[1]) + 0.4, p.y), Vector3(mitte.x, tiefste + hoehe * 0.55, mitte.y)])
+		aus.append([Vector3(p.x, float(k[1]) + 0.4, p.y), Vector3(mitte.x, tiefste + hoehe * 0.65, mitte.y)])
 	return aus
 
 

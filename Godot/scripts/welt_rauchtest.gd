@@ -378,7 +378,7 @@ func _pruefe_anstrahlung() -> bool:
 	anstrahlung.verteile(Vector2(p.x, p.z))
 	var richtig := 0
 	for s: SpotLight3D in anstrahlung.find_children("*", "SpotLight3D", false, false):
-		if s.visible and s.global_position.distance_to(p + Vector3(12, 0, 0)) < 20.0 \
+		if s.visible and s.global_position.distance_to(p + Vector3(12, 0, 0)) < 24.0 \
 				and -s.global_basis.z.y > 0.3 and absf(s.global_position.y - p.y) < 6.0:
 			richtig += 1
 	anstrahlung.bauten.pop_back()
