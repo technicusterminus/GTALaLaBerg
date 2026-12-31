@@ -561,6 +561,7 @@ func _pruefe_kontakt() -> bool:
 	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
 	var einsatz: Dictionary = await load("res://pruefung/polizeieinsatz.gd").pruefe(self)
 	var detail: Dictionary = await load("res://pruefung/strassendetail.gd").pruefe(self)
+	var schilder: Dictionary = await load("res://pruefung/strassenschilder.gd").pruefe(self)
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
 	# Den tatsächlichen Trefferpfad vor der unveränderten Kontaktprobe ausführen.
@@ -581,6 +582,8 @@ func _pruefe_kontakt() -> bool:
 		getroffen = _pruefe("einsatz_" + merkmal, einsatz[merkmal]) and getroffen
 	for merkmal in detail:
 		getroffen = _pruefe("detail_" + merkmal, detail[merkmal]) and getroffen
+	for merkmal in schilder:
+		getroffen = _pruefe("schilder_" + merkmal, schilder[merkmal]) and getroffen
 	for merkmal in streife:
 		getroffen = _pruefe("streife_" + merkmal, streife[merkmal]) and getroffen
 	getroffen = mode_offen and hocke and getroffen
