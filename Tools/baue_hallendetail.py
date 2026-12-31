@@ -36,8 +36,10 @@ class Raster:
         self.zellen = collections.defaultdict(list)
 
     def dazu(self, d, art):
-        for t in d:
-            a, b, c = t
+        x, z = d[:, :, 0], d[:, :, 2]
+        drin = (x.max(1) > SPIELFELD[0]) & (x.min(1) < SPIELFELD[2]) & (z.max(1) > SPIELFELD[1]) & (z.min(1) < SPIELFELD[3])
+        for t in d[drin]:
+            a, b, c = t.tolist()   # reine Zahlen rechnen in der Schleife schneller als numpy-Werte
             nenner = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
             if abs(nenner) < 1e-5:
                 continue

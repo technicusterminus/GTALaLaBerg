@@ -325,6 +325,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var aussen := 1.0 if plus else -1.0
 	var mitte_xz: Vector2 = t * mu + nn * ebene
 	var altstadt_d := mitte_xz.distance_to(ALTSTADT_MITTE)
+	# Fronten direkt hinter der Stadtmauer: Gitter und Bänke ragten durch die Steine.
+	if preload("res://scripts/hallendetail.gd").an_der_stadtmauer(mitte_xz,0.9):
+		return
 	if HauptplatzDaten.hat_eigene_front(mitte_xz, t):
 		return
 	if mitte_xz.distance_to(RATHAUS) < 14.0 or mitte_xz.distance_to(SCHMALZTURM) < 8.0 \

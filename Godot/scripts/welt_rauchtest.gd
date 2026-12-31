@@ -229,6 +229,12 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("stadtmauer_verlauf", hallendetail.an_der_stadtmauer(Vector2(299.5,-147.5),0.5)
 			and hallendetail.an_der_stadtmauer(Vector2(126.1,242.3),0.5) and not hallendetail.an_der_stadtmauer(Vector2.ZERO,20.0)) and ok
 
+	# Häuser am Hang stehen auf ihrem Unterbau, und die Wege darunter bleiben befahrbar.
+	var mauerwerk: Dictionary = unterbau.pruefe("S_P0_N1")
+	print("UNTERBAU ",mauerwerk," Sektoren=",unterbau.stuecke.size())
+	ok = _pruefe("unterbau_geschlossen", unterbau.stuecke.size() > 3 and mauerwerk.mauer > 20 and mauerwerk.loch == 0) and ok
+	ok = _pruefe("unterbau_durchfahrt", mauerwerk.durchfahrt > 5 and mauerwerk.versperrt == 0) and ok
+
 	# Freileitung am westlichen Stadtrand, sie läuft dort über eine Sektorgrenze.
 	await _gehe_zu(Vector3(-1990.0, 30.0, 0.0))
 	var leitung: Dictionary = await load("res://pruefung/freileitung.gd").pruefe(self)
