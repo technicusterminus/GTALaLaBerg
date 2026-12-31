@@ -767,7 +767,7 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 		inst.multimesh = mm
 		inst.name = name
 		inst.visibility_range_end = sicht
-		wurzel.add_child(inst)
+		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst)
 		n += liste.size()
 	return n
 

@@ -11,7 +11,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -1409,6 +1409,23 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
   Einzelläufe schwankten unter fremder Last zwischen 6 und 28 Bildern je Sekunde und taugen nicht zum Vergleich.
 - **`hocke_sichtschutz`** fiel einmal durch. Die Prüfung wartet jetzt auf freie Sicht und nennt das Hindernis im Log
   (`HOCKE verdeckt durch`). Vermutet werden Passanten auf dem Gehweg, belegt ist es noch nicht.
+
+### Teil D: Straßendetails und Sichtfelder (Claude, 31.12.2026)
+
+- **Straßendetails** (`strassendetail.gd`): Mülltonnen, Säcke, Kisten, Kartons und Verteilerkästen an den Hauswänden,
+  Becher, Dosen, Papier und Laub am Bordstein. Kleine Teile lassen sich umwerfen.
+- **Prüfung** (`pruefung/strassendetail.gd`, im Rauchtest): kein Teil auf der Fahrbahn, keines ohne Boden, keines näher als
+  0,8 m an einer Tür. Der erste Lauf fand 33 Teile vor Türen. Die Teile warten jetzt auf `fassaden_fertig` und `laeden_fertig`.
+- **Fehlende Teile am Sektorrand:** Godot misst die Sichtweite bis zur Mitte des Netzes. Bei Netzen über einen ganzen
+  500-m-Sektor fehlten Türen, Gesimse, Zäune und Tonnen am Rand direkt vor der Spielfigur. `sichtfeld.gd` teilt sie in Felder.
+- **Messwerkzeug:** `--fpsmessung --fpswechsel=Anfang1,Anfang2` schaltet Netze nach Namensanfang im selben Lauf an und aus
+  und nennt Zeit und Zeichenaufrufe je Gruppe.
+- **Rauchtest:** 446 Prüfungen bestanden, kein Skriptfehler. Im Lauf davor kam die Figur bei `steuerung_fuss_links` nicht vom
+  Fleck. Die Ursache ist ungeklärt. Die Prüfung nennt bei einer Wiederholung das Hindernis.
+- **Bildrate (offen):** Bei (−478, 470) je drei ungestörte Läufe: vorher 36,1, mit den neuen Teilen 34,5 Bilder je Sekunde,
+  2.160 gegen 2.350 Zeichenaufrufe. Danach Rinnen und Fallrohre ohne eigenen Schatten und in Feldern von 250 m.
+  Die Messung dieser Einsparung steht aus, weil andere Prüfungen den Rechner belegten. Vergleichsstand ist 5ddcf0a1.
+- **Offen in Paket 6:** Verkehrs- und Straßennamenschilder, Gullys und Kanaldeckel außerhalb der Innenstadt, Kabel, Abnutzung.
 
 ## Besitz und Aufstieg (Claude, 29.12.2026)
 

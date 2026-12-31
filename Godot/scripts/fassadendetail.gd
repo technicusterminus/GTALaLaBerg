@@ -135,6 +135,7 @@ func _sektor_bereit(id: String) -> void:
 		box = inst.get_aabb() if netze.is_empty() else box.merge(inst.get_aabb())
 		netze.append(inst)
 	if netze.is_empty():
+		wurzel.set_meta(&"fassaden_fertig",true)
 		return
 	var bereich := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
 	# Auch in dauerhaft geladenen Sektoren erst vor der Sichtgrenze
@@ -153,8 +154,11 @@ func _verarbeite(wurzel: Node3D, netze: Array[MeshInstance3D], sofort: bool) -> 
 		wurzel.remove_meta("wanddaten")
 		if not daten.punkte.is_empty():
 			await _bestuecke(wurzel,daten.punkte,daten.blind)
-		return
-	await _ausstatten(wurzel,netze,sofort)
+	else:
+		await _ausstatten(wurzel,netze,sofort)
+	# Erst jetzt stehen alle Türen. strassendetail.gd hält sie frei.
+	if is_instance_valid(wurzel):
+		wurzel.set_meta(&"fassaden_fertig",true)
 
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
@@ -796,7 +800,9 @@ func _ladenband(wurzel: Node3D) -> void:
 			break
 		offset += n * (20 if a.get("uv",false) else 12) + int(a.i) * 4
 	if not laeden.is_empty():
-		_ladenzeilen(wurzel,laeden)
+		await _ladenzeilen(wurzel,laeden)
+	if is_instance_valid(wurzel):
+		wurzel.set_meta(&"laeden_fertig",true)
 
 
 func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
@@ -866,7 +872,7 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.name = "Fassade_" + name
-	inst.visibility_range_end = SICHT * (1.6 if name.begins_with("rinne") or name.begins_with("rohr") else 1.0)
+	inst.visibility_range_end = SICHT
 	if name in ["blumen","fasche_alt","fasche","stichbogen","dreieck","gitter","gitter_alt"]:
 		inst.visibility_range_end = 118.0
 		inst.visibility_range_end_margin = 8.0
@@ -874,8 +880,20 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 		inst.visibility_range_end = 165.0
 	elif name.begins_with("laden_"):
 		inst.visibility_range_end = 152.0
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	wurzel.add_child(inst)
+	# Flache Teile liegen wenige Zentimeter vor der Wand, Rinnen im Schatten der Traufe. Ihr
+	# eigener Schatten fällt kaum auf, kostet aber je Schattenstufe einen Zeichenaufruf.
+	var flach := name in ["gurt","tuersturz","tuerrahmen","oberlicht","leuchte","stufe","fasche","fasche_alt"] \
+			or name.begins_with("rinne") or name.begins_with("rohr") or name.begins_with("tuer_") or name.begins_with("schild_") or name.begins_with("gitter")
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flach else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var weit := name == "gurt" or name.begins_with("rinne") or name.begins_with("rohr")
+	if flach and not weit and inst.visibility_range_end >= 200.0:
+		inst.visibility_range_end = 140.0
+	if inst.visibility_range_end >= 140.0 and not (name.begins_with("portal_") or name.begins_with("erker_") or name.begins_with("laden_")):
+		# Weit sichtbare Teile in Feldern von 250 m: Auch in der Feldecke bleiben sie bis 80 m
+		# sicher stehen, bei einem Bruchteil der Zeichenaufrufe kleiner Felder.
+		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst,250.0 if inst.visibility_range_end >= 200.0 else 0.0)
+	else:
+		wurzel.add_child(inst)
 
 
 # --- Die Teile (lokal: X entlang der Wand, Y hoch, Z nach draussen, Ursprung auf der Wand) ---

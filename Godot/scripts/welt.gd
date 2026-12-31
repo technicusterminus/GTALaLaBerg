@@ -33,6 +33,7 @@ var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
+var strassendetail := preload("res://scripts/strassendetail.gd").new()
 var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
@@ -153,6 +154,9 @@ func _ready() -> void:
 	strassenmoebel.stadt = stadt
 	strassenmoebel.polizei = polizei
 	add_child(strassenmoebel)
+	strassendetail.stadt = stadt
+	strassendetail.polizei = polizei
+	add_child(strassendetail)
 	siedlungshof.stadt = stadt
 	add_child(siedlungshof)
 	musik.welt = self
@@ -851,6 +855,7 @@ func _foto_ablauf() -> void:
 	hud.visible = false
 	karte.visible = false
 	fassaden.scheibe_us = 12000
+	strassendetail.scheibe_us = 12000
 	var blick := Node3D.new()
 	add_child(blick)
 	var kam := Camera3D.new()
@@ -889,7 +894,7 @@ func _foto_ablauf() -> void:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
-		while (siedlungshof.offen > 0 or fassaden.beschaeftigt()) and Time.get_ticks_msec() < frist:
+		while (siedlungshof.offen > 0 or fassaden.beschaeftigt() or strassendetail.auftraege_aktiv > 0) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
@@ -899,6 +904,13 @@ func _foto_ablauf() -> void:
 		kam.make_current()
 		await get_tree().create_timer(1.5).timeout
 		_bild(name)
+		if "--sichtpruefung" in OS.get_cmdline_user_args():
+			for g in stadt.find_children("*","GeometryInstance3D",true,false):
+				if g.visibility_range_end > 0.0:
+					var b: AABB = g.global_transform*g.get_aabb()
+					var halb := Vector2(b.size.x,b.size.z).length()*0.5
+					if halb > g.visibility_range_end*0.6:
+						print("SICHT %s/%s halb=%.0f sicht=%.0f stueck=%d" % [g.get_parent().name,g.name,halb,g.visibility_range_end,g.multimesh.instance_count if g is MultiMeshInstance3D else 1])
 	get_tree().quit(0)
 
 
@@ -1093,8 +1105,16 @@ func _fps_messung() -> void:
 			blick.look_at(_boden(Vector3(w[2], 0, w[3])) + Vector3.UP * 3.5)
 	await get_tree().create_timer(25.0).timeout
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# --fpswechsel=Anfang1,Anfang2 misst Gruppen von Netzen nach dem Anfang ihres Namens.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fpswechsel="):
+			for anfang in arg.trim_prefix("--fpswechsel=").split(","):
+				var netze := find_children(anfang+"*","GeometryInstance3D",true,false)
+				await _fps_wechsel("%s(%d)" % [anfang,netze.size()],netze)
+			get_tree().quit(0)
+			return
 	if "--fpswechsel" in OS.get_cmdline_user_args():
-		await _fps_wechsel()
+		await _fps_wechsel("innenstadt",[innenstadt._wurzel])
 		get_tree().quit(0)
 		return
 	for i in 12:
@@ -1109,14 +1129,16 @@ func _fps_messung() -> void:
 	get_tree().quit(0)
 
 
-## Schaltet die Ausstattung der Innenstadt im selben Lauf abwechselnd aus und ein.
+## Schaltet Knoten im selben Lauf abwechselnd aus und ein.
 ## Fremde Rechnerlast trifft so beide Seiten gleich. Mittlere Zeiten je Bild in ms.
-func _fps_wechsel() -> void:
+func _fps_wechsel(name: String, knoten: Array) -> void:
 	var rid := get_viewport().get_viewport_rid()
-	var summe := {true: [0.0, 0.0, 0.0, 0], false: [0.0, 0.0, 0.0, 0]}
+	var summe := {true: [0.0, 0.0, 0.0, 0, 0.0], false: [0.0, 0.0, 0.0, 0, 0.0]}
 	for runde in 12:
 		var an := runde % 2 == 0
-		innenstadt._wurzel.visible = an
+		for k in knoten:
+			if is_instance_valid(k):
+				k.visible = an
 		for i in 6:
 			await get_tree().process_frame
 		var bis := Time.get_ticks_msec() + 1500
@@ -1126,11 +1148,14 @@ func _fps_wechsel() -> void:
 			summe[an][1] += RenderingServer.viewport_get_measured_render_time_cpu(rid)
 			summe[an][2] += get_process_delta_time() * 1000.0
 			summe[an][3] += 1
-	innenstadt._wurzel.visible = true
+			summe[an][4] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	for k in knoten:
+		if is_instance_valid(k):
+			k.visible = true
 	for an: bool in summe:
 		var n := float(maxi(summe[an][3], 1))
-		print("LALABERG_WECHSEL ausstattung=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d" % [
-				an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n])
+		print("LALABERG_WECHSEL %s an=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d aufrufe=%d" % [
+				name, an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n, summe[an][4] / n])
 
 
 var _tuer_fahrt := false

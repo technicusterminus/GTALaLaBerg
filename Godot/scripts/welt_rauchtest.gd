@@ -560,6 +560,7 @@ func _pruefe_kontakt() -> bool:
 	var hocke := await _pruefe_hocke()
 	var streife: Dictionary = await load("res://pruefung/streife.gd").pruefe(self)
 	var einsatz: Dictionary = await load("res://pruefung/polizeieinsatz.gd").pruefe(self)
+	var detail: Dictionary = await load("res://pruefung/strassendetail.gd").pruefe(self)
 	var vor := polizei.festnahmen
 	polizei.setze_sterne(3)
 	# Den tatsächlichen Trefferpfad vor der unveränderten Kontaktprobe ausführen.
@@ -578,6 +579,8 @@ func _pruefe_kontakt() -> bool:
 	getroffen = _pruefe("einsatz_vollstaendig", einsatz.has("stand") and einsatz.has("beschuss")) and getroffen
 	for merkmal in einsatz:
 		getroffen = _pruefe("einsatz_" + merkmal, einsatz[merkmal]) and getroffen
+	for merkmal in detail:
+		getroffen = _pruefe("detail_" + merkmal, detail[merkmal]) and getroffen
 	for merkmal in streife:
 		getroffen = _pruefe("streife_" + merkmal, streife[merkmal]) and getroffen
 	getroffen = mode_offen and hocke and getroffen
@@ -1040,6 +1043,14 @@ func _pruefe_steuerung() -> bool:
 	var weg := spieler.global_position - start
 	var nach_links := -weg.dot(kamera.rechts())
 	print("LALABERG_STEUERUNG fuss links=%.2f vor=%.2f" % [nach_links, weg.dot(kamera.vorwaerts())])
+	if nach_links <= 0.5:
+		# Das Hindernis nennen, sonst bleibt offen, ob die Steuerung oder der Platz schuld ist.
+		var probe := KinematicCollision3D.new()
+		var stoss := spieler.test_move(spieler.global_transform, -kamera.rechts()*0.6, probe)
+		var ding: Node = probe.get_collider() if stoss else null
+		print("LALABERG_STEUERUNG ort=%s hindernis=%s normale=%s fps=%d" % [spieler.global_position,
+				ding.get_path() if ding != null else "keins", probe.get_normal() if stoss else Vector3.ZERO,
+				Engine.get_frames_per_second()])
 	ok = _pruefe("steuerung_fuss_links", nach_links > 0.5) and ok
 	start = spieler.global_position
 	Input.action_press("vorwaerts")
