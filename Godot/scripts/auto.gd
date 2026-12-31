@@ -242,12 +242,18 @@ func _physics_process(delta: float) -> void:
 	tempo_ms = linear_velocity.length()
 	# Auch beim schnellen Kamerawechsel ist die Stoßstange jeden Takt aktiv.
 	if fahrer != null and tempo_ms >= 3.0:
-		for rad in get_tree().get_nodes_in_group("verkehrsauto"):
-			if rad is Verkehrsauto and rad.modell=="fahrrad" and rad.global_position.distance_squared_to(global_position)<64:
+		var ort := global_position
+		var baum := get_tree()
+		for rad in baum.get_nodes_in_group(&"verkehrsauto"):
+			if rad is Verkehrsauto and rad.modell == "fahrrad" and rad.global_position.distance_squared_to(ort) < 64.0:
 				rad.radsturz(self)
-		for mensch in get_tree().get_nodes_in_group("passanten"):
-			if mensch is Passant and global_position.distance_squared_to(mensch.global_position)<81.0:
-				mensch.pruefe_anprall(self)
+		# Für den Anprall zählt nur das waagerechte Tempo (Passant.pruefe_anprall).
+		# Die aktuelle Gruppe erfasst auch ruhende oder gerade versetzte Personen.
+		if linear_velocity.slide(Vector3.UP).length_squared() >= 9.0:
+			for knoten in baum.get_nodes_in_group(&"passanten"):
+				var mensch := knoten as Passant
+				if mensch != null and ort.distance_squared_to(mensch.global_position) < 81.0:
+					mensch.pruefe_anprall(self)
 	_motorklang()
 	var vorwaerts_ms := -global_basis.z.dot(linear_velocity)
 	_zweirad(delta, vorwaerts_ms)
