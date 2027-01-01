@@ -31,6 +31,19 @@ Die Randfahrt „West“ wendete früher auf der Straße an der Kartenkante. Jet
 - Karte und Navi zeigen die neuen Straßen noch nicht.
 - Die Umbauten, die 2023 am Kreisel liefen, sind nicht berücksichtigt. Der Verlauf folgt OpenStreetMap.
 
+## Bildrate
+
+Westlicher Stadtrand (−1527, 104), alter Stand `3814335b` gegen neuen `326ea75f`, acht Läufe im Wechsel mit Lastprotokoll. Median je Lauf:
+
+| | ungestörte Läufe | GPU |
+|---|---|---|
+| alt | 50, 49, 51, 51 B/s | 15 bis 16 ms |
+| neu | 51, 51, 49 B/s | 16 ms |
+
+Ein vierter neuer Lauf fiel auf 27 B/s, während ein fremdes Godot mitlief. Er zählt nicht. Frühere Messungen mit nur 14 bis 26 B/s im
+neuen Stand hatten kein Lastprotokoll und lassen sich nicht zuordnen. Gefunden wurde dabei eine Dateisuche nach fehlenden Flurkacheln in
+`fuchstal.gd` (1,4 ms je Durchlauf), die jetzt einmal je Kachel läuft. Am Kreisel selbst und an der Unterführung ist die Bildrate nicht gemessen.
+
 ## Prüfen
 
 `-s res://pruefung/kreisel.gd -- --testkonto --kein-mausfang --spielbeginn=frei` mit `--teil=netz [--zuege=von,bis]`, `--teil=naht`,
