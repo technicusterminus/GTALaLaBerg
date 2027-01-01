@@ -61,8 +61,80 @@ func _ready() -> void:
 				"klasse": int(k.klasse), "kreuzungen": PackedInt32Array(k.kreuzungen), "offen": true,
 				"sp": PackedFloat32Array(sp.get("sp", [])), "rr": PackedFloat32Array(sp.get("rr", [])),
 				"sg": PackedFloat32Array(sp.get("sg", [])), "rg": PackedFloat32Array(sp.get("rg", []))}
+		# Auf einer Hauptstraße hält niemand mitten auf der Spur. Führt auch ein Kurs zurück, ist sie
+		# in beiden Richtungen frei: Dann wendet der Wagen und pendelt. Sonst entfällt der Kurs.
+		if kurs.klassen.is_empty() or kurs.klassen[-1] <= 1:
+			if not _hat_rueckweg(i):
+				continue
+			_pendle(kurs)
+		else:
+			_parke_am_ende(kurs)
 		_merke_stellen(_kurse.size(), kurs.route)
 		_kurse.append(kurs)
+
+
+func _hat_rueckweg(nr: int) -> bool:
+	var p: Array = DURCHFAHRTEN.data.kurse[nr].p
+	var n := p.size()
+	for k: Dictionary in DURCHFAHRTEN.data.kurse:
+		var q: Array = k.p
+		var m := q.size()
+		if Vector2(p[0] - q[m - 3], p[1] - q[m - 2]).length() < 1200.0 and Vector2(p[n - 3] - q[0], p[n - 2] - q[1]).length() < 1200.0:
+			return true
+	return false
+
+
+## Aus einer Durchfahrt wird ein Umlauf: hin, im Halbkreis wenden, auf der anderen Spur zurück.
+## Die Spurlage steckt im Pfad, daher kein weiterer Versatz und kein Überholen (Breite unter 5,5 m).
+func _pendle(kurs: Dictionary) -> void:
+	var p: PackedVector3Array = kurs.route
+	var n := p.size()
+	var pfad := PackedVector3Array()
+	var breiten := PackedFloat32Array()
+	var klassen := PackedInt32Array()
+	var rand := PackedFloat32Array()
+	for seite in 2:
+		for j in n:
+			var i := j if seite == 0 else n - 1 - j
+			var vor := p[mini(i + 1, n - 1)] - p[maxi(i - 1, 0)]
+			vor = vor.slide(Vector3.UP).normalized() * (1.0 if seite == 0 else -1.0)
+			var rechts := Vector3(-vor.z, 0, vor.x)
+			var breite: float = kurs.breiten[i]
+			var liste: PackedFloat32Array = kurs.sp if seite == 0 else kurs.sg
+			var spur: float = liste[i] if liste.size() == n else breite * 0.25
+			var punkte := [p[i] + rechts * spur]
+			if j == n - 1:
+				var halb := maxf(spur, 2.2)
+				for w in range(1, 8):
+					var a := PI * w / 8.0
+					punkte.append(p[i] + halb * (rechts * cos(a) + vor * sin(a)))
+			for q: Vector3 in punkte:
+				pfad.append(q)
+				breiten.append(minf(breite, 5.4))
+				klassen.append(kurs.klassen[i])
+				rand.append(maxf(0.0, breite * 0.5 - Verkehrsauto.HALBE_WAGENBREITE - spur))
+	var null_spur := PackedFloat32Array()
+	null_spur.resize(pfad.size())
+	kurs.erase("offen")
+	kurs.merge({"route": pfad, "breiten": breiten, "klassen": klassen, "sp": null_spur, "rr": rand,
+			"sg": null_spur, "rg": rand}, true)
+
+
+## In Nebenstraßen rückt der Wagen auf den letzten Metern an den Bordstein und steht dort geparkt.
+func _parke_am_ende(kurs: Dictionary) -> void:
+	var n: int = kurs.route.size()
+	if kurs.sp.size() != n or kurs.rr.size() != n:
+		kurs.sp = PackedFloat32Array()
+		kurs.rr = PackedFloat32Array()
+		for b: float in kurs.breiten:
+			kurs.sp.append(b * 0.25)
+			kurs.rr.append(maxf(b * 0.25, b * 0.5 - Verkehrsauto.HALBE_WAGENBREITE))
+	var weit := 0.0
+	for i in range(n - 1, 0, -1):
+		kurs.sp[i] = lerpf(kurs.rr[i], kurs.sp[i], smoothstep(6.0, 22.0, weit))
+		weit += kurs.route[i].distance_to(kurs.route[i - 1])
+		if weit > 22.0:
+			break
 
 
 func _merke_stellen(nr: int, route: PackedVector3Array) -> void:
@@ -127,6 +199,8 @@ func _physics_process(delta: float) -> void:
 ## Wer am Ende einer Durchfahrt steht und nicht gesehen wird, fährt anderswo weiter.
 func _ziehe_weiter(hier: Vector3, kamera: Camera3D) -> void:
 	for a in _pool:
+		if is_instance_valid(a) and a.weg.am_ende:
+			a.am_strassenrand = true   # andere fahren daran vorbei wie an jedem Parker
 		if not is_instance_valid(a) or not a.weg.am_ende or a.ist_ausgeschaltet() or a.geparkt:
 			continue
 		var ort := a.position_jetzt()
@@ -212,6 +286,8 @@ func _setze(a: Verkehrsauto, s: Array) -> void:
 	var route: PackedVector3Array = kurs.route
 	a.weg.setze(route, not kurs.has("offen"))
 	a.weg.halten = kurs.has("offen")
+	a.am_strassenrand = false
+	a.eng_zeit = 0.0
 	a.breiten = kurs.breiten
 	a.klassen = kurs.klassen
 	a.klasse = kurs.klasse

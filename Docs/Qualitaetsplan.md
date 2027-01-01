@@ -322,6 +322,8 @@ Lechwehr) muss neu vertont werden, kostet beim Sprachdienst unter einem Cent.
   entfernt. Abschalten zum Vergleichen: `--ohne-strassenparker`.
 - **Fahrende Wagen:** `verkehrsnaehe.gd` holt ferne, unsichtbare Wagen auf Kurse nahe der Spielfigur, im Mittel 12 statt 5 im Umkreis von
   210 m bei gleicher Gesamtzahl. Wo kein Rundkurs verläuft, gibt es 250 Durchfahrten (117 km, `Tools/baue_fahrkurse.py`).
+  Zwei Wagen, die sich in einer engen Straße gegenüberstehen, tasten sich nach 3 s vorbei (vorher Dauerstau am Ortsausgang, 9 Wagen bis 120 s).
+  Durchfahrten enden nicht mehr auf Hauptstraßen: Dort wenden die Wagen, in Nebenstraßen halten sie am Bordstein (`pruefung/stehende_autos.gd`).
   Prüfung: `pruefung/verkehrsnaehe.gd`, `--rand` für die Außenviertel. Reihenfolge beim Neubau: Gehrouten, Fahrkurse, Straßenparker.
 - **Bildrate:** Die Belebung kostete in der Wohnstraße −694, 194 rund 1,5 Bilder/s. Seit ferne Gehende gebündelt laufen
   (`passantentakt.gd`, weckt je Takt nur die fälligen statt alle 711 aufzurufen), sind es dort 27 statt 24 (vier Läufe im Wechsel auf

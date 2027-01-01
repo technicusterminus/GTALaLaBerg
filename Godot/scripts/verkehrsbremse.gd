@@ -6,6 +6,8 @@ extends RefCounted
 ## der Kurve, vor dem Spieler und an Kreuzungen vor Wartepflichtigen.
 
 const ABSTAND_AUTO := 9.0     ## so nah voraus bremst ein Wagen fuer den naechsten
+const SPIEGEL := 2.1           ## Mittenabstand, mit dem sich zwei Wagen ohne Zögern begegnen
+const SPIEGEL_ENG := 1.75     ## so eng fahren sie aneinander vorbei, wenn sonst beide stehen blieben
 const KURVEN_SICHT := 25.0    ## so weit voraus zaehlt die Richtungsaenderung
 
 
@@ -36,7 +38,7 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 			continue  # nicht voraus
 		# Gegenverkehr auf der anderen Spur mit freiem Spiegelabstand. Sonst bleiben auf Straßen
 		# unter 6 m Breite beide voreinander stehen und dahinter wächst ein Stau.
-		if vor.dot(a.vorwaerts()) < -0.7 and absf(diff.dot(Vector3(-vor.z,0,vor.x))) > 2.1+auto.mehrbreite+a.mehrbreite:
+		if vor.dot(a.vorwaerts()) < -0.7 and absf(diff.dot(Vector3(-vor.z,0,vor.x))) > (SPIEGEL_ENG if auto.eng_zeit>ENGE_S else SPIEGEL)+auto.mehrbreite+a.mehrbreite:
 			continue
 		beste = minf(beste, dist-zusatz)
 	if beste >= ABSTAND_AUTO:
@@ -142,6 +144,7 @@ static func fussgaengerbremse(frei: float, freifahrt: float, vorher: float, delt
 
 
 const GEDULD_S := 6.0
+const ENGE_S := 3.0           ## so lange stehen zwei voreinander, dann tasten sie sich vorbei
 
 ## Vorfahrt an den Kreuzungen der eigenen Route: ein Auto bremst bis zum
 ## Stillstand, wenn ein anderes an derselben Kreuzung von der wichtigeren Strasse

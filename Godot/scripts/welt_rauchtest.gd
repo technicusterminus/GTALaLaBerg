@@ -484,6 +484,9 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("huelsen_abgebaut", is_instance_valid(fall) and fall.teile.is_empty() and not fall.is_physics_processing()) and ok
 	ok = (await _pruefe_katharina()) and ok
 	# Fehlt hier ein Umzug, laufen Gehende oder Wagen nur noch dort, wo sie zu Beginn verteilt wurden.
+	# Kein Kurs darf mitten auf einer Hauptstraße enden, dort bliebe der Wagen auf der Spur stehen.
+	ok = _pruefe("verkehr_kursenden",verkehrsnaehe._kurse.size()>200 and verkehrsnaehe._kurse.all(
+			func(k: Dictionary) -> bool: return not k.has("offen") or k.klassen[-1]>1)) and ok
 	ok = _pruefe("belebung_gehende=%d_wagen=%d" % [belebung.umgezogen, verkehrsnaehe.umgezogen],
 			belebung.umgezogen > 20 and verkehrsnaehe.umgezogen > 5) and ok
 	ok = _pruefe("testdatei_entfernt", Konto._pfad==testdatei and DirAccess.remove_absolute(testdatei)==OK) and ok

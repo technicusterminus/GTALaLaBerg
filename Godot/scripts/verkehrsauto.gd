@@ -121,6 +121,7 @@ var _seitversatz := 0.0
 var _ueberholt: Node3D
 var _ueberhol_bis := 0.0
 var _blockiert := 0.0
+var eng_zeit := 0.0          ## Sekunden Stillstand vor einem anderen Wagen (Verkehrsbremse.ENGE_S)
 var geduld := 0.0            ## Sekunden vor einer Kreuzung ohne freie Fahrt (Verkehrsbremse)
 var _leuchten: Array[MeshInstance3D] = []
 var _blaulicht: OmniLight3D
@@ -706,6 +707,13 @@ var _kurve := 1.0
 func _berechne_bremse() -> float:
 	_pruefe_ueberholen()
 	var voraus := Verkehrsbremse.vor_auto(self, _ueberholt)
+	# Wer so steht, fährt danach sechs Sekunden lang auch durch die enge Lücke.
+	if voraus < 0.05 and _geschwindigkeit.length() < 0.3:
+		eng_zeit += 0.12
+		if eng_zeit > Verkehrsbremse.ENGE_S:
+			eng_zeit = Verkehrsbremse.ENGE_S + 6.0
+	else:
+		eng_zeit = maxf(0.0, eng_zeit - 0.12)
 	# Dieselbe Spielerposition gilt bis zur Bewegung in diesem Physikschritt.
 	var spielerbremse := Verkehrsbremse.vor_spieler(self)
 	_bremse_objekt = minf(voraus, spielerbremse if _ueberholt == null else Verkehrsbremse.vor_spieler(self, _ueberholt))
