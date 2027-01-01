@@ -1157,7 +1157,7 @@ func _fps_messung() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--fpswechsel="):
 			for anfang in arg.trim_prefix("--fpswechsel=").split(","):
-				var netze := find_children(anfang+"*","GeometryInstance3D",true,false)
+				var netze := find_children(anfang+"*","Node3D",true,false)
 				await _fps_wechsel("%s(%d)" % [anfang,netze.size()],netze)
 			get_tree().quit(0)
 			return

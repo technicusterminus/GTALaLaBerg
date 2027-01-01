@@ -76,4 +76,13 @@ static func runde(name: String) -> PackedVector3Array:
 					var a := PI*j/9.0
 					pfad.append(mitte[i]+1.34*(rechts*cos(a)+v*sin(a)))
 		mitte.reverse()
+	if name=="West":
+		pfad.resize(pfad.size()-8)
+		pfad.append_array(_um_den_kreisel())
 	return pfad
+
+
+## Vom Stadtrand über die St 2054 zum Autobahnkreisel, einmal herum und auf der anderen Spur zurück.
+static func _um_den_kreisel() -> PackedVector3Array:
+	return preload("res://scripts/b17.gd").kette([["St 2054",1.75,true],["Einfahrt St 2054",0.0,false],
+			["Ring","Einfahrt St 2054","Ausfahrt St 2054"],["Ausfahrt St 2054",0.0,false],["St 2054",1.75,false]])

@@ -1,9 +1,10 @@
 extends RefCounted
-## Durchgehende Außenkontur von Stadt, Westanschluss, Bahndamm und den
-## 176 Flurkacheln. Die gemeinsamen Kanten sind in beide Richtungen offen.
+## Durchgehende Außenkontur von Stadt, Westanschluss, Bahndamm, den
+## 176 Flurkacheln und dem Nordwesten mit dem Autobahnkreisel. Die gemeinsamen Kanten sind in beide Richtungen offen.
 const STADT := Rect2(-2165, -1160, 3130, 3340)
 const WEST := Rect2(-4555, 1780, 2400, 400)
 const FLUR := Rect2(-5355, 2180, 4000, 6800)
+const NORDWEST := Rect2(-3355, -220, 1200, 2000)
 const BAHN := Rect2(-1355, 2180, 860, 5632)
 const AUSSEN: Array[Vector2] = [
 	Vector2(-2165, -1160), Vector2(965, -1160),
@@ -11,12 +12,13 @@ const AUSSEN: Array[Vector2] = [
 	Vector2(-495, 7812), Vector2(-1355, 7812),
 	Vector2(-1355, 8980), Vector2(-5355, 8980),
 	Vector2(-5355, 2180), Vector2(-4555, 2180),
-	Vector2(-4555, 1780), Vector2(-2165, 1780)
+	Vector2(-4555, 1780), Vector2(-3355, 1780),
+	Vector2(-3355, -220), Vector2(-2165, -220)
 ]
 
 
 static func enthaelt(p: Vector2) -> bool:
-	return STADT.has_point(p) or WEST.has_point(p) or FLUR.has_point(p) or BAHN.has_point(p)
+	return STADT.has_point(p) or WEST.has_point(p) or FLUR.has_point(p) or BAHN.has_point(p) or NORDWEST.has_point(p)
 
 
 ## Die Bremsstrecke gilt nur quer zur Kante. Längs bleibt das Tempo erhalten.

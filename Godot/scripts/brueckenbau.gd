@@ -13,13 +13,13 @@ static func ausstatten(g: Node3D, plan: Dictionary, nr: int, a: int, b: int) -> 
 	var zug: Dictionary = plan.zuege[nr]
 	for br: Array in plan.get("bruecken",[]):
 		if int(br[0])==nr and int(br[1])<b and int(br[2])>a:
-			_bruecke(g,zug,int(br[1]),int(br[2]),a,b)
+			_bruecke(g,zug,int(br[1]),int(br[2]),a,b,plan.get("ohnekappe",[]).filter(func(o: Array) -> bool: return int(o[0])==nr))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wand := PackedVector3Array()
 	for pl: Array in plan.get("planken",[]):
 		if int(pl[0])==nr and int(pl[2])<b and int(pl[3])>a:
-			_planke(st,wand,zug,-1.0 if int(pl[1])==0 else 1.0,int(pl[2]),int(pl[3]),a,b)
+			_planke(st,wand,zug,-1.0 if int(pl[1])==0 else 1.0,int(pl[2]),int(pl[3]),a,b,float(pl[4])*0.01 if pl.size()>4 else 1.0)
 	if wand.is_empty():
 		return
 	_zeige(g,st,"Schutzplanken",_zink,700.0)
@@ -72,7 +72,7 @@ static func _ort(s: Array, q: float, dy: float) -> Vector3:
 	return Vector3(o.x,float(s[3])+float(s[4])*q+dy,o.y)
 
 
-static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: int) -> void:
+static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: int, ohne: Array) -> void:
 	var beton := SurfaceTool.new()
 	beton.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stahl := SurfaceTool.new()
@@ -83,14 +83,28 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 	for k in range(anfang,ende):
 		var s := _schnitt(zug,k)
 		var t := _schnitt(zug,k+1)
-		var ps := _profil(s[2])
-		var pt := _profil(t[2])
+		var ohne_links := ohne.any(func(o: Array) -> bool: return int(o[1])==0 and k>=int(o[2]) and k<int(o[3]))
+		var ohne_rechts := ohne.any(func(o: Array) -> bool: return int(o[1])==1 and k>=int(o[2]) and k<int(o[3]))
+		var ps := _profil(s[2],ohne_links,ohne_rechts)
+		var pt := _profil(t[2],ohne_links,ohne_rechts)
 		for i in ps.size()-1:
 			if i==3:
 				continue            # zwischen den Kappen liegt die Fahrbahn
 			var ecken := [_ort(s,ps[i].x,ps[i].y),_ort(s,ps[i+1].x,ps[i+1].y),_ort(t,pt[i+1].x,pt[i+1].y),_ort(t,pt[i].x,pt[i].y)]
 			_viereck(beton,koerper,ecken)
+		for stirn: int in ([k] if k==von else [])+([k+1] if k+1==bis else []):
+			# Stirnseiten der Kappen schließen.
+			for eck: int in [0,6]:
+				var e := []
+				for j: int in [0,1,2,-1]:
+					var q0: Vector2 = (ps if stirn==k else pt)[eck+j] if j>=0 else Vector2((ps if stirn==k else pt)[eck+(2 if eck==0 else 0)].x,-0.55)
+					e.append(_ort(s if stirn==k else t,q0.x,q0.y))
+				if stirn==k:
+					e.reverse()
+				_viereck(beton,koerper,e)
 		for seite: float in [-1.0,1.0]:
+			if ohne_links if seite<0.0 else ohne_rechts:
+				continue
 			var q := seite*(float(s[2])+KAPPE-0.22)
 			var r := seite*(float(t[2])+KAPPE-0.22)
 			for hoch: float in [0.45,0.78,1.14]:
@@ -125,11 +139,14 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 
 
 ## Querschnitt gegen den Uhrzeigersinn (rechts, oben), ohne die Oberseite der Fahrbahn.
-static func _profil(halb: float) -> PackedVector2Array:
+## Ohne Kappe bleibt die Platte auf dieser Seite flach unter der Nachbarfahrbahn.
+static func _profil(halb: float, ohne_links := false, ohne_rechts := false) -> PackedVector2Array:
 	var w := halb+KAPPE
-	var i := halb+0.3
-	return PackedVector2Array([Vector2(w,-0.55),Vector2(w,0.16),Vector2(i,0.16),Vector2(i,-0.30),
-			Vector2(-i,-0.30),Vector2(-i,0.16),Vector2(-w,0.16),Vector2(-w,-0.55),
+	var i := halb+0.05
+	var r := -0.30 if ohne_rechts else 0.16
+	var l := -0.30 if ohne_links else 0.16
+	return PackedVector2Array([Vector2(w,-0.55),Vector2(w,r),Vector2(i,r),Vector2(i,-0.30),
+			Vector2(-i,-0.30),Vector2(-i,l),Vector2(-w,l),Vector2(-w,-0.55),
 			Vector2(-w+0.9,-DICKE),Vector2(w-0.9,-DICKE),Vector2(w,-0.55)])
 
 
@@ -156,13 +173,13 @@ static func _stab(st: SurfaceTool, a: Vector3, b: Vector3, dick: float) -> void:
 			st.add_vertex(p)
 
 
-static func _planke(st: SurfaceTool, wand: PackedVector3Array, zug: Dictionary, seite: float, von: int, bis: int, a: int, b: int) -> void:
+static func _planke(st: SurfaceTool, wand: PackedVector3Array, zug: Dictionary, seite: float, von: int, bis: int, a: int, b: int, neben: float) -> void:
 	const FORM := [Vector2(0.0,0.44),Vector2(0.075,0.52),Vector2(0.0,0.60),Vector2(0.075,0.68),Vector2(0.0,0.76)]
 	for k in range(maxi(von,a),mini(bis,b)):
 		var s := _schnitt(zug,k)
 		var t := _schnitt(zug,k+1)
-		var q: float = seite*(float(s[2])+1.0)
-		var r: float = seite*(float(t[2])+1.0)
+		var q: float = seite*(float(s[2])+neben)
+		var r: float = seite*(float(t[2])+neben)
 		# An den freien Enden senkt sich die Planke in den Boden.
 		var hs := -0.62 if k==von else 0.0
 		var ht := -0.62 if k+1==bis else 0.0

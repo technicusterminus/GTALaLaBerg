@@ -123,7 +123,7 @@ def ringe_schliessen(teile):
     return fertig
 
 
-def karte(osm, achse, strassen, tief):
+def karte(osm, achse, strassen, tief=None):
     """Flurkarte des ganzen Streifens und eine Maske für alles, was kein Feld ist."""
     groesse = (round((X1 - X0) * FEIN) + 1, round((Z1 - Z0) * FEIN) + 1)
     bild = Image.new("RGB", groesse, WIESE)
@@ -150,12 +150,13 @@ def karte(osm, achse, strassen, tief):
     for b, art, r in sorted(wege, key=lambda w: (w[1] not in UNBEFESTIGT, w[0])):
         d.line(P(r), fill=WEG if art in UNBEFESTIGT else ASPHALT if art in HAUPTSTRASSE else STRASSE,
                 width=max(2, round(b * FEIN)), joint="curve")
-    # Die Böschungen der Unterführung sind Wiese, kein Acker.
-    i, j = np.meshgrid(np.arange(-360, -60, 1.), np.arange(2420, 3010, 1.))
-    q = np.stack([i - 995, j], -1)
-    # Das Rückhaltebecken in der Schleife der Abfahrt läge sonst halb auf der Böschung.
-    for x, z in q[(tief.tiefe(q) > .1) | ((q[..., 0] > -1122) & (q[..., 0] < -1096) & (q[..., 1] > 2694) & (q[..., 1] < 2768))]:
-        d.rectangle([((x - X0 - 1.5) * FEIN, (z - Z0 - 1.5) * FEIN), ((x - X0 + 1.5) * FEIN, (z - Z0 + 1.5) * FEIN)], fill=WIESE)
+    if tief:
+        # Die Böschungen der Unterführung sind Wiese, kein Acker.
+        i, j = np.meshgrid(np.arange(-360, -60, 1.), np.arange(2420, 3010, 1.))
+        q = np.stack([i - 995, j], -1)
+        # Das Rückhaltebecken in der Schleife der Abfahrt läge sonst halb auf der Böschung.
+        for x, z in q[(tief.tiefe(q) > .1) | ((q[..., 0] > -1122) & (q[..., 0] < -1096) & (q[..., 1] > 2694) & (q[..., 1] < 2768))]:
+            d.rectangle([((x - X0 - 1.5) * FEIN, (z - Z0 - 1.5) * FEIN), ((x - X0 + 1.5) * FEIN, (z - Z0 + 1.5) * FEIN)], fill=WIESE)
     for p, halb in strassen[::-1]:
         d.line(P(p), fill=ASPHALT, width=round(2 * float(np.median(halb)) * FEIN), joint="curve")
     d.line(P(achse), fill=GLEIS, width=14, joint="curve")
@@ -223,7 +224,7 @@ def felder(bild, nachbar=True, wiese=None):
     return daten
 
 
-def baeume(bild, achse, halte, tief):
+def baeume(bild, achse, halte, tief=None):
     """Wald aus der gemalten Karte, dazu lose Gehölze an Wegen und Bächen."""
     a, f = np.asarray(bild)[::2, ::2], FEIN / 2
     wald, wasser = (a == WALD).all(2), (a == WASSER).all(2)
@@ -242,8 +243,10 @@ def baeume(bild, achse, halte, tief):
             if np.hypot(*(achse - (u, v)).T).min() < 9 or min(np.hypot(*(h - (u, v))) for h in halte) < 30:
                 continue
             orte.append((u, v, art if wald[j, i] else art % 2))
-    # Böschungen und Deckel der Unterführung sind gehölzfrei.
     orte = np.array(orte)
+    if not tief:
+        return orte.astype("<f4")
+    # Böschungen und Deckel der Unterführung sind gehölzfrei.
     return orte[(tief.tiefe(orte[:, :2]) < .3) & ~tief.deckel(orte[:, :2])].astype("<f4")
 
 

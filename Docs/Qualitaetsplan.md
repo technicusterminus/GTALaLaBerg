@@ -753,6 +753,20 @@ Wirklichkeit unter Bahn und Schongauer Straße durch ([B 17](B17.md#unterführun
 | 7 | Eigener Wagen fährt in beiden Richtungen mit 24 m/s durch | höchstens 1,2 m neben der Ideallinie, immer am Boden |
 | 8 | Keine Schranke mehr an der B 17 | 9 statt 10 Übergänge |
 
+**Landstraße, Teil 3 (Autobahnkreisel).** Die Breslauer Straße endete an der Kartenkante. Jetzt führt sie als St 2054 zum Kreisel an der
+A 96 und von dort als B 17 wieder nach Süden ([Autobahnkreisel](Autobahnkreisel.md)). `pruefung/kreisel.gd`, alles erfüllt:
+
+| Nr | Kriterium | Ergebnis |
+|---|---|---|
+| 1 | Alle 19 Straßenzüge liegen frei, kein Gelände und keine Kappe in der Spur | Raster aus 5 Strahlen alle 8 m, 0 Fehler |
+| 2 | Lichte Höhe unter jeder Brücke mindestens 4,4 m | 5,07 m |
+| 3 | Stadtkante an St 2054 und B 17 ohne Stufe | höchstens 5 cm |
+| 4 | Stadt- und Flurkante ohne Loch und Klippe | 0 Löcher, höchstens 19 cm |
+| 5 | Breslauer Straße – Kreisel – B 17 in beiden Richtungen | immer auf dem Asphalt, ohne Anstoß |
+| 6 | Alle vier Autobahnrampen, beide Richtungsfahrbahnen und LL 9 | immer auf dem Asphalt, bis 32 m/s |
+| 7 | Übergänge zwischen den Zügen ohne Lücke | höchstens 6 cm |
+| 8 | Kein Wagen wendet mehr an der Kartenkante | Randfahrt umrundet den Ring in 129 s ohne Halt |
+
 Offen: Rasen im Ort ist flach, Hecken wirken aus der Nähe glatt, Kirche und Schloss sind nur grob.
 
 ## 2–9 Ausgangslage

@@ -64,6 +64,8 @@ ZUEGE = [
     ("Feldwegbrücke", [544210322, 40306564, 40306565], 1.9, 3, 16, FELDWEG),
 ]
 LAENGE = {"Feldwegbrücke": 190}
+# OSM knickt diese Einfahrten am Knoten ab. Sie zweigen schon 24 m vorher im Bogen aus der Straße ab.
+ABZWEIG = {"Einfahrt B 17": "B 17 Süd", "Einfahrt St 2054": "St 2054"}
 # Wer über wem liegt. Alle anderen Berührungen sind Einmündungen auf gleicher Höhe.
 OBEN = {("A 96 Lindau", KREIS), ("A 96 München", KREIS), ("A 96 Lindau", "LL 9"), ("A 96 München", "LL 9"),
         ("Auffahrt München", "LL 9"), ("Ausfahrt Kreisel Ost", "LL 9"),
@@ -216,10 +218,15 @@ def baue_zuege(strassen, natur, strasse_stadt):
             p[-1] = p[0]
             assert n > 20 and richtung < 0          # gegen den Uhrzeiger bei z nach Süden
         else:
+            if art & AUTOBAHN:                     # OSM zeichnet die Mitte der beiden Fahrstreifen, der Standstreifen liegt rechts davon.
+                p = p + quer(p) * 1.5
             p = zuschneiden(p)
             if name in LAENGE:
                 s, e = laenge(p), LAENGE[name]
                 p = np.r_[p[s < e], [[np.interp(e, s, p[:, k]) for k in (0, 1)]]]
+            if name in ABZWEIG:
+                strasse = next(z["p"] for z in zuege if z["name"] == ABZWEIG[name])
+                p, sigma = np.r_[strasse[6:0:-1], p], 7
             p = glaette(p, sigma)
         s = laenge(p)
         breit = np.full(len(p), halb)
@@ -375,6 +382,8 @@ def zubehoer(zuege, h):
         # Schutzplanken an der Autobahn und auf hohen Dämmen, nicht über Einmündungen hinweg.
         if z["name"] in (KREIS,):
             continue
+        if z["art"] & AUTOBAHN:                    # Mittelleitplanke, dicht an der linken Kante
+            planken.append([nr, 0, 0, len(z["p"]) - 1, 35])
         for seite in (0, 1):
             aussen = z["p"] + z["quer"] * ((seite * 2 - 1) * (z["halb"] + 7))[:, None]
             hoch = z["y"] - grund(h, aussen) > 2.0
@@ -394,8 +403,32 @@ def zubehoer(zuege, h):
                         planken.append([nr, seite, i, j])
                     i = j
                 i += 1
-    print("Brückenfelder:", [(namen[n], b - a) for n, a, b in bruecken], "Schutzplanken %.1f km" % (sum(b - a for _, _, a, b in planken) * .004))
-    return bruecken, planken
+    # Liegt neben einer Brücke gleich die nächste Fahrbahn, hat sie auf dieser Seite weder Kappe noch Geländer.
+    ohne = []
+    for nr, von, bis in bruecken:
+        z = zuege[nr]
+        for seite in (0, 1):
+            an = np.full(len(z["p"]), bool(z["art"] & AUTOBAHN) and seite == 0)      # Mittelstreifen
+            for andere in zuege:
+                if andere is z:
+                    continue
+                for weit in (.2, .9, 1.6):
+                    rand = z["p"] + z["quer"] * ((seite * 2 - 1) * (z["halb"] + weit))[:, None]
+                    d, s = naechste(rand, andere["p"])
+                    k = np.arange(len(andere["p"]))
+                    an |= (d < np.interp(s, k, andere["halb"])) & (np.abs(np.interp(s, k, andere["y"]) - z["y"]) < 1.2)
+            i = von
+            while i < bis:
+                if an[i] or an[i + 1]:
+                    j = i
+                    while j < bis and (an[j] or an[j + 1]):
+                        j += 1
+                    ohne.append([nr, seite, i, j])
+                    i = j
+                i += 1
+    print("Ohne Kappe:", [(namen[n], s, a, b) for n, s, a, b in ohne])
+    print("Brückenfelder:", [(namen[n], b - a) for n, a, b in bruecken], "Schutzplanken %.1f km" % (sum(q[3] - q[2] for q in planken) * .004))
+    return bruecken, planken, ohne
 
 
 # --- Ausgabe --------------------------------------------------------------------------------------
@@ -419,7 +452,7 @@ def main():
     natur[-1] = sued
     zuege = baue_zuege(osm["strassen"], natur, strasse_stadt)
     h = erdbau(natur, zuege, hier, dort)
-    bruecken, planken = zubehoer(zuege, h)
+    bruecken, planken, ohne = zubehoer(zuege, h)
 
     aus, cm = [], lambda a: np.rint(np.asarray(a) * 100).astype(int).tolist()
     for zug in zuege:
@@ -433,7 +466,7 @@ def main():
             zug["name"], s[-1], zug["y"].min(), zug["y"].max(), 100 * np.abs(np.gradient(zug["y"], s)).max()))
     (ziel / "plan.json").write_text(json.dumps({
         "quelle": "Tools/baue_nordwest.py, Lage: OpenStreetMap-Mitwirkende (ODbL)", "zuege": aus,
-        "bruecken": bruecken, "planken": planken}, ensure_ascii=False, separators=(",", ":")), encoding="utf8", newline="\n")
+        "bruecken": bruecken, "planken": planken, "ohnekappe": ohne}, ensure_ascii=False, separators=(",", ":")), encoding="utf8", newline="\n")
 
     flur.X0, flur.X1, flur.Z0, flur.Z1 = X0, X1, Z0, Z1
     bild = flur.karte(osm["flaechen"], np.array([[-1e5, -1e5], [-1e5 - 1, -1e5]]), [(zug["p"], zug["halb"]) for zug in zuege])

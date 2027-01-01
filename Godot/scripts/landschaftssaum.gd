@@ -11,7 +11,7 @@ const GELAENDE := "res://strecke/randgelaende.bin"
 const KARTE := "res://strecke/randkarte.bin"
 const DICHT := 12.0
 ## So weit reichen die Häuser vor der jeweiligen Kante, Reihenfolge wie AUSSEN.
-const TIEFE := {0:870.0, 1:640.0, 2:960.0, 3:1080.0, 11:480.0}
+const TIEFE := {0:870.0, 1:640.0, 2:960.0, 3:1080.0, 13:480.0}
 const FERNE := 58.0
 const STADT_NORD := -1160.0
 ## Abstand vor der Nordkante und seitlicher Versatz der Flussmitte gegen x 105.
@@ -172,11 +172,11 @@ func _stadt(quellen: Array) -> void:
 func _feld(p: Vector2) -> float:
 	var x := mini(-1755,floori((p.x+5355.0)/400.0)*400-5355)
 	var z := mini(8580,floori((p.y-1780.0)/400.0)*400+1780)
-	if z == 1780:
+	if z <= 1780:
 		x = mini(x,-2555)
 	var k := Vector2i(x,z)
 	if not _flur.has(k):
-		var f := FileAccess.open("res://strecke/fuchstal/%d_%d.bin" % [x,z],FileAccess.READ)
+		var f := FileAccess.open("res://strecke/%s/%d_%d.bin" % ["nordwest" if z<1780 else "fuchstal",x,z],FileAccess.READ)
 		_flur[k] = f.get_buffer(2601*4).to_float32_array()
 	var h: PackedFloat32Array = _flur[k]
 	return h[roundi((p.y-z)/8.0)*51+roundi((p.x-x)/8.0)]
@@ -214,7 +214,7 @@ func _bauen(quellen: Array) -> void:
 		var links := n + (a-RAND[i-1]).normalized().orthogonal()
 		var rechts := n + (RAND[(i+2)%RAND.size()]-b).normalized().orthogonal()
 		var profil := {}
-		if i >= 5 and i <= 10:
+		if i >= 5 and i <= 12:
 			for j in range(0,roundi(a.distance_to(b)),8):
 				var punkt := a+t*j
 				profil[float(j)] = _feld(punkt)
@@ -224,6 +224,8 @@ func _bauen(quellen: Array) -> void:
 				for p: Vector2 in quelle:
 					if (p-a).dot(n) == 0.0 and (p-a).dot(p-b) <= 0.0:
 						profil[(p-a).dot(t)] = quelle[p]
+			if i == 13 and not profil.has(0.0):
+				profil[0.0] = _feld(a)
 		var achse := profil.keys()
 		achse.sort()
 		if achse.size()<2:
@@ -232,7 +234,7 @@ func _bauen(quellen: Array) -> void:
 		# vom projizierten Punkt abweichen. Mit der Achse vergleichen.
 		var belag := {}
 		var ufer := {}
-		if i in [0,1,2,11]:
+		if i in [0,1,2,13]:
 			for p: Vector2 in _wege:
 				if (p-a).dot(n)==0.0:
 					belag[(p-a).dot(t)] = true

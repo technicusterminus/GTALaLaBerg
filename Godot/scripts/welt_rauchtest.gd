@@ -637,7 +637,8 @@ func _pruefe_aussenkanten() -> bool:
 			ecken = ecken and auslauf.distance_to(Vector3.UP)<0.14
 	var offen := true
 	for p in [Vector3(-2156,0,1900),Vector3(-1500,0,2180),Vector3(-940,0,2180),
-			Vector3(-1355,0,3400),Vector3(-3120,0,2180),Vector3(-2929,0,6402)]:
+			Vector3(-1355,0,3400),Vector3(-3120,0,2180),Vector3(-2929,0,6402),
+			Vector3(-2165,0,46),Vector3(-2165,0,1326),Vector3(-2900,0,1780),Vector3(-2905,0,180)]:
 		for v in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 			offen = offen and Rand.bremse(p,v*12.0) == v*12.0
 	var ok := _pruefe("kartenrand_auslauf",halt)

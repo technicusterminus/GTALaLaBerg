@@ -1,12 +1,14 @@
 extends Node3D
 ## Südlicher Kartenanschluss. Jede Kachel teilt Randpunkte und Dreiecke mit der Kollision.
 const ORDNER="res://strecke/fuchstal/"
+const NORDWEST="res://strecke/nordwest/"
 const START=Vector2(-2929,6402)
 var aktiv:={}
 var takt:=0.0
 var direkt:=false
 var welt
 var weite:=preload("res://scripts/flurferne.gd").new()
+var nordweite:=preload("res://scripts/flurferne.gd").new()
 var bahn := preload("res://scripts/fuchstalbahn.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
@@ -29,6 +31,12 @@ var rueckflug := 0.0
 func _ready() -> void:
 	welt=get_parent()
 	add_child(weite)
+	nordweite.name="Nordwesten"
+	nordweite.quelle={"netz":"nordwest/weite.bin","licht":"nordwest/licht.bin","schlaege":"nordwest/schlaege.bin","ferne":"nordwest/ferne.bin"}
+	nordweite.ab=KANTE.NORDWEST.position
+	nordweite.groesse=KANTE.NORDWEST.size
+	add_child(nordweite)
+	nordweite.vorbereiten()
 	add_child(bahn)
 	bahn.damm._flurland.weite=weite
 	b17.verkehr=welt.verkehr
@@ -57,6 +65,8 @@ func im_gebiet(p:Vector2) -> bool:
 func grund(p:Vector3) -> float:
 	var punkt:=Vector2(p.x,p.z)
 	var e:=_ecke(punkt)
+	# Die Randkacheln reichen zehn Meter unter die Stadt. Dort zählt der Stadtboden.
+	if punkt.y<1780 and STADT.has_point(punkt):return _stadtgrund(p)
 	if aktiv.has(e):return hoehe(punkt)
 	if FileAccess.file_exists(_pfad(e)+".bin"):
 		_lade(e)
@@ -64,6 +74,9 @@ func grund(p:Vector3) -> float:
 	if KANTE.BAHN.has_point(punkt):
 		return bahn.damm._grund(p)
 	if not STADT.has_point(punkt):return NAN
+	return _stadtgrund(p)
+
+func _stadtgrund(p:Vector3) -> float:
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*500,1)
 	if maschine:q.exclude=[maschine.get_rid()]
 	var hit:=get_world_3d().direct_space_state.intersect_ray(q)
@@ -231,10 +244,10 @@ func _process(dt:float) -> void:
 		for flieger in flugzeuge:
 			flieger.visible=flieger.fliegt or p.distance_squared_to(Vector2(flieger.global_position.x,flieger.global_position.z))<980*980
 	weite.visible=p.y>1300 and p.x< -340
-	if aktiv.is_empty() and not weite.visible:return
+	if aktiv.is_empty() and not weite.visible and p.x>-1200:return
 	for e in aktiv.keys():
 		if (Vector2(e)+Vector2(200,200)).distance_to(p)>1120:
-			weite.nah(e,false)
+			_ferne(e).nah(e,false)
 			aktiv[e][0].queue_free()
 			aktiv.erase(e)
 	var nah:=990.0
@@ -251,8 +264,11 @@ func _process(dt:float) -> void:
 		_lade(ziel)
 		if nah<550:takt=0.0
 
+func _ferne(e:Vector2i) -> Node3D:
+	return nordweite if e.y<1780 else weite
+
 func _pfad(e:Vector2i) -> String:
-	return ORDNER+str(e.x)+"_"+str(e.y)
+	return (NORDWEST if e.y<1780 else ORDNER)+str(e.x)+"_"+str(e.y)
 
 func _lade(e:Vector2i) -> void:
 	if aktiv.has(e):return
@@ -276,13 +292,14 @@ func _lade(e:Vector2i) -> void:
 		for i in 51:
 			var k:=j*51+i
 			st.set_uv(Vector2(i,j)/50.0)
-			st.add_vertex(Vector3(e.x+i*8,a[k],e.y+j*8))
+			# Im Nordwesten endet das Gelände genau an der Stadtkante, die letzte Spalte taucht darunter.
+			st.add_vertex(Vector3(-2165 if i==49 and e.y<1780 and e.x==-2555 else e.x+i*8,a[k],e.y+j*8))
 			if i>0 and j>0:
 				for nr in [k-52,k-51,k-1,k-51,k,k-1]:st.add_index(nr)
 	st.generate_normals()
-	weite.vorbereiten()
-	weite.nah(e,true)
-	var mat:=weite.material(ImageTexture.create_from_image(bild))
+	_ferne(e).vorbereiten()
+	_ferne(e).nah(e,true)
+	var mat:ShaderMaterial=_ferne(e).material(ImageTexture.create_from_image(bild))
 	dorfbau.boden(mat,e)
 	preload("res://scripts/flurholz.gd").baue(gruppe,e,bahn,dorfbau)
 	_baue(gruppe,st.commit(),mat)

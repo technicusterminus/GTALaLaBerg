@@ -6,7 +6,8 @@
 Das Stadtgelände endet als Rechteck, die amtlichen Hausmodelle (LoD2) reichen im Norden,
 Osten und Süden weiter. Jedes Hausmodell steckt genau 2,05 m im Gelände. Daraus folgt die
 Geländehöhe draußen: Hausfüße und Stadtrand sind Stützstellen, dazwischen spannt sich eine
-glatte Fläche, weitab der Häuser geht sie in die Hügel von landschaftssaum.gd über.
+glatte Fläche, weitab der Häuser geht sie in die Hügel von landschaftssaum.gd über. Westlich der Stadt gelten stattdessen die
+echten Höhen (nordwest_quellen/umland.bin aus Tools/baue_nordwest.py).
 
 Schreibt nach Godot/strecke/
   randgelaende.bin  Kopf <4i (x0, z0, breite, tiefe), dann Höhen in cm als <i2, Raster 10 m
@@ -24,7 +25,7 @@ from PIL import Image, ImageDraw
 WURZEL = Path(__file__).resolve().parent.parent
 DATEN = WURZEL / "Godot/daten"
 ZIEL = WURZEL / "Godot/strecke"
-X0, Z0, X1, Z1 = -3500, -2500, 2100, 4900
+X0, Z0, X1, Z1 = -4300, -2500, 2100, 4900
 STADT = (-2165.0, -1160.0, 965.0, 2180.0)
 RASTER, PIXEL = 10, 3
 SENKUNG = 2.05
@@ -33,6 +34,7 @@ FERNE = 58.0
 # keinen Gehweg und stehen deshalb im grünen Kanal.
 STRASSEN = WURZEL / "Content/SourceData/Karte/strassen_rand.json"
 NEBENWEGE = ("service", "track", "raceway")
+UMLAND = WURZEL / "Tools/nordwest_quellen"     # umland.bin: 20-m-Raster ab X -4300, Z -2500
 SPANNE = 12.0   # Abstände in der Karte: 0 = 12 m innen, 255 = 12 m außen
 
 
@@ -69,6 +71,17 @@ def relief(x, z):
     """Hügel um die mittlere Höhe FERNE, wie in landschaftssaum.gd."""
     return (25 * np.sin(x * 0.005 + np.cos(z * 0.005)) + 19 * np.cos(z * 0.008 - x * 0.002)
             + 1.8 * np.sin(x * 0.034 + z * 0.017) + 1.4 * np.cos(z * 0.043 - x * 0.032))
+
+
+def umland(x, z):
+    """Echte Spielhöhe westlich der Stadt und ihr Anteil an der Mischung."""
+    h = np.fromfile(UMLAND / "umland.bin", "<i2").reshape(-1, 126) / 100.
+    u, v = np.clip((x + 4300) / 20, 0, 124.999), np.clip((z + 2500) / 20, 0, h.shape[0] - 1.001)
+    i, j = u.astype(int), v.astype(int)
+    u, v = u - i, v - j
+    hoch = (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - v) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * v
+    a = np.clip((-1850 - x) / 300, 0, 1) * np.clip((2300 - z) / 300, 0, 1)
+    return hoch, a * a * (3 - 2 * a)
 
 
 def abstand(maske, weit=60):
@@ -154,6 +167,7 @@ def hoefe(dreiecke, tiefe=11.0, mindestens=450.0):
 
 def main():
     strassen = json.loads(STRASSEN.read_text(encoding="utf-8"))["wege"]
+    strassen += json.loads((UMLAND / "umland_strassen.json").read_text(encoding="utf-8"))["wege"]
     autobahn = []
     for art, _, p in strassen:
         if art == "motorway":
@@ -215,7 +229,11 @@ def main():
     fern = np.minimum(abstand(stuetze | ~ausserhalb(x, z)) * RASTER, 590.0)
     s = np.clip((fern - 60) / 530, 0, 1)
     s = s * s * (3 - 2 * s)
-    hoch = glaette(stuetze, wert, np.full((b, t), FERNE), 0.004 * s) + relief(x, z) * s
+    echt, anteil = umland(x, z)
+    ziel = np.full((b, t), FERNE) * (1 - anteil) + echt * anteil
+    # Wo echte Höhen vorliegen, ziehen sie schon dicht hinter der Kante.
+    zug = 0.004 * s + 0.35 * anteil * np.clip((fern - 20) / 120, 0, 1)
+    hoch = glaette(stuetze, wert, ziel, zug) + relief(x, z) * s * (1 - anteil)
     # Einzelne Ausreißer verschleifen, danach die Stützstellen noch einmal sanft anziehen.
     for _ in range(2):
         p = np.pad(hoch, 1, mode="edge")

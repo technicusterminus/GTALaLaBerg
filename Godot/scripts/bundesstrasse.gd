@@ -98,43 +98,35 @@ func _baue(i: int) -> void:
 	var uv2 := PackedVector2Array()
 	var ecken := PackedInt32Array()
 	var pfosten: Array[Transform3D] = []
+	var nord: bool = _stuecke[i][1]>=B17.sued()
+	var spalten := 6 if nord else 4
 	for k in range(a,b+1):
-		var p := Vector2(zug.p[k*2],zug.p[k*2+1])*0.01
-		var c := maxi(k-1,0)
-		var d := mini(k+1,n-1)
-		var vor := Vector2(zug.p[d*2]-zug.p[c*2],zug.p[d*2+1]-zug.p[c*2+1]).normalized()
-		var quer := Vector2(-vor.y,vor.x)
-		var halb: float = zug.h[k]*0.01
-		var yl: float = zug.y[k*2]*0.01
-		var yr: float = zug.y[k*2+1]*0.01
-		var gefaelle: float = (zug.y[d*2]+zug.y[d*2+1]-zug.y[c*2]-zug.y[c*2+1])*0.005/maxf((d-c)*4.0,1.0)
-		var quergefaelle := (yr-yl)/(2.0*halb)
-		var normal := Vector3(-vor.x*gefaelle-quer.x*quergefaelle,1.0,-vor.y*gefaelle-quer.y*quergefaelle).normalized()
-		var art := int(zug.m[k])
-		for q: float in [-halb-BANKETT,-halb,halb,halb+BANKETT]:
-			var ort := p+quer*q
-			var y := (yl+yr)*0.5+quergefaelle*q
-			if absf(q)>halb+0.01:
-				y -= 0.24
-			orte.append(Vector3(ort.x,y,ort.y))
-			normalen.append(normal)
-			uv.append(Vector2(q,k*4.0))
-			uv2.append(Vector2(halb,art))
-		if k>a:
-			var hier := orte.size()-4
-			for s in 3:
+		# In engen Kurven liegen die Punkte zu weit auseinander. Dort runden Zwischenpunkte die Kanten und Linien.
+		var teile := 1 if k==b else _feinheit(zug,k)
+		var frei := nord and Brueckenbau.auf_bruecke(B17.plan(),_stuecke[i][1],k)
+		for teil in teile:
+			_querschnitt(zug,k,float(teil)/teile,nord,frei,orte,normalen,uv,uv2)
+			if k==a and teil==0:
+				continue
+			var hier := orte.size()-spalten
+			for s in spalten-1:
 				var h := hier+s
-				for ecke: int in [h-4,h,h-3,h-3,h,h+1]:
+				for ecke: int in [h-spalten,h,h-spalten+1,h-spalten+1,h,h+1]:
 					ecken.append(ecke)
 		# Leitpfosten alle 48 m, nicht in Einmündungen.
-		if k%12==6 and k<b and not art&128:
+		var art := int(zug.m[k])
+		if k%12==6 and k<b and not art&192 and not frei:
+			var p := Vector2(zug.p[k*2],zug.p[k*2+1])*0.01
+			var vor := _richtung(zug,k)
+			var quer := Vector2(-vor.y,vor.x)
+			var halb: float = zug.h[k]*0.01
 			for seite: float in [-1.0,1.0]:
 				if art & (1 if seite<0.0 else 2) or (int(zug.h[k])<300 and seite<0.0):
 					continue
 				if _im_anderen(p+quer*seite*(halb+0.75),_stuecke[i][1]):
 					continue
 				var ort := p+quer*seite*(halb+0.75)
-				var y := (yl if seite<0.0 else yr)-0.2
+				var y: float = zug.y[k*2+(0 if seite<0.0 else 1)]*0.01-0.2
 				# Das schwarze Band zeigt zur Fahrbahn und fällt nach außen ab.
 				pfosten.append(Transform3D(Basis(Vector3(quer.x*seite,0,quer.y*seite),Vector3.UP,Vector3(-quer.y*seite,0,quer.x*seite)),
 						Vector3(ort.x,y,ort.y)))
@@ -181,6 +173,66 @@ func _baue(i: int) -> void:
 	for schild: Array in SCHILDER:
 		if zug.name in ["B 17","Schongauer Straße"]:
 			_schild(g,zug,a,b,schild)
+
+
+static func _punkt(zug: Dictionary, k: int) -> Vector2:
+	var ende: int = zug.h.size()-1
+	if k<0 or k>ende:
+		# Der Kreisel schließt sich: Anfang und Ende sind derselbe Punkt.
+		var rund: bool = zug.p[0]==zug.p[ende*2] and zug.p[1]==zug.p[ende*2+1]
+		k = posmod(k,ende) if rund else clampi(k,0,ende)
+	return Vector2(zug.p[k*2],zug.p[k*2+1])*0.01
+
+
+static func _richtung(zug: Dictionary, k: int) -> Vector2:
+	return (_punkt(zug,k+1)-_punkt(zug,k-1)).normalized()
+
+
+## Zwischenpunkte von k bis k+1: je enger die Kurve, desto mehr.
+static func _feinheit(zug: Dictionary, k: int) -> int:
+	var knick := absf(_richtung(zug,k).angle_to(_richtung(zug,k+1)))
+	return 1 if knick<0.022 else 2 if knick<0.05 else 4
+
+
+## Eine Reihe quer über Fahrbahn, Bankett und Schürze am Punkt k+t.
+static func _querschnitt(zug: Dictionary, k: int, t: float, nord: bool, frei: bool, orte: PackedVector3Array, normalen: PackedVector3Array,
+		uv: PackedVector2Array, uv2: PackedVector2Array) -> void:
+	var n: int = zug.h.size()
+	var l := mini(k+1,n-1)
+	var p := _punkt(zug,k)
+	var vor := _richtung(zug,k)
+	var halb: float = zug.h[k]*0.01
+	var yl: float = zug.y[k*2]*0.01
+	var yr: float = zug.y[k*2+1]*0.01
+	if t>0.0:
+		p = p.cubic_interpolate(_punkt(zug,l),_punkt(zug,k-1),_punkt(zug,k+2),t)
+		vor = vor.lerp(_richtung(zug,l),t).normalized()
+		halb = lerpf(halb,zug.h[l]*0.01,t)
+		yl = lerpf(yl,zug.y[l*2]*0.01,t)
+		yr = lerpf(yr,zug.y[l*2+1]*0.01,t)
+	var quer := Vector2(-vor.y,vor.x)
+	var c := maxi(k-1,0)
+	var gefaelle: float = (zug.y[l*2]+zug.y[l*2+1]-zug.y[c*2]-zug.y[c*2+1])*0.005/maxf((l-c)*4.0,1.0)
+	var quergefaelle := (yr-yl)/(2.0*halb)
+	var normal := Vector3(-vor.x*gefaelle-quer.x*quergefaelle,1.0,-vor.y*gefaelle-quer.y*quergefaelle).normalized()
+	var reihe := [-halb-BANKETT,-halb,halb,halb+BANKETT]
+	if nord:
+		# Böschungsschürze: Das 8-m-Gelände trifft die Dammkante nicht genau. Auf Brücken fehlt sie.
+		var schuerze := halb+BANKETT+(0.01 if frei else 3.4)
+		reihe = [-schuerze,-halb-BANKETT,-halb,halb,halb+BANKETT,schuerze]
+	for q: float in reihe:
+		var ort := p+quer*q
+		var y := (yl+yr)*0.5+quergefaelle*q
+		var schraeg := normal
+		if absf(q)>halb+0.01:
+			y -= 0.24
+		if absf(q)>halb+BANKETT+0.02:
+			y -= 2.0
+			schraeg = (normal+Vector3(quer.x,0,quer.y)*signf(q)*0.6).normalized()
+		orte.append(Vector3(ort.x,y,ort.y))
+		normalen.append(schraeg)
+		uv.append(Vector2(q,(k+t)*4.0))
+		uv2.append(Vector2(halb,int(zug.m[k])))
 
 
 func _im_anderen(ort: Vector2, eigener: int) -> bool:
@@ -389,14 +441,23 @@ void fragment() {
 	float spur = halb>3.0 ? abs(abs(u)-halb*0.48) : abs(u);
 	c *= 1.0-0.13*exp(-pow((spur-0.78)/0.27,2.0));
 	float rau = 0.90-0.10*k1;
-	bool einspurig = (art & 8)>0;
+	bool einspurig = (art & 72)>0;
+	bool autobahn = (art & 32)>0;
 	float farbe = 0.0;
 	float takt = fract(s/12.0)*12.0;
 	float dash = (art & 4)>0 ? 1.0 : smoothstep(0.0,0.05+fwidth(s),takt)*(1.0-smoothstep(4.0,4.05+fwidth(s),takt));
 	if (!einspurig) farbe = strich(u,0.0,0.06)*dash;
 	float kurz = step(fract(s/4.5)*4.5,3.0);
-	farbe = max(farbe,strich(u,-halb+0.27,0.07)*((art & 1)>0 ? kurz : 1.0));
-	farbe = max(farbe,strich(u,halb-0.27,0.07)*((art & 2)>0 ? kurz : 1.0));
+	// Richtungsfahrbahn mit zwei Spuren, auf der Autobahn rechts daneben der Standstreifen.
+	float lang = step(fract(s/18.0)*18.0,6.0);
+	if ((art & 16)>0) farbe = strich(u,0.0,0.06)*lang;
+	if (autobahn) {
+		farbe = max(strich(u,-halb+4.25,0.075)*lang,strich(u,-halb+8.0,0.15)*((art & 2)>0 ? kurz : 1.0));
+		farbe = max(farbe,strich(u,-halb+0.45,0.15));
+	} else if ((art & 64)==0) {
+		farbe = max(farbe,strich(u,-halb+0.27,0.07)*((art & 1)>0 ? kurz : 1.0));
+		farbe = max(farbe,strich(u,halb-0.27,0.07)*((art & 2)>0 ? kurz : 1.0));
+	}
 	farbe *= 0.72+0.38*k1;
 	c = mix(c,vec3(0.63,0.63,0.60),clamp(farbe,0.0,1.0));
 	// Bankett: Schotterrasen, der nach außen in die Wiese übergeht.
@@ -405,6 +466,10 @@ void fragment() {
 	float gras = texture(wiese,xz*0.38).g;
 	vec3 b = mix(vec3(0.205,0.182,0.142)*(0.62+0.62*k1),vec3(0.092,0.116,0.040)*(0.52+gras*1.95),
 			smoothstep(0.05,0.62,aussen+0.45*(k2-0.5)));
+	// Außen derselbe Grasrain wie in fuchstal.gdshader, damit am Dammfuß kein Streifen absetzt.
+	float boden = clamp(0.70+texture(wiese,xz*0.0039).g*0.82+texture(korn,xz.yx*0.0058).r*0.26
+			+texture(wiese,xz*0.021+textureLod(wiese,xz*0.0039,6.0).g*0.22).r*0.84,0.65,1.35);
+	b = mix(b,vec3(0.216,0.296,0.084)*(boden*0.86+texture(wiese,xz*0.37).g*0.46)*0.78,smoothstep(0.35,1.15,aussen+0.5*(k2-0.5)));
 	c = mix(c,b,rand);
 	ALBEDO = c*(1.0-0.30*naesse);
 	ROUGHNESS = mix(rau,0.94,rand)-naesse*mix(0.52,0.14,rand);
