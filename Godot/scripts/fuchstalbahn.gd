@@ -12,9 +12,10 @@ var _steige: Array[StaticBody3D] = []
 var _halt_z := PackedFloat32Array()
 const Trasse := preload("res://scripts/gleisbau.gd")
 const Uebergang := preload("res://scripts/bahnuebergang.gd")
-## Sicherung nach OpenStreetMap: Z-Lage und Art der Schranke.
+## Sicherung nach OpenStreetMap: Z-Lage und Art der Schranke. Bei Z 2711 kreuzt die B 17: In Wirklichkeit
+## taucht sie dort unter dem Gleis durch, hier liegt sie ebenerdig. Dazu Straßenrichtung und halbe Breite.
 const SICHERUNG := [[332.0,"full"],[691.94,"no"],[1535.56,"no"],[1683.63,"half"],[1701.12,"yes"],
-	[2356.2,"no"],[4365.98,"yes"],[6516.22,"no"],[7612.32,"no"]]
+	[2356.2,"no"],[2711.6,"half",[Vector2(-1.9,-3.7),Vector2(1.9,3.7)],3.9],[4365.98,"yes"],[6516.22,"no"],[7612.32,"no"]]
 const LANDTEMPO := 40.0
 ## Voller Bremsweg zuzüglich einer Wagenlänge zum Einblenden.
 const VORLAUF := LANDTEMPO*LANDTEMPO/(2.0*BREMSUNG)+22.0
@@ -51,7 +52,7 @@ func _ready() -> void:
 		var i := Trasse.index_bei(u[0])
 		var neu := Uebergang.new()
 		add_child(neu)
-		neu.baue(i,u[1],damm.WEGE.get(u[0],[]))
+		neu.baue(i,u[1],u[2] if u.size()>2 else damm.WEGE.get(u[0],[]),u[3] if u.size()>3 else Uebergang.HALB)
 		neu.bei = gleis.get_closest_offset(gleis.get_point_position(i))
 		uebergaenge.append(neu)
 	_bereitstellen(0)

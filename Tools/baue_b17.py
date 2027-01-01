@@ -1,10 +1,11 @@
-"""B 17 von der Schongauer Straße in Landsberg bis zum südlichen Kartenrand.
+"""B 17 von der Stadtkante bei Z 2180 bis zum südlichen Kartenrand.
 
 baue_bahnflur.py ruft strasse() auf: Fahrbahn, Gelände darunter und Godot/strecke/b17.json.
 Aufruf für den Rundkurs des Verkehrs (danach): python Tools/baue_b17.py
 Der Rundkurs braucht Godot/daten (Stadtnetz und Fahrbahnhöhen) und schreibt strecke/b17_kurs.json.
 Lage nach OpenStreetMap (bahnflur_quellen/b17.json). Erfunden oder vereinfacht: durchgehend zwei
-Fahrstreifen statt zwei plus eins, die LL 18 kreuzt die B 17 ebenerdig statt in der Unterführung.
+Fahrstreifen statt zwei plus eins, LL 18 und Schongauer Straße kreuzen die B 17 ebenerdig statt in
+einer Unterführung. Nördlich von Z 2180 gehört die B 17 zum Stadtnetz und ist dort 6 m breit.
 Neben dem Gleis rückt die Achse so weit nach Osten, dass 4,5 m neben der Gleismitte frei bleiben.
 """
 import collections
@@ -22,7 +23,7 @@ TIEFER = .15                   # So weit liegt das Gelände unter der Fahrbahn.
 SUED = 8976.0
 # Name: Art, halbe Breite je Zug, Glättung von Lage und Höhe (m), Fahrstreifen, freie Enden
 ZUEGE = {
-    "B 17": (4.25, 14, 45, 2, (1, 0)),
+    "B 17": (4.25, 14, 45, 2, (0, 0)),
     "Schongauer Straße": (3.5, 5, 30, 2, (0, 0)),
     "LL 18": (3.25, 6, 24, 2, (1, 1)),
     "Abfahrt Landsberg": (2.9, 3, 18, 1, (0, 0)),
@@ -36,6 +37,11 @@ ZUEGE = {
 }
 
 
+STADTKANTE = ("B 17", "Schongauer Straße")      # beginnen mit dem Querschnitt der Stadt bei Z 2180
+# Unter Brücken: Ort, Fahrbahnhöhe. Über der B 17 liegt der Friedheimer Waldweg (Unterkante
+# 42,99 m laut amtlichem Modell), darunter bleiben gut 4 m frei.
+DURCHFAHRT = {"B 17": [((-1523.0, 2314.0), 38.3)]}
+UEBERGANG = {"B 17": (-1143.3, 2711.6)}            # Bahnübergang: Die Fahrbahn liegt bündig zwischen den Schienen.
 # Schongauer Straße aus Godot/daten/netz.json, Z und Fahrbahnhöhe (Netzhöhe minus 12 cm)
 STADTNETZ = [(2180, 40.83), (2195.4, 39.98), (2246.4, 36.84), (2260.4, 36.31), (2296.6, 34.95), (2311.9, 34.54), (2355.8, 33.38)]
 
@@ -134,7 +140,7 @@ def strasse(streifen, gleis):
     for name, r in quelle():
         halb, sigma, lang, spuren, frei = ZUEGE[name]
         p = np.array(r, float)
-        if name == "Schongauer Straße":
+        if name in STADTKANTE:
             k = int(np.argmax(p[:, 1] > 2180))
             t = (2180 - p[k - 1, 1]) / (p[k, 1] - p[k - 1, 1])
             p = np.r_[[p[k - 1] + (p[k] - p[k - 1]) * t], p[k:]]
@@ -144,6 +150,8 @@ def strasse(streifen, gleis):
             p = np.r_[p[:k], [p[k - 1] + (p[k] - p[k - 1]) * t]]
         p = glaette(p, sigma)
         breit = np.full(len(p), halb)
+        if name == "B 17":                     # Die Stadtsektoren zeichnen die Fahrbahn 6 m breit.
+            breit = 3.0 + (halb - 3.0) * weich(laenge(p) / 90)
         if name == "Schongauer Straße":        # Am Ende einspurige Auffahrt auf die Bundesstraße
             breit = np.interp(p[:, 1], [2668, 2720, 2950, 2975], [3.5, 3.25, 3.25, 2.6])
         if name == "Abfahrt Landsberg":
@@ -165,6 +173,8 @@ def strasse(streifen, gleis):
         boden = grund(roh_o, roh_w, p)
         ab, y, _ = zum_gleis(p)
         nah = 1 - weich((ab - 16) / 20)
+        zum_kreuz = np.hypot(*(p - UEBERGANG.get(z["name"], (1e6, 1e6))).T)
+        nah *= weich((zum_kreuz - 40) / 50)
         ziel = boden + TIEFER + (y - .46 + TIEFER - boden - TIEFER) * nah
         gewicht = 1 + 20 * nah
         for frueher in zuege[:nr]:
@@ -178,9 +188,22 @@ def strasse(streifen, gleis):
             stadt = np.interp(p[:, 1], *zip(*STADTNETZ))
             a = 1 - weich((p[:, 1] - 2290) / 66)
             ziel, gewicht = ziel + (stadt - ziel) * a, gewicht + 30 * a
+        drin = zum_kreuz < 11
+        ziel[drin], gewicht[drin] = y[drin] - .015, 3e3
+        gewicht[~drin & (zum_kreuz < 60)] = .1
+        schiene = y.copy()
+        for ort, hoehe in DURCHFAHRT.get(z["name"], []):
+            unter = np.hypot(*(p - ort).T) < 9
+            ziel[unter], gewicht[unter] = hoehe, 400
+            gewicht[~unter & (np.hypot(*(p - ort).T) < 190)] = .02
+            ziel[1], gewicht[1] = boden[0] + .03, 3e4      # ohne Knick aus der Stadt heraus
+        if z["name"] in STADTKANTE:
             ziel[0], gewicht[0] = boden[0], 1e6
         D = np.diff(np.eye(n), 2, axis=0)
-        y = np.linalg.solve(np.diag(gewicht) + (z["lang"] / JE) ** 4 * (D.T @ D), gewicht * ziel)
+        lang = np.full(n - 2, float(z["lang"]))
+        if z["name"] == "B 17":                # Der Hang südlich der Stadt liegt in einem langen Einschnitt.
+            lang = np.interp(p[1:-1, 1], [2480, 2640], [95, z["lang"]])
+        y = np.linalg.solve(np.diag(gewicht) + D.T @ ((lang / JE)[:, None] ** 4 * D), gewicht * ziel)
         z["y"] = y
         s = laenge(p)
         e = np.ones(n)
@@ -190,11 +213,14 @@ def strasse(streifen, gleis):
             e = np.minimum(e, weich((s[-1] - s) / 24))
         z["quer"] = quer(p)
         seiten = [p + z["quer"] * (v * z["halb"])[:, None] for v in (-1, 1)]
-        kante = np.stack([grund(roh_o, roh_w, q) for q in seiten], 1)
+        # Nördlich von Z 2180 gibt es hier keine Kachel: schräge Querschnitte an der Stadtkante begrenzen.
+        kante = np.stack([grund(roh_o, roh_w, np.c_[q[:, 0], np.maximum(q[:, 1], 2180)]) for q in seiten], 1)
         # An freien Enden geht die Fahrbahn in das vorhandene Gelände über.
         z["t"], z["yr"] = e, kante * (1 - e)[:, None] + y[:, None] * e[:, None] + .012 * (1 - e)[:, None]
+        # Am Bahnübergang folgt auch der Querschnitt dem Gleis.
+        z["yr"] += np.stack([zum_gleis(q)[1] - schiene for q in seiten], 1) * (1 - weich((zum_kreuz - 11) / 25))[:, None]
         z["ernst"] = e > .3
-        if z["name"] == "Schongauer Straße":     # Quergefälle der Stadtkante läuft auf 40 m aus.
+        if z["name"] in STADTKANTE:     # Quergefälle der Stadtkante läuft auf 40 m aus.
             z["yr"] += (kante[0] - y[0]) * (1 - weich((p[:, 1] - 2180) / 40))[:, None]
             z["ernst"][:2] = False
 
@@ -217,10 +243,16 @@ def strasse(streifen, gleis):
             k = np.arange(len(zug["p"]))
             hoch, halb, t = (np.interp(s, k, zug[f]) for f in ("y", "halb", "t"))
             hang = np.clip(abs(h[nr] - hoch) * 4.5, 8, 55)
+            # An der Waldwegbrücke steile Böschungen, sonst endeten die Brückenköpfe in der Luft.
+            flach = np.full(len(p), 12.5)
+            for ort, _ in DURCHFAHRT.get(zug["name"], []):
+                v = p - ort
+                eng = (1 - weich((abs(v @ (.118, .993)) - 7) / 26)) * (np.hypot(*v.T) < 90)
+                flach, hang = flach + (1.8 - flach) * eng, hang + (9 - hang) * eng
             g = 1 / (np.clip(d - halb, 0, None) + 1) ** 3
             summe += g * (hoch - TIEFER)
             gewicht += g
-            anteil = np.maximum(anteil, t * (1 - weich((d - halb - 12.5) / hang)))
+            anteil = np.maximum(anteil, t * (1 - weich((d - halb - flach) / hang)))
         ab, y, _ = zum_gleis(p)
         g = np.where((p[:, 1] < 5700) & (ab < 40), 1 / (np.clip(ab - 2.2, 0, None) + 1) ** 3, 0)
         summe += g * (y - .46)

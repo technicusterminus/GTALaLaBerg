@@ -237,7 +237,8 @@ func _baue(z: Dictionary, k: int) -> void:
 	var netz := ArrayMesh.new()
 	netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,daten)
 	var knoten := MeshInstance3D.new()
-	knoten.name = TEILE[k][0]
+	# Eindeutige Namen, damit --fpswechsel=Dorf alle Teile erfasst.
+	knoten.name = "Dorf%s_%d_%d" % [TEILE[k][0],z.m.x,z.m.y]
 	knoten.mesh = netz
 	knoten.material_override = _stoffe[k]
 	knoten.position = Vector3(z.m.x,0,z.m.y)

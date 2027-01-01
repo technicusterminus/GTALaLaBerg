@@ -48,7 +48,8 @@ void fragment() {
 	float pixel = max(length(dFdx(v)),length(dFdy(v)));
 	float grob = texture(wiese,v*0.0039).g;
 	float wolke = texture(korn,v.yx*0.0058).r;
-	float fleck = texture(wiese,v*0.021+grob*0.22).r;
+	// Nur grob verschieben: Das volle Bild als Versatz zog die Wiese zu Schlieren.
+	float fleck = texture(wiese,v*0.021+textureLod(wiese,v*0.0039,6.0).g*0.22).r;
 	float fein = texture(wiese,v*0.37).g;
 	float kies = texture(korn,v*0.62).r;
 	float spur = feld.y+daten.b*249.0+0.5*sin(feld.x*0.013+24.0*daten.b);

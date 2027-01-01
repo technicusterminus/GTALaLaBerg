@@ -1,6 +1,7 @@
 extends SceneTree
 ## Unterdießen: Blicke von denselben Standorten und in dieselbe Richtung wie die Ortsansicht.
 ##   --testkonto --kein-mausfang --spielbeginn=frei   --bild=ORDNER/   --nur=platz,feuerwehr
+## Freier Standort auf der ganzen Karte statt der Liste: --ort=NAME,x,z,Blickrichtung,Neigung,Augenhöhe
 # Name, Breite, Länge, Blickrichtung in Grad, Neigung in Grad
 const BLICKE := [
 	["platz",47.97933,10.82763,300.0,0.0],
@@ -13,13 +14,14 @@ const BLICKE := [
 	["wiesbach",47.97874,10.82727,190.0,0.0],
 	["ellighofer",47.98292,10.82831,180.0,0.0],
 	["sued",47.97766,10.83110,330.0,0.0],
-	["haltestelle",47.98095,10.82868,20.0,0.0],
+	["haltestelle",47.978739,10.827390,235.0,0.0],
 	["kirche",47.97985,10.82720,250.0,8.0],
 ]
 var w
 var k := Camera3D.new()
 var bild := ""
 var nur := PackedStringArray()
+var frei := []
 
 
 func _initialize() -> void:
@@ -36,6 +38,9 @@ func _lauf() -> void:
 			bild = arg.trim_prefix("--bild=")
 		if arg.begins_with("--nur="):
 			nur = arg.trim_prefix("--nur=").split(",")
+		if arg.begins_with("--ort="):
+			var t := arg.trim_prefix("--ort=").split(",")
+			frei.append([t[0],Vector2(t[1].to_float(),t[2].to_float()),t[3].to_float(),t[4].to_float(),t[5].to_float()])
 	change_scene_to_file("res://szenen/welt.tscn")
 	await scene_changed
 	w = current_scene
@@ -48,13 +53,22 @@ func _lauf() -> void:
 	k.far = 6000.0
 	k.make_current()
 	w.spieler.set_physics_process(false)
-	for e: Array in BLICKE:
-		if not nur.is_empty() and not e[0] in nur:
-			continue
-		var p := ort(e[1],e[2])
-		var auge := Vector3(p.x,w.sued.grund(Vector3(p.x,0,p.y))+2.4,p.y)
-		var a := deg_to_rad(e[3])
-		var n := deg_to_rad(e[4])
+	var liste := frei
+	if frei.is_empty():
+		for e: Array in BLICKE:
+			if nur.is_empty() or e[0] in nur:
+				liste.append([e[0],ort(e[1],e[2]),e[3],e[4],2.4])
+	for e: Array in liste:
+		var p: Vector2 = e[1]
+		# Erst die Umgebung laden, dann den Boden suchen: in der Stadt liefert ihn nur die Kollision.
+		w.spieler.global_position = Vector3(p.x,70.0,p.y)
+		for i in 400:
+			await physics_frame
+			if i>20 and is_finite(w.sued.grund(Vector3(p.x,60,p.y))):
+				break
+		var auge := Vector3(p.x,w.sued.grund(Vector3(p.x,60,p.y))+e[4],p.y)
+		var a := deg_to_rad(e[2])
+		var n := deg_to_rad(e[3])
 		w.spieler.global_position = auge+Vector3.UP*30.0
 		w.spieler.visible = false
 		k.look_at_from_position(auge,auge+Vector3(sin(a)*cos(n),sin(n),-cos(a)*cos(n)))
@@ -73,6 +87,6 @@ func _lauf() -> void:
 		await process_frame
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(bild+e[0]+".png")
-		print("DORF ",e[0]," boden=%.2f kacheln=%d aufrufe=%d" % [auge.y-2.4,w.sued.aktiv.size(),
+		print("DORF ",e[0]," boden=%.2f kacheln=%d aufrufe=%d" % [auge.y-float(e[4]),w.sued.aktiv.size(),
 				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	quit(0)

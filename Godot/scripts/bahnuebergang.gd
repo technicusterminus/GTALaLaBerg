@@ -27,7 +27,8 @@ func _exit_tree() -> void:
 
 
 ## wege: Richtung der Straße nach Westen und nach Osten (bahndamm.gd, WEGE), leer bei rechtem Winkel.
-func baue(index: int,schranke: String,wege := []) -> void:
+## halbe_breite: halbe Fahrbahn. Auf einer breiten, schräg kreuzenden Straße stehen die Bäume quer zur Straße.
+func baue(index: int,schranke: String,wege := [],halbe_breite := HALB) -> void:
 	var bau := Bau.new()
 	var quer := Bau.osten(index)
 	position=Bau.achse()[index]
@@ -52,8 +53,13 @@ func baue(index: int,schranke: String,wege := []) -> void:
 			var hin: Vector2 = wege[1 if s>0 else 0]
 			var lokal := basis.inverse()*Vector3(hin.x,0,hin.y)
 			schraeg=lokal.z/lokal.x
-		mast.position=Vector3(s*4.3,0,s*(4.3*schraeg-(HALB+0.7)*sqrt(1.0+schraeg*schraeg)))
-		mast.rotation.y=PI/2 if s>0 else -PI/2
+		var strecken := sqrt(1.0+schraeg*schraeg)
+		var breit := halbe_breite>HALB
+		var laenge := halbe_breite+0.15
+		# Quer zur schrägen Straße reicht die Baumspitze näher ans Gleis: Der ganze Baum rückt zurück.
+		var zurueck := maxf(schraeg,0.0)*laenge/strecken if breit else 0.0
+		mast.position=Vector3(s*(4.3+zurueck),0,s*((4.3+zurueck)*schraeg-(halbe_breite+0.7)*strecken))
+		mast.rotation.y=(PI/2 if s>0 else -PI/2)-(atan(schraeg) if breit else 0.0)
 		bau._quader(mast,Vector3(0,1.4,0),Vector3(0.09,3.3,0.09),grau)
 		for w: float in [-1,1]:
 			var arm := Node3D.new()
@@ -81,11 +87,13 @@ func baue(index: int,schranke: String,wege := []) -> void:
 			var bock := Node3D.new()
 			add_child(bock)
 			bock.position=Vector3(s*3.6,0,ende*(HALB+0.35))
+			if breit:
+				bock.position=Vector3(s*(3.6+zurueck),0,s*(3.6+zurueck)*schraeg+ende*(halbe_breite+0.35)*strecken)
+				bock.rotation.y=-atan(schraeg)
 			bau._quader(bock,Vector3(0,0.5,0),Vector3(0.34,1.1,0.34),grau)
 			var baum := Node3D.new()
 			bock.add_child(baum)
 			baum.position=Vector3(0,1.0,0)
-			var laenge := HALB+0.15
 			for j in 6:
 				bau._quader(baum,Vector3(0,0,-ende*(0.2+(j+0.5)*laenge/6)),Vector3(0.07,0.11,laenge/6),rot if j%2==0 else weiss)
 			baum.set_meta("ende",ende)
