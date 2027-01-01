@@ -24,6 +24,7 @@ var _aktiv := {}
 var _takt := 0.0
 var _stoff: ShaderMaterial
 var _regelung: RefCounted
+var _nordregelung: RefCounted
 
 
 func _ready() -> void:
@@ -362,7 +363,11 @@ func _text(t: Node3D, zeile: String, ort: Vector3, groesse: int) -> Label3D:
 
 ## Eigene Wagen für den 14 km langen Rundkurs. Sie bleiben hier und ziehen nicht in die Stadt um.
 static func stelle_wagen(v: Verkehr) -> void:
-	var d := B17.kurs()
+	_stelle_kurs(v,B17.kurs(),"b17")
+	_stelle_kurs(v,B17.nordkurs(),"b17nord")
+
+
+static func _stelle_kurs(v: Verkehr, d: Dictionary, marke: String) -> void:
 	if d.is_empty():
 		return
 	var route := PackedVector3Array()
@@ -378,7 +383,9 @@ static func stelle_wagen(v: Verkehr) -> void:
 	for nr in WAGEN:
 		var a := Verkehrsauto.new()
 		a.modell = ARTEN[nr] if Wagenmesh.hat_modell(ARTEN[nr]) else "kombi"
-		a.lack = Verkehr.LACKE[(nr*5+2)%Verkehr.LACKE.size()]
+		if marke=="b17nord":
+			a.modell = ARTEN[(nr*3+1)%ARTEN.size()] if Wagenmesh.hat_modell(ARTEN[(nr*3+1)%ARTEN.size()]) else "kombi"
+		a.lack = Verkehr.LACKE[(nr*5+(2 if marke=="b17" else 7))%Verkehr.LACKE.size()]
 		a.tempo_ms = 12.0
 		a.breiten = breiten
 		a.klassen = klassen
@@ -388,7 +395,7 @@ static func stelle_wagen(v: Verkehr) -> void:
 		a.spurversatz_gegen = spur
 		a.spurrand = rand
 		a.spurrand_gegen = rand
-		a.set_meta("b17",true)
+		a.set_meta(marke,true)
 		for k in a.kreuzungen:
 			if not Verkehrsauto.kreuzung_autos.has(k):
 				Verkehrsauto.kreuzung_autos[k] = []
@@ -412,8 +419,15 @@ func _physics_process(dt: float) -> void:
 		if B17.kurs().is_empty():
 			return
 		_regelung = preload("res://scripts/b17_verkehr.gd").new()
-		_regelung.beginne(verkehr)
+		_regelung.beginne(verkehr,B17.kurs(),"b17")
+		if not B17.nordkurs().is_empty():
+			_nordregelung = preload("res://scripts/b17_verkehr.gd").new()
+			_nordregelung.beginne(verkehr,B17.nordkurs(),"b17nord")
+			_regelung.andere = [_nordregelung]
+			_nordregelung.andere = [_regelung]
 	_regelung.regle(dt,get_viewport().get_camera_3d())
+	if _nordregelung!=null:
+		_nordregelung.regle(dt,get_viewport().get_camera_3d())
 
 
 const OBERFLAECHE := """

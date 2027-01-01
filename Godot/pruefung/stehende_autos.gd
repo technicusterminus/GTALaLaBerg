@@ -1,7 +1,8 @@
 extends "res://pruefung/b17.gd"
 ## Steht jemand grundlos auf der B 17? Beobachtet je 25 Sekunden den Verkehr im Umkreis von 200 m,
 ## vom Stadtkern bis Unterdießen. Erlaubt sind Rot, Bahnschranke und Parker am Bordstein.
-##   --headless -s res://pruefung/stehende_autos.gd -- --testkonto --kein-mausfang --spielbeginn=frei [--orte=z,z,…]
+##   --headless -s res://pruefung/stehende_autos.gd -- --testkonto --kein-mausfang --spielbeginn=frei [--orte=z,z,…] [--nord]
+## Mit --nord auf dem zweiten Kurs: Kreisel, B 17 an der Stadtkante, Unterführung.
 const LANGE := 15        ## Sekunden
 
 
@@ -18,9 +19,10 @@ func _verkehr() -> void:
 	var gleis = load("res://scripts/bahnuebergang.gd")
 	while s._regelung==null:
 		await physics_frame
-	var r: RefCounted = s._regelung
+	var nord := "--nord" in OS.get_cmdline_user_args()
+	var r: RefCounted = s._nordregelung if nord else s._regelung
 	w.verkehrsnaehe.bereit = true
-	var orte := [1540.0,1985.0,2250.0,2640.0,4200.0,7300.0]
+	var orte := [450.0,1000.0,1700.0,2300.0,2711.0] if nord else [1540.0,1985.0,2250.0,2640.0,4200.0,7300.0]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--orte="):
 			orte = Array(arg.trim_prefix("--orte=").split_floats(","))

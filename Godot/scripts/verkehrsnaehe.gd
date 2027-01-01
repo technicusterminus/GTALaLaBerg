@@ -39,7 +39,7 @@ func _ready() -> void:
 	for nr in verkehr.autos.size():
 		var a: Verkehrsauto = verkehr.autos[nr]
 		# Auf der Kraftfahrstraße fahren nur ihre eigenen Wagen, keine Räder aus der Stadt.
-		if a.has_meta("b17"):
+		if a.has_meta("b17") or a.has_meta("b17nord"):
 			continue
 		if a.get_script() != Verkehrsauto or a.polizei or not a.weg.rund or a.breiten.is_empty():
 			continue

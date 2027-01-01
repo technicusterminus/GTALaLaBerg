@@ -25,7 +25,7 @@ func _lauf() -> void:
 	var anfahrt = load("res://scripts/startverkehr.gd")
 	var daten = JSON.parse_string(FileAccess.get_file_as_string("res://daten/verkehr.json"))
 	var sonder := get_nodes_in_group("besorgungen").size()
-	var fern: int = v.autos.filter(func(a): return a.has_meta("b17") or a.has_meta("dorf")).size()
+	var fern: int = v.autos.filter(func(a): return a.has_meta("b17") or a.has_meta("b17nord") or a.has_meta("dorf")).size()
 	_pruefe("Anzahl", v.autos.size() == daten.autos.size() + sonder + fern and sonder > 0 and fern > 0, [v.autos.size(), sonder, fern])
 	var start: Vector2 = anfahrt._eben(welt.spieler.global_position)
 	var wagen: Vector2 = anfahrt._eben(welt.auto.global_position)

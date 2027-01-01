@@ -2,6 +2,7 @@ extends RefCounted
 ## Daten der B 17 (Tools/baue_b17.py), einmal gelesen und von Gelände, Fahrbahn und Verkehr geteilt.
 static var _plan := {}
 static var _kurs := {}
+static var _nordkurs := {}
 static var _sued := 0
 
 
@@ -105,6 +106,13 @@ static func kurs() -> Dictionary:
 	if _kurs.is_empty():
 		_kurs = _lies("b17_kurs.json")
 	return _kurs
+
+
+## Der zweite Rundkurs: Autobahnkreisel, Unterführung, Unterdießen und zurück.
+static func nordkurs() -> Dictionary:
+	if _nordkurs.is_empty():
+		_nordkurs = _lies("b17_nordkurs.json")
+	return _nordkurs
 
 
 ## Fahrbahnbett in eine Flurkachel eintragen. Nachbarkacheln erhalten an der Kante gleiche Werte.

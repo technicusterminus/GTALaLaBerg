@@ -82,10 +82,10 @@ func _ready() -> void:
 		for o: Array in STRASSENPARKER.data.entfernt:
 			weg[Vector2i(o[0], o[1])] = true
 		d["geparkt"] = d["geparkt"].filter(func(g: Dictionary) -> bool: return not weg.has(Vector2i(g["x"], g["y"])))
-		var fahrspur: Array = preload("res://scripts/b17.gd").kurs().get("frei", [])
 		var belegt := {}
-		for o: Array in fahrspur:
-			belegt[Vector2i(o[0], o[1])] = true
+		for kurs: Dictionary in [preload("res://scripts/b17.gd").kurs(), preload("res://scripts/b17.gd").nordkurs()]:
+			for o: Array in kurs.get("frei", []):
+				belegt[Vector2i(o[0], o[1])] = true
 		for g: Dictionary in STRASSENPARKER.data.geparkt:
 			if belegt.has(Vector2i(g["x"], g["y"])):
 				continue

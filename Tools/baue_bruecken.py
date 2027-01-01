@@ -412,7 +412,41 @@ def unterfuehrung():
                            (["Bordstein"], ((21.7, -2.95), (22.7, -2.95), (22.7, 2.95), (21.7, 2.95))))]}
 
 
+def klotz_b17(plan):
+    """Was in der Stadt auf der Fahrbahn der B 17 liegt: Den Durchlass bei (-2070, 1386) fuehren die LoD2-Daten als
+    Flachdachhaus, das einen Meter hoch auf der Strasse steht. An Sektorgrenzen und an den frueheren Kartenkanten
+    laufen Bordsteine quer ueber beide Spuren. Strasse und Boden gehen darunter durch, beides entfaellt."""
+    from baue_b17 import naechste
+    from baue_bahneinschnitt import lese_netz
+    achse = np.array(json.loads((WURZEL / "Tools/nordwest_quellen/b17_stadt.json").read_text("utf8"))["p"])
+    kurs = np.array(json.loads((WURZEL / "Godot/strecke/b17_nordkurs.json").read_text("utf8"))["p"]).reshape(-1, 3)[:, :2] / 100
+    d, _ = naechste(kurs, achse)
+    nr = np.flatnonzero(d < 75)
+    kurs = kurs[nr[:int(np.argmax(np.diff(nr) > 1)) + 1]]      # nur die Hinfahrt, schon ausgerundet
+    for s in json.loads((DATEN / "sektoren.json").read_text("utf8"))["sektoren"]:
+        if s["id"] not in ("S_N5_P2", "S_N4_P2", "S_N4_P3", "S_N4_P4"):
+            continue
+        ecken, steine = set(), []
+        for a, t in lese_netz(DATEN / "sektoren", s):
+            if not len(t):
+                continue
+            if a["n"] in ("LoD2_Flachdach", "LoD2_WandBeton", "LoD2_Sockel") and s["id"] == "S_N5_P2":
+                drin = ((t[:, :, 0] > -2093) & (t[:, :, 0] < -2047) & (t[:, :, 2] > 1370) & (t[:, :, 2] < 1401)).all(1)
+                ecken |= {tuple(np.round(e.astype(float), 2)) for d in t[drin] for e in d}
+            elif a["n"] == "Bordstein_0":
+                d = naechste(t.reshape(-1, 3)[:, [0, 2]], kurs)[0].reshape(-1, 12).min(1)   # vier Dreiecke je Stein
+                steine = np.flatnonzero(d < 2.6).tolist()
+                ecken |= {tuple(np.round(e.astype(float), 2)) for n in steine for d in t[n * 4:n * 4 + 4] for e in d}
+        plan["sektoren"][s["id"]] = {"bruecken": [], "belag": {}, "huelle": raster(sorted(ecken)), "steine": steine}
+        print("B 17,", s["id"], "Ecken", len(ecken), "Quersteine", steine)
+
+
 def main():
+    if "--nur-b17" in sys.argv:          # schreibt nur diesen Koerper neu, ohne den langen Konverterlauf
+        plan = json.loads(ZIEL.read_text("utf8"))
+        klotz_b17(plan)
+        ZIEL.write_text(json.dumps(plan, separators=(",", ":"), default=float) + "\n", encoding="utf-8", newline="\n")
+        return
     ablage = Path(sys.argv[1]) if len(sys.argv) > 1 else None   # Zwischenstand, spart den Konverterlauf
     if ablage and ablage.exists():
         entfernt, bruecken = pickle.loads(ablage.read_bytes())
@@ -514,6 +548,7 @@ def main():
             b["luecken"] = [[-1, -1.0, 20.0], [1, -1.0, 20.0]]
             for teil in b["deck"]:
                 teil["a"] = "Road"
+    klotz_b17(plan)
     ZIEL.write_text(json.dumps(plan, separators=(",", ":"), default=float) + "\n", encoding="utf-8", newline="\n")
     for sid, inhalt in plan["sektoren"].items():
         print(sid, [b["name"] for b in inhalt["bruecken"]],

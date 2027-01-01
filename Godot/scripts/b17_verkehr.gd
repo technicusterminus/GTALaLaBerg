@@ -1,6 +1,7 @@
 extends RefCounted
-## Fahrweise auf dem Rundkurs der B 17: Tempo nach Straße und Kurve, vorausschauender Abstand,
-## Vorfahrt der Bundesstraße an der LL 18. Ist die Figur an der Bundesstraße, fahren Wagen
+## Fahrweise auf einem Rundkurs der B 17: Tempo nach Straße und Kurve, vorausschauender Abstand,
+## Vorfahrt der Bundesstraße an der LL 18 und am Zubringer. Zwei Kurse teilen sich den Süden: einer kommt
+## aus der Stadt, einer vom Autobahnkreisel durch die Unterführung. Ist die Figur an der Bundesstraße, fahren Wagen
 ## von weit hinten wieder in Sichtweite ein, damit in beiden Richtungen Verkehr ist.
 const B17 := preload("res://scripts/b17.gd")
 const VERZUG := 2.4
@@ -11,6 +12,12 @@ var lang := 0.0
 var _v := PackedFloat32Array()
 var _sued := 0
 var _west := 0
+var _zubringer := 0
+var _einfahrt := 0
+var _ring := []                  ## Mitte und Halbmesser des Autobahnkreisels
+var marke := "b17"
+var andere := []                 ## Regelungen der anderen Kurse
+var _reihe := []                 ## [Lage auf dem Kurs, Wagen]
 var _verkehr: Verkehr
 var _uhr := 0.0
 var _zug_uhr := 0.0
@@ -19,11 +26,14 @@ var _soll := {}
 var umgesetzt := 0
 
 
-func beginne(v: Verkehr) -> void:
+func beginne(v: Verkehr, d: Dictionary, kennung: String) -> void:
 	_verkehr = v
-	var d := B17.kurs()
+	marke = kennung
+	_zubringer = int(d.zubringer)
+	_einfahrt = int(d.get("einfahrt",0))
+	_ring = d.get("ring",[])
 	for a in v.autos:
-		if a.has_meta("b17"):
+		if a.has_meta(marke):
 			route = a.weg.route
 			break
 	for i in route.size():
@@ -86,7 +96,15 @@ func _plane() -> void:
 			fv = figur.geschwindigkeit_ms()
 		elif figur is RigidBody3D:
 			fv = figur.linear_velocity
-	var frei := _kreuzung_frei(reihe,f,fv)
+	_reihe = reihe
+	# Haltelinien: die LL 18 für beide, der Zubringer nur für den Kurs aus der Stadt.
+	var linien := []
+	if not _kreuzung_frei(route[_west],f,fv,false):
+		linien.append(meter[_west]-10.5)
+	if marke=="b17" and not _kreuzung_frei(route[_zubringer],f,fv,true):
+		linien.append(meter[_zubringer]-9.5)
+	if _ring.size()==3 and not _ring_frei(f,fv):
+		linien.append(meter[_einfahrt]-17.0)
 	var sperre := _sperre()
 	for i in reihe.size():
 		var a: Verkehrsauto = reihe[i][1]
@@ -111,11 +129,32 @@ func _plane() -> void:
 			var bis := hin.dot(a.vorwaerts())
 			if bis>0.0 and bis<140.0 and hin.length()<bis+8.0:
 				soll = minf(soll,_folge(bis-8.0,0.0))
-		if not frei:
-			var linie := _voraus(s,meter[_west]-9.5)
+		soll = minf(soll,_hinter_fremden(a))
+		for halt: float in linien:
+			var linie := _voraus(s,halt)
 			if linie<70.0:
 				soll = minf(soll,sqrt(2.0*VERZUG*maxf(linie-0.6,0.0)))
 		_soll[a] = maxf(soll,0.0)
+
+
+## Am Autobahnkreisel hat der Ring Vorfahrt. Der Winkel nimmt in Fahrtrichtung ab, Wagen des eigenen Kurses
+## fahren vor der Einfahrt ab und zählen nicht.
+func _ring_frei(f: Vector3, fv: Vector3) -> bool:
+	if _kommt_im_ring(f,fv):
+		return false
+	for a in _verkehr.autos:
+		if is_instance_valid(a) and not a.geparkt and not a.has_meta(marke) and _kommt_im_ring(a.position_jetzt(),a.geschwindigkeit_ms()):
+			return false
+	return true
+
+
+func _kommt_im_ring(p: Vector3, tempo: Vector3) -> bool:
+	var mitte := Vector2(_ring[0],_ring[1])
+	var hin := Vector2(p.x,p.z)-mitte
+	if absf(hin.length()-float(_ring[2]))>8.0 or absf(p.y-route[_einfahrt].y)>5.0:
+		return false
+	var bogen := fposmod(hin.angle()-(Vector2(route[_einfahrt].x,route[_einfahrt].z)-mitte).angle(),TAU)*float(_ring[2])
+	return bogen<15.0+Vector2(tempo.x,tempo.z).length()*4.5
 
 
 func _folge(luecke: float, tempo: float) -> float:
@@ -128,13 +167,35 @@ func _sperre() -> Vector3:
 	return p.sperr_ort if p!=null and p.sperre_steht else Vector3.INF
 
 
-## Die LL 18 wartet, solange auf der Bundesstraße jemand in den nächsten sechs Sekunden kommt.
-func _kreuzung_frei(reihe: Array, f: Vector3, fv: Vector3) -> bool:
-	for e: Array in reihe:
-		var bis := _voraus(e[0]-8.0,meter[_sued])
-		if bis<8.0+maxf(40.0,e[1].geschwindigkeit_ms().length()*6.5):
-			return false
-	var diff := route[_west]-f
+## Abstand zum Wagen eines anderen Kurses auf derselben Spur.
+func _hinter_fremden(a: Verkehrsauto) -> float:
+	var hier := a.position_jetzt()
+	var vor := a.vorwaerts()
+	var soll := INF
+	for o in andere:
+		for e: Array in o._reihe:
+			if not is_instance_valid(e[1]):
+				continue
+			var hin: Vector3 = e[1].position_jetzt()-hier
+			if hin.length_squared()>130.0*130.0 or absf(hin.y)>3.2+hin.length()*0.05:
+				continue
+			var weit := hin.dot(vor)
+			if weit>0.0 and absf(hin.dot(Vector3(-vor.z,0,vor.x)))<2.2+weit*0.012 and e[1].vorwaerts().dot(vor)>0.3:
+				soll = minf(soll,_folge(weit-7.0-a.mehrlaenge-e[1].mehrlaenge,e[1].geschwindigkeit_ms().length()))
+	return soll
+
+
+## Wer einbiegt, wartet, solange auf der Bundesstraße jemand in den nächsten sechs Sekunden kommt.
+func _kreuzung_frei(stelle: Vector3, f: Vector3, fv: Vector3, am_zubringer: bool) -> bool:
+	for o in ([] if am_zubringer else [self])+andere:
+		var dort: float = o.meter[o._zubringer if am_zubringer else o._sued]
+		for e: Array in o._reihe:
+			if not is_instance_valid(e[1]):
+				continue
+			var bis: float = o._voraus(e[0]-8.0,dort)
+			if bis<8.0+maxf(40.0,e[1].geschwindigkeit_ms().length()*6.5):
+				return false
+	var diff := stelle-f
 	diff.y = 0.0
 	var weit := diff.length()
 	return not (weit<150.0 and weit>9.0 and fv.dot(diff/weit)*6.5>weit)
@@ -155,7 +216,8 @@ func _ziehe_nach(kamera: Camera3D) -> void:
 	if kamera==null:
 		return
 	var p := kamera.global_position
-	if p.z<2350.0:
+	# Im gemeinsamen Süden sorgt der Kurs aus der Stadt für Verkehr.
+	if p.z<2350.0 if marke=="b17" else p.z>3000.0:
 		return
 	var hin := naechster(p,0,_west)
 	if Vector2(route[hin].x-p.x,route[hin].z-p.z).length()>260.0:
@@ -171,7 +233,7 @@ func _ziehe_nach(kamera: Camera3D) -> void:
 		var d := a.position_jetzt().distance_to(p)
 		if d<1000.0:
 			zahl[0 if a.weg.index<_west else 1] += 1
-		elif d>weit and a.has_meta("b17"):
+		elif d>weit and a.has_meta(marke):
 			weit = d
 			fern = a
 	if fern==null:
@@ -184,7 +246,7 @@ func _ziehe_nach(kamera: Camera3D) -> void:
 	var s := fposmod(meter[ziel]-randf_range(EINFAHRT.x,EINFAHRT.y),lang)
 	var i := clampi(meter.bsearch(s),1,route.size()-1)
 	var stelle := route[i-1]
-	if stelle.z<2330.0 or stelle.distance_to(p)<EINFAHRT.x*0.85:
+	if (marke=="b17" and stelle.z<2330.0) or stelle.distance_to(p)<EINFAHRT.x*0.85:
 		return
 	if _sperre().distance_to(stelle)<150.0:
 		return

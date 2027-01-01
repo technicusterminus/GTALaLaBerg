@@ -134,7 +134,7 @@ func _einsteigen(ort: Vector3, blick: Vector3) -> void:
 ## Der Fahrer kennt nur die Linie des Navis und hält sich rechts davon.
 func _nach_linie() -> void:
 	for a in w.verkehr.autos:
-		if is_instance_valid(a) and a.has_meta("b17"):
+		if is_instance_valid(a) and (a.has_meta("b17") or a.has_meta("b17nord")):
 			a.weg.route = PackedVector3Array()
 			a.setze_lage(Vector3(-900,-300,3000+randf()*900),Vector3.FORWARD)
 	var von := _axe(7000)

@@ -355,12 +355,12 @@ def strasse(streifen, gleis):
 
 # --- Rundkurs ---------------------------------------------------------------------------------
 
-def stadthoehe():
+def stadthoehe(spalten=(-3, -2), reihen=(1, 2, 3, 4)):
     from baue_bahneinschnitt import lese_netz
     d = WURZEL / "Godot/daten"
     tri = []
     for s in json.loads((d / "sektoren.json").read_text("utf8"))["sektoren"]:
-        if s["index"][0] in (-3, -2) and 1 <= s["index"][1] <= 4:
+        if s["index"][0] in spalten and s["index"][1] in reihen:
             tri += [t for a, t in lese_netz(d / "sektoren", s) if a["a"] in ("Road", "Ground") and len(t)]
     t = np.concatenate(tri)
     kasten = collections.defaultdict(list)
@@ -419,25 +419,32 @@ def stadtschleife():
     return P[knoten], P
 
 
-def kurs():
-    plan = {z["name"]: z for z in json.loads((STRECKE / "b17.json").read_text("utf8"))["zuege"]}
+def zuege_lesen():
+    plan = {z["name"]: z for d in ("b17.json", "nordwest/plan.json") for z in json.loads((STRECKE / d).read_text("utf8"))["zuege"]}
 
     def zug(name):
         z = plan[name]
         return np.c_[np.array(z["p"]).reshape(-1, 2) / 100, np.array(z["y"]).reshape(-1, 2).mean(1) / 100, np.array(z["h"]) / 50]
 
-    def stueck(a, von=None, bis=None):
-        i = 0 if von is None else int(np.hypot(*(a[:, :2] - von).T).argmin())
-        j = len(a) - 1 if bis is None else int(np.hypot(*(a[:, :2] - bis).T).argmin())
-        return a[i:j + 1] if i <= j else a[j:i + 1][::-1]
+    return zug
 
+
+def stueck(a, von=None, bis=None):
+    i = 0 if von is None else int(np.hypot(*(a[:, :2] - von).T).argmin())
+    j = len(a) - 1 if bis is None else int(np.hypot(*(a[:, :2] - bis).T).argmin())
+    return a[i:j + 1] if i <= j else a[j:i + 1][::-1]
+
+
+# Einmündungen enden auf der Achse der Zielstraße. Dort schon vor der eigenen Fahrspur aufhören.
+def kappe(a, ziel, spur, vorn):
+    d, _ = naechste(a[:, :2], ziel)
+    k = np.flatnonzero(d > spur)
+    return a[k[0]:] if vorn else a[:k[-1] + 1]
+
+
+def kurs():
+    zug = zuege_lesen()
     b17, stadt, ll, ab, unter, auf = (zug(n) for n in ("B 17", "Schongauer Straße", "LL 18", "Abfahrt Landsberg", "Abfahrt Unterdießen", "Auffahrt Landsberg"))
-    # Einmündungen enden auf der Achse der Zielstraße. Dort schon vor der eigenen Fahrspur aufhören.
-    def kappe(a, ziel, spur, vorn):
-        d, _ = naechste(a[:, :2], ziel)
-        k = np.flatnonzero(d > spur)
-        return a[k[0]:] if vorn else a[:k[-1] + 1]
-
     stadt_hin = kappe(stadt, b17, 2.2, False)
     unter = kappe(kappe(unter, b17, 2.2, True), ll, 1.7, False)
     auf = kappe(kappe(auf, ll, 1.7, True), b17, 2.2, False)
@@ -469,6 +476,69 @@ def kurs():
         neu = hoehe(x, z, y)
         treffer += neu != y
         zeilen.append((x, z, neu, b, b / 4, 12.5, 0, 1))
+    aus, r, d = ausarbeiten(zeilen)
+    # Straßenparker auf der Fahrlinie: Bisher endete hier jeder Rundkurs, jetzt ist es eine Fahrspur.
+    linie = r[:, :2] + quer(r) * r[:, 4:5]
+    parker = json.loads((STRECKE / "strassenparker.json").read_text("utf8"))["geparkt"]
+    ort = np.array([(g["x"], g["y"]) for g in parker]) / 100
+    ab, _ = naechste(ort, linie)
+    frei = [[parker[i]["x"], parker[i]["y"]] for i in np.flatnonzero(ab < 2.3)]
+    print("Straßenparker auf der Fahrlinie entfernt:", len(frei))
+    stadtteil = r[:, 7] > 0
+    vk = json.loads((WURZEL / "Godot/daten/verkehr.json").read_text("utf8"))["kreuzungen"]
+    kreuz = [i for i, k in enumerate(vk) if np.hypot(r[stadtteil, 0] - k["x"] / 100, r[stadtteil, 1] - k["y"] / 100).min() < 4]
+    print("Stadt: %d von %d Höhen aus dem Netz, Kreuzungen %d" % (treffer, stadtteil.sum(), len(kreuz)))
+    # Der Zubringer aus der Stadt wartet auf die Bundesstraße.
+    zubringer = int(np.hypot(*(r[:, :2] - stadt_hin[-1, :2]).T)[:len(r) // 2].argmin())
+    schreibe("b17_kurs.json", {"frei": frei, **aus, "kreuzungen": kreuz, "zubringer": zubringer})
+
+
+def nordkurs():
+    """Zweiter Rundkurs: Autobahnkreisel, B 17 durch die Stadtkante und die Unterführung bis Unterdießen und zurück."""
+    zug = zuege_lesen()
+    b17, sued, ll, unter, auf = (zug(n) for n in ("B 17", "B 17 Süd", "LL 18", "Abfahrt Unterdießen", "Auffahrt Landsberg"))
+    ein, aus_, ring = (zug(n) for n in ("Einfahrt B 17", "Ausfahrt B 17", "Kreisel"))
+    unter = kappe(kappe(unter, b17, 2.2, True), ll, 1.7, False)
+    auf = kappe(kappe(auf, ll, 1.7, True), b17, 2.2, False)
+    # In der Stadt liegt die B 17 in keinem Netz. Verlauf aus OpenStreetMap, Höhe aus den Straßendreiecken.
+    netz = json.loads((WURZEL / "Tools/nordwest_quellen/b17_stadt.json").read_text("utf8"))["p"]
+    p = glaette(np.r_[[sued[-1, :2]], np.array(netz, float), [b17[0, :2]]], 8)
+    hoehe, y, treffer, alt = stadthoehe((-6, -5, -4, -3), range(0, 6)), [], 0, sued[-1, 2]
+    for x, z in p:
+        neu = hoehe(x, z, alt)
+        treffer += neu != alt
+        alt = neu
+        y.append(neu)
+    stadt = np.c_[p, y, np.full(len(p), 6.0)]
+    print("Stadtabschnitt: %d von %d Höhen aus dem Netz, %.1f bis %.1f m" % (treffer, len(p), min(y), max(y)))
+    # Mitte und Halbmesser für die Vorfahrt im Ring.
+    m = ring[:-1, :2].mean(0)
+    halb = np.hypot(*(ring[:-1, :2] - m).T)
+    print("Ring um %s, Halbmesser %.1f bis %.1f m" % (m.round(1), halb.min(), halb.max()))
+    i = int(np.hypot(*(ring[:, :2] - ein[-1, :2]).T).argmin()) + 6
+    j = int(np.hypot(*(ring[:, :2] - aus_[0, :2]).T).argmin()) - 6
+    ring = np.r_[ring[i:-1], ring[:j + 1]]
+    bau = [(aus_, 13, 0, 1, 0), (sued[2:], 24, 1, 0, 0), (stadt[1:-1], 24, 1, 0, 1), (stueck(b17, b17[0, :2], unter[0, :2])[:-2], 26.4, 1, 0, 0),
+           (unter, 13, 0, 2, 0), (stueck(ll, unter[-1, :2], auf[0, :2]), 13, 1, 2, 0), (auf, 13, 0, 2, 0),
+           (stueck(b17, auf[-1, :2], b17[0, :2])[2:], 26.4, 1, 0, 0), (stadt[1:-1][::-1], 24, 1, 0, 1),
+           (stueck(sued, sued[-1, :2], ein[0, :2]), 24, 1, 0, 0), (ein, 13, 0, 1, 0), (ring, 19, 1, 1, 0)]
+    zeilen = [(x, z, h, b, b / 4 if zwei else 0, v, k, s) for a, v, zwei, k, s in bau for x, z, h, b in a]
+    aus, r, _ = ausarbeiten(zeilen)
+    mitte = b17[np.hypot(*(b17[:, :2] - zug("Schongauer Straße")[-1, :2]).T).argmin(), :2]
+    # In der Stadt galt die B 17 beim Setzen der Parker als Wohnstraße. Auf einer Bundesstraße parkt niemand.
+    parker = json.loads((STRECKE / "strassenparker.json").read_text("utf8"))["geparkt"]
+    ab, _ = naechste(np.array([(g["x"], g["y"]) for g in parker]) / 100, stadt[:, :2])
+    frei = [[g["x"], g["y"]] for g, w in zip(parker, ab) if w < 6]
+    print("Parker von der Bundesstraße genommen:", len(frei))
+    einfahrt = len(r) // 2 + int(np.hypot(*(r[:, :2] - ein[-1, :2]).T)[len(r) // 2:].argmin())
+    schreibe("b17_nordkurs.json", {"frei": frei, **aus, "kreuzungen": [], "einfahrt": einfahrt, "ring": [round(float(w), 2) for w in (*m, halb.mean())], "zubringer": int(np.hypot(*(r[:, :2] - mitte).T)[:len(r) // 2].argmin())})
+
+
+def schreibe(datei, aus):
+    (STRECKE / datei).write_text(json.dumps(aus, separators=(",", ":")), encoding="utf8", newline="\n")
+
+
+def ausarbeiten(zeilen):
     # Von hier an die gefahrene Linie: Achse plus Spurversatz nach rechts.
     zeilen = np.array(zeilen, float)
     zeilen[:, :2] += quer(zeilen) * zeilen[:, 4:5]
@@ -507,31 +577,22 @@ def kurs():
     glatt = np.convolve(np.r_[y[-2:], y, y[:2]], np.ones(5) / 5, "valid")
     y[stadtteil] = glatt[stadtteil]
     schritt = abs(np.roll(y, -1) - y) / np.maximum(d, 1)
-    vk = json.loads((WURZEL / "Godot/daten/verkehr.json").read_text("utf8"))["kreuzungen"]
-    kreuz = [i for i, k in enumerate(vk) if np.hypot(r[stadtteil, 0] - k["x"] / 100, r[stadtteil, 1] - k["y"] / 100).min() < 4]
     mitte = np.array([-1748.0, 7571.5])       # LL 18 auf B 17
     dm = np.hypot(*(r[:, :2] - mitte).T)
     sued = int(np.where(r[:, 6] == 0, dm, 1e9)[:n // 2].argmin())
     west = int(np.where(r[:, 6] == 2, dm, 1e9).argmin())
     cm = lambda a: np.rint(np.asarray(a) * 100).astype(int).tolist()
-    # Straßenparker auf der Fahrlinie: Bisher endete hier jeder Rundkurs, jetzt ist es eine Fahrspur.
-    linie = r[:, :2] + quer(r) * r[:, 4:5]
-    parker = json.loads((STRECKE / "strassenparker.json").read_text("utf8"))["geparkt"]
-    ort = np.array([(g["x"], g["y"]) for g in parker]) / 100
-    ab, _ = naechste(ort, linie)
-    frei = [[parker[i]["x"], parker[i]["y"]] for i in np.flatnonzero(ab < 2.3)]
-    print("Straßenparker auf der Fahrlinie entfernt:", len(frei))
-    aus = {"frei": frei, "p": cm(np.c_[r[:, :2], y].ravel()), "bp": np.round(r[:, 3], 2).tolist(), "sp": np.round(r[:, 4], 2).tolist(),
-           "kp": r[:, 6].astype(int).tolist(), "v": np.round(v, 1).tolist(), "kreuzungen": kreuz, "vorfahrt": [sued, west]}
-    (STRECKE / "b17_kurs.json").write_text(json.dumps(aus, separators=(",", ":")), encoding="utf8", newline="\n")
+    aus = {"p": cm(np.c_[r[:, :2], y].ravel()), "bp": np.round(r[:, 3], 2).tolist(), "sp": np.round(r[:, 4], 2).tolist(),
+           "kp": r[:, 6].astype(int).tolist(), "v": np.round(v, 1).tolist(), "vorfahrt": [sued, west]}
     print("Rundkurs %.1f km, %d Punkte, Punktabstand %.1f bis %.1f m, Steigung bis %.0f %%, größte Stufe bei %s" % (
         d.sum() / 1000, n, d.min(), d.max(), schritt.max() * 100, r[schritt.argmax(), :3].round(1)))
-    print("Stadt: %d von %d Höhen aus dem Netz, Kreuzungen %d, Vorfahrt %s %s, Tempo %.1f bis %.1f" % (
-        treffer, stadtteil.sum(), len(kreuz), sued, west, v.min(), v.max()))
+    print("Vorfahrt %s %s, Tempo %.1f bis %.1f" % (sued, west, v.min(), v.max()))
     knick = abs((np.diff(np.unwrap(np.arctan2(*(np.roll(r[:, :2], -1, 0) - r[:, :2]).T)))))
     for i in np.argsort(-knick)[:4]:
         print("  Knick %.0f° bei %s" % (np.degrees(knick[i]), r[i + 1, :2].round(1)))
+    return aus, r, d
 
 
 if __name__ == "__main__":
     kurs()
+    nordkurs()
