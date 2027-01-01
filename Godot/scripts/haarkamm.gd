@@ -2,23 +2,53 @@ extends RefCounted
 ## Kurzer gefärbter Kamm. Die Wurzeln folgen der Kopfkontur des jeweiligen
 ## Modells. Nur die wenigen Grundformen werden als gemeinsame Netze gehalten.
 static var _netze := {}
+static var _radien := {}
 
-static func aufsetzen(sk: Skeleton3D, kopf: int, haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> void:
-	var key := [haut,variante]
+
+## Zwei Modelle tragen den Kamm. Die Kontur der Haut nur einmal auslesen,
+## möglichst schon während des Startbilds. Der normale Aufbau bleibt für
+## einen übersprungenen Vorlauf und andere Modelle erhalten.
+static func vorbereiten(szene: PackedScene, typ: String) -> void:
+	var modell := szene.instantiate()
+	var haut: Mesh
+	var augen: Mesh
+	for teil: MeshInstance3D in modell.find_children("*","MeshInstance3D",true,false):
+		if teil.mesh == null:
+			continue
+		for i in teil.mesh.get_surface_count():
+			var stoff := teil.mesh.surface_get_material(i)
+			if stoff == null:
+				continue
+			if stoff.resource_name == "Human.body":
+				haut = teil.mesh
+			elif stoff.resource_name == "Human.low-poly":
+				augen = teil.mesh
+	if haut != null and augen != null:
+		var farbe := Color("aa386e") if typ == "Punkerin" else Color("338565")
+		for variante in 3:
+			_netz(haut,augen.get_aabb().get_center(),farbe,variante)
+	modell.free()
+
+
+static func _netz(haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> ArrayMesh:
+	var key := [haut,augen,farbe,variante]
 	if not _netze.has(key):
 		_netze[key] = _formen(haut,augen,farbe,variante)
+	return _netze[key]
+
+static func aufsetzen(sk: Skeleton3D, kopf: int, haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> void:
 	var halter := BoneAttachment3D.new()
 	sk.add_child(halter)
 	halter.bone_idx = kopf
 	var kamm := MeshInstance3D.new()
-	kamm.mesh = _netze[key]
+	kamm.mesh = _netz(haut,augen,farbe,variante)
 	kamm.transform = sk.get_bone_global_rest(kopf).affine_inverse()
 	halter.add_child(kamm)
 
-static func _formen(haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1183+variante
-	var mitte := augen+Vector3(0,0.008,-0.082)
+static func _kontur(haut: Mesh, mitte: Vector3) -> PackedFloat32Array:
+	var key := [haut,mitte]
+	if _radien.has(key):
+		return _radien[key]
 	var radien := PackedFloat32Array()
 	radien.resize(24)
 	for v: Vector3 in haut.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
@@ -29,6 +59,15 @@ static func _formen(haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> 
 		var idx := roundi((winkel-0.36)/0.15)
 		if idx>=0 and idx<24:
 			radien[idx]=maxf(radien[idx],Vector2(p.y,p.z).length())
+	_radien[key] = radien
+	return radien
+
+
+static func _formen(haut: Mesh, augen: Vector3, farbe: Color, variante: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1183+variante
+	var mitte := augen+Vector3(0,0.008,-0.082)
+	var radien := _kontur(haut,mitte)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 45:

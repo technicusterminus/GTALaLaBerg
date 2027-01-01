@@ -179,8 +179,10 @@ func _route(nr: int, hoehe: float) -> PackedVector3Array:
 	stoss.shape = form
 	stoss.collision_mask = 1 | Verkehr.PARK_EBENE
 	var leute: Array[RID] = []
+	var start := _punkt(Vector2i(nr, 0))
+	var ursprung := Vector3(start.x, hoehe, start.y)
 	for p in verkehr.passanten:
-		if is_instance_valid(p) and p.global_position.distance_squared_to(Vector3(_punkt(Vector2i(nr, 0)).x, hoehe, _punkt(Vector2i(nr, 0)).y)) < 40000.0:
+		if is_instance_valid(p) and p.global_position.distance_squared_to(ursprung) < 40000.0:
 			leute.append(p.get_rid())
 	if spieler is CollisionObject3D:
 		leute.append((spieler as CollisionObject3D).get_rid())
@@ -190,10 +192,14 @@ func _route(nr: int, hoehe: float) -> PackedVector3Array:
 	var boden_fehlt := false
 	var zahlen: Array = ROUTEN.data.routen[nr].p
 	var vorige := hoehe
+	# Auf einer Route bleiben Maske und ausgeschlossene Personen gleich.
+	var strahl := PhysicsRayQueryParameters3D.new()
+	strahl.collision_mask = 1
+	strahl.exclude = leute
 	for i in zahlen.size() / 2:
 		var q := _punkt(Vector2i(nr, i))
-		var strahl := PhysicsRayQueryParameters3D.create(Vector3(q.x, vorige + (40.0 if i == 0 else 3.0), q.y), Vector3(q.x, vorige - 40.0, q.y), 1)
-		strahl.exclude = leute
+		strahl.from = Vector3(q.x, vorige + (40.0 if i == 0 else 3.0), q.y)
+		strahl.to = Vector3(q.x, vorige - 40.0, q.y)
 		var t := raum.intersect_ray(strahl)
 		if t.is_empty():
 			boden_fehlt = true

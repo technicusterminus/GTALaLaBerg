@@ -290,6 +290,7 @@ func _startviertel() -> void:
 	while not stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
 		if Input.is_key_pressed(KEY_ENTER) or Input.is_action_pressed("vorwaerts"):
 			break
+		Figur.zubehoer_vorladen()
 		# Auch Teilnetze und Kollisionsformen zählen als Fortschritt.
 		if bau != stadt.baufortschritt or stand != stadt._geladen.size():
 			bau = stadt.baufortschritt

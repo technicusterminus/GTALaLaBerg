@@ -716,6 +716,30 @@ static var _menschen_szenen := {}
 static var _menschen_verfuegbar := not "--altfiguren" in OS.get_cmdline_user_args() and ResourceLoader.exists("res://daten/modelle/Menschen/Menschen_Animationen.glb")
 static var _angefordert := {}
 static var _ladeschritt := -1
+static var _rollstuhl_szene: PackedScene
+static var _vorbereitet := 0
+
+
+## Ein Zubehörtyp je Ladebild. Der Spieler kann den Vorlauf weiterhin
+## abbrechen. Die normalen Aufrufe laden dann nur noch fehlendes Zubehör.
+static func zubehoer_vorladen() -> void:
+	if not _menschen_verfuegbar or _vorbereitet >= 3:
+		return
+	if _vorbereitet == 0:
+		_rollstuhl_laden()
+	else:
+		var typ := "Punk" if _vorbereitet == 1 else "Punkerin"
+		if not mensch_bereit(MENSCHEN.find(typ)):
+			return
+		if _menschen_szenen[typ] != null:
+			preload("res://scripts/haarkamm.gd").vorbereiten(_menschen_szenen[typ],typ)
+	_vorbereitet += 1
+
+
+static func _rollstuhl_laden() -> PackedScene:
+	if _rollstuhl_szene == null and ResourceLoader.exists("res://daten/modelle/Rollstuhl.glb"):
+		_rollstuhl_szene = load("res://daten/modelle/Rollstuhl.glb")
+	return _rollstuhl_szene
 
 
 # Auch die letzten Vorladungen abholen, wenn keine weitere Figur mehr
@@ -1274,9 +1298,9 @@ func sitztreffer(richtung: Vector3, hart: bool, bewusstlos: bool) -> void:
 
 
 func setze_in_rollstuhl() -> void:
-	if _rollstuhl != null or not ResourceLoader.exists("res://daten/modelle/Rollstuhl.glb"):
+	if _rollstuhl != null or _rollstuhl_laden() == null:
 		return
-	_rollstuhl = (load("res://daten/modelle/Rollstuhl.glb") as PackedScene).instantiate()
+	_rollstuhl = _rollstuhl_szene.instantiate()
 	# Modell vorn +Y in Blender = -Z in Godot, wie die Figur.
 	add_child(_rollstuhl)
 	for n in ["Rad_L", "Rad_R", "Rolle_L", "Rolle_R"]:

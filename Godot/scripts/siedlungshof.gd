@@ -8,6 +8,7 @@ extends Node
 
 const GEBIET := Rect2(-1110.0, 470.0, 680.0, 880.0)   # x, z, Breite, Tiefe
 const RASTER := 7.0
+const BELEGUNG := 0.30
 const BAUMARTEN := ["Baum_Linde", "Baum_Linde", "Baum_Birke", "Baum_Fichte", "Baum_Ahorn"]
 
 var stadt: Stadt
@@ -31,18 +32,32 @@ const HECKENBREITE := [0.75, 0.85, 0.95, 0.6]
 func _ready() -> void:
 	if stadt == null:
 		return
+	for p in _hofpunkte():
+		var k := stadt.sektor_an(Vector3(p.x, 0.0, p.y))
+		if not _punkte.has(k):
+			_punkte[k] = []
+		_punkte[k].append(p)
+	stadt.sektor_bereit.connect(_sektor_bereit)
+
+
+## Oberhalb der letzten Belegungsgrenze entsteht bei keinem Wandabstand
+## ein Objekt. Diese Punkte brauchen beim Nachladen keine Strahlentests.
+static func _hofpunkte() -> PackedVector2Array:
+	var auswahl := PackedVector2Array()
 	var x := GEBIET.position.x
 	while x < GEBIET.end.x:
 		var z := GEBIET.position.y
 		while z < GEBIET.end.y:
 			var p := Vector2(x + (_h(x, z) - 0.5) * RASTER * 0.8, z + (_h(z, x) - 0.5) * RASTER * 0.8)
-			var k := stadt.sektor_an(Vector3(p.x, 0.0, p.y))
-			if not _punkte.has(k):
-				_punkte[k] = []
-			_punkte[k].append(p)
+			if _belegung(p) < BELEGUNG:
+				auswahl.append(p)
 			z += RASTER
 		x += RASTER
-	stadt.sektor_bereit.connect(_sektor_bereit)
+	return auswahl
+
+
+static func _belegung(p: Vector2) -> float:
+	return _h(p.x * 0.71, p.y * 1.37)
 
 
 static func _h(a: float, b: float) -> float:
@@ -81,6 +96,11 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 	var lagen := {}
 	for art: String in BAUMARTEN:
 		lagen[art] = []
+	var strahl := PhysicsRayQueryParameters3D.new()
+	strahl.collision_mask = 1
+	var richtungen := PackedVector3Array()
+	for i in 12:
+		richtungen.append(Vector3(cos(i * TAU / 12.0), 0.0, sin(i * TAU / 12.0)) * 14.0)
 	var beginn := Time.get_ticks_usec()
 	for p: Vector2 in punkte:
 		if Time.get_ticks_usec() - beginn > 1000:
@@ -94,16 +114,16 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 		# Sie ist auch vor dem Laden der einzelnen Innenwände kein Hof.
 		if k == Katharinenschule.SEKTOR and Katharinenschule.befestigt(Vector3(p.x,0,p.y)):
 			continue
-		var boden := _rasen(raum, wurzel, p)
+		var boden := _rasen(raum, wurzel, p, strahl)
 		if not is_finite(boden.y):
 			continue
-		var wand := _naechste_wand(raum, boden)
+		var wand := _naechste_wand(raum, boden, strahl, richtungen)
 		var abstand: float = wand[0]
 		var normal: Vector3 = wand[1]
-		var w := _h(p.x * 0.71, p.y * 1.37)
-		var dreh := Basis(Vector3.UP, _h(p.y, p.x) * TAU)
 		if abstand < 1.8:
 			continue
+		var w := _belegung(p)
+		var dreh := Basis(Vector3.UP, _h(p.y, p.x) * TAU)
 		if abstand < 6.5:
 			if w < 0.13 and not Rect2(-1050,750,32,39).has_point(p):
 				waesche.append(Transform3D(dreh, boden))
@@ -117,7 +137,7 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 			if Rect2(-1060, 745, 95, 100).has_point(p):
 				continue
 			teppich.append(Transform3D(dreh, boden))
-		elif w < 0.30 and _frei_von_baeumen(datenbaeume, p, 6.0):
+		elif _frei_von_baeumen(datenbaeume, p, 6.0):
 			var art: String = BAUMARTEN[int(_h(p.x, p.y * 0.3) * BAUMARTEN.size()) % BAUMARTEN.size()]
 			var g := lerpf(0.85, 1.35, _h(p.y * 0.9, p.x))
 			lagen[art].append(Transform3D(dreh.scaled(Vector3.ONE * g), boden - Vector3.UP * 0.1))
@@ -132,17 +152,17 @@ func _stelle(wurzel: Node3D, k: Vector2i, punkte: Array) -> void:
 
 ## Rasenpunkt: Bodenstrahl trifft flach, nicht auf Dach (darunter läge noch Boden),
 ## nicht auf Fahrbahn, Gehweg oder Platz.
-func _rasen(raum: PhysicsDirectSpaceState3D, wurzel: Node3D, p: Vector2) -> Vector3:
+func _rasen(raum: PhysicsDirectSpaceState3D, wurzel: Node3D, p: Vector2, strahl: PhysicsRayQueryParameters3D) -> Vector3:
 	var leer := Vector3(p.x, INF, p.y)
-	var a := PhysicsRayQueryParameters3D.create(Vector3(p.x, 200.0, p.y), Vector3(p.x, -50.0, p.y))
-	a.collision_mask = 1
-	var t := raum.intersect_ray(a)
+	strahl.from = Vector3(p.x, 200.0, p.y)
+	strahl.to = Vector3(p.x, -50.0, p.y)
+	var t := raum.intersect_ray(strahl)
 	if t.is_empty() or t["normal"].y < 0.92:
 		return leer
 	var hit: Vector3 = t["position"]
-	var b := PhysicsRayQueryParameters3D.create(hit - Vector3.UP * 0.3, hit - Vector3.UP * 40.0)
-	b.collision_mask = 1
-	if not raum.intersect_ray(b).is_empty():
+	strahl.from = hit - Vector3.UP * 0.3
+	strahl.to = hit - Vector3.UP * 40.0
+	if not raum.intersect_ray(strahl).is_empty():
 		return leer
 	if Gras.auf_fahrbahn(wurzel, hit):
 		return leer
@@ -150,19 +170,20 @@ func _rasen(raum: PhysicsDirectSpaceState3D, wurzel: Node3D, p: Vector2) -> Vect
 
 
 ## Abstand und Außennormale der nächsten Wand in 12 Richtungen bis 14 m.
-func _naechste_wand(raum: PhysicsDirectSpaceState3D, boden: Vector3) -> Array:
+func _naechste_wand(raum: PhysicsDirectSpaceState3D, boden: Vector3, q: PhysicsRayQueryParameters3D, richtungen: PackedVector3Array) -> Array:
 	var bester := [INF, Vector3.FORWARD]
 	var von := boden + Vector3.UP * 1.4
-	for i in 12:
-		var r := Vector3(cos(i * TAU / 12.0), 0.0, sin(i * TAU / 12.0))
-		var q := PhysicsRayQueryParameters3D.create(von, von + r * 14.0)
-		q.collision_mask = 1
+	q.from = von
+	for delta in richtungen:
+		q.to = von + delta
 		var t := raum.intersect_ray(q)
 		if t.is_empty() or absf(t["normal"].y) > 0.3:
 			continue
 		var d := von.distance_to(t["position"])
 		if d < bester[0]:
 			bester = [d, Vector3(t["normal"].x, 0.0, t["normal"].z).normalized()]
+			if d < 1.8: # Auch eine nähere Wand würde den Standort ausschließen.
+				break
 	return bester
 
 

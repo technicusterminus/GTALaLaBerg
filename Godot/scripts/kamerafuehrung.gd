@@ -257,8 +257,13 @@ func _neu(n: Node) -> void:
 
 func _pruefe_neue() -> void:
 	var jetzt := Time.get_ticks_msec()
+	var bis := Time.get_ticks_usec() + 700
 	var n := 0
 	while _lese < _pruefen.size() and n < NEUE_JE_BILD:
+		# Bei Sektorwechseln kommen tausende Knoten auf einmal. Teure
+		# Prüfungen auf mehrere Bilder verteilen, ohne Knoten zu verwerfen.
+		if n > 0 and n % 16 == 0 and Time.get_ticks_usec() >= bis:
+			break
 		var e: Array = _pruefen[_lese]
 		if e[1] > jetzt:
 			break
@@ -336,6 +341,10 @@ func _kronen(e: Array) -> Array:
 ## Grenzen nur der Laubflaeche (ohne Stamm), einmal je Netz.
 func _laubgrenzen(netz: Mesh) -> AABB:
 	if _grenzen.has(netz):
+		return _grenzen[netz]
+	# Ohne Stammfläche deckt die vorhandene Hülle exakt das ganze Laub ab.
+	if netz is ArrayMesh and netz.get_surface_count() == 1 and netz.custom_aabb == AABB():
+		_grenzen[netz] = netz.get_aabb()
 		return _grenzen[netz]
 	var g := AABB()
 	var erst := true

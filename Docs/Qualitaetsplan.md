@@ -3,6 +3,70 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Nachladeruckler am Markt und auf dem Platz · 01.01.2027
+
+Ausgangspunkt 3814335. Der bisherige Fahrtest erreicht am Markt 22 und am Platz 16 Bilder in der langsamsten Sekunde. Eine leere Sektorliste beim längsten Bild belegt noch keine Ursache. Für die Abnahme zählt die Zeit zwischen zwei ausgegebenen Bildern. Ziel wie bei einer flüssigen Stadtfahrt in GTA V ist ein gleichmäßiger Bildaufbau bei voller Umgebung.
+
+1. Unveränderte Querfahrt mit 72 km/h, Seed 4713 und je fünf Sekunden Vorlauf, Zeitmessung ohne Bilder.
+2. REWE höchstens 33,33 ms pro Bild und mindestens 30 Bilder in jeder gleitenden Sekunde.
+3. Am Hauptplatz gelten dieselben Grenzen. Für beide P95, P99 und die Zahl der zu langsamen Bilder ausweisen.
+4. 1.600 × 900 in Forward+, Skala 1,00, unveränderte Materialien, Sichtweiten, Schatten, Animationen und Verkehr.
+5. Fensterglas mit Kontrolltafel hinter der Kamera prüfen. Mindestens 10 % veränderte Bildpunkte im Messfeld.
+6. Fünf Ansichten der unveränderten Strecke separat aufnehmen. Keine Bodenfehler und keine Skriptfehler.
+7. REWE im Stand abwechselnd alt, neu, alt, neu. Eigene Läufe einzeln, fremde Last protokollieren.
+8. Stumm auf getrenntem Desktop ohne Mausfang und mit Testkonto prüfen. Rauchtest vor Commit mit 250 Sekunden Grenze, Exit 0, ok=true, keine Fehler.
+9. Drei getrennte Ansatzpunkte prüfen. Nur Änderungen mit unverändertem Funktionsumfang übernehmen.
+
+### Änderungen und Prüfungen
+
+- Bei der ersten Zeitmessung des Ausgangsstands am Markt 24,2 FPS, Minimum 16, P95/P99 62,5/77,6 ms, längstes Bild 92,6 ms. Auf dem Platz 24,7 FPS, Minimum 19, P95/P99 55,6/68,1 ms, längstes Bild 69,3 ms. In drei Stichproben lief nur der eigene Godot-Prozess. Vor dem Start liefen sechs andere Prozesse.
+- Eine getrennte Diagnosekopie zeigte einzelne teure Bilder bei Passanten und Kameraführung. Der erste Messversuch mit umschlossenen Methoden erzeugte eine Rekursion bei der Bahn und wurde abgebrochen. In der zweiten Kopie machte die Zeitmessung in den Quelldateien den Bodencache ungültig. Beide Versuche sind von der Abnahme ausgeschlossen. In den regulären Läufen waren je 30 Boden- und Wandpakete verfügbar.
+- Fußgänger erhalten wie zuvor bis zu 30 detaillierte Modelle. Eine entfernte Person gibt ihres erst ab, wenn in diesem Bild ein Ersatz aufgebaut werden kann. Die Altstadt bereitet die 20 Routen einschließlich der drei Begleitungen einzeln vor. Je Gehroute braucht die Hindernisprüfung nur noch eine Berechnung des Startpunkts für die Ausschlussliste. Die beiden Bergseiten folgen einzeln. Der Fahrtest nach diesem ersten Umbau erreichte 17,0 und 11,4 FPS bei bis zu vier weiteren Godot-Prozessen in den Stichproben.
+- Der Start kann zwei Frisuren mit je drei Varianten sowie die Rollstuhlvorlage vorbereiten. Beim Überspringen laden dieselben Funktionen die benötigten Teile nach. Die Kamera nutzt bei reinen Laubnetzen die vorhandene Hülle. Sie prüft neue Knoten in Blöcken zu 16 bis zur Zeitgrenze, ohne Restaufträge zu löschen.
+- Hallen, Bänke, Papierkörbe und Zäune entstehen direkt in ihren endgültigen Feldern. Bei Hallen prüft das Spiel die Zeit nach 64 Teilen sowie zwischen Feldern. Die 12.836 Hallenteile behalten Position, Sichtweite und Material. Die 20 Einzelprüfungen in `fahrnetze.gd` bestanden mit Grafiktreiber und ohne. Sie prüfen unter anderem das Entladen, die Farbzuordnung, den Aufbau über mehrere Bilder und die Besucherfolge auf einem ebenen Testboden.
+- Die Hofsuche benutzt für Boden und Wand denselben Abfragestrahl je Sektor und zwölf vorberechnete Richtungen. Schon vor der ersten Abfrage scheiden 8.719 von 12.348 Rasterpunkten aus, an denen die vorhandene Belegungsregel bei keinem Wandabstand etwas erzeugt. Gegenprobe mit dem alten Vollraster ergibt 3.629 Kandidaten an identischen Koordinaten in gleicher Reihenfolge.
+- Ein separater Test mit dem experimentellen Zeichenmodus `--render-thread separate` erzeugte Fehler bei Texturaktualisierungen. Versuch beendet und verworfen. Die Renderereinstellung des Projekts bleibt unverändert.
+
+### Stand am REWE
+
+Je zwölf Sekundenwerte mit `--fpsmessung`, 1.600 × 900 in Forward+, identischer Ort (−1649,9 / −77,55) und Blickpunkt (−1582 / −85). Eigene Tests nacheinander. Die Stichproben zählen die anderen Godot-Prozesse einschließlich Hilfsprozessen, ohne die individuelle Grafiklast zu kennen.
+
+| Lauf | FPS Ø | Spanne | Weitere Prozesse in zwei Stichproben |
+| --- | ---: | ---: | --- |
+| alt 1 | 13,75 | 11–18 | 4 / 4 |
+| neu 1 | 24,83 | 22–28 | 3 / 3 |
+| alt 2 | 14,75 | 10–19 | 6 / 6 |
+| neu 2 | 30,83 | 26–36 | 2 / 0 |
+
+Die unterschiedlichen Bedingungen erlauben keine Aussage über einen isolierten Leistungsgewinn. Auch der höchste Mittelwert unterschreitet in einzelnen Sekunden das Ziel. Die erste Fahrt auf beiden Abschnitten der neuen Fassung unter Nebenlast (4 / 4 / 5 weitere Prozesse) lag bei 13,3 FPS am REWE und 14,0 am Hauptplatz.
+
+### Messfahrten mit aktiver Umgebung
+
+Die ersten beiden Fahrten verwenden denselben Stand der Straßen. Danach kam der Autobahnkreisel aus main hinzu. Der zweite Vergleich prüft auf dieser Basis die Hofauswahl mit zwei Wiederholungen. Der Test bewegt das Fahrzeug auf einem Kamerapfad. Er prüft die Anzeige beim Fahren, die Fahrphysik bleibt dabei eingefroren.
+
+| Stand | Ort | Ø FPS | Minimum 1 s | P95 ms | P99 ms | Maximum ms | Über 33,33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3814335 | REWE | 30,2 | 23 | 47,5 | 55,9 | 61,1 | 205/499 |
+| 3814335 | Hauptplatz | 27,9 | 18 | 55,8 | 67,5 | 81,0 | 81/168 |
+| 3814335 mit erstem Umbau | REWE | 29,4 | 19 | 49,6 | 60,3 | 63,2 | 223/487 |
+| 3814335 mit erstem Umbau | Hauptplatz | 30,6 | 24 | 46,7 | 58,5 | 60,5 | 64/184 |
+| a6202c7 mit erstem Umbau | REWE | 29,3 | 15 | 54,8 | 74,5 | 86,4 | 191/485 |
+| a6202c7 mit erstem Umbau | Hauptplatz | 31,9 | 26 | 47,0 | 56,0 | 60,8 | 59/192 |
+| a6202c7 mit Hofauswahl | REWE | 35,2 | 27 | 39,6 | 47,6 | 57,7 | 127/581 |
+| a6202c7 mit Hofauswahl | Hauptplatz | 33,2 | 27 | 42,0 | 46,2 | 51,0 | 52/200 |
+| Wiederholung mit Hofauswahl | REWE | 22,4 | 15 | 61,6 | 69,1 | 78,6 | 315/371 |
+| Wiederholung mit Hofauswahl | Hauptplatz | 31,8 | 23 | 46,2 | 52,1 | 58,8 | 66/192 |
+| Kontrollfahrt mit Hofauswahl | REWE | 36,3 | 24 | 38,5 | 46,8 | 57,9 | 111/600 |
+| Kontrollfahrt mit Hofauswahl | Hauptplatz | 36,9 | 32 | 34,9 | 42,9 | 49,8 | 15/222 |
+
+Bei den vier Fahrten bis einschließlich Hofauswahl zeigten die Prozessstichproben während der gewerteten Abschnitte nur den eigenen Godot-Prozess. Die Systemlast schwankte. Die Ergebnisse lassen sich keiner einzelnen Maßnahme sicher zuordnen. In allen vier Läufen blieben die Bodentreffer vollständig und die Skala bei 1,00. Der Test verfehlte jeweils die Zeitvorgabe und meldete Exit 1. In der ersten Fahrt mit Hofauswahl liegen 179 von 781 Bildern über der Grenze. Die längsten Bilder liegen bei x = −1680,0 am Markt und x = −21,3 auf dem Platz. In beiden Momenten enthielt die Liste der Sektoren im Aufbau keinen Eintrag. Verspätete Detailarbeiten bleiben möglich.
+
+Bei der Wiederholung erreichte der REWE 22,4 FPS im Schnitt und 15 in der schwächsten Sekunde. Am Hauptplatz waren es 31,8 FPS und 23 in der schwächsten Sekunde. Beim REWE lief während der Wiederholung eine weitere Godot-Instanz. Die anschließende Kontrollfahrt startete ohne weitere Instanz. Sie erreichte am REWE 36,3 FPS im Schnitt und mindestens 24 pro Sekunde, am Hauptplatz 36,9 FPS und mindestens 32 pro Sekunde. Auf dem Platz brauchten dennoch 15 von 222 Bildern länger als 33,33 ms, beim REWE 111 von 600. Beide Fahrten liefen ohne Boden- oder Skriptfehler mit voller Auflösung.
+
+Reflexionsprobe vor Übernahme des Kreisels mit 5.580 von 5.700 veränderten Pixeln und freier Maus bestanden. Die Fotoaufnahmen liefen separat mit demselben Kamerapfad wie vorher. Am REWE während des Fotolaufs 18,8 FPS, am Platz 33,4 FPS. Andere Godot-Prozesse in den Stichproben 1 / 1 / 0. Die Bilder zeigen die Marktfront und die Straße, den Brunnen sowie den Blick zum Schmalzturm. Bei der Fahrt schneidet die vorgegebene Linie den Brunnenbereich. Die Bilder belegen keine kollisionsfreie Strecke. Auf der Breslauer Straße fallen weiterhin harte Gehwegenden auf. Am Markt fehlen im neuen Einzelbild kleine Gegenstände an der Bordkante. Der Zeitpunkt, zu dem diese vollständig geladen sind, wurde nicht gemessen. Grafikeinstellungen, Fenster, Geometrievorlagen und Entfernungsgrenzen bleiben unverändert.
+
+Rauchtest auf dem getrennten Desktop mit Testkonto und stummer Ausgabe am 01.01.2027, Zeitgrenze 250 s, 481 Prüfungen bestanden, Exit 0, ok=true, kein ERROR. Die dort gemeldeten 63 FPS stammen aus einem Test ohne Bildausgabe. **Status offen.** Auch nach dem Verteilen der Besucher, dem direkten Aufbau der Sichtfelder und der Vorauswahl der Hofpunkte ist die Grenze von 33,33 ms pro Bild nicht durchgehend eingehalten. Für eine Zuordnung der verbleibenden Spitzen sind zeitgleiche Einzelbildmessungen von Grafik, Physik und laufenden Detailaufträgen nötig.
+
 ## Bildzeit auf der Breslauer Straße · 01.01.2027
 
 Ausgang 3ed6ec3 mit 36,7 FPS am REWE, aber nur 24 in der langsamsten Sekunde. Längstes Bild 65,7 ms bei x = −1649,9 und z = −77,6. Der Hauptplatz erreichte im selben Lauf 36,9 FPS und 32 in der langsamsten Sekunde bei bis zu 49,6 ms. Messziel für diese Runde ist das Maximum der Bildzeit. Drei Ansätze gezielt prüfen und unbrauchbare Varianten verwerfen.

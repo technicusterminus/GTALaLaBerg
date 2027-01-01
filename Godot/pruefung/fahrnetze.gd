@@ -41,7 +41,25 @@ static func pruefe() -> Dictionary:
 	if DisplayServer.get_name() != "headless":
 		geteilt = geteilt and _sichtfelder(false)
 	return {"sichtfelder":geteilt,"reihenfolge_und_farbe":gleich,"kante":kante,"geteilt":gleich and ind[1] == ind[3] and ind[2] == ind[5],
-		"raeder":gueltig}
+		"raeder":gueltig,"hofauswahl":_hofauswahl()}
+
+
+## Das bisherige vollständige Raster liefert die Referenz samt Reihenfolge.
+static func _hofauswahl() -> bool:
+	var neu := Siedlungshof._hofpunkte()
+	var i := 0
+	var gesamt := 0
+	var gebiet := Siedlungshof.GEBIET
+	for x in range(int(gebiet.position.x), int(gebiet.end.x), 7):
+		for z in range(int(gebiet.position.y), int(gebiet.end.y), 7):
+			gesamt += 1
+			var p := Vector2(x + (Siedlungshof._h(x,z)-0.5)*7.0*0.8, z + (Siedlungshof._h(z,x)-0.5)*7.0*0.8)
+			if Siedlungshof._h(p.x*0.71,p.y*1.37) < 0.30:
+				if i >= neu.size() or neu[i] != p:
+					return false
+				i += 1
+	print("HOFRASTER geprüft=",gesamt," belegt=",i)
+	return i == neu.size() and i > 0 and i < gesamt
 
 
 static func _sichtfelder(mit_plan: bool) -> bool:
@@ -131,6 +149,101 @@ static func nachladen(eltern: Node) -> Dictionary:
 				stellen.append(gruppe.multimesh.get_instance_transform(i))
 		vergleich.append(stellen)
 		rand.free()
+	var plan := await _direktaufbau(lade)
+	plan.merge(await _zubehoer(lade))
+	plan.merge(await _gassen(lade))
 	lade.free()
-	return {"bildbudget":verteilt,"sichtbar_und_fest":voll,"sektor_entladen":beendet,
-		"tuer_ueber_feldgrenze":tuer,"abstand":frei,"saum":vergleich[0].size()==6 and vergleich[0]==vergleich[1]}
+	plan.merge({"bildbudget":verteilt,"sichtbar_und_fest":voll,"sektor_entladen":beendet,
+		"tuer_ueber_feldgrenze":tuer,"abstand":frei,"saum":vergleich[0].size()==6 and vergleich[0]==vergleich[1]})
+	return plan
+
+
+static func _direktaufbau(eltern: Node) -> Dictionary:
+	const Feld := preload("res://scripts/sichtfeld.gd")
+	var sektor := Node3D.new()
+	sektor.visible = false
+	eltern.add_child(sektor)
+	var bilder := {}
+	sektor.child_entered_tree.connect(func(_kind: Node):
+		bilder[Engine.get_process_frames()] = true)
+	var netz := BoxMesh.new()
+	var lagen: Array[Transform3D] = []
+	var farben := PackedColorArray()
+	# Zwei Einträge im selben Feld mit einem anderen dazwischen.
+	for x: float in [-0.5, 65.0, -5.0, 130.0]:
+		lagen.append(Transform3D(Basis(Vector3.UP,x),Vector3(x,1,0)))
+		farben.append(Color(0.25,0.5,0.75,0.125*lagen.size()))
+	var anzahl := await Feld.aus_plan(sektor,"Test",netz,100.0,lagen,false,farben,0)
+	var voll := anzahl == 4 and sektor.get_child_count() == 3 and bilder.size() == 3
+	var geprueft := 0
+	for kind: MultiMeshInstance3D in sektor.get_children():
+		var mm := kind.multimesh
+		voll = voll and mm.mesh == netz and mm.use_custom_data and not mm.use_colors and kind.visibility_range_end == 115.0 and kind.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in mm.instance_count:
+			var j: int = [0,2,1,3][geprueft]
+			if DisplayServer.get_name() != "headless":
+				voll = voll and mm.get_instance_transform(i).is_equal_approx(lagen[j]) and mm.get_instance_custom_data(i).is_equal_approx(farben[j])
+			geprueft += 1
+	var einzel := await Feld.aus_plan(sektor,"Einzeln",netz,100.0,[lagen[0],lagen[2]],true)
+	var teil := sektor.get_node_or_null("Einzeln") as MultiMeshInstance3D
+	var org := einzel == 2 and teil != null and teil.visibility_range_end == 100.0 and teil.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and not teil.multimesh.use_custom_data
+	sektor.free()
+	var abbruch := Node3D.new()
+	eltern.add_child(abbruch)
+	abbruch.child_entered_tree.connect(func(_kind: Node): abbruch.queue_free())
+	var rest := await Feld.aus_plan(abbruch,"Test",netz,100.0,lagen,false,farben,0)
+	return {"direkt_felder":voll and geprueft == 4,"direkt_einzelfeld":org,
+		"direkt_entladen":rest == 2 and not is_instance_valid(abbruch)}
+
+
+static func _zubehoer(eltern: Node) -> Dictionary:
+	const Kamm := preload("res://scripts/haarkamm.gd")
+	var frist := Time.get_ticks_msec() + 10000
+	while Figur._vorbereitet < 3 and Time.get_ticks_msec() < frist:
+		Figur.zubehoer_vorladen()
+		await eltern.get_tree().process_frame
+	var voll := Figur._vorbereitet == 3 and Kamm._netze.size() >= 6 and Kamm._radien.size() >= 2
+	var vorher := Kamm._netze.size()
+	var konturen := Kamm._radien.size()
+	for typ in ["Punk","Punkerin"]:
+		var vorlage := Figur._menschen_szenen.get(typ) as PackedScene
+		if vorlage == null:
+			voll = false
+		else:
+			Kamm.vorbereiten(vorlage,typ)
+	var sitz := Figur._rollstuhl_laden()
+	return {"frisuren_bereit":voll, "frisuren_geteilt":vorher == Kamm._netze.size() and konturen == Kamm._radien.size(),
+		"rollstuhl_vorlage":sitz != null and sitz == Figur._rollstuhl_laden()}
+
+
+## Gleiche Höhe unter allen Wegpunkten. Die Prüfung soll auch beim Start
+## am Klinikum ohne geladene Altstadtkollision jede Besucherroute abdecken.
+class Testplatz extends Platz:
+	func boden(_ort: Vector2) -> float:
+		return 8.0
+
+
+static func _gassen(eltern: Node) -> Dictionary:
+	var leben := HauptplatzLeben.new()
+	leben.platz = Testplatz.new()
+	leben._berg_bereit = true
+	leben.process_mode = Node.PROCESS_MODE_DISABLED
+	leben.visible = false
+	leben.position.y = -3000.0
+	eltern.add_child(leben)
+	leben._besucher_vorbereiten(Vector3(-1500,25,-75))
+	var getrennt := leben._naechster_weg == 0
+	var auge := Vector3(-112,10,12)
+	for i in HauptplatzLeben.WEGE.size():
+		leben._besucher_vorbereiten(auge)
+		leben._besucher_vorbereiten(auge)
+		getrennt = getrennt and leben._naechster_weg == i+1 and not leben._gestellt
+		await eltern.get_tree().process_frame
+	leben._besucher_vorbereiten(auge)
+	var voll := leben._gestellt and leben.get_child_count() == HauptplatzLeben.WEGE.size()+4
+	for i in [12,15,17]:
+		var paar := leben.get_node_or_null("Begleitung%02d" % i) as Passant
+		voll = voll and paar != null and paar.begleitung != null and paar.begleitung == leben.get_node_or_null("HauptplatzPassant%02d" % i)
+	leben.platz.free()
+	leben.free()
+	return {"gassen_ein_weg_je_bild":getrennt,"gassen_alle_mit_begleitung":voll}

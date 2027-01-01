@@ -437,15 +437,17 @@ func _pruefe_figur(delta: float) -> void:
 	var modellnummer := modellwunsch if modellwunsch >= 0 else farbe * 7 + 3
 	if _figur == null and abstand < 135.0 and not Figur.mensch_bereit(modellnummer):
 		return
-	if _figur == null and abstand < 32.0 and _figuren_zahl >= FIGUR_MAX and not _loese_ferne_figur(kam.global_position, abstand):
-		return
-	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():
+	if _figur == null and abstand < FIGUR_NAH and (_figuren_zahl < FIGUR_MAX or abstand < 32.0) and Figur.verfuegbar():
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
 		# Mehrere Physiktakte können in dasselbe Bild fallen. Große Skelette
 		# einzeln einstellen; der übrige Verkehr läuft währenddessen weiter.
 		var bild := Engine.get_process_frames()
 		if bild == _letzter_aufbau:
 			_lod_takt = 0.0
+			return
+		# Eine entfernte Figur erst abgeben, wenn ihr Ersatz im selben
+		# Bild entstehen kann. Zwei Physiktakte teilen denselben Platz.
+		if _figuren_zahl >= FIGUR_MAX and not _loese_ferne_figur(kam.global_position, abstand):
 			return
 		_letzter_aufbau = bild
 		_figur = Figur.mensch(modellnummer)

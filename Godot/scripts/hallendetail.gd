@@ -15,6 +15,7 @@ const ARTEN := {
 }
 var stadt: Stadt
 var auftraege_aktiv := 0
+var scheibe_us := 650
 var gestellt := {}
 var _plan := {}
 static var _netze := {}
@@ -46,22 +47,28 @@ func _stelle(wurzel: Node3D, id: String) -> void:
 		if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
 			break
 		var werte: Array = _plan[id][art]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = netz(art)
-		mm.instance_count = werte.size()/6
-		for i in mm.instance_count:
+		var lagen: Array[Transform3D] = []
+		lagen.resize(werte.size()/6)
+		var beginn := Time.get_ticks_usec()
+		for i in lagen.size():
+			if i > 0 and i%64 == 0 and Time.get_ticks_usec()-beginn >= scheibe_us:
+				await get_tree().process_frame
+				if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+					break
+				beginn = Time.get_ticks_usec()
 			var j := i*6
 			var b := Basis(Vector3.UP,werte[j+3]).scaled_local(Vector3(werte[j+4],werte[j+5],1.0))
 			var ort := Vector3(werte[j],werte[j+1],werte[j+2])
-			mm.set_instance_transform(i,Transform3D(b,ort))
-		var inst := MultiMeshInstance3D.new()
-		inst.multimesh = mm
-		inst.name = "Halle_"+art
-		inst.visibility_range_end = ARTEN[art][3]
-		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst)
-		gestellt[art] = int(gestellt.get(art,0))+werte.size()/6
+			lagen[i] = Transform3D(b,ort)
+		if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+			break
+		# Nur vollständige Sichtfelder in die Szene einsetzen. Beim Entladen
+		# meldet der Aufbau zurück, wie viele Teile wirklich gesetzt wurden.
+		var zahl := await preload("res://scripts/sichtfeld.gd").aus_plan(wurzel,
+				"Halle_"+art,netz(art),ARTEN[art][3],lagen,false,PackedColorArray(),scheibe_us)
+		gestellt[art] = int(gestellt.get(art,0))+zahl
+		if zahl < lagen.size():
+			break
 	auftraege_aktiv -= 1
 
 

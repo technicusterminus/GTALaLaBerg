@@ -275,33 +275,23 @@ func _baenke(wurzel: Node3D, liste: Array) -> void:
 				[Vector3(0.06, 0.45, 0.5), Vector3(0.8, 0.22, 0.05)],
 				[Vector3(0.06, 0.55, 0.06), Vector3(-0.8, 0.72, 0.28)],
 				[Vector3(0.06, 0.55, 0.06), Vector3(0.8, 0.72, 0.28)]], eisen)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _bank
-	mm.instance_count = liste.size()
+	var baenke: Array[Transform3D] = []
+	var koerbe: Array[Transform3D] = []
+	var farben := PackedColorArray()
+	var versatz := Transform3D(Basis.IDENTITY,Vector3(1.4,0,0.1))
 	for i in liste.size():
 		var p: Dictionary = liste[i]
 		var zur: Vector3 = (p["zur_strasse"] as Vector3).normalized()
 		var basis := Basis.looking_at(zur, Vector3.UP)
 		var o: Vector3 = p["ort"]
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(o.x, p["boden"], o.z)))
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = mm
-	inst.visibility_range_end = 160.0
-	Sichtfeld.haenge(wurzel,inst)
-	var koerbe := MultiMesh.new()
-	koerbe.transform_format = MultiMesh.TRANSFORM_3D
-	koerbe.use_custom_data = true
-	koerbe.mesh = preload("res://scripts/strassendetail.gd").netz("Papierkorb")
-	koerbe.instance_count = liste.size()
-	for i in liste.size():
-		koerbe.set_instance_transform(i,mm.get_instance_transform(i)*Transform3D(Basis(),Vector3(1.4,0,0.1)))
-		koerbe.set_instance_custom_data(i,Color(0,0,0,_hash(i*3.1,liste.size())))
-	var korb := MultiMeshInstance3D.new()
-	korb.name = "Papierkoerbe"
-	korb.multimesh = koerbe
-	korb.visibility_range_end = 120.0
-	Sichtfeld.haenge(wurzel,korb)
+		var lage := Transform3D(basis,Vector3(o.x,p["boden"],o.z))
+		baenke.append(lage)
+		koerbe.append(lage*versatz)
+		# Die Farbe gehört zur Banknummer vor der räumlichen Aufteilung.
+		farben.append(Color(0,0,0,_hash(i*3.1,liste.size())))
+	await Sichtfeld.aus_plan(wurzel,"",_bank,160.0,baenke,true)
+	await Sichtfeld.aus_plan(wurzel,"Papierkoerbe",preload("res://scripts/strassendetail.gd").netz("Papierkorb"),
+			120.0,koerbe,true,farben)
 	gestellt["baenke"] += liste.size()
 
 
@@ -373,22 +363,13 @@ func _zaeune(wurzel: Node3D, liste: Array) -> void:
 		for i in 25:
 			teile.append([Vector3(0.09, 1.0, 0.03), Vector3(-3.0 + 0.24 * i + 0.12, 0.5, 0.03)])
 		_teil_in(_zaun, teile, weiss)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _zaun
-	mm.instance_count = liste.size()
-	for i in liste.size():
-		var p: Dictionary = liste[i]
+	var lagen: Array[Transform3D] = []
+	for p: Dictionary in liste:
 		var x: Vector3 = (p["richtung"] as Vector3).normalized()
 		var basis := Basis(x, Vector3.UP, x.cross(Vector3.UP))
 		var o: Vector3 = p["ort"]
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(o.x, p["boden"], o.z)))
-	var inst := MultiMeshInstance3D.new()
-	inst.name = "Lattenzaun"
-	inst.multimesh = mm
-	inst.visibility_range_end = 150.0
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Sichtfeld.haenge(wurzel,inst)
+		lagen.append(Transform3D(basis,Vector3(o.x,p["boden"],o.z)))
+	await Sichtfeld.aus_plan(wurzel,"Lattenzaun",_zaun,150.0,lagen,false)
 	gestellt["zaeune"] += liste.size()
 
 

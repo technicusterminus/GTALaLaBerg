@@ -95,6 +95,9 @@ var fokus: Node3D
 var _hinweis := Label3D.new()
 var _gestellt := false
 var _berg_bereit := false
+var _naechster_weg := 0
+var _baubild := -1
+var _bergseite := -1
 var _takt := 0.0
 var _ruhe := 0.0
 var _dialogvorrat := {}
@@ -144,12 +147,11 @@ func _physics_process(delta: float) -> void:
 	if kamera == null:
 		_hinweis.hide()
 		return
+	if platz._wurzel != null and not (_gestellt and _berg_bereit):
+		_besucher_vorbereiten(kamera.global_position)
 	if _takt > 0.0:
 		return
 	_takt = 0.32
-	if not _berg_bereit and platz._wurzel != null and kamera.global_position.distance_squared_to(Vector3(102,20,18)) < 156.0**2:
-		_berg_bereit = true
-		_bergwege()
 	if not _am_platz(kamera.global_position, 28.0):
 		var leute := _wohnnachbarn()
 		if _ruhe<=0.0:
@@ -164,9 +166,6 @@ func _physics_process(delta: float) -> void:
 		return
 	if platz._wurzel == null:
 		return
-	if not _gestellt:
-		_stelle_gassenbesucher()
-		_stationen_planen()
 	var nahe := _nahe_passanten(kamera.global_position, 38.0)
 	# Ein Gespräch beginnt vor dem nächsten Abstecher zur Auslage.
 	if _ruhe <= 0.0:
@@ -460,70 +459,88 @@ func _station_erreichbar(von: Vector3, bis: Vector3, p: Passant) -> bool:
 
 
 
-func _stelle_gassenbesucher() -> void:
-	_gestellt = true
-	for i in WEGE.size():
-		var route := PackedVector3Array()
-		for p: Vector2 in WEGE[i]:
-			var y := platz.boden(p)
-			if not is_nan(y):
-				route.append(Vector3(p.x, y + 0.035, p.y))
-		if route.size() < 2:
-			continue
-		var passant := Passant.new()
-		passant.name = "HauptplatzPassant%02d" % i
-		passant.tempo_ms = 0.97 + (i * 3 % 7) * 0.087
-		passant.halt_am_ziel = Vector2(2.0 + i % 4, 4.0 + i % 5)
-		passant.farbe = 120 + i
-		passant.weg.setze(route, false)
-		passant.weg.bewege(float(i % 4) * 1.25)
-		add_child(passant)
-		if i in [12,15,17]:
-			# Zu zweit bummeln. Die Begleitung wartet nach einer Schaufensterpause.
-			var freund := Passant.new()
-			freund.name = "Begleitung%02d" % i
-			freund.farbe = 172+i
-			freund.tempo_ms = passant.tempo_ms
-			freund.halt_am_ziel = passant.halt_am_ziel
-			freund.weg.setze(route,false)
-			freund.weg.bewege(float(i%4)*1.25)
-			passant.weg.bewege(1.45)
-			freund.begleitung = passant
-			add_child(freund)
+## Früh auf der Zufahrt beginnen. Mehrere Physiktakte pro Bild dürfen
+## weder alle Besucher noch beide Gehlinien auf einmal einsetzen.
+func _besucher_vorbereiten(auge: Vector3) -> void:
+	var bild := Engine.get_process_frames()
+	if _baubild == bild:
+		return
+	if not _berg_bereit and auge.distance_squared_to(Vector3(102,20,18)) < 218.0**2:
+		_baubild = bild
+		_bergwege(_bergseite)
+		_berg_bereit = _bergseite == 1
+		_bergseite = 1
+	elif not _gestellt and _am_platz(auge, 124.0):
+		_baubild = bild
+		if _naechster_weg < WEGE.size():
+			_stelle_gassenbesucher(_naechster_weg)
+			_naechster_weg += 1
+		else:
+			_stationen_planen()
+			_gestellt = true
+
+
+func _stelle_gassenbesucher(i: int) -> void:
+	var route := PackedVector3Array()
+	for p: Vector2 in WEGE[i]:
+		var y := platz.boden(p)
+		if not is_nan(y):
+			route.append(Vector3(p.x, y + 0.035, p.y))
+	if route.size() < 2:
+		return
+	var passant := Passant.new()
+	passant.name = "HauptplatzPassant%02d" % i
+	passant.tempo_ms = 0.97 + (i * 3 % 7) * 0.087
+	passant.halt_am_ziel = Vector2(2.0 + i % 4, 4.0 + i % 5)
+	passant.farbe = 120 + i
+	passant.weg.setze(route, false)
+	passant.weg.bewege(float(i % 4) * 1.25)
+	add_child(passant)
+	if i in [12,15,17]:
+		# Zu zweit bummeln. Die Begleitung wartet nach einer Schaufensterpause.
+		var freund := Passant.new()
+		freund.name = "Begleitung%02d" % i
+		freund.farbe = 172+i
+		freund.tempo_ms = passant.tempo_ms
+		freund.halt_am_ziel = passant.halt_am_ziel
+		freund.weg.setze(route,false)
+		freund.weg.bewege(float(i%4)*1.25)
+		passant.weg.bewege(1.45)
+		freund.begleitung = passant
+		add_child(freund)
 
 # Zwei Gehlinien an der Alten Bergstraße. Höhen an der Steigung eng abtasten,
 # damit die Füße auch zwischen den Ladenstufen auf dem Straßenbelag bleiben.
-func _bergwege() -> void:
+func _bergwege(seite: int) -> void:
 	var achse := [Vector2(90.5,6.9),Vector2(96.6,12.3),Vector2(102.2,18.5),
 		Vector2(109.5,24.9),Vector2(116.9,30.1),Vector2(125.0,36.1)]
 	var raum := get_world_3d().direct_space_state
-	for seite in [-1.0,1.0]:
-		var route := PackedVector3Array()
-		for k in range(1,achse.size()):
-			var a: Vector2 = achse[k-1]
-			var b: Vector2 = achse[k]
-			for j in 6:
-				var punkt := a.lerp(b,float(j)/6.0)+Vector2(-0.68,0.73)*float(seite)*1.68
-				var oben := Vector3(punkt.x,28.0,punkt.y)
-				var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(oben,oben-Vector3.UP*16.0,1))
-				if hit.is_empty() or hit.normal.y<0.72 or (not route.is_empty() and absf(hit.position.y-route[-1].y)>0.7):
-					break
-				route.append(hit.position+Vector3.UP*0.035)
-			if route.size()<k*6:
+	var route := PackedVector3Array()
+	for k in range(1,achse.size()):
+		var a: Vector2 = achse[k-1]
+		var b: Vector2 = achse[k]
+		for j in 6:
+			var punkt := a.lerp(b,float(j)/6.0)+Vector2(-0.68,0.73)*float(seite)*1.68
+			var oben := Vector3(punkt.x,28.0,punkt.y)
+			var hit := raum.intersect_ray(PhysicsRayQueryParameters3D.create(oben,oben-Vector3.UP*16.0,1))
+			if hit.is_empty() or hit.normal.y<0.72 or (not route.is_empty() and absf(hit.position.y-route[-1].y)>0.7):
 				break
-		if route.size()<10:
-			continue
-		for j in 3:
-			var gast := Passant.new()
-			gast.name = "BergGast%d" % (j+3 if seite>0 else j)
-			gast.farbe = 152+j+(3 if seite>0 else 0)
-			gast.tempo_ms = 0.93+0.13*j
-			gast.halt_am_ziel = Vector2(3.0,7.5)
-			var pfad := route.duplicate()
-			if j==1:
-				pfad.reverse()
-			gast.weg.setze(pfad,false)
-			for schritt in (2+j*3 if j!=1 else 5):
-				gast.weg.bewege(2.6)
-			gast.add_to_group("stadtspaziergang")
-			add_child(gast)
+			route.append(hit.position+Vector3.UP*0.035)
+		if route.size()<k*6:
+			break
+	if route.size()<10:
+		return
+	for j in 3:
+		var gast := Passant.new()
+		gast.name = "BergGast%d" % (j+3 if seite>0 else j)
+		gast.farbe = 152+j+(3 if seite>0 else 0)
+		gast.tempo_ms = 0.93+0.13*j
+		gast.halt_am_ziel = Vector2(3.0,7.5)
+		var pfad := route.duplicate()
+		if j==1:
+			pfad.reverse()
+		gast.weg.setze(pfad,false)
+		for schritt in (2+j*3 if j!=1 else 5):
+			gast.weg.bewege(2.6)
+		gast.add_to_group("stadtspaziergang")
+		add_child(gast)
