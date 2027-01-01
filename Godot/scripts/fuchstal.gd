@@ -12,6 +12,7 @@ var dorf=preload("res://shader/dorf.gdshader")
 var laeuft:=false
 var b17 := preload("res://scripts/bundesstrasse.gd").new()
 var saum := preload("res://scripts/landschaftssaum.gd").new()
+var dorfbau := preload("res://scripts/unterdiessen.gd").new()
 
 var flugzeuge := []
 var maschine
@@ -32,6 +33,8 @@ func _ready() -> void:
 	bahn.damm._flurland.weite=weite
 	b17.verkehr=welt.verkehr
 	add_child(b17)
+	dorfbau.flur=self
+	add_child(dorfbau)
 	welt.stadt.ready.connect(saum.beginnen.bind(welt.stadt,bahn.damm),CONNECT_ONE_SHOT)
 	direkt="--geratshof" in OS.get_cmdline_user_args()
 	kurs.feld=self
@@ -280,7 +283,8 @@ func _lade(e:Vector2i) -> void:
 	weite.vorbereiten()
 	weite.nah(e,true)
 	var mat:=weite.material(ImageTexture.create_from_image(bild))
-	preload("res://scripts/flurholz.gd").baue(gruppe,e,bahn)
+	dorfbau.boden(mat,e)
+	preload("res://scripts/flurholz.gd").baue(gruppe,e,bahn,dorfbau)
 	_baue(gruppe,st.commit(),mat)
 	if FileAccess.file_exists(pfad+".geo"):
 		var v:=FileAccess.get_file_as_bytes(pfad+".geo").to_float32_array()
@@ -296,7 +300,8 @@ func _lade(e:Vector2i) -> void:
 		wand.shader=dorf
 		wand.set_shader_parameter("ziegel",preload("res://texturen/dach.jpg"))
 		wand.set_shader_parameter("putz",preload("res://texturen/putz.jpg"))
-		_baue(gruppe,haus.commit(),wand)
+		aktiv[e].append(_baue(gruppe,haus.commit(),wand))
+		dorfbau.pruefe_kachel(e)
 	var baeume:={"Baum_Linde":[],"Baum_Ahorn":[],"Baum_Fichte":[]}
 	for k in range(2601,a.size(),3):
 		var ort:=Vector2(a[k],a[k+1])
@@ -305,9 +310,10 @@ func _lade(e:Vector2i) -> void:
 		var m:=0.73+0.49*fposmod(ort.x*0.414,1.0)
 		var art:String=["Baum_Linde","Baum_Ahorn","Baum_Fichte","Baum_Fichte"][int(a[k+2])]
 		baeume[art].append(Transform3D(Basis(Vector3.UP,ort.x).scaled(Vector3.ONE*m),Vector3(ort.x,y-0.09,ort.y)))
+	dorfbau.baeume(e,baeume)
 	Moebel.stelle_modelle(gruppe,baeume,650)
 
-func _baue(gruppe:Node3D,netz:Mesh,mat:Material) -> void:
+func _baue(gruppe:Node3D,netz:Mesh,mat:Material) -> MeshInstance3D:
 	var m:=MeshInstance3D.new()
 	m.mesh=netz
 	m.material_override=mat
@@ -319,3 +325,4 @@ func _baue(gruppe:Node3D,netz:Mesh,mat:Material) -> void:
 	form.shape=shape
 	koerper.add_child(form)
 	gruppe.add_child(koerper)
+	return m

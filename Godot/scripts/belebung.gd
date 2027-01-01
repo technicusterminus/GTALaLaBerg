@@ -32,6 +32,11 @@ func _ready() -> void:
 	var boegen: Dictionary = PARKER.data.get("gehrouten", {})
 	for nr: String in boegen:
 		ROUTEN.data.routen[int(nr)].p = boegen[nr]
+	# Die Datei bleibt beim Neuladen der Welt im Speicher: Dorfrouten nur einmal anhängen.
+	var alle: Array = ROUTEN.data.routen
+	var dorf: Array = preload("res://scripts/unterdiessen_leben.gd").gehrouten()
+	if not is_same(alle[-1], dorf[-1]):
+		alle.append_array(dorf)
 	for nr in ROUTEN.data.routen.size():
 		var p: Array = ROUTEN.data.routen[nr].p
 		for i in range(0, p.size(), 2):

@@ -177,6 +177,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
 | Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; neu `strassenschilder.gd`, `strassenschild.gdshader`, `strecke/strassenschilder.json`, `Tools/baue_strassenschilder.py`, `pruefung/strassenschilder.gd`; neu `hallendetail.gd`, `hallendetail.gdshader`, `stadtmauer.gdshaderinc`, `strecke/hallendetail.json`, `Tools/baue_hallendetail.py`; neu `unterbau.gd`, `unterbau.gdshader`, `strecke/unterbau.json`, `Tools/baue_unterbau.py`; `stadtoberflaeche.gdshaderinc` (Asphalt, Hallenzweig); neu `strassennetz.gd`, `strecke/netz_osten.json`, `Tools/netz_osten.py`; `polizei.gd` (Laden des Netzes), `farbdosen.gd`, `strecke/bruecken.json`, `kamerafuehrung.gd` (Ende); neu `freileitung.gd`, `leitung.gdshader`, `holzmast.gdshader`, `strecke/freileitungen.json`, `Tools/baue_freileitungen.py`, `pruefung/freileitung.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | Unterdießen nachbauen, danach Breslauer Straße bis Autobahnkreisel und Lücke der B 17, dann Landsberg | neu `unterdiessen.gd`, `unterdiessen_leben.gd`, `dorfhaus.gdshader`, `dorfzaun.gdshader`, `dorfboden.gdshaderinc`, `strecke/unterdiessen*`, `Tools/*unterdiessen*`, `pruefung/unterdiessen*.gd`; Anschlüsse in `fuchstal.gd`, `fuchstal.gdshader`, `flurholz.gd`, `verkehr.gd`, `belebung.gd`, `welt_rauchtest.gd` | 1.1.2027 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -624,6 +625,25 @@ Offene Mängel gegenüber GTA V:
 - Die erhobenen Hände kommen ohne Handgelenk- und Fingerhaltung.
 - Bedrohte fliehen nur entlang ihrer Route, nicht frei über Plätze.
 - Für Hände hoch und Kauern gibt es keine eigene Stimme, nur Untertitel.
+
+## Unterdießen nach Street View (Claude, seit 1.1.2027)
+
+Auftrag des Nutzers: den Ort echt nachbauen, mit Autos, Parkern und Passanten. Aufbau und Werkzeuge stehen
+in `Docs/Unterdiessen.md`.
+
+| Nr | Kriterium | Nachweis |
+|---|---|---|
+| 1 | Jeder amtliche Baukörper im Ort hat Dachüberstand, Fenster und Türen; das alte Klotzhaus ist ausgeblendet | `dorf_zellen`, `dorf_haus_baut` |
+| 2 | Kein Bauteil liegt außerhalb seiner Zelle oder Höhe | Abbruch in `baue_unterdiessen.py` |
+| 3 | Mindestens 40 Häuser tragen Putz, Läden, Schalung und Dach nach Street View | Ausgabe des Generators |
+| 4 | Fahrbahnen haben einen scharfen Rand mit Granitzeile, Zufahrten einen eigenen Belag, der Bach ein Bett | `dorf_boden`, Bilder |
+| 5 | Zäune und Hecken stehen nie auf Straße, Zufahrt, Bach oder in einem Haus | Abfrage der Abstandskarte je 0,5 m |
+| 6 | Wagen fahren durch den Ort und bleiben auf der Fahrbahn | `pruefung/unterdiessen_leben.gd` |
+| 7 | Passanten gehen im Ort, Parker stehen auf dem Boden | `pruefung/unterdiessen_leben.gd` |
+| 8 | Laternen leuchten nachts und beleuchten die Straße | Nachtbild |
+| 9 | Bildrate im Ort höchstens 1,5 ms langsamer als ohne die neuen Häuser | Wechselmessung |
+
+Offen: Rasen im Ort ist flach, Hecken wirken aus der Nähe glatt, Kirche und Schloss sind nur grob.
 
 ## 2–9 Ausgangslage
 

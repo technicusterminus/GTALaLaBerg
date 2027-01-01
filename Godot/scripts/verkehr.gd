@@ -91,6 +91,7 @@ func _ready() -> void:
 				continue
 			g["strasse"] = true
 			d["geparkt"].append(g)
+		d["geparkt"].append_array(preload("res://scripts/unterdiessen_leben.gd").parker())
 		for nr: String in STRASSENPARKER.data.spuren:
 			if int(nr) < d["autos"].size():
 				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
@@ -217,6 +218,7 @@ func _ready() -> void:
 		autos.append(wagen)
 		add_child(wagen)
 	preload("res://scripts/bundesstrasse.gd").stelle_wagen(self)
+	preload("res://scripts/unterdiessen_leben.gd").stelle_wagen(self)
 	_stelle_geparkte(d["geparkt"].filter(func(g): return not besetzt.has(Vector2i(g.x,g.y))))
 	if not autos.is_empty():
 		_start_auto = autos[0].weg.ort

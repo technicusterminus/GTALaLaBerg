@@ -49,7 +49,8 @@ func _ready() -> void:
 		_merke_stellen(_kurse.size(), a.weg.route)
 		_kurse.append(kurs)
 		# Wagen 0 dient dem Rauchtest als Messpunkt, ob der Verkehr überhaupt fährt.
-		if nr > 0 and not fest.has(nr) and not a.modell in SCHWER:
+		# Die Wagen aus Unterdießen bleiben im Ort; ihre Kurse stehen trotzdem allen offen.
+		if nr > 0 and not fest.has(nr) and not a.modell in SCHWER and not a.has_meta("dorf"):
 			_pool.append(a)
 
 

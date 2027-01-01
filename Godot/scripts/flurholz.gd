@@ -5,7 +5,7 @@ const NAMEN := ["Obstwiesen","Feldhecken","Strohrollen"]
 static var netze: Array[Mesh] = []
 
 
-static func baue(gruppe: Node3D, e: Vector2i, bahn = null) -> int:
+static func baue(gruppe: Node3D, e: Vector2i, bahn = null, dorf = null) -> int:
 	var datei := FileAccess.open(PFAD,FileAccess.READ)
 	if datei == null:
 		push_error("Flurgehölze fehlen. Bitte Tools/erzeuge_flurholz.py ausführen.")
@@ -32,8 +32,10 @@ static func baue(gruppe: Node3D, e: Vector2i, bahn = null) -> int:
 			var daten := datei.get_buffer(n*64).to_float32_array()
 			if bahn != null:
 				daten = bahn.lichte_flur(e,daten)
-				n = daten.size() >> 4
-				if n == 0: continue
+			if dorf != null:
+				daten = dorf.lichte_gehoelz(daten)
+			n = daten.size() >> 4
+			if n == 0: continue
 			mm.instance_count = n
 			mm.buffer = daten
 			var gruppe_art := MultiMeshInstance3D.new()

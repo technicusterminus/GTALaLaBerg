@@ -1369,6 +1369,7 @@ func _pruefe_flug_und_ufer() -> bool:
 	rand.free()
 	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
 	ok = _pruefe("fuchstalbahn_halte",sued.bahn.halte.size()==4 and sued.bahn.uebergaenge.size()==9 and sued.bahn.uebergaenge.all(func(u) -> bool: return not u.zu)) and ok
+	ok = _pruefe_dorf() and ok
 	ok = _pruefe("segelflug",sued.segelflug==null or sued.segelflug._helfer.size()==6) and ok
 	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
 	for typ in 2:
@@ -1393,6 +1394,45 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("beide_lechufer",ufer.has_node("Promenade") and ufer.has_node("Kiesbank") and ufer.has_node("Schilfgürtel") and ufer.find_children("*","StaticBody3D",false,false).size()==1) and ok
 	gruppe.free()
 	return ok
+
+
+## Unterdießen: Zellen vollständig, jede steht über ihrem Platz, Nah- und Fernteil bauen, Bodenkarte da.
+func _pruefe_dorf() -> bool:
+	var dorf = sued.dorfbau
+	# Die 16 Kacheln, deren einfache Häuser Tools/baue_unterdiessen.py ersetzt.
+	var gebiet := Rect2(-4155,6980,1600,1600)
+	var ok := _pruefe("dorf_zellen",dorf.zellen.size()>=70 and dorf.zellen.all(func(z) -> bool: return gebiet.intersects(Rect2(z.m-Vector2(50,50),Vector2(100,100)))))
+	# Eine Zelle mit Haus, Kleinteilen, Zaun und Hecke.
+	var z: Dictionary = dorf.zellen.filter(func(c) -> bool: return range(4).all(func(k) -> bool: return c.teile[k][1]>300))[0]
+	var gut := true
+	var fest := 0
+	for k in 4:
+		if z.n[k]!=null:
+			continue
+		dorf._baue(z,k)
+		var kiste: AABB = z.n[k].mesh.get_aabb()
+		if kiste.size.y<1.0 or kiste.size.y>60.0:
+			print("DORF Zelle ",z.m," Teil ",k," ",kiste)
+		gut = gut and kiste.size.y>(6.0 if k<2 else 1.0) and kiste.size.y<60.0 and maxf(kiste.size.x,kiste.size.z)<190.0
+		if k==1 and z.n[k].has_node("Zaunkoerper"):
+			fest = z.n[k].get_node("Zaunkoerper").get_child_count()
+		z.n[k].free()
+		z.n[k] = null
+	ok = _pruefe("dorf_haus_baut",gut) and ok
+	ok = _pruefe("dorf_zaun_fest",fest>=5) and ok
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shader/fuchstal.gdshader")
+	dorf.boden(mat,Vector2i(-3755,7380))
+	var karte: Texture2D = mat.get_shader_parameter("dorfkarte")
+	ok = _pruefe("dorf_gaerten",dorf.lampen.size()>=80 and dorf._baeume.size()>=6 and dorf._rodung.size()>=300) and ok
+	ok = _pruefe("dorf_boden",karte!=null and karte.get_size()==Vector2(2700,2600)) and ok
+	var wagen: Array = _dorfwagen()
+	ok = _pruefe("dorf_wagen",wagen.size()==9 and wagen.all(func(a) -> bool: return a.weg.rund and Rect2(-4000,7200,1080,1040).has_point(Vector2(a.weg.ort.x,a.weg.ort.z)))) and ok
+	return ok
+
+
+func _dorfwagen() -> Array:
+	return verkehr.autos.filter(func(a) -> bool: return is_instance_valid(a) and a.has_meta("dorf"))
 
 
 func _pruefe_haus() -> bool:

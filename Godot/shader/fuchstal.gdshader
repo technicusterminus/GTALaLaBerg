@@ -10,6 +10,8 @@ uniform bool fern = false;
 uniform vec2 feld_ab = vec2(-5355.0,1780.0);
 uniform vec2 feld_groesse = vec2(4000.0,7200.0);
 
+#include "dorfboden.gdshaderinc"
+
 varying vec3 p;
 void vertex() { p = VERTEX; }
 
@@ -100,4 +102,13 @@ void fragment() {
 	ALBEDO=c*(1.0-0.60*kontakt);
 	ROUGHNESS=0.93-0.18*(1.0-smoothstep(0.02,0.045,neutral));
 	if (karte.b>karte.r*1.5 && karte.b>karte.g) ROUGHNESS=0.16;
+	if (dorf) {
+		float rau;
+		vec2 kipp;
+		bool wald = karte.r<0.08 && karte.g>karte.b && neutral>0.03;
+		vec4 d = dorfboden(v,p,CAMERA_POSITION_WORLD,c,art>0 && neutral>0.042 && karte.g>karte.b*1.23,wald,rau,kipp);
+		ALBEDO = mix(ALBEDO,d.rgb*(1.0-0.60*kontakt),d.a);
+		ROUGHNESS = mix(ROUGHNESS,rau,d.a);
+		NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(kipp.x,0.0,kipp.y,0.0)).xyz);
+	}
 }
