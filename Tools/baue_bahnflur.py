@@ -156,7 +156,7 @@ def karte(osm, achse, strassen):
     return bild
 
 
-def felder(bild):
+def felder(bild, nachbar=True):
     """Schläge im Format von flurschlaege.bin, 2 m je Punkt: Kultur, Richtung, Zufall, Randabstand."""
     b, h = (X1 - X0) // 2, (Z1 - Z0) // 2
     klein = np.asarray(bild)[np.round((np.arange(h) * 2 + 1) * FEIN).astype(int)][:, np.round((np.arange(b) * 2 + 1) * FEIN).astype(int)]
@@ -169,7 +169,7 @@ def felder(bild):
     flurkarte.BREITE = b
     gruppen = flurkarte.schlaege(frei.astype(np.uint8))
     # Die Schläge der westlichen Nachbarn laufen über die Kante bis zum nächsten Weg weiter.
-    alt = np.asarray(Image.open(STRECKE / "flurschlaege.bin"))[(Z0 - 1780) // 2:(Z1 - 1780) // 2, 1999]
+    alt = np.asarray(Image.open(STRECKE / "flurschlaege.bin"))[(Z0 - 1780) // 2:(Z1 - 1780) // 2, 1999] if nachbar else np.zeros((h, 4), np.uint8)
     daten = np.zeros((h, b, 4), np.uint8)
     nummer = np.zeros((h, b), np.int64)
     for j in range(h):
