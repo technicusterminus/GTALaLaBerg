@@ -230,7 +230,7 @@ def baue_zuege(strassen, natur, strasse_stadt):
             p = glaette(p, sigma)
         s = laenge(p)
         breit = np.full(len(p), halb)
-        if name in ("B 17 Süd", "St 2054"):        # Die Stadt zeichnet beide Straßen schmaler weiter.
+        if name == "St 2054":                      # Die Stadt zeichnet die Straße schmaler weiter.
             breit = 3.0 + (halb - 3.0) * weich((s[-1] - s) / 90)
         if name == "B 17 Süd":                     # Der Trichter am Kreisel ist schmaler als die freie Strecke.
             breit = np.minimum(breit, 3.5 + .75 * weich(s / 60))
@@ -279,7 +279,8 @@ def baue_zuege(strassen, natur, strasse_stadt):
             ziel[[0, -1]], gewicht[[0, -1]] = boden[[0, -1]] + .03, 1e3
         stadt = [v for v in strasse_stadt if abs(v - p[-1, 1]) < 6] if p[-1, 0] > STADT - .5 else []
         if stadt:
-            ziel[-1], gewicht[-1] = np.mean([strasse_stadt[v] for v in stadt]), 1e6
+            # Die B 17 läuft auf eigener Fahrbahn über dem alten Belag weiter (baue_b17stadt.py).
+            ziel[-1], gewicht[-1] = np.mean([strasse_stadt[v] for v in stadt]) + (.05 if z["name"] == "B 17 Süd" else 0), 1e6
         if z["kreis"]:
             m = n - 1
             D = np.eye(m, k=-1) - 2 * np.eye(m) + np.eye(m, k=1)

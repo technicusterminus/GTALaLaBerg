@@ -15,6 +15,8 @@ var _west := 0
 var _zubringer := 0
 var _einfahrt := 0
 var _ring := []                  ## Mitte und Halbmesser des Autobahnkreisels
+var _queren := []                ## ebenerdige Kreuzungen mit Stadtstraßen: [x, z, Stelle hin, Stelle zurück]
+var _quer := {}                  ## querender Wagen -> [eigenes Tempo, Solltempo]
 var marke := "b17"
 var andere := []                 ## Regelungen der anderen Kurse
 var _reihe := []                 ## [Lage auf dem Kurs, Wagen]
@@ -32,6 +34,7 @@ func beginne(v: Verkehr, d: Dictionary, kennung: String) -> void:
 	_zubringer = int(d.zubringer)
 	_einfahrt = int(d.get("einfahrt",0))
 	_ring = d.get("ring",[])
+	_queren = d.get("queren",[])
 	for a in v.autos:
 		if a.has_meta(marke):
 			route = a.weg.route
@@ -65,6 +68,14 @@ func regle(dt: float, kamera: Camera3D) -> void:
 	for a: Verkehrsauto in _soll:
 		if is_instance_valid(a):
 			a.tempo_ms = move_toward(a.tempo_ms,_soll[a],(1.9 if _soll[a]>a.tempo_ms else 5.0)*dt)
+	for a in _quer.keys():
+		if not is_instance_valid(a):
+			_quer.erase(a)
+			continue
+		var t: Array = _quer[a]
+		a.tempo_ms = move_toward(a.tempo_ms,t[1],(1.9 if t[1]>a.tempo_ms else 5.0)*dt)
+		if t[1]==t[0] and a.tempo_ms==t[0]:
+			_quer.erase(a)
 	_zug_uhr -= dt
 	if _zug_uhr<=0.0:
 		_zug_uhr = 0.5
@@ -105,6 +116,7 @@ func _plane() -> void:
 		linien.append(meter[_zubringer]-9.5)
 	if _ring.size()==3 and not _ring_frei(f,fv):
 		linien.append(meter[_einfahrt]-17.0)
+	_querverkehr(f,fv)
 	var sperre := _sperre()
 	for i in reihe.size():
 		var a: Verkehrsauto = reihe[i][1]
@@ -135,6 +147,44 @@ func _plane() -> void:
 			if linie<70.0:
 				soll = minf(soll,sqrt(2.0*VERZUG*maxf(linie-0.6,0.0)))
 		_soll[a] = maxf(soll,0.0)
+
+
+## Wagen der Stadt queren die Bundesstraße erst, wenn aus beiden Richtungen acht Sekunden lang niemand kommt.
+func _querverkehr(f: Vector3, fv: Vector3) -> void:
+	for a in _quer:
+		if is_instance_valid(a):
+			_quer[a][1] = _quer[a][0]
+	for q: Array in _queren:
+		var ort_ := Vector2(q[0],q[1])
+		var frei := _quer_frei(q,f,fv)
+		for a in _verkehr.autos:
+			if not is_instance_valid(a) or a.geparkt or a.polizei or a.has_meta("b17") or a.has_meta("b17nord"):
+				continue
+			var p: Vector3 = a.position_jetzt()
+			var hin := ort_-Vector2(p.x,p.z)
+			if hin.length_squared()>60.0*60.0:
+				continue
+			var vor: Vector3 = a.vorwaerts()
+			var weit := hin.dot(Vector2(vor.x,vor.z))
+			# Wer die Haltelinie schon überfahren hat, räumt die Kreuzung.
+			var linie: float = weit-10.6-a.mehrlaenge
+			if frei or linie<-0.8 or hin.length()>weit+6.0:
+				continue
+			if not _quer.has(a):
+				_quer[a] = [a.tempo_ms,a.tempo_ms]
+			_quer[a][1] = minf(_quer[a][0],sqrt(2.0*VERZUG*maxf(linie-0.4,0.0)))
+
+
+func _quer_frei(q: Array, f: Vector3, fv: Vector3) -> bool:
+	for e: Array in _reihe:
+		if not is_instance_valid(e[1]):
+			continue
+		for stelle: int in [int(q[2]),int(q[3])]:
+			if _voraus(e[0]-8.0,meter[stelle])<8.0+maxf(40.0,e[1].geschwindigkeit_ms().length()*8.0):
+				return false
+	var diff := Vector3(q[0],f.y,q[1])-f
+	var weit := diff.length()
+	return not (weit<200.0 and weit>9.0 and fv.dot(diff/weit)*8.0>weit)
 
 
 ## Am Autobahnkreisel hat der Ring Vorfahrt. Der Winkel nimmt in Fahrtrichtung ab, Wagen des eigenen Kurses

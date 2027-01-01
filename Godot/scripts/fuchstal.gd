@@ -41,6 +41,7 @@ func _ready() -> void:
 	add_child(bahn)
 	bahn.damm._flurland.weite=weite
 	b17.verkehr=welt.verkehr
+	welt.stadt.sektor_bereit.connect(b17.raeume_bewuchs.bind(welt.stadt))
 	add_child(b17)
 	dorfbau.flur=self
 	add_child(dorfbau)

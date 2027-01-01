@@ -4,6 +4,8 @@ extends "res://pruefung/b17.gd"
 ##   --teil=linie [--von=0.0 --bis=1.0]   Fahrlinie liegt auf Asphalt und ist frei
 ##   --teil=begegnung --ort=x,z           beide Kurse halten an einer Stelle Abstand
 ##   --teil=ring                          Vorfahrt im Kreisel
+##   --teil=queren                        Wagen der Stadt lassen die Bundesstraße vor
+##   --teil=fahrbahn [--zug=Name --von --bis]   volle Breite: nichts ragt durch den Asphalt, nichts steht darauf
 
 
 func _wert(name_: String, sonst: String) -> String:
@@ -23,6 +25,10 @@ func _statik() -> void:
 			await _begegnung()
 		"ring":
 			await _ring()
+		"queren":
+			await _quere()
+		"fahrbahn":
+			await _fahrbahn()
 
 
 func _verkehr() -> void:
@@ -175,3 +181,151 @@ func _ring() -> void:
 	await warte(60*10)
 	bis = r._voraus(r.ort(a),r.meter[r._einfahrt])
 	pruefe("Danach fährt er weiter",bis>r.lang*0.5,[bis,a.geschwindigkeit_ms().length()])
+
+
+## Die ganze Breite eines Zuges, ohne Angabe der Stadtstrecke. Der alte Belag, Gelände und Bordsteine müssen unter dem Asphalt bleiben.
+func _fahrbahn() -> void:
+	var zug := {}
+	for z: Dictionary in s.B17.plan().zuege:
+		if z.name==_wert("zug","B 17 Stadt"):
+			zug = z
+	pruefe("Zug vorhanden",not zug.is_empty(),_wert("zug","B 17 Stadt"))
+	if zug.is_empty():
+		return
+	var n: int = zug.h.size()
+	var durch := {}
+	var drauf := {}
+	var zahl := 0
+	var k := int(n*float(_wert("von","0.0")))
+	var ende := int(n*float(_wert("bis","1.0")))
+	while k<ende:
+		var bis := mini(k+12,ende)
+		var achse := []
+		for i in range(k,bis):
+			var mitte: Vector2 = s._punkt(zug,i)
+			var vor: Vector2 = s._richtung(zug,i)
+			achse.append([mitte,Vector2(-vor.y,vor.x),vor,(zug.y[i*2]+zug.y[i*2+1])*0.005,(zug.y[i*2+1]-zug.y[i*2])*0.01/(zug.h[i]*0.02)])
+		var hier: Array = achse[achse.size()/2]
+		hin(Vector3(hier[0].x+hier[1].x*9.0,hier[3]+4.0,hier[0].y+hier[1].y*9.0),Vector3(hier[0].x,hier[3],hier[0].y))
+		var frist := Time.get_ticks_msec()+9000
+		await warte(60)
+		while Time.get_ticks_msec()<frist and not w.stadt.umgebung_geladen():
+			await warte(20)
+		for a: Array in achse:
+			for laengs: float in [0.0,2.0]:
+				for j in range(-8,9):
+					var q := j*0.52
+					var o: Vector2 = a[0]+a[1]*q+a[2]*laengs
+					var t := strahl(Vector3(o.x,a[3]+a[4]*q,o.y),3.6)      # unter der Waldwegbrücke bleiben gut 4 m
+					zahl += 1
+					if not t.is_empty() and "Bundesstrasse17" in str(t.collider.get_path()):
+						continue
+					var pfad := "nichts" if t.is_empty() else str(t.collider.get_path()).right(60)
+					if not durch.has(pfad):
+						durch[pfad] = [0,Vector3(o.x,0,o.y).round(),0.0 if t.is_empty() else snappedf(t.position.y-a[3]-a[4]*q,0.01)]
+					durch[pfad][0] += 1
+		await warte(90)      # Gras und Saum wachsen schrittweise um die Kamera
+		var feld := AABB(Vector3(achse[0][0].x,achse[0][3]-2.0,achse[0][0].y),Vector3(0,9,0))
+		for a: Array in achse:
+			feld = feld.expand(Vector3(a[0].x,a[3],a[0].y))
+		feld = feld.grow(4.0)
+		for m: MultiMeshInstance3D in w.find_children("*","MultiMeshInstance3D",true,false):
+			if m.multimesh==null or m.multimesh.mesh==null or s.is_ancestor_of(m) or not m.is_visible_in_tree():
+				continue
+			if not feld.intersects(m.global_transform*m.multimesh.get_aabb()):
+				continue
+			var netz: AABB = m.multimesh.mesh.get_aabb()
+			for i in m.multimesh.instance_count:
+				var t: Transform3D = m.global_transform*m.multimesh.get_instance_transform(i)
+				_auf_fahrbahn(achse,t.origin,(t*netz).end.y,m,drauf)
+		for m: MeshInstance3D in w.find_children("*","MeshInstance3D",true,false):
+			if m.mesh==null or s.is_ancestor_of(m) or not m.is_visible_in_tree() or m.get_aabb().size.length()>9.0 or w.verkehr.is_ancestor_of(m) or w.spieler.is_ancestor_of(m):
+				continue
+			var kiste: AABB = m.global_transform*m.get_aabb()
+			_auf_fahrbahn(achse,Vector3(kiste.get_center().x,kiste.position.y,kiste.get_center().z),kiste.end.y,m,drauf)
+		k = bis
+	pruefe("Nichts ragt durch den Asphalt",durch.is_empty(),[zahl,durch])
+	pruefe("Nichts steht auf der Fahrbahn",drauf.is_empty(),drauf)
+
+
+## Was im alten Boden wurzelt, beginnt unter dem Asphalt. Entscheidend ist, ob es oben herausschaut.
+func _auf_fahrbahn(achse: Array, p: Vector3, oben: float, m: Node, drauf: Dictionary) -> void:
+	for a: Array in achse:
+		var d: Vector2 = Vector2(p.x,p.z)-a[0]
+		var q: float = d.dot(a[1])
+		if absf(d.dot(a[2]))>2.1 or absf(q)>4.4:
+			continue
+		var hoch: float = p.y-a[3]-a[4]*q
+		if hoch<-0.7 or hoch>4.5 or oben<a[3]+a[4]*q+0.015:
+			return
+		var pfad := str(m.get_path()).right(60)
+		if not drauf.has(pfad):
+			drauf[pfad] = [0,p.snapped(Vector3.ONE*0.1),snappedf(hoch,0.01)]
+		drauf[pfad][0] += 1
+		return
+
+
+## Setzt einen Wagen auf den Kurs "route" vor die Stelle i, "vor" Meter zurück.
+func _setze_vor(a, i: int, vor: float) -> void:
+	var r: PackedVector3Array = a.weg.route
+	var k := i
+	var weit := 0.0
+	while weit<vor:
+		weit += r[k].distance_to(r[posmod(k-1,r.size())])
+		k = posmod(k-1,r.size())
+	k = posmod(k+1,r.size())
+	var von: Vector3 = r[posmod(k-1,r.size())]
+	var blick := (r[k]-von).slide(Vector3.UP).normalized()
+	a.setze_lage(von,blick)
+	a.weg.ort = von
+	a.weg.index = k
+	a.weg.richtung = 1
+	a.weg.blick = blick
+
+
+## Zwei Wagen der Stadt fahren auf die Bundesstraße zu, während dort aus beiden Richtungen jemand kommt.
+func _quere() -> void:
+	var r: RefCounted = s._nordregelung
+	for q: Array in s.B17.nordkurs().queren:
+		var mitte := Vector3(q[0],r.route[int(q[2])].y,q[1])
+		hin(mitte+Vector3(14,6,10),mitte)
+		await warte(240)
+		var querer := []
+		for a in w.verkehr.autos:
+			if not is_instance_valid(a) or a.geparkt or a.polizei or a.has_meta("b17") or a.has_meta("b17nord") or a.weg.route.size()<20:
+				continue
+			var i := -1
+			for k in a.weg.route.size():
+				if Vector2(a.weg.route[k].x-mitte.x,a.weg.route[k].z-mitte.z).length()<7.0:
+					i = k
+			if i>4 and querer.size()<2:
+				_setze_vor(a,i,42.0+querer.size()*14.0)
+				querer.append([a,i,0.0,false,INF])
+		pruefe("Querende Wagen gefunden",querer.size()>=1,querer.size())
+		var eigene := []
+		for a in w.verkehr.autos:
+			if is_instance_valid(a) and a.has_meta("b17nord"):
+				eigene.append(a)
+		for k in 2:
+			_setze_vor(eigene[k],int(q[2+k]),150.0+k*70.0)
+			eigene[k].tempo_ms = r._v[int(q[2+k])]*0.95
+		var langsam := INF
+		for t in 60*10:
+			await warte(6)
+			for e: Array in querer:
+				var p: Vector3 = e[0].position_jetzt()
+				if e[0].geschwindigkeit_ms().length()<0.4:
+					e[2] += 0.1
+				for b in eigene:
+					var ab: float = b.position_jetzt().distance_to(p)
+					e[4] = minf(e[4],ab)
+				if Vector2(p.x-mitte.x,p.z-mitte.z).length()>25.0 and e[0].weg.index>e[1]:
+					e[3] = true
+			for b in [eigene[0],eigene[1]]:
+				if b.position_jetzt().distance_to(mitte)<60.0:
+					langsam = minf(langsam,b.geschwindigkeit_ms().length())
+			if querer.all(func(e: Array) -> bool: return e[3]):
+				break
+		var werte := querer.map(func(e: Array) -> Array: return [e[0].modell,snappedf(e[2],0.1),e[3],snappedf(e[4],0.1)])
+		pruefe("Querende warten und kommen hinüber",querer.all(func(e: Array) -> bool: return e[3] and e[4]>4.0),werte)
+		pruefe("Bundesstraße fährt ungebremst",langsam>17.0,langsam)

@@ -29,17 +29,35 @@ die Unterführung bis Unterdießen und zurück (`b17_nordkurs.json`, `nordkurs()
 Kurs aus der Stadt. Südlich der Schongauer Straße teilen sich beide dieselbe Spur und halten Abstand zueinander. Der Zubringer aus der Stadt
 wartet auf die Bundesstraße, die Einfahrt in den Kreisel auf den Ring, auch wenn dort die Figur fährt.
 
-Auf dem Stadtabschnitt der B 17 lag bisher einiges auf der Fahrbahn. Entfernt sind 87 geparkte Wagen, ein Brückendurchlass bei (−2070, 1386),
-den die LoD2-Daten als meterhohes Flachdachhaus führen, und 13 Bordsteine, die an Sektorgrenzen quer über beide Spuren liefen
-(`klotz_b17()` in `Tools/baue_bruecken.py`, mit `--nur-b17` in wenigen Sekunden).
+Auf dem Stadtabschnitt der B 17 sind 87 geparkte Wagen entfallen.
+
+## B 17 an der Stadtkante
+
+Zwischen (−2165, 1326) und (−1623, 2180) führte der Stadtexport die Bundesstraße als 6 m breite Wohnstraße mit Bordsteinen. Darüber liegt
+jetzt ein eigener Zug, `B 17 Stadt`: 1.049 m lang, 8,5 m Asphalt, Rand- und Leitlinien, Bankett, Leitpfosten. Er liegt 4 bis 30 cm über dem
+alten Belag und folgt dessen Querneigung. Die Verengungen auf 6 m an beiden Enden sind entfallen.
+
+- `Tools/baue_b17stadt.py` schreibt `strecke/b17_stadt.json`. `b17.gd` hängt den Zug hinten an den Plan.
+- `Tools/baue_bruecken.py --nur-b17` nimmt 653 Bordsteine und den alten Brückenklotz aus den vier Sektoren.
+- `bundesstrasse.gd` meldet die Fahrbahn als harte Fläche an, sonst wächst Gras hindurch.
+- Auf der Erpftinger Straße warten Stadtwagen, bis auf der B 17 acht Sekunden lang niemand kommt (`_querverkehr` in `b17_verkehr.gd`).
+
+Reihenfolge beim Neurechnen: `baue_bahnflur.py` (ruft `baue_b17.py`), `baue_nordwest.py`, `baue_b17stadt.py`, `baue_b17.py` für die Kurse,
+`baue_bruecken.py --nur-b17`.
+
+| Prüfung (`nordverkehr.gd`) | Ergebnis |
+| --- | --- |
+| `--teil=fahrbahn`, volle Breite, rund 9.000 Strahlen | nichts ragt durch, nichts steht darauf |
+| `--teil=fahrbahn "--zug=B 17" --bis=0.05` | ebenso, auch unter der Waldwegbrücke |
+| `--teil=linie`, 17,5 km | keine Stufe über 6 cm, vorher drei |
+| `--teil=queren`, vier Läufe | Abstand mindestens 8,1 m, die B 17 bremst nicht |
 
 ## Vereinfacht
 
 - Die A 96 endet im Norden bei Z −220 an der Kartenkante. Das Stück bis zur Lechbrücke (rund 1 km) ist nur am Horizont gemalt und nicht befahrbar.
 - Wegweiser, Sperrflächen und Pfeile fehlen noch, ebenso Verkehr auf der A 96.
-- Der Stadtabschnitt der B 17 sieht noch wie eine Wohnstraße aus: 6 m breit, Bordsteine, keine Markierung. Im Asphalt sind zwei schmale Keile
-  offen, bei (−1736, 1847) und (−1654, 2127), am Straßenrand bei (−1533, 2310) ragt das Feld 6 cm hoch. `nordverkehr.gd --teil=linie` meldet
-  diese drei Stellen, bis der Abschnitt neu angelegt ist.
+- In echt liegt die B 17 an der Stadtkante in einem Einschnitt. Die Erpftinger Straße (−1773, 1739) und ein Weg bei (−2070, 1386)
+  queren sie auf Brücken. Im Spiel ist das Gelände dort flach: Die Erpftinger Straße kreuzt ebenerdig, der Weg endet am Straßenrand.
 - Karte und Navi zeigen die neuen Straßen noch nicht.
 - Die Umbauten, die 2023 am Kreisel liefen, sind nicht berücksichtigt. Der Verlauf folgt OpenStreetMap.
 

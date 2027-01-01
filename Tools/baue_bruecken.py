@@ -413,16 +413,13 @@ def unterfuehrung():
 
 
 def klotz_b17(plan):
-    """Was in der Stadt auf der Fahrbahn der B 17 liegt: Den Durchlass bei (-2070, 1386) fuehren die LoD2-Daten als
-    Flachdachhaus, das einen Meter hoch auf der Strasse steht. An Sektorgrenzen und an den frueheren Kartenkanten
-    laufen Bordsteine quer ueber beide Spuren. Strasse und Boden gehen darunter durch, beides entfaellt."""
+    """Was in der Stadt auf der Fahrbahn der B 17 liegt: Die Bruecke ueber die B 17 bei (-2070, 1386) fuehren die LoD2-Daten als
+    Flachdachhaus, das einen Meter hoch auf der Strasse steht. Dazu alle Bordsteine unter der Bundesstrasse aus
+    b17_stadt.json: die Kanten der alten Wohnstrasse und die Steine, die an Sektorgrenzen quer lagen."""
     from baue_b17 import naechste
     from baue_bahneinschnitt import lese_netz
-    achse = np.array(json.loads((WURZEL / "Tools/nordwest_quellen/b17_stadt.json").read_text("utf8"))["p"])
-    kurs = np.array(json.loads((WURZEL / "Godot/strecke/b17_nordkurs.json").read_text("utf8"))["p"]).reshape(-1, 3)[:, :2] / 100
-    d, _ = naechste(kurs, achse)
-    nr = np.flatnonzero(d < 75)
-    kurs = kurs[nr[:int(np.argmax(np.diff(nr) > 1)) + 1]]      # nur die Hinfahrt, schon ausgerundet
+    zug = json.loads((WURZEL / "Godot/strecke/b17_stadt.json").read_text("utf8"))["zuege"][0]
+    achse, breit = np.array(zug["p"]).reshape(-1, 2) / 100, zug["h"][0] / 100 + 1.1
     for s in json.loads((DATEN / "sektoren.json").read_text("utf8"))["sektoren"]:
         if s["id"] not in ("S_N5_P2", "S_N4_P2", "S_N4_P3", "S_N4_P4"):
             continue
@@ -434,11 +431,11 @@ def klotz_b17(plan):
                 drin = ((t[:, :, 0] > -2093) & (t[:, :, 0] < -2047) & (t[:, :, 2] > 1370) & (t[:, :, 2] < 1401)).all(1)
                 ecken |= {tuple(np.round(e.astype(float), 2)) for d in t[drin] for e in d}
             elif a["n"] == "Bordstein_0":
-                d = naechste(t.reshape(-1, 3)[:, [0, 2]], kurs)[0].reshape(-1, 12).min(1)   # vier Dreiecke je Stein
-                steine = np.flatnonzero(d < 2.6).tolist()
+                d = naechste(t.reshape(-1, 3)[:, [0, 2]], achse)[0].reshape(-1, 12).min(1)   # vier Dreiecke je Stein
+                steine = np.flatnonzero(d < breit).tolist()
                 ecken |= {tuple(np.round(e.astype(float), 2)) for n in steine for d in t[n * 4:n * 4 + 4] for e in d}
         plan["sektoren"][s["id"]] = {"bruecken": [], "belag": {}, "huelle": raster(sorted(ecken)), "steine": steine}
-        print("B 17,", s["id"], "Ecken", len(ecken), "Quersteine", steine)
+        print("B 17,", s["id"], "Ecken", len(ecken), "Steine", len(steine))
 
 
 def main():

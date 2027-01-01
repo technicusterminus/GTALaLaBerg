@@ -30,6 +30,8 @@ static func plan() -> Dictionary:
 			for teil: Array in nord.get(art,[]):
 				teil[0] = int(teil[0])+_sued
 			_plan[art] = _plan.get(art,[])+nord.get(art,[])
+		# Das Stück an der westlichen Stadtkante zuletzt, damit die Nummern davor gelten (Tools/baue_b17stadt.py).
+		_plan.zuege.append_array(_lies("b17_stadt.json").get("zuege",[]))
 	return _plan
 
 

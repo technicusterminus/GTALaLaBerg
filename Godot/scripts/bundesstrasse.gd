@@ -78,6 +78,31 @@ func _process(dt: float) -> void:
 		_takt = 0.0 if nah<420.0 else 0.04
 
 
+## Im Stadtgebiet liegt die Fahrbahn auf Wiese. Sie gilt im Bodenraster der Sektoren als harte Fläche,
+## damit weder Gras noch Saumpflanzen durch den Asphalt wachsen.
+func raeume_bewuchs(id: String, stadt: Stadt) -> void:
+	var wurzel := stadt.wurzel_von(id)
+	if wurzel==null or not wurzel.has_meta(&"harte_bodenflaechen"):
+		return
+	var hart: Dictionary = wurzel.get_meta(&"harte_bodenflaechen")
+	var zuege: Array = B17.plan().zuege
+	var zug: Dictionary = zuege[-1]
+	if zug.name!="B 17 Stadt":
+		return
+	var vorher := []
+	for k in zug.h.size():
+		var s := Brueckenbau._schnitt(zug,k)
+		var hier := [Brueckenbau._ort(s,-s[2]-0.1,0.0),Brueckenbau._ort(s,s[2]+0.1,0.0)]
+		if not vorher.is_empty() and id in [_sektor(stadt,hier[0]),_sektor(stadt,hier[1]),_sektor(stadt,vorher[0]),_sektor(stadt,vorher[1])]:
+			Gras._eintragen(hart,vorher[0],vorher[1],hier[1],Vector3.ZERO)
+			Gras._eintragen(hart,vorher[0],hier[1],hier[0],Vector3.ZERO)
+		vorher = hier
+
+
+static func _sektor(stadt: Stadt, p: Vector3) -> String:
+	return stadt._eintraege.get(stadt.sektor_an(p),{}).get("id","")
+
+
 ## Bei einem Ortswechsel liegt die Fahrbahn schon vor dem ersten Physikbild unter dem Wagen.
 func lade_bei(ort: Vector3) -> void:
 	for i in _stuecke.size():
@@ -474,16 +499,19 @@ void fragment() {
 	}
 	farbe *= 0.72+0.38*k1;
 	c = mix(c,vec3(0.63,0.63,0.60),clamp(farbe,0.0,1.0));
+	// An Einmündungen der Stadt läuft der Asphalt bis auf die Nebenstraße hinunter.
+	bool muendung = (art & 256)>0 && (art & (u<0.0 ? 1 : 2))>0;
 	// Bankett: Schotterrasen, der nach außen in die Wiese übergeht.
 	float aussen = abs(u)-halb;
-	float rand = smoothstep(-0.04,0.05,aussen+0.10*(k1-0.5));
+	float rand = muendung ? 0.0 : smoothstep(-0.04,0.05,aussen+0.10*(k1-0.5));
 	float gras = texture(wiese,xz*0.38).g;
 	vec3 b = mix(vec3(0.205,0.182,0.142)*(0.62+0.62*k1),vec3(0.092,0.116,0.040)*(0.52+gras*1.95),
 			smoothstep(0.05,0.62,aussen+0.45*(k2-0.5)));
 	// Außen derselbe Grasrain wie in fuchstal.gdshader, damit am Dammfuß kein Streifen absetzt.
 	float boden = clamp(0.70+texture(wiese,xz*0.0039).g*0.82+texture(korn,xz.yx*0.0058).r*0.26
 			+texture(wiese,xz*0.021+textureLod(wiese,xz*0.0039,6.0).g*0.22).r*0.84,0.65,1.35);
-	b = mix(b,vec3(0.216,0.296,0.084)*(boden*0.86+texture(wiese,xz*0.37).g*0.46)*0.78,smoothstep(0.35,1.15,aussen+0.5*(k2-0.5)));
+	// Die Wiesen im Stadtgebiet sind dunkler als die Flur, dort bleibt es beim Schotterrasen.
+	if ((art & 512)==0) b = mix(b,vec3(0.216,0.296,0.084)*(boden*0.86+texture(wiese,xz*0.37).g*0.46)*0.78,smoothstep(0.35,1.15,aussen+0.5*(k2-0.5)));
 	c = mix(c,b,rand);
 	ALBEDO = c*(1.0-0.30*naesse);
 	ROUGHNESS = mix(rau,0.94,rand)-naesse*mix(0.52,0.14,rand);

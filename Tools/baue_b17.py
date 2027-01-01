@@ -153,8 +153,6 @@ def strasse(streifen, gleis):
             p = np.r_[p[:k], [p[k - 1] + (p[k] - p[k - 1]) * t]]
         p = glaette(p, sigma)
         breit = np.full(len(p), halb)
-        if name == "B 17":                     # Die Stadtsektoren zeichnen die Fahrbahn 6 m breit.
-            breit = 3.0 + (halb - 3.0) * weich(laenge(p) / 90)
         if name == "Schongauer Straße":        # Am Ende einspurige Auffahrt auf die Bundesstraße
             breit = np.interp(p[:, 1], [2668, 2720, 2950, 2975], [3.5, 3.25, 3.25, 2.6])
         if name == "Abfahrt Landsberg":
@@ -200,8 +198,12 @@ def strasse(streifen, gleis):
             ziel[unter], gewicht[unter] = hoehe, 400
             gewicht[~unter & (np.hypot(*(p - ort).T) < 190)] = .02
             ziel[1], gewicht[1] = boden[0] + .03, 3e4      # ohne Knick aus der Stadt heraus
+        # Die B 17 kommt als eigene Fahrbahn aus der Stadt (baue_b17stadt.py) und liegt auch über der Krone des alten Belags.
+        saum = .14 if z["name"] == "B 17" else .012
         if z["name"] in STADTKANTE:
-            ziel[0], gewicht[0] = boden[0], 1e6
+            ziel[0], gewicht[0] = boden[0] + saum - .012, 1e6
+            if z["name"] == "B 17":
+                ziel[1] += .13
         D = np.diff(np.eye(n), 2, axis=0)
         lang = np.full(n - 2, float(z["lang"]))
         if z["name"] == "B 17":                # Der Hang südlich der Stadt liegt in einem langen Einschnitt.
@@ -219,13 +221,14 @@ def strasse(streifen, gleis):
         # Nördlich von Z 2180 gibt es hier keine Kachel: schräge Querschnitte an der Stadtkante begrenzen.
         kante = np.stack([grund(roh_o, roh_w, np.c_[q[:, 0], np.maximum(q[:, 1], 2180)]) for q in seiten], 1)
         # An freien Enden geht die Fahrbahn in das vorhandene Gelände über.
-        z["t"], z["yr"] = e, kante * (1 - e)[:, None] + y[:, None] * e[:, None] + .012 * (1 - e)[:, None]
+        z["t"], z["yr"] = e, kante * (1 - e)[:, None] + y[:, None] * e[:, None] + saum * (1 - e)[:, None]
         # Am Bahnübergang folgt auch der Querschnitt dem Gleis.
         z["yr"] += np.stack([zum_gleis(q)[1] - schiene for q in seiten], 1) * (1 - weich((zum_kreuz - 11) / 25))[:, None]
         z["ernst"] = e > .3
         if z["name"] in STADTKANTE:     # Quergefälle der Stadtkante läuft auf 40 m aus.
-            z["yr"] += (kante[0] - y[0]) * (1 - weich((p[:, 1] - 2180) / 40))[:, None]
-            z["ernst"][:2] = False
+            hier = kante[0].mean() if z["name"] == "B 17" else y[0]
+            z["yr"] += (kante[0] - hier) * (1 - weich((p[:, 1] - 2180) / 40))[:, None]
+            z["ernst"][:1 if z["name"] == "B 17" else 2] = False
 
     # Gelände: im Bereich der Straßen flach auf Fahrbahnhöhe minus TIEFER.
     def bette(raster, x, z, gesperrt):
@@ -282,8 +285,20 @@ def strasse(streifen, gleis):
             probe.append(z["p"] + z["quer"] * (v * z["halb"])[:, None])
             hoehe = z["yr"][:, 0] * (1 - v) / 2 + z["yr"][:, 1] * (1 + v) / 2
             soll.append(hoehe - .05)
-    probe, soll = np.concatenate(probe), np.concatenate(soll)
-    ernst = np.concatenate([np.tile(z["ernst"], 7) for z in zuege])
+    ernst = [np.tile(z["ernst"], 7) for z in zuege]
+    # Steile Böschungen an der Waldwegbrücke: Dort dichter nachsehen, sonst bleiben Grate zwischen den Punkten.
+    for z in zuege:
+        for ort, _ in DURCHFAHRT.get(z["name"], []):
+            n = np.arange(len(z["p"]))
+            f = np.arange(0, n[-1], .25)
+            fein = np.stack([np.interp(f, n, z["p"][:, k]) for k in (0, 1)], 1)
+            f = f[np.hypot(*(fein - ort).T) < 70]
+            lies = lambda a: np.stack([np.interp(f, n, a[:, k]) for k in (0, 1)], 1)
+            for v in np.linspace(-1, 1, 13):
+                probe.append(lies(z["p"]) + lies(z["quer"]) * (v * np.interp(f, n, z["halb"]))[:, None])
+                soll.append(lies(z["yr"]) @ np.array([1 - v, 1 + v]) / 2 - .05)
+                ernst.append(np.ones(len(f), bool))
+    probe, soll, ernst = np.concatenate(probe), np.concatenate(soll), np.concatenate(ernst)
     for runde in range(60):
         zuviel = grund(streifen, west, probe) - soll
         k = np.flatnonzero((zuviel > .001) & ernst)
@@ -297,7 +312,7 @@ def strasse(streifen, gleis):
                 for b in (0, 1):
                     np.maximum.at(minus, (np.minimum(j + a, raster.shape[0] - 1), np.minimum(i + b, raster.shape[1] - 1)), ab)
             raster -= minus
-        streifen[0] = roh_o[0]
+        streifen[0], west[:51] = roh_o[0], roh_w[:51]
         kante = np.minimum(streifen[1:, 0], west[reihen, 500])
         streifen[1:, 0] = west[reihen, 500] = kante
     rest = (grund(streifen, west, probe) - soll)[ernst]
@@ -355,13 +370,13 @@ def strasse(streifen, gleis):
 
 # --- Rundkurs ---------------------------------------------------------------------------------
 
-def stadthoehe(spalten=(-3, -2), reihen=(1, 2, 3, 4)):
+def stadthoehe(spalten=(-3, -2), reihen=(1, 2, 3, 4), arten=("Road", "Ground")):
     from baue_bahneinschnitt import lese_netz
     d = WURZEL / "Godot/daten"
     tri = []
     for s in json.loads((d / "sektoren.json").read_text("utf8"))["sektoren"]:
         if s["index"][0] in spalten and s["index"][1] in reihen:
-            tri += [t for a, t in lese_netz(d / "sektoren", s) if a["a"] in ("Road", "Ground") and len(t)]
+            tri += [t for a, t in lese_netz(d / "sektoren", s) if a["a"] in arten and len(t)]
     t = np.concatenate(tri)
     kasten = collections.defaultdict(list)
     lo, hi = np.floor(t[:, :, [0, 2]].min(1) / 20).astype(int), np.floor(t[:, :, [0, 2]].max(1) / 20).astype(int)
@@ -420,7 +435,7 @@ def stadtschleife():
 
 
 def zuege_lesen():
-    plan = {z["name"]: z for d in ("b17.json", "nordwest/plan.json") for z in json.loads((STRECKE / d).read_text("utf8"))["zuege"]}
+    plan = {z["name"]: z for d in ("b17.json", "nordwest/plan.json", "b17_stadt.json") for z in json.loads((STRECKE / d).read_text("utf8"))["zuege"]}
 
     def zug(name):
         z = plan[name]
@@ -500,17 +515,7 @@ def nordkurs():
     ein, aus_, ring = (zug(n) for n in ("Einfahrt B 17", "Ausfahrt B 17", "Kreisel"))
     unter = kappe(kappe(unter, b17, 2.2, True), ll, 1.7, False)
     auf = kappe(kappe(auf, ll, 1.7, True), b17, 2.2, False)
-    # In der Stadt liegt die B 17 in keinem Netz. Verlauf aus OpenStreetMap, Höhe aus den Straßendreiecken.
-    netz = json.loads((WURZEL / "Tools/nordwest_quellen/b17_stadt.json").read_text("utf8"))["p"]
-    p = glaette(np.r_[[sued[-1, :2]], np.array(netz, float), [b17[0, :2]]], 8)
-    hoehe, y, treffer, alt = stadthoehe((-6, -5, -4, -3), range(0, 6)), [], 0, sued[-1, 2]
-    for x, z in p:
-        neu = hoehe(x, z, alt)
-        treffer += neu != alt
-        alt = neu
-        y.append(neu)
-    stadt = np.c_[p, y, np.full(len(p), 6.0)]
-    print("Stadtabschnitt: %d von %d Höhen aus dem Netz, %.1f bis %.1f m" % (treffer, len(p), min(y), max(y)))
+    stadt = zug("B 17 Stadt")       # Tools/baue_b17stadt.py
     # Mitte und Halbmesser für die Vorfahrt im Ring.
     m = ring[:-1, :2].mean(0)
     halb = np.hypot(*(ring[:-1, :2] - m).T)
@@ -531,7 +536,24 @@ def nordkurs():
     frei = [[g["x"], g["y"]] for g, w in zip(parker, ab) if w < 6]
     print("Parker von der Bundesstraße genommen:", len(frei))
     einfahrt = len(r) // 2 + int(np.hypot(*(r[:, :2] - ein[-1, :2]).T)[len(r) // 2:].argmin())
-    schreibe("b17_nordkurs.json", {"frei": frei, **aus, "kreuzungen": [], "einfahrt": einfahrt, "ring": [round(float(w), 2) for w in (*m, halb.mean())], "zubringer": int(np.hypot(*(r[:, :2] - mitte).T)[:len(r) // 2].argmin())})
+    # Ebenerdige Kreuzungen mit Kursen der Stadt: Ort, Stelle auf der Hin- und der Rückfahrt.
+    queren = []
+    for k in json.loads((STRECKE / "fahrkurse.json").read_text("utf8"))["kurse"]:
+        q = np.array(k["p"], float).reshape(-1, 3)[:, :2] / 100
+        for a, b in zip(q, q[1:]):
+            for c, d in zip(stadt[:, :2], stadt[1:, :2]):
+                n = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
+                if abs(n) < 1e-6 or np.hypot(*(a - c)) > 60:
+                    continue
+                s = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / n
+                t = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / n
+                o = a + (b - a) * s
+                if 0 <= s <= 1 and 0 <= t <= 1 and not any(np.hypot(o[0] - e[0], o[1] - e[1]) < 15 for e in queren):
+                    w = np.hypot(*(r[:, :2] - o).T)
+                    h = len(r) // 2
+                    queren.append([round(float(o[0]), 2), round(float(o[1]), 2), int(w[:h].argmin()), h + int(w[h:].argmin())])
+    print("Kreuzungen mit Stadtkursen:", queren)
+    schreibe("b17_nordkurs.json", {"frei": frei, **aus, "queren": queren, "kreuzungen": [], "einfahrt": einfahrt, "ring": [round(float(w), 2) for w in (*m, halb.mean())], "zubringer": int(np.hypot(*(r[:, :2] - mitte).T)[:len(r) // 2].argmin())})
 
 
 def schreibe(datei, aus):
