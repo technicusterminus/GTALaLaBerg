@@ -125,6 +125,10 @@ static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null, freifahrt := 
 	if freifahrt>0.0 and fokus is Spieler and not auto.polizei:
 		return fussgaengerbremse(frei,freifahrt,auto.geschwindigkeit_ms().dot(vor),delta)
 	if frei<0.08: return 0.0
+	if auto.polizei and auto.weg.ort.z>2360.0 and fokus.has_method("geschwindigkeit_ms"):
+		# Verfolgung auf der Landstraße: nur der Tempounterschied zählt, sonst pendelt die Streife.
+		var mit: float = maxf(fokus.geschwindigkeit_ms().dot(vor),0.0)
+		return clampf((mit+frei*1.1)/maxf(5,auto.tempo_ms),0.0,1.0)
 	return clampf(frei/maxf(5,auto.tempo_ms*0.9),0.0,1.0)
 
 
@@ -136,6 +140,8 @@ static func fussgaengerbremse(frei: float, freifahrt: float, vorher: float, delt
 	var rest := maxf(0.0,vorher-9.0*delta)
 	return minf(1.0,maxf(rest,ziel)/maxf(freifahrt,0.01))
 
+
+const GEDULD_S := 6.0
 
 ## Vorfahrt an den Kreuzungen der eigenen Route: ein Auto bremst bis zum
 ## Stillstand, wenn ein anderes an derselben Kreuzung von der wichtigeren Strasse
@@ -164,6 +170,10 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 			var andere2 := Vector2(ao.x, ao.z)
 			var anderer := andere2.distance_to(kreuz)
 			if anderer > relevanz:
+				continue
+			# Warten zwei aufeinander, stünde die Kreuzung für immer. Nach einer Weile fährt
+			# einer los, und der andere wartet, weil nun einer fährt.
+			if auto.geduld > GEDULD_S and andere.geschwindigkeit_ms().length() < 0.5:
 				continue
 			var meine_klasse := auto.klasse_jetzt()
 			var klasse := andere.klasse_jetzt()

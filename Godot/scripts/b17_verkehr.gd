@@ -87,6 +87,7 @@ func _plane() -> void:
 		elif figur is RigidBody3D:
 			fv = figur.linear_velocity
 	var frei := _kreuzung_frei(reihe,f,fv)
+	var sperre := _sperre()
 	for i in reihe.size():
 		var a: Verkehrsauto = reihe[i][1]
 		var s: float = reihe[i][0]
@@ -103,6 +104,13 @@ func _plane() -> void:
 			var weit := diff.dot(vor)
 			if weit>0.0 and quer<2.2+weit*0.012:
 				soll = minf(soll,_folge(weit-7.0,maxf(fv.dot(vor),0.0)))
+		if a._gasse>0.0:
+			soll = minf(soll,18.5)
+		if sperre.is_finite():
+			var hin := sperre-a.position_jetzt()
+			var bis := hin.dot(a.vorwaerts())
+			if bis>0.0 and bis<140.0 and hin.length()<bis+8.0:
+				soll = minf(soll,_folge(bis-8.0,0.0))
 		if not frei:
 			var linie := _voraus(s,meter[_west]-9.5)
 			if linie<70.0:
@@ -113,6 +121,11 @@ func _plane() -> void:
 func _folge(luecke: float, tempo: float) -> float:
 	# Eine Sekunde Abstand, davor sanft auf das Tempo des Vorderen hinunter.
 	return sqrt(tempo*tempo+2.0*VERZUG*maxf(luecke-4.0-tempo*0.9,0.0)) if luecke>4.0 else minf(tempo*0.7,maxf(luecke-1.0,0.0))
+
+
+func _sperre() -> Vector3:
+	var p := _verkehr.get_tree().get_first_node_in_group("polizei")
+	return p.sperr_ort if p!=null and p.sperre_steht else Vector3.INF
 
 
 ## Die LL 18 wartet, solange auf der Bundesstraße jemand in den nächsten sechs Sekunden kommt.
@@ -172,6 +185,8 @@ func _ziehe_nach(kamera: Camera3D) -> void:
 	var i := clampi(meter.bsearch(s),1,route.size()-1)
 	var stelle := route[i-1]
 	if stelle.z<2330.0 or stelle.distance_to(p)<EINFAHRT.x*0.85:
+		return
+	if _sperre().distance_to(stelle)<150.0:
 		return
 	for a in _verkehr.autos:
 		if is_instance_valid(a) and a.position_jetzt().distance_squared_to(stelle)<55.0*55.0:

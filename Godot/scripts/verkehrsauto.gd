@@ -121,6 +121,7 @@ var _seitversatz := 0.0
 var _ueberholt: Node3D
 var _ueberhol_bis := 0.0
 var _blockiert := 0.0
+var geduld := 0.0            ## Sekunden vor einer Kreuzung ohne freie Fahrt (Verkehrsbremse)
 var _leuchten: Array[MeshInstance3D] = []
 var _blaulicht: OmniLight3D
 var _sirene: AudioStreamPlayer3D
@@ -697,6 +698,13 @@ func _berechne_bremse() -> void:
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
 	var ampel := minf(1.0 if polizei else Verkehrsbremse.vor_ampel(self), Bahnuebergang.bremse(self))
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
+	# Ungleiche Geduld, damit nicht beide zugleich anfahren.
+	if kreuzung < 0.1 and _geschwindigkeit.length() < 0.3:
+		geduld += 0.12 * (0.75 + 0.5 * float(get_instance_id() % 97) / 97.0)
+		if geduld > Verkehrsbremse.GEDULD_S:
+			geduld = Verkehrsbremse.GEDULD_S + 4.0   # so lange zum Räumen
+	else:
+		geduld = maxf(0.0, geduld - 0.12)
 	if weg.index != _kurve_index or weg.richtung != _kurve_richtung:
 		_kurve_index = weg.index
 		_kurve_richtung = weg.richtung
@@ -704,7 +712,8 @@ func _berechne_bremse() -> void:
 	_verkehrslimit = minf(minf(voraus, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
 	_pruefe_hupe(0.12)
-	if _gasse > 0.0:
+	# Auf der Landstraße bremst b17_verkehr.gd weich ab, statt auf ein Drittel zu fallen.
+	if _gasse > 0.0 and tempo_ms < 18.0:
 		_verkehrslimit = minf(_verkehrslimit, 0.3)
 	_waehle_blinker()
 

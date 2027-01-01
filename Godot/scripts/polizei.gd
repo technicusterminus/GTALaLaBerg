@@ -11,6 +11,10 @@ extends Node
 ## Polizei eine Strassensperre voraus.
 
 const Brueckenplan := preload("res://scripts/brueckenplan.gd")
+const B17 := preload("res://scripts/b17.gd")
+const LAND := 2360.0        ## südlich davon Landstraße: Z-Wert, Ende des Stadtnetzes
+const FUNK_LAND := 6.0      ## so lange melden andere Fahrer dort noch, wohin die Flucht geht
+const SICHT_LAND := 480.0   ## auf freier Strecke sieht eine Streife weiter
 const SICHT_NAH := 40.0     ## so nah sieht eine Streife auch ohne freie Sichtlinie
 const SICHT_WEIT := 150.0   ## weiter weg sieht sie den Spieler gar nicht
 const DIREKT := 35.0        ## ab hier geradewegs auf den Spieler zu, nicht ueber Knoten
@@ -93,7 +97,37 @@ func _lade_netz() -> void:
 			gesehen[lo * 100000 + hi] = true
 			_kanten.append(lo)
 			_kanten.append(hi)
-	print("LALABERG_POLIZEI netz knoten=%d kanten=%d" % [_knoten.size(), kanten])
+	netz_stadt = _knoten.size()
+	_lade_b17()
+	print("LALABERG_POLIZEI netz knoten=%d kanten=%d b17=%d" % [netz_stadt, kanten, _knoten.size() - netz_stadt])
+
+
+## Ab diesem Knoten folgen die B 17 und ihre Rampen. Sie gelten nur für Wege, nicht für
+## Laternen und Schilder: netz_kanten() bleibt das Stadtnetz.
+var netz_stadt := 0
+
+
+func _lade_b17() -> void:
+	var ende := -1
+	for i in netz_stadt:
+		if _knoten[i].z > 2300.0 and absf(_knoten[i].x + 1090.0) < 40.0 and (ende < 0 or _knoten[i].z > _knoten[ende].z):
+			ende = i
+	if ende < 0:
+		push_warning("Kein Stadtnetz an der Schongauer Straße, die Polizei bleibt in der Stadt")
+		return
+	var d := B17.netz(_knoten[ende])
+	if d.stadt < 0:
+		return
+	for p: Vector3 in d.p:
+		var feld := _knotenfeld(p)
+		if not _knotenfelder.has(feld):
+			_knotenfelder[feld] = []
+		_knotenfelder[feld].append(_knoten.size())
+		_astar.add_point(_knoten.size(), p)
+		_knoten.append(p)
+	for i in range(0, d.e.size(), 2):
+		_astar.connect_points(netz_stadt + d.e[i], netz_stadt + d.e[i + 1], false)
+	_astar.connect_points(ende, netz_stadt + d.stadt)
 
 
 # --- Auskunft ---------------------------------------------------------------
@@ -105,7 +139,7 @@ func netz_kanten() -> PackedInt32Array:
 
 ## Die Knoten des Strassennetzes (Meter, Godot-Achsen), z. B. zum Verteilen von Sammelstuecken.
 func netz_knoten() -> PackedVector3Array:
-	return _knoten
+	return _knoten.slice(0, netz_stadt)
 
 
 func hole_sterne() -> int:
@@ -176,11 +210,11 @@ func route(von: Vector3, nach: Vector3) -> PackedVector3Array:
 
 
 func _suchdauer() -> float:
-	return 6.0 + 4.0 * sterne
+	return (14.0 if fokus != null and _auf_land(fokus.global_position) else 6.0) + 4.0 * sterne
 
 
 func _suchradius() -> float:
-	return 150.0 + 50.0 * sterne
+	return (400.0 if _auf_land(_letzter_ort) else 150.0) + 50.0 * sterne
 
 
 # --- Taten ------------------------------------------------------------------
@@ -313,7 +347,7 @@ func _sieht(auto: Verkehrsauto) -> bool:
 	var nach := fokus.global_position
 	var d := von.distance_to(nach)
 	if auto.ist_ausgeschaltet(): return false
-	if d > SICHT_WEIT:
+	if d > (SICHT_LAND if _auf_land(von) and _auf_land(nach) else SICHT_WEIT):
 		return false
 	# Beim Ducken kann die Kopfposition hinter einer niedrigen Mauer verschwinden.
 	var hoehe := (fokus as Spieler).augenhoehe if fokus is Spieler else 1.0
@@ -348,9 +382,23 @@ func _entsende(s: Dictionary, ziel: Vector3) -> bool:
 		var d := _abstand2(_knoten[i], ziel)
 		if d >= einsatz_min_m and d <= einsatz_max_m:
 			kandidaten.append(i)
+	var land := _auf_land(ziel)
+	if land:
+		kandidaten = _hinter_der_figur(ziel, kandidaten)
 	if kandidaten.is_empty():
 		return false
 	var k := kandidaten[randi() % kandidaten.size()]
+	if land:
+		# Nicht auf einer Rampe einsetzen, die erst einmal in die Gegenrichtung führt.
+		var nah := _naechster_knoten(ziel)
+		for versuch in 12:
+			var weg := _pfad(k, nah)
+			var lang := 0.0
+			for i in range(1, weg.size()):
+				lang += _abstand2(_knoten[weg[i]], _knoten[weg[i - 1]])
+			if not weg.is_empty() and lang < 1.3 * _abstand2(_knoten[k], ziel) + 40.0:
+				break
+			k = kandidaten[randi() % kandidaten.size()]
 	var ort := _knoten[k]
 	# Blick auf den ersten Nachbarn, sonst faehrt der Wagen die erste Neuplanung
 	# quer aus dem Stand an.
@@ -358,6 +406,11 @@ func _entsende(s: Dictionary, ziel: Vector3) -> bool:
 	var nachbarn := _astar.get_point_connections(k)
 	if nachbarn.size() > 0:
 		blick = _knoten[nachbarn[0]] - ort
+	if land:
+		# In Richtung der Flucht, sonst wendet der Wagen auf offener Strecke.
+		for n in nachbarn:
+			if (_knoten[n] - ort).normalized().dot((ziel - ort).normalized()) > blick.normalized().dot((ziel - ort).normalized()):
+				blick = _knoten[n] - ort
 	if not is_instance_valid(auto):
 		auto = Verkehrsauto.new()
 		auto.modell="kombi" if sterne>=4 else "limousine"
@@ -366,6 +419,7 @@ func _entsende(s: Dictionary, ziel: Vector3) -> bool:
 		get_tree().current_scene.add_child(auto)
 		s["auto"] = auto
 	auto.setze_lage(ort, blick)
+	auto.tempo_ms = clampf(fokus.geschwindigkeit_ms().length(), 14.0, _landtempo()) if land else 10.0
 	s["im_einsatz"] = true
 	s["naechste_planung"] = 0.0
 	_plane(s, ziel)
@@ -382,7 +436,16 @@ func _plane(s: Dictionary, ziel: Vector3) -> void:
 	var route_punkte := PackedVector3Array([ort])
 	var alter_pfad: PackedInt32Array = s["pfad"]
 	s["pfad"] = PackedInt32Array()
-	if _abstand2(ort, ziel) >= DIREKT:
+	var land := _auf_land(ort)
+	var jagd := false
+	if land and _gesehen:
+		# Ein fahrendes Ziel dort anfahren, wo es gleich ist. Sonst ist der Wagen vor der
+		# nächsten Planung am alten Ort und bleibt stehen.
+		var v: Vector3 = fokus.geschwindigkeit_ms().slide(Vector3.UP)
+		jagd = v.length() > 8.0
+		if jagd:
+			ziel += v * 2.5
+	if _abstand2(ort, ziel) >= DIREKT or jagd:
 		# Am Knoten weiter, den der Wagen gerade ansteuert. Nach der Blickrichtung
 		# allein gewaehlt, drehte ein Wagen mitten in der Kurve bei jeder
 		# Neuplanung zu einem anderen Knoten und kreiste auf der Stelle.
@@ -406,12 +469,21 @@ func _plane(s: Dictionary, ziel: Vector3) -> void:
 		s["pfad"] = pfad
 	# Querfeldein nur auf den letzten 150 m; weiter weg vom Netz bleibt die Streife
 	# am letzten Knoten stehen.
-	if _abstand2(route_punkte[route_punkte.size() - 1], ziel) < 150.0:
+	# In voller Fahrt auf der Straße bleiben: Der vorausgerechnete Ort liegt in Kurven im Feld.
+	var neben := _abstand2(route_punkte[route_punkte.size() - 1], ziel)
+	if neben < 150.0 and not (jagd and neben < 30.0 and route_punkte.size() > 1):
 		route_punkte.append(_haltepunkt(route_punkte[route_punkte.size() - 1], ziel, auto))
 	# Auf den letzten 40 m nur noch Schritttempo bis 25 km/h: anhalten, nicht rammen.
 	if _abstand2(ort, ziel) < 40.0:
 		tempo = minf(tempo, 25.0)
+	if land:
+		tempo = auto.tempo_ms * 3.6   # regelt _fahre_land laufend
+	elif ort.z > 1900.0:
+		tempo = maxf(tempo, auto.tempo_ms * 3.6 - 25.0)   # vom Landstraßentempo herunter
 	auto.folge_weg(Brueckenplan.verdichtet(route_punkte), tempo)
+	if land:
+		auto.breiten.resize(auto.weg.route.size())
+		auto.breiten.fill(7.4)
 
 
 ## 2,5 m vor dem Ziel anhalten: wer neben der Strasse steht, soll trotzdem
@@ -426,6 +498,82 @@ func _haltepunkt(von: Vector3, ziel: Vector3, auto: Verkehrsauto) -> Vector3:
 	var treffer := auto.get_world_3d().direct_space_state.intersect_ray(abfrage)
 	halt.y = treffer["position"].y if not treffer.is_empty() else von.y
 	return halt
+
+
+# --- Landstraße -------------------------------------------------------------
+
+func _auf_land(ort: Vector3) -> bool:
+	return ort.z > LAND and _knoten.size() > netz_stadt
+
+
+## Höchsttempo auf der B 17 in m/s: 127 km/h bei einem Stern, 175 bei fünf.
+func _landtempo() -> float:
+	return (115.0 + 12.0 * maxi(1, sterne)) / 3.6
+
+
+## Auf offener Strecke sähe man einen Wagen entstehen. Neue Streifen kommen deshalb von
+## hinten, bei stehendem Ziel aus größerer Entfernung.
+func _hinter_der_figur(ziel: Vector3, sonst: PackedInt32Array) -> PackedInt32Array:
+	var v: Vector3 = fokus.geschwindigkeit_ms().slide(Vector3.UP)
+	var faehrt := v.length() > 8.0
+	var kamera := fokus.get_viewport().get_camera_3d()
+	var wahl := PackedInt32Array()
+	for i in _knoten.size():
+		var d := _knoten[i] - ziel
+		d.y = 0.0
+		var weit := d.length()
+		if weit < (220.0 if faehrt else 350.0) or weit > (420.0 if faehrt else 750.0):
+			continue
+		if faehrt and d.dot(v) > -0.5 * weit * v.length():
+			continue
+		if not faehrt and kamera != null and weit < 600.0 and d.dot(-kamera.global_basis.z) > 0.4 * weit:
+			continue
+		wahl.append(i)
+	return wahl if not wahl.is_empty() else sonst
+
+
+## Tempo auf der Landstraße, bei jedem Takt: auf das Ziel aufschließen, vor Kurven und
+## langsameren Wagen bremsen, bei freier Gegenspur überholen.
+func _fahre_land(auto: Verkehrsauto, wo: Vector3, dt: float) -> void:
+	var ort := auto.position_jetzt()
+	var vor := auto.vorwaerts()
+	var soll := _landtempo() * (1.0 if _gesehen else 0.8)
+	var ziel := wo if _gesehen else _letzter_ort
+	var v: float = fokus.geschwindigkeit_ms().length() if _gesehen else 8.0
+	soll = minf(soll, sqrt(v * v + 8.0 * maxf(_abstand2(ort, ziel) - (12.0 if v > 8.0 else 4.0), 0.0)))
+	# Kurven: höchstens 6 m/s² quer, rechtzeitig vorher mit 5 m/s² bremsen.
+	var r := auto.weg.route
+	var weit := auto.weg.ort.distance_to(r[auto.weg.index]) if auto.weg.index < r.size() else 0.0
+	for i in range(maxi(1, auto.weg.index), r.size() - 1):
+		if weit > 170.0:
+			break
+		var a := (r[i] - r[i - 1]).slide(Vector3.UP)
+		var b := (r[i + 1] - r[i]).slide(Vector3.UP)
+		var lang := (a.length() + b.length()) * 0.5
+		if a.length() > 0.5 and b.length() > 0.5:
+			var enge := maxf(a.angle_to(b) / lang, 0.0001)
+			soll = minf(soll, sqrt(6.0 / enge + 10.0 * weit))
+		weit += b.length()
+	var vorn: Verkehrsauto = null
+	var luecke := 110.0
+	for w: Verkehrsauto in Verkehrsauto.umgebung(ort, luecke):
+		if w == auto or w.geparkt or w == auto._ueberholt:
+			continue
+		var d := w.position_jetzt() - ort
+		var voraus := d.dot(vor)
+		if voraus > 0.0 and voraus < luecke and absf(d.dot(Vector3(-vor.z, 0, vor.x))) < 2.4 + voraus * 0.02 \
+				and vor.dot(w.vorwaerts()) > -0.5:
+			luecke = voraus
+			vorn = w
+	if vorn != null:
+		var tempo := vorn.geschwindigkeit_ms().length()
+		if not vorn.polizei and auto._ueberholt == null and luecke < 75.0 and auto.tempo_ms > tempo + 2.0 \
+				and not Verkehrsbremse.gegenverkehr(auto, 240.0):
+			auto._ueberholt = vorn
+			auto._ueberhol_bis = Time.get_ticks_msec() / 1000.0 + 9.0
+		else:
+			soll = minf(soll, sqrt(tempo * tempo + 8.0 * maxf(luecke - 13.0, 0.0)))
+	auto.tempo_ms = move_toward(auto.tempo_ms, maxf(soll, 4.0), (4.5 if soll > auto.tempo_ms else 8.0) * dt)
 
 
 func _einstellen(grund: String) -> void:
@@ -520,7 +668,7 @@ func _raeume_sperre() -> void:
 ## rot-weisse Baken. Wer trotzdem durch die Mitte faehrt, kommt durch: es ist
 ## eine Sperre, keine Wand.
 func _stelle_sperre(wo: Vector3, fahrt: Vector3) -> void:
-	var treffer := _knoten_voraus(wo, fahrt, 280.0)
+	var treffer := _knoten_voraus(wo, fahrt, 700.0 if _auf_land(wo) else 280.0)
 	if treffer.is_empty():
 		return
 	_raeume_sperre()
@@ -588,6 +736,8 @@ func _physics_process(delta: float) -> void:
 		_letzter_ort = wo
 		_ungesehen = 0.0
 	else:
+		if _ungesehen < FUNK_LAND and _auf_land(wo):
+			_letzter_ort = wo
 		var im_gebiet := _abstand2(wo, _letzter_ort) < _suchradius()
 		_ungesehen += dt * (1.0 / 3.0 if im_gebiet else 1.0)
 		if _ungesehen > _suchdauer():
@@ -596,6 +746,9 @@ func _physics_process(delta: float) -> void:
 			return
 	_pflege_sperre(wo, jetzt)
 	_pflege_streifen(wo, jetzt)
+	for s in _streifen:
+		if s["im_einsatz"] and is_instance_valid(s["auto"]) and _auf_land(s["auto"].route_ort()):
+			_fahre_land(s["auto"], wo, dt)
 	_pflege_fussstreife(wo, jetzt, dt)
 	_pruefe_festnahme(wo, dt)
 
@@ -615,6 +768,10 @@ func _pflege_sperre(wo: Vector3, jetzt: float) -> void:
 		fahrt = Vector3(-fokus.global_basis.z.x, 0, -fokus.global_basis.z.z).normalized()
 	var verbraucht := sperre_steht and (
 			_abstand2(wo, sperr_ort) < 60.0 or jetzt - _sperre_seit > 60.0)
+	if sperre_steht and _auf_land(wo):
+		# Hier sieht man die Sperre von weitem. Sie bleibt, bis man vorbei ist.
+		var hin := sperr_ort - wo
+		verbraucht = hin.length() > 900.0 or (hin.dot(fahrt) < 0.0 and hin.length() > 150.0)
 	if not sperre_steht or verbraucht:
 		_stelle_sperre(wo, fahrt)
 
@@ -632,6 +789,12 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 			sitzt_fest = true
 	if sterne<1:
 		_raeume_fuss()
+		return
+	if _auf_land(wo) and fokus.geschwindigkeit_ms().length() > 6.0:
+		# In voller Fahrt steigt niemand aus. Wer noch von einem Halt übrig ist, bleibt zurück.
+		for p: Node3D in get_tree().get_nodes_in_group("fusspolizei"):
+			if p.global_position.distance_to(wo) > 60.0:
+				p.queue_free()
 		return
 	if jetzt < _fuss_bis and not (sterne<=2 and sitzt_fest and get_tree().get_nodes_in_group("fusspolizei").size()==1):
 		return
@@ -704,7 +867,7 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			continue
 		if jetzt < s["naechste_planung"]:
 			continue
-		s["naechste_planung"] = jetzt + 1.5
+		s["naechste_planung"] = jetzt + (0.7 if _gesehen and _auf_land(a.route_ort()) else 1.5)
 		if _gesehen:
 			s["sucht"] = false
 			_plane(s, wo)
@@ -720,8 +883,10 @@ func _suche(s: Dictionary, a: Verkehrsauto) -> void:
 		_plane(s, _letzter_ort)
 		return
 	if not s["sucht"] or _abstand2(hier, s["suchziel"]) < 15.0 or a.am_ziel():
-		for versuch in 30:
-			var k := _knoten[randi() % _knoten.size()]
+		# Im weiten Netz träfe man Knoten an der B 17 zu selten.
+		var ab := netz_stadt if _auf_land(_letzter_ort) else 0
+		for versuch in 200 if ab > 0 else 30:
+			var k := _knoten[randi_range(ab, _knoten.size() - 1)]
 			if _abstand2(k, _letzter_ort) < _suchradius() and _abstand2(k, hier) > 50.0:
 				s["suchziel"] = k
 				s["sucht"] = true
@@ -740,7 +905,10 @@ func _pruefe_festnahme(wo: Vector3, dt: float) -> void:
 		if s["im_einsatz"] and _sieht(s["auto"]):
 			naechste = minf(naechste, _abstand2(s["auto"].position_jetzt(), wo))
 	var grenze := 2.5 if fokus is Spieler else 3.0
-	if naechste < FESTNAHME_ABSTAND and fokus.geschwindigkeit_ms().length() < grenze:
+	# Auf der Landstraße hält die Streife in der Spur dahinter: Stoßstange an Stoßstange sind
+	# es von Wagenmitte zu Wagenmitte schon mehr als fünf Meter.
+	var griff := 7.5 if _auf_land(wo) and not fokus is Spieler else FESTNAHME_ABSTAND
+	if naechste < griff and fokus.geschwindigkeit_ms().length() < grenze:
 		_festnahme_uhr += dt
 		if _festnahme_uhr >= FESTNAHME_DAUER:
 			_festnahme()
