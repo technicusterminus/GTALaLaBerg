@@ -797,10 +797,17 @@ func _silhouettensturz(stoss: Vector3, anprall: bool) -> void:
 	_reaktion.parallel().tween_property(_instanz,"quaternion",Quaternion.IDENTITY,0.36)
 
 
-## Bei einem AnimatableBody3D mit sync_to_physics die ganze Transformation auf
-## einmal setzen (siehe Verkehrsauto._setze_transform).
+var _letzter_auftrag := Transform3D.IDENTITY
+
+
+## Bei sync_to_physics zeigt global_transform bis zum nächsten Physiktakt
+## noch die alte Lage. Auch der letzte Auftrag muss daher identisch sein.
 func _setze_lage(ort: Vector3) -> void:
-	global_transform = Transform3D(Basis(Vector3.UP, _gier), ort)
+	var ziel := Transform3D(Basis(Vector3.UP, _gier), ort)
+	if ziel == _letzter_auftrag and global_transform == ziel:
+		return
+	_letzter_auftrag = ziel
+	global_transform = ziel
 
 
 func _jetzt() -> float:

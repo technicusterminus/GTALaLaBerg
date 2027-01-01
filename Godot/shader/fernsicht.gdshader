@@ -2,7 +2,6 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://shader/lechschatten.gdshaderinc"
-#include "res://shader/turmkopf.gdshaderinc"
 global uniform float naesse;
 global uniform float nacht;
 varying vec3 welt;
@@ -14,7 +13,8 @@ void vertex() {
 }
 
 void fragment() {
-	if (turmkopf_ersetzt(welt)) { discard; }
+	// Blöcke an den beiden Toren behalten auch in der Ferne den Nahshader.
+	// haeuserblock.gd schließt sie vor Erzeugung dieser zweiten Instanz aus.
 	int art = int(round(UV2.x));
 	int wandart = int(round(UV2.y));
 	vec3 n = normalize(cross(dFdx(relativ), dFdy(relativ)));

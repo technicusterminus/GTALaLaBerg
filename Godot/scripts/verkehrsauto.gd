@@ -559,8 +559,8 @@ func _pruefe_gasse() -> void:
 
 
 ## Steht der Spieler im Weg, wird nach gut zwei Sekunden gehupt.
-func _pruefe_hupe(delta_s: float) -> void:
-	if polizei or Verkehrsbremse.vor_spieler(self) > 0.3:
+func _pruefe_hupe(delta_s: float, spielerbremse: float) -> void:
+	if polizei or spielerbremse > 0.3:
 		_blockiert_spieler = 0.0
 		return
 	_blockiert_spieler += delta_s
@@ -703,10 +703,12 @@ var _kurve_richtung := 0
 var _kurve := 1.0
 
 
-func _berechne_bremse() -> void:
+func _berechne_bremse() -> float:
 	_pruefe_ueberholen()
 	var voraus := Verkehrsbremse.vor_auto(self, _ueberholt)
-	_bremse_objekt = minf(voraus, Verkehrsbremse.vor_spieler(self, _ueberholt))
+	# Dieselbe Spielerposition gilt bis zur Bewegung in diesem Physikschritt.
+	var spielerbremse := Verkehrsbremse.vor_spieler(self)
+	_bremse_objekt = minf(voraus, spielerbremse if _ueberholt == null else Verkehrsbremse.vor_spieler(self, _ueberholt))
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
 	var ampel := minf(1.0 if polizei else Verkehrsbremse.vor_ampel(self), Bahnuebergang.bremse(self))
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
@@ -723,11 +725,12 @@ func _berechne_bremse() -> void:
 		_kurve = Verkehrsbremse.in_kurve(weg)
 	_verkehrslimit = minf(minf(voraus, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
-	_pruefe_hupe(0.12)
+	_pruefe_hupe(0.12, spielerbremse)
 	# Auf der Landstraße bremst b17_verkehr.gd weich ab, statt auf ein Drittel zu fallen.
 	if _gasse > 0.0 and tempo_ms < 18.0:
 		_verkehrslimit = minf(_verkehrslimit, 0.3)
 	_waehle_blinker()
+	return spielerbremse
 
 
 ## Stellt den Wagen an einen Ort und dreht ihn in eine Richtung.
@@ -757,10 +760,14 @@ func _setze_position(ort: Vector3) -> void:
 
 
 func _setze_transform(ort: Vector3, gier: float) -> void:
+	var ziel := Transform3D(Basis(Vector3.UP, gier), ort)
+	# Sowohl der letzte Auftrag als auch der Physikkörper müssen schon passen.
+	if _eingetragen and ort == _lage and gier == _gier and global_transform == ziel:
+		return
 	_lage = ort
 	_merke_zelle(ort)
 	_gier = gier
-	global_transform = Transform3D(Basis(Vector3.UP, gier), ort)
+	global_transform = ziel
 
 
 func _merke_zelle(ort: Vector3) -> void:
@@ -795,6 +802,10 @@ func kreuzungen_am(ort: Vector2) -> Array:
 static func umgebung(ort: Vector3, radius: float) -> Array:
 	var lo := Vector2i(floori((ort.x-radius)/ZELLGROESSE), floori((ort.z-radius)/ZELLGROESSE))
 	var hi := Vector2i(floori((ort.x+radius)/ZELLGROESSE), floori((ort.z+radius)/ZELLGROESSE))
+	# Die Überholprüfung hängt den Spieler an. Auch bei nur einer Zelle
+	# muss die Ergebnisliste ihr gehören.
+	if lo == hi:
+		return _umfeld[lo].duplicate() if _umfeld.has(lo) else []
 	var wagen: Array = []
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
@@ -914,12 +925,16 @@ func _physics_process(delta_ein: float) -> void:
 				soll *= lerpf(0.53,1.0,smoothstep(0.32,0.96,_blick.dot(ausfahrt)))
 	_faktor = move_toward(_faktor, soll, 3.0 * delta)
 	_bremse_in -= delta
+	var sicher := -1.0
 	if _bremse_in <= 0.0:
 		_bremse_in = 0.12
-		_berechne_bremse()
+		sicher = _berechne_bremse()
 	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
 	var frei := tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * flucht * (1.25 if _ueberholt != null else 1.0)
-	var sicher := Verkehrsbremse.vor_spieler(self,null,frei,delta)
+	# Zu Fuß braucht die Bremsrampe das gerade berechnete freie Tempo.
+	# In jedem Zwischentakt bleibt die unmittelbare Sicherheitsprüfung aktiv.
+	if sicher < 0.0 or (not polizei and is_instance_valid(fokus) and fokus is Spieler):
+		sicher = Verkehrsbremse.vor_spieler(self, null, frei, delta)
 	_bremse = minf(_verkehrslimit,sicher)
 	if sicher<=0.0:
 		_geschwindigkeit=Vector3.ZERO

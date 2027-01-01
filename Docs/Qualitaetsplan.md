@@ -3,6 +3,45 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Fahrleistung mit Fensterglas · 01.01.2027
+
+Ausgangsstand 0d9ecb6 im klassischen Spiel auf dem Ryzen 7 PRO 6850U mit Radeon PRO Graphics. Die letzte Zwischenmessung unter Fremdlast lag am REWE bei 22,3 und am Hauptplatz bei 16,9 Bildern/s. Vor dem Umbau gelten die folgenden Kriterien.
+
+1. Unveränderte Strecke, Seed 4713 und Fahrtempo 20 m/s mit je fünf Sekunden Vorlauf im realen Fahrmodus. Aufnahme und Messung getrennt.
+2. Am REWE mindestens 30 Bilder/s, auch im langsamsten gleitenden Sekundenfenster. P95 und Maximum höchstens 33,33 ms.
+3. Am Hauptplatz gelten die gleichen Grenzwerte. Jeder Abschnitt muss eigenständig bestehen.
+4. 1.600 × 900 in Forward+ und Skala 1,00. Keine Reduktion bei Schärfe, Schatten, Kantenglättung, Sichtweite oder Effekten.
+5. Die Straßenaufnahme der Fensterscheiben bleibt erhalten. Der Farbwechsel hinter der Kamera muss im Marktglas nachweisbar bleiben, ebenso die Auslage.
+6. Unveränderte Belebung und Kollision. Kein Bodenfehler und keine Script- oder Grafikfehler. Keine parallelen eigenen Messungen.
+7. Bilder vom Markt, von der Breslauer Straße, vom Hauptplatz und vom Turm mit demselben Kamerapfad wie vorher.
+8. Standmessungen mit --fpsmessung im Wechsel alt, neu, alt, neu, jeweils zwölf Werte mit dokumentierter Fremdlast.
+9. Verdeckter Rauchtest binnen 250 s, exit=0 und ok=true ohne ERROR. Fremde Prozesse und Änderungen bleiben unberührt.
+
+**Zwischenergebnis · 30 FPS offen.** Die Fensteraufnahme, ihre Stärke und ihr Aktualisierungsabstand, die Bildskala, Vegetationsdichte und Schatten bleiben unverändert. Normale Hausblöcke laufen auch im Stadttorsektor ohne Ausschnitte. Nur Netze mit Kontakt zum Schutzbereich am Schmalzturm bzw. Bayertor behalten die volle Torberechnung. In der Fernstufe sind diese Gruppen schon durch die Blockauswahl ausgeschlossen. Nur der Gehweg im Garagenhof-Sektor braucht den Ausschnitt an der Einfahrt. Der Versuch mit getrenntem Grafikthread verursachte Texturfehler und ist verworfen.
+
+Im Westen wird genau ein weiteres schweres Bodenpaket schon beim normalen Spielstart eingeplant. S_N1_N3 liegt 1.639 m vom Start entfernt und bringt 208.521 Kollisionsecken mit. Die Fernbäume werden je Sektor 130 m vor der unveränderten Sichtweite von 600 m aufgebaut. Anhaltende Fahrzeuge und Passanten sparen identische Positionsaufträge, die KI verwendet ihre Bremsprüfung im selben Takt mehrfach. Die Bremsrampe für Fußgänger bleibt separat.
+
+Der Abgleich nach dem Backen in einem getrennten Verzeichnis ergab für die 30 registrierten Sektoren gleiche Inhalte bei 1.558 Netzen, 1.447 Formen, 30 Bodenrastern, 30 Verdeckern und 3.126 Sichtwerten. Nur die beiden seit vorher vorhandenen Dateien S_P2_N1.scn und S_P2_N1.res fehlen beim Neubau. Sie sind in keinem der beiden Verzeichnisse als aktives Paket eingetragen. Das Register wurde aktualisiert, die Binärdateien sind unverändert.
+
+**Hauptplatz im Stand.** Zwölf Werte je Durchlauf mit `--fpsmessung --zeit=13 --fpsort=-11.6,11.4,11.2,-20.4`, nur Läufe mit jeweils 30 geladenen Paketen ohne Fehlermeldung. Alt 8,42 / neu 14,83 / alt 11,92 / neu 18,75 FPS. Beim Start liefen zusätzlich 10 / 19 / 23 / 11 weitere Godot-Prozesse, darunter Simulationen ohne Grafikausgabe. Ein Messpaar wurde wiederholt, weil die Vergleichskopie zwischenzeitlich das geänderte Paketregister mitbenutzte. Aus den Zeitunterschieden unter stark wechselnder Fremdlast lässt sich kein sicherer Gewinn ableiten.
+
+**Messfahrten.** Vergleich von 0d9ecb6 mit dem geänderten Spiel auf 145ba20 einschließlich der zwischenzeitlichen Änderungen an der B 17. `pruefung/querfahrt.gd -- --spielbeginn=frei --profil --schwerpunkte` bewegt den physikalisch eingefrorenen Wagen auf einem festen Pfad und misst Darstellung, Verkehr und Nachladen. Die Messung bewertet keine Reifenphysik. Keine eigenen parallelen Läufe. In allen Fahrten blieb die Skala bei 1,00. Bei Abfahrt meldet das Spiel 131 fahrende Wagen, 711 Passanten und 3.476 geparkte Fahrzeuge.
+
+Mit zusätzlichem `--gpu-profile` ergaben sich am Markt 13,8 → 16,0 FPS und am Hauptplatz 7,6 → 14,3 FPS. Die Maxima sanken im selben Vergleich von 246,5 auf 116,7 ms und von 329,3 auf 204,4 ms. Vorher 37, jetzt 38 geladene Sektoren zum Ende des Vorlaufs. In der neuen Fahrt kein Nachladen von S_N1_N3 am REWE. Die größte Spitze am Platz trat ohne neue Grafikpipeline und ohne Sektor im Aufbau auf.
+
+Die anschließenden Fahrten (sechs bzw. vier weitere Godot-Prozesse vor dem Start) ohne zusätzliches GPU-Protokoll und ohne Fotos ergaben folgende Werte.
+
+| Abschnitt | FPS vorher | FPS jetzt | Minimum je Sekunde | P95 in ms | Maximum in ms | Bilder über 33,33 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| REWE | 24,8 | 22,4 | 14 | 70,9 | 119,1 | 292/371 |
+| Hauptplatz | 15,3 | 17,5 | 14 | 94,7 | 121,4 | 104/107 |
+
+Die strenge Fahrprüfung bleibt bei beiden Versionen rot (Exitcode 1, stabil=false, null Bodenfehler). Am Markt und Platz bleiben insbesondere die Ausgabe der Tiefenwerte, die Materialberechnung und einzelne Physikspitzen zu teuer. Eine Veränderung der Ausgabeauflösung oder Abschaltung der Spiegelungen ist nicht Teil dieses Schritts.
+
+**Bildprüfung.** Je fünf gleichartige Aufnahmen an der Breslauer Straße, am REWE, Hauptplatz und Schmalzturm. Bei der separaten Probe um 15 Uhr Spielzeit veränderte eine vollständig hinter der Kamera platzierte Farbtafel 5.642 von 5.700 Bildpunkten im Marktglas. Die Auslage ist im Vergleichsbild sichtbar. Glasprobe ohne Fehler, Maus frei. Alle Spielstarts auf dem Testdesktop mit Dummy-Audio, Testkonto und ohne Mausfang.
+
+**Funktionstest.** `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` auf dem gemeinsamen Stand mit 145ba20 ergibt 459 bestandene Prüfungen, exit=0, ok=true, keine ERROR-Meldung. Alle zehn neuen Prüfungen zur Materialauswahl, Vorlauf und Verkehrszelle bestehen, ebenso die Hindernis- und Überholtests. Die Abschlusszahl des Tests ohne Grafik ist keine Bildratenmessung. Im letzten Streckenvergleich wurde der Hauptplatz schneller und der REWE langsamer. Ein stabiler Leistungsgewinn auf beiden Abschnitten ist nicht nachgewiesen.
+
 ## Lesbare Ziele und Spiegelungen in Straßennähe
 
 Der Startauftrag überdeckte den Stellplatz am Klinikum mit einer blauen Scheibe. Im Trockenen zeigten Wohnfenster vor allem zwei projizierte Standbilder. Geprüft werden

@@ -103,7 +103,9 @@ func _sektor_bereit(id: String) -> void:
 	if wurzel == null:
 		return
 	var k: Vector2i = wurzel.get_meta("index")
-	_setze_baeume(wurzel, k)
+	# Die Modelle reichen 600 m weit. Die Stadt beginnt 130 m davor mit
+	# Aufbau und Stammkollision, getrennt vom Laden der fernen Bodenpakete.
+	stadt.vormerken(wurzel,600.0,_setze_baeume.bind(wurzel,k))
 	if not _kandidaten.has(k):
 		return
 	# Das Wiesenraster wird nur während des Sektorsignals übergeben.

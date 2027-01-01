@@ -16,6 +16,7 @@ const SICHTWEITE := 1100.0   ## dahinter Dunst (welt.gd); wie GTA nur zeichnen, 
 const Gebaeudegruppe := preload("res://scripts/haeuserblock.gd")
 const SHADER := preload("res://shader/stadt.gdshader")
 const SHADER_RAND := preload("res://shader/stadtrand.gdshader")
+const SHADER_HOF := preload("res://shader/hof_stadtrand.gdshader")
 const RAND_BIS := -2    ## Sektorspalten bis hierher (x < -500 m) im Stadtrand-Shader
 
 # Nur beim ersten Aufbau, solange der Spieler noch nicht steuert.
@@ -92,7 +93,7 @@ func _ready() -> void:
 	print("LALABERG_PAKETE boden=",_bodenbestand.size()," waende=",_wandpakete.size())
 	_frontbestand = Vorlagen.verzeichnis(FRONTORDNER,Vorlagen.FRONTEN)
 	# Fototexturen als gemeinsame Vorgabe, auch für die vorgebackenen Materialien.
-	for belag: Shader in [SHADER, SHADER_RAND, preload("res://shader/stadtboden.gdshader"),
+	for belag: Shader in [SHADER, SHADER_RAND, SHADER_HOF, preload("res://shader/stadtboden.gdshader"),
 			preload("res://shader/hausblock.gdshader"), preload("res://shader/badmarkierung.gdshader")]:
 		belag.set_default_texture_parameter("bodenfarbe", preload("res://texturen/foto_boden_farbe.jpg"))
 		belag.set_default_texture_parameter("bodenrelief", preload("res://texturen/foto_boden_relief.jpg"))
@@ -308,10 +309,16 @@ func _entfernung_zum_sektor(k: Vector2i, ort: Vector2) -> float:
 func _kern_noetig(k: Vector2i) -> bool:
 	# Vorbereitete Pakete entlang der Ost-West-Achse beim Spielstart
 	# registrieren. Die Sichtprüfung bleibt auch für diese Sektoren aktiv.
-	if startaufbau and k.x in [0,1] and k.y >= -2 and k.y <= 1 and _bodenbestand.has(_eintraege[k].id):
-		return true
 	var ort := Vector2(fokus.global_position.x,fokus.global_position.z)
-	return _entfernung_zum_sektor(k,ort) <= SICHTWEITE + 400.0
+	var abstand := _entfernung_zum_sektor(k,ort)
+	if startaufbau and _bodenbestand.has(_eintraege[k].id):
+		if k.x in [0,1] and k.y >= -2 and k.y <= 1:
+			return true
+		# Ein zusätzliches Sektorfeld Vorlauf für große fertige Pakete.
+		# Sonst registriert sich z. B. S_N1_N3 mitten in der REWE-Kurve.
+		if int(_eintraege[k].kollision_ecken) >= 190000 and abstand <= SICHTWEITE + 400.0 + sektorgroesse:
+			return true
+	return abstand <= SICHTWEITE + 400.0
 
 
 ## Auch in den Pausen zwischen zwei Fernladungen ist die Umgebung erst
@@ -976,7 +983,7 @@ func _baue_sektor(d: Dictionary) -> void:
 					if k == Vector2i(-4,-1) and meta.a in ["Ground","Road","Gehweg","Sidewalk"]:
 						netz.set_instance_shader_parameter("garagenhof",true)
 				else:
-					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff(k)
+					netz.material_override = _fernmaterial if netz.get_meta("ferne") else _gebaeudestoff(k,netz.mesh)
 			teil.owner = null
 			vorbereitet.remove_child(teil)
 			wurzel.add_child(teil)
@@ -1141,7 +1148,7 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 		# Brückentragwerke werfen den Geländeschatten, der Belag empfängt ihn.
 		if meta_art in ["Road","Sidewalk","Gehweg","Markierung","Plaza","Rail","Water","Brueckenradweg"]:
 			instanz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if k == Vector2i(-4,-1) and material.shader == SHADER_RAND:
+		if k == Vector2i(-4,-1) and material.shader in [SHADER_RAND,SHADER_HOF]:
 			instanz.set_instance_shader_parameter("garagenhof",true)
 		if k == Klinikum.SEKTOR and material.shader == SHADER_RAND and meta_art in ["Ground", "Gehweg", "Sidewalk", "Road", "Plaza"]:
 			instanz.set_instance_shader_parameter("klinikplatz", true)
@@ -1154,6 +1161,11 @@ func _baue_stadtnetz(wurzel: Node3D,d: Dictionary,k: Vector2i,im_spiel: bool) ->
 				return []
 		var start := wurzel.get_child_count()
 		block.stelle(wurzel,_gebaeudestoff(k),_fernmaterial,SICHTWEITE)
+		if im_spiel and k in [Vector2i.ZERO,Vector2i(0,-1)]:
+			# Erst das fertige Netz kennt seine exakte Ausdehnung. Die Fernstufe
+			# teilt es mit der Nahstufe und trägt ein eigenes Material-Override.
+			var netz: Mesh = wurzel.get_child(start).mesh
+			netz.surface_set_material(0,_gebaeudestoff(k,netz))
 		if not im_spiel:
 			for j in range(start,wurzel.get_child_count()):
 				var gebaeude := wurzel.get_child(j) as MeshInstance3D
@@ -1269,7 +1281,7 @@ func _begrenze_kleinteile(wurzel: Node3D) -> void:
 		teil.visibility_range_end_margin = teil.visibility_range_end * 0.08
 
 
-func _gebaeudestoff(k: Vector2i) -> ShaderMaterial:
+func _gebaeudestoff(k: Vector2i, netz: Mesh = null) -> ShaderMaterial:
 	if _blockmaterial == null:
 		_blockmaterial = _material_stadt("Wall",[0.7,0.7,0.7]).duplicate()
 		_blockmaterial.set_shader_parameter("gebaeudeblock",true)
@@ -1279,7 +1291,13 @@ func _gebaeudestoff(k: Vector2i) -> ShaderMaterial:
 	# Schmalzturm und Bayertor brauchen die exakten Ausschnitte auch
 	# im Schattenpass. Alle übrigen Hausblöcke sind vollständig opak.
 	if k==Vector2i(0,-1) or k==Vector2i.ZERO:
-		return _blockmaterial
+		if netz == null:
+			return _blockmaterial
+		# Dieselben Sicherheitsränder wie bei der Auswahl der Fernstufe.
+		var box := netz.get_aabb()
+		var lage := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
+		if lage.intersects(Rect2(38,-31,23,24),true) or lage.intersects(Rect2(365,95,45,37),true):
+			return _blockmaterial
 	if _block_ohne_tor == null:
 		_block_ohne_tor = _blockmaterial.duplicate()
 		_block_ohne_tor.shader = preload("res://shader/hausblock.gdshader")
@@ -1324,7 +1342,7 @@ func _material(art: String, farbe: Array, hat_uv: bool, k: Vector2i, echt := fal
 			return _material_stadt("Pruef", [0.9, 0.05, 0.05])
 		return _material_stadt(art, farbe)
 	if k.x <= RAND_BIS or art in ["Brueckenradweg", "Stegdeck", "Holzsteg", "Markierung"]:
-		return _material_rand(art, farbe, hat_uv)
+		return _material_rand(art, farbe, hat_uv, k==Vector2i(-4,-1) and art in ["Gehweg","Sidewalk"])
 	var boden := art in ["Ground","Water","Road","Rail","Sidewalk","Gehweg","Plaza"]
 	# Nur der Sektor des Inselbads braucht Ausschnitte in den alten Gehwegen.
 	return _material_stadt(art, farbe, boden and (art == "Water" or k != Vector2i(-1,-1)))
@@ -1464,12 +1482,16 @@ func _material_stadt(art: String, farbe: Array, boden := false) -> ShaderMateria
 	return m
 
 
-func _material_rand(art: String, farbe: Array, hat_uv: bool) -> ShaderMaterial:
+func _material_rand(art: String, farbe: Array, hat_uv: bool, hofkante := false) -> ShaderMaterial:
 	var schluessel := "rand|%s|%s|%s|%s|%s" % [art, farbe[0], farbe[1], farbe[2], hat_uv]
+	if hofkante:
+		schluessel += "|Hofkante"
 	if _materialien.has(schluessel):
 		return _materialien[schluessel]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shader/badmarkierung.gdshader") if art=="Markierung" else SHADER_RAND
+	if hofkante:
+		m.shader = SHADER_HOF
 	_belagrelief(m,art, float(farbe[0])-float(farbe[2])>0.075)
 	if art in ["Roof","Echtdach"]:
 		m.set_shader_parameter("hat_wohndach",true)

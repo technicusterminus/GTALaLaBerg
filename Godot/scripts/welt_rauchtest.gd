@@ -108,6 +108,9 @@ func _rauchtest_ablauf() -> void:
 		await get_tree().process_frame
 	await get_tree().create_timer(6.0).timeout
 
+	var fahrmaterial := preload("res://pruefung/fahrmaterial.gd").pruefe(stadt)
+	for fall: String in fahrmaterial:
+		ok = _pruefe("fahrmaterial_"+fall,fahrmaterial[fall]) and ok
 	var anfahrt := preload("res://scripts/startverkehr.gd").pruefe(verkehr)
 	ok = _pruefe("anfahrten=%s" % [anfahrt],anfahrt.ok) and ok
 	var fb = sued.bahn
