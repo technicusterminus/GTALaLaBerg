@@ -1346,7 +1346,12 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("fahrschule_richtung",fahrschule.durchfahrt(links,rechts,tor,1.0) and not fahrschule.durchfahrt(rechts,links,tor,1.0)) and ok
 	ok = _pruefe("fahrschule_bremsen",fahrschule.bremspunkt(Vector2(90,0),0.2) and not fahrschule.bremspunkt(Vector2(90,0),1.0) and not fahrschule.bremspunkt(Vector2(94,0),0.2)) and ok
 	var ort:=sued.piste(0,0)
-	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and sued.weite.kronen==49624 and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	# Jede Fernkrone braucht ihren Baum in der nahen Kachel, sonst steht sie dort allein auf dem Weg.
+	var baeume_nah := 0
+	for e: Vector2i in sued.weite.flaechen:
+		var kachel := FileAccess.open("res://strecke/fuchstal/%d_%d.bin" % [e.x,e.y],FileAccess.READ)
+		baeume_nah += (kachel.get_length()/4-2601)/3
+	ok = _pruefe("ferne_ohne_kollision",sued.weite.flaechen.size()==176 and baeume_nah>40000 and sued.weite.kronen==baeume_nah and sued.weite.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	var nachweis := ConfigFile.new()
 	nachweis.set_value("punkte","1",230)
 	nachweis.set_value("punkte","2",190)
