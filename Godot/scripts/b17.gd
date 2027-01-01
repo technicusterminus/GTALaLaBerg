@@ -8,8 +8,13 @@ static func _lies(datei: String) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://strecke/"+datei))
 	if d is Dictionary:
 		return d
-	push_error(datei+" fehlt. Bitte Tools/baue_bahnflur.py und Tools/baue_b17.py ausführen.")
+	push_error(datei+" fehlt. Bitte Tools/baue_bahnflur.py, baue_b17.py und baue_ortsnetz.py ausführen.")
 	return {}
+
+
+## Straßen von Unterdießen ab dem Ende der LL 18 (Tools/baue_ortsnetz.py), leer wenn sie fehlen.
+static func ort() -> Dictionary:
+	return _lies("ortsnetz.json")
 
 
 static func plan() -> Dictionary:

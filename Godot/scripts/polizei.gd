@@ -118,16 +118,44 @@ func _lade_b17() -> void:
 	var d := B17.netz(_knoten[ende])
 	if d.stadt < 0:
 		return
-	for p: Vector3 in d.p:
+	_haenge_an(d.p, d.e)
+	_astar.connect_points(ende, netz_stadt + d.stadt)
+	var o := B17.ort()
+	if o.is_empty():
+		return
+	var ort := PackedVector3Array()
+	for i in range(0, o.p.size(), 3):
+		ort.append(Vector3(o.p[i], o.p[i + 2], o.p[i + 1]) * 0.01)
+	var rand := ort[int(o.b17)]
+	var anschluss := _naechster_knoten(rand)
+	if _abstand2(_knoten[anschluss], rand) > 6.0:
+		push_warning("Unterdießen hängt nicht an der LL 18: Tools/baue_ortsnetz.py ausführen")
+		return
+	var ab := _knoten.size()
+	_haenge_an(ort, PackedInt32Array(o.e))
+	_astar.connect_points(anschluss, ab + int(o.b17))
+
+
+func _haenge_an(punkte: PackedVector3Array, kanten: PackedInt32Array) -> void:
+	var ab := _knoten.size()
+	for p in punkte:
 		var feld := _knotenfeld(p)
 		if not _knotenfelder.has(feld):
 			_knotenfelder[feld] = []
 		_knotenfelder[feld].append(_knoten.size())
 		_astar.add_point(_knoten.size(), p)
 		_knoten.append(p)
-	for i in range(0, d.e.size(), 2):
-		_astar.connect_points(netz_stadt + d.e[i], netz_stadt + d.e[i + 1], false)
-	_astar.connect_points(ende, netz_stadt + d.stadt)
+	for i in range(0, kanten.size(), 2):
+		_astar.connect_points(ab + kanten[i], ab + kanten[i + 1], false)
+
+
+## Lohnt sich eine Route über Straßen? Nicht, wenn Start oder Ziel weitab im Feld liegen:
+## Der nächste Knoten ergäbe dort eine kilometerlange Scheinroute.
+func fuehrt(von: Vector3, nach: Vector3) -> bool:
+	if _knoten.is_empty():
+		return false
+	var umweg := _abstand2(_knoten[_naechster_knoten(von)], von) + _abstand2(_knoten[_naechster_knoten(nach)], nach)
+	return umweg < minf(300.0, _abstand2(von, nach) * 0.6)
 
 
 # --- Auskunft ---------------------------------------------------------------
@@ -206,7 +234,20 @@ func route(von: Vector3, nach: Vector3) -> PackedVector3Array:
 	for k in pfad:
 		weg.append(_knoten[k])
 	weg.append(nach)
+	# Liegt der nächste Knoten schon hinter einem, zeigte die Linie erst zurück. Am Ziel ebenso.
+	if weg.size() > 4:
+		if _dazwischen(von, weg[1], weg[2]):
+			weg.remove_at(1)
+		if _dazwischen(nach, weg[-2], weg[-3]):
+			weg.remove_at(weg.size() - 2)
 	return weg
+
+
+## Steht der Ort auf der Straße zwischen a und b, und nicht nur neben a?
+static func _dazwischen(ort: Vector3, a: Vector3, b: Vector3) -> bool:
+	var s := Vector2(b.x - a.x, b.z - a.z)
+	var d := Vector2(ort.x - a.x, ort.z - a.z)
+	return s.length() > 0.5 and d.dot(s) > s.length() * 0.5 and absf(d.cross(s)) < s.length() * 9.0
 
 
 func _suchdauer() -> float:
@@ -547,6 +588,8 @@ func _fahre_land(auto: Verkehrsauto, wo: Vector3, dt: float) -> void:
 	var soll := _landtempo() * (1.0 if _gesehen else 0.8)
 	if not _auf_land(ort):
 		soll = minf(soll, 25.0)   # in der Stadt höchstens 90
+	elif ort.x < -2850.0 and ort.z > 7000.0:
+		soll = minf(soll, 22.0)   # Ortsdurchfahrt Unterdießen
 	var ziel := wo if _gesehen else _letzter_ort
 	var v: float = fokus.geschwindigkeit_ms().length() if _gesehen else 8.0
 	soll = minf(soll, sqrt(v * v + 8.0 * maxf(_abstand2(ort, ziel) - (12.0 if v > 8.0 else 4.0), 0.0)))

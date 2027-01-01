@@ -26,7 +26,8 @@ func _exit_tree() -> void:
 	alle.erase(self)
 
 
-func baue(index: int,schranke: String) -> void:
+## wege: Richtung der Straße nach Westen und nach Osten (bahndamm.gd, WEGE), leer bei rechtem Winkel.
+func baue(index: int,schranke: String,wege := []) -> void:
 	var bau := Bau.new()
 	var quer := Bau.osten(index)
 	position=Bau.achse()[index]
@@ -45,7 +46,13 @@ func baue(index: int,schranke: String) -> void:
 	for s: float in [-1,1]:
 		var mast := Node3D.new()
 		add_child(mast)
-		mast.position=Vector3(s*4.3,0,-s*(HALB+0.7))
+		# Kreuzt die Straße schräg, rückt das Zeichen mit ihrem Rand, sonst stünde es in der Fahrspur.
+		var schraeg := 0.0
+		if not wege.is_empty():
+			var hin: Vector2 = wege[1 if s>0 else 0]
+			var lokal := basis.inverse()*Vector3(hin.x,0,hin.y)
+			schraeg=lokal.z/lokal.x
+		mast.position=Vector3(s*4.3,0,s*(4.3*schraeg-(HALB+0.7)*sqrt(1.0+schraeg*schraeg)))
 		mast.rotation.y=PI/2 if s>0 else -PI/2
 		bau._quader(mast,Vector3(0,1.4,0),Vector3(0.09,3.3,0.09),grau)
 		for w: float in [-1,1]:

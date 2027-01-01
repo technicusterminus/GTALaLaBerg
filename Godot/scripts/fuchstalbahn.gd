@@ -48,7 +48,7 @@ func _ready() -> void:
 		var i := Trasse.index_bei(u[0])
 		var neu := Uebergang.new()
 		add_child(neu)
-		neu.baue(i,u[1])
+		neu.baue(i,u[1],damm.WEGE.get(u[0],[]))
 		neu.bei = gleis.get_closest_offset(gleis.get_point_position(i))
 		uebergaenge.append(neu)
 	_bereitstellen(0)

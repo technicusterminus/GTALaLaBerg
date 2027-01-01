@@ -11,6 +11,9 @@ var karte: Karte
 var netz: Polizei
 var kmh := 0
 var route := PackedVector3Array()
+var _weg := PackedVector3Array()   ## die berechnete Route ohne den Startpunkt
+var _stelle := 0                   ## Abschnitt von _weg, auf dem der Wagen gerade ist
+var berechnet := 0                 ## zählt die Neuberechnungen
 var ziel := Vector3.INF
 var start := Vector3.INF
 var rest := 0.0
@@ -151,14 +154,18 @@ func _process(delta: float) -> void:
 			titel = "Auftragsstart"
 	if _delta(neu,ort).length()>=12 and (not ziel.is_finite() or ort.distance_to(start)>12 or ziel.distance_to(neu)>5 or titel!=_letzter_titel):
 		_letzter_titel = titel
+		var gleiches_ziel := ziel.is_finite() and ziel.distance_to(neu)<=5
 		start = ort
 		ziel = neu
-		# Außerhalb des Stadtgraphen würde der nächste Knoten eine kilometerlange
-		# Scheinroute erzeugen. Das Navi zeigt dort die direkte Entfernung.
-		if karte.im_stadtgebiet(ort) and karte.im_stadtgebiet(ziel):
-			route = netz.route(ort, ziel)
-		else:
-			route.clear()
+		# Außerhalb der Straßennetze zeigt das Navi die direkte Entfernung (Polizei.fuehrt).
+		if not (gleiches_ziel and _folgt(ort)):
+			if (karte.im_stadtgebiet(ort) and karte.im_stadtgebiet(ziel)) or netz.fuehrt(ort, ziel):
+				route = netz.route(ort, ziel)
+			else:
+				route.clear()
+			_weg = route.slice(1)
+			_stelle = 0
+			berechnet += 1
 	var direkt := _delta(neu,ort).length()
 	rest = 0
 	var von := ort
@@ -169,6 +176,7 @@ func _process(delta: float) -> void:
 		ziel = neu
 		titel = "Ziel erreicht"
 		route.clear()
+		_weg.clear()
 		start = Vector3.INF
 		rest = direkt
 		karte.markierung = Vector3.INF
@@ -177,6 +185,25 @@ func _process(delta: float) -> void:
 		titel = "Luftlinie"
 	tafel.queue_redraw()
 	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## Solange der Wagen auf der Route bleibt, wird sie nur gekürzt. Sonst spränge sie an
+## getrennten Richtungsspuren auf die Gegenspur. Wer abbiegt oder wendet, bekommt eine neue.
+func _folgt(ort: Vector3) -> bool:
+	var p := Vector2(ort.x,ort.z)
+	var nah := 100.0
+	var treffer := -1
+	for i in range(_stelle,mini(_stelle+8,_weg.size()-1)):
+		var q := Geometry2D.get_closest_point_to_segment(p,Vector2(_weg[i].x,_weg[i].z),Vector2(_weg[i+1].x,_weg[i+1].z))
+		var d := q.distance_squared_to(p)
+		if d<nah:
+			nah = d
+			treffer = i
+	if treffer<0:
+		return false
+	_stelle = treffer
+	route = PackedVector3Array([ort])+_weg.slice(treffer+1)
+	return true
+
 
 func _delta(a: Vector3,b: Vector3) -> Vector2:
 	return Vector2(a.x-b.x,a.z-b.z)
@@ -198,6 +225,9 @@ func _zeichnen() -> void:
 		var linie := PackedVector2Array([M])
 		for i in range(1,route.size()):
 			linie.append(M+_delta(route[i],ort)*faktor)
+			# Auf langen Strecken endet die Linie knapp außerhalb des Bildschirms.
+			if linie[-1].distance_squared_to(M)>900.0*900.0:
+				break
 		tafel.draw_polyline(linie,BLAU,18,true)
 		tafel.draw_polyline(linie,HELL,10,true)
 	var d := _delta(ziel,ort)*faktor
