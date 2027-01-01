@@ -1,7 +1,8 @@
 extends RefCounted
 ## Echtes Gelände östlich der Fuchstalbahn, X -1355 bis -495 und Z 2180 bis 7812.
 ## Höhen, Flurkarte, Schläge, Bäume und Häuser erzeugt Tools/baue_bahnflur.py. Dreiecke,
-## Kollision und jede Höhenabfrage benutzen dieselben Stützpunkte.
+## Kollision und jede Höhenabfrage benutzen dieselben Stützpunkte. An der Unterführung der B 17 ersetzt
+## tief.bin die groben Felder durch ein Raster von 2 m mit zwei Ebenen: Einschnitt und Deckel.
 const ORDNER := "res://strecke/bahnflur/"
 const AB := Vector2(-1355,2180)
 const GROESSE := Vector2(860,5632)
@@ -14,12 +15,46 @@ var weite: Node3D              ## Fernflur des Fuchstals für die Baumkronen in 
 var _schlaege: ImageTexture
 var _licht: ImageTexture
 var _auftraege := {}          ## Abschnitt -> [Auftrag, Ergebnis]
+var _tief := {}               ## grobes Feld -> Nummer des feinen Blocks zu 5 x 6 Höhen
+var _unten := PackedFloat32Array()
+var _oben := PackedFloat32Array()
+var _wand := PackedFloat32Array()   ## Wandlinien: zweimal Normale nach Osten und Abstand
+var _netze := []              ## je Abschnitt [Orte, Normalen, Nummern]
 
 
 func _init() -> void:
 	hoehen = FileAccess.get_file_as_bytes(ORDNER+"hoehen.bin").to_float32_array()
 	if hoehen.size() != SPALTEN*REIHEN:
 		push_error("Bahnflur fehlt. Bitte Tools/baue_bahnflur.py ausführen.")
+	_lies_tief(FileAccess.get_file_as_bytes(ORDNER+"tief.bin"))
+
+
+func _lies_tief(d: PackedByteArray) -> void:
+	if d.size()<32:
+		push_error("tief.bin fehlt. Bitte Tools/baue_bahnflur.py ausführen.")
+		return
+	var n := d.decode_s32(0)
+	_wand = d.slice(8,32).to_float32_array()
+	var o := 32
+	var felder := d.slice(o,o+n*4).to_int32_array()
+	for i in n:
+		_tief[felder[i]] = i
+	o += n*4
+	_unten = d.slice(o,o+n*120).to_float32_array()
+	_oben = d.slice(o+n*120,o+n*240).to_float32_array()
+	o += n*240
+	for nr in d.decode_s32(4):
+		var ecken := d.decode_s32(o)
+		var nummern := d.decode_s32(o+4)
+		o += 8
+		_netze.append([d.slice(o,o+ecken*12).to_vector3_array(),d.slice(o+ecken*12,o+ecken*24).to_vector3_array(),
+				d.slice(o+ecken*24,o+ecken*24+nummern*4).to_int32_array()])
+		o += ecken*24+nummern*4
+
+
+## Auf dem Deckel und in seiner Verlängerung gilt die obere Ebene.
+func auf_deckel(x: float, z: float) -> bool:
+	return _wand.size()==6 and x*_wand[0]+z*_wand[1]>=_wand[2] and x*_wand[3]+z*_wand[4]<=_wand[5]
 
 
 func hoehe(x: float, z: float) -> float:
@@ -30,6 +65,18 @@ func hoehe(x: float, z: float) -> float:
 	var k := j*SPALTEN+i
 	u -= i
 	v -= j
+	if _tief.has(k):
+		var raster := _oben if auf_deckel(x,z) else _unten
+		u *= 5.0
+		v *= 4.0
+		i = mini(4,floori(u))
+		j = mini(3,floori(v))
+		u -= i
+		v -= j
+		k = _tief[k]*30+j*6+i
+		if u+v <= 1.0:
+			return raster[k]*(1.0-u-v)+raster[k+1]*u+raster[k+6]*v
+		return raster[k+7]*(u+v-1.0)+raster[k+6]*(1.0-u)+raster[k+1]*(1.0-v)
 	if u+v <= 1.0:
 		return hoehen[k]*(1.0-u-v)+hoehen[k+1]*u+hoehen[k+SPALTEN]*v
 	return hoehen[k+SPALTEN+1]*(u+v-1.0)+hoehen[k+SPALTEN]*(1.0-u)+hoehen[k+1]*(1.0-v)
@@ -80,11 +127,20 @@ func _rechne(nr: int, ergebnis: Array) -> void:
 				(hoehen[c*SPALTEN+i]-hoehen[d*SPALTEN+i])/(8.0*(d-c))).normalized())
 			uv.append(Vector2((i*30.0+0.5)/2581.0,(j*24.0+0.5)/769.0))
 			orte.append(Vector3(AB.x+i*10.0,hoehen[k],AB.y+reihe*8.0))
-			if i>0 and j>0:
+			if i>0 and j>0 and not _tief.has(k-SPALTEN-1):
 				var n := j*SPALTEN+i
 				for ecke: int in [n-SPALTEN-1,n-SPALTEN,n-1,n-SPALTEN,n,n-1]:
 					ecken.append(ecke)
 					flaechen.append(orte[ecke])
+	if nr<_netze.size():
+		var ab := orte.size()
+		for ort: Vector3 in _netze[nr][0]:
+			orte.append(ort)
+			uv.append(Vector2(((ort.x-AB.x)*3.0+0.5)/2581.0,((ort.z-AB.y-nr*JE*8.0)*3.0+0.5)/769.0))
+		normalen.append_array(_netze[nr][1])
+		for ecke: int in _netze[nr][2]:
+			ecken.append(ab+ecke)
+			flaechen.append(orte[ab+ecke])
 	var daten := []
 	daten.resize(Mesh.ARRAY_MAX)
 	daten[Mesh.ARRAY_VERTEX] = orte

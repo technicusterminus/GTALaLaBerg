@@ -4,8 +4,8 @@ baue_bahnflur.py ruft strasse() auf: Fahrbahn, Gelände darunter und Godot/strec
 Aufruf für den Rundkurs des Verkehrs (danach): python Tools/baue_b17.py
 Der Rundkurs braucht Godot/daten (Stadtnetz und Fahrbahnhöhen) und schreibt strecke/b17_kurs.json.
 Lage nach OpenStreetMap (bahnflur_quellen/b17.json). Erfunden oder vereinfacht: durchgehend zwei
-Fahrstreifen statt zwei plus eins, LL 18 und Schongauer Straße kreuzen die B 17 ebenerdig statt in
-einer Unterführung. Nördlich von Z 2180 gehört die B 17 zum Stadtnetz und ist dort 6 m breit.
+Fahrstreifen statt zwei plus eins, die LL 18 kreuzt die B 17 ebenerdig. Unter Fuchstalbahn und
+Schongauer Straße läuft die B 17 in einer Unterführung durch (baue_unterfuehrung.py). Nördlich von Z 2180 gehört die B 17 zum Stadtnetz und ist dort 6 m breit.
 Neben dem Gleis rückt die Achse so weit nach Osten, dass 4,5 m neben der Gleismitte frei bleiben.
 """
 import collections
@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
+import baue_unterfuehrung
 
 WURZEL = Path(__file__).resolve().parents[1]
 STRECKE = WURZEL / "Godot/strecke"
@@ -41,7 +43,8 @@ STADTKANTE = ("B 17", "Schongauer Straße")      # beginnen mit dem Querschnitt 
 # Unter Brücken: Ort, Fahrbahnhöhe. Über der B 17 liegt der Friedheimer Waldweg (Unterkante
 # 42,99 m laut amtlichem Modell), darunter bleiben gut 4 m frei.
 DURCHFAHRT = {"B 17": [((-1523.0, 2314.0), 38.3)]}
-UEBERGANG = {"B 17": (-1143.3, 2711.6)}            # Bahnübergang: Die Fahrbahn liegt bündig zwischen den Schienen.
+# Über der Unterführung liegt das Land so, als kreuzte die B 17 bündig zwischen den Schienen.
+UEBERGANG = {"B 17": (-1143.3, 2711.6)}
 # Schongauer Straße aus Godot/daten/netz.json, Z und Fahrbahnhöhe (Netzhöhe minus 12 cm)
 STADTNETZ = [(2180, 40.83), (2195.4, 39.98), (2246.4, 36.84), (2260.4, 36.31), (2296.6, 34.95), (2311.9, 34.54), (2355.8, 33.38)]
 
@@ -300,7 +303,9 @@ def strasse(streifen, gleis):
     rest = (grund(streifen, west, probe) - soll)[ernst]
     print("Gelände über der Fahrbahn nach %d Runden: höchstens %.3f m" % (runde, rest.max() - .05))
 
-    # Durchbrochene Randlinien und ausgesetzte Leitpfosten an Einmündungen.
+    streifen, tief = baue_unterfuehrung.erzeuge(streifen, zuege, gleis, naechste, dreieck, laenge)
+
+    # Durchbrochene Randlinien und ausgesetzte Leitpfosten an Einmündungen, nicht über und unter dem Deckel.
     for nr, z in enumerate(zuege):
         z["offen"] = np.zeros((len(z["p"]), 2), bool)
         for v, seite in ((-1, 0), (1, 1)):
@@ -309,13 +314,17 @@ def strasse(streifen, gleis):
                 if andere_nr != nr:
                     d, s = naechste(rand, andere["p"])
                     b = np.interp(s, np.arange(len(andere["p"])), andere["halb"])
-                    z["offen"][:, seite] |= d < b + .4
+                    hoch = np.interp(s, np.arange(len(andere["p"])), andere["y"])
+                    z["offen"][:, seite] |= (d < b + .4) & (abs(hoch - z["y"]) < 1.5)
     aus = []
     for z in zuege:
         s = laenge(z["p"])
         nah = z["offen"].any(1)
         voll = np.array([nah[max(0, i - 20):i + 21].any() for i in range(len(nah))])
         art = z["offen"][:, 0] * 1 + z["offen"][:, 1] * 2 + voll * 4 + (z["halb"] < 3) * 8
+        if "tunnel" in z:
+            # Kein Leitpfosten im Durchlass und 8 m davor, dort steht schon die Wand.
+            art = art + (np.convolve(z["tunnel"], np.ones(5), "same") > 0) * 128
         cm = lambda a: np.rint(np.asarray(a) * 100).astype(int).tolist()
         aus.append({"name": z["name"], "p": cm(z["p"].ravel()), "y": cm(z["yr"].ravel()), "h": cm(z["halb"]), "m": art.astype(int).tolist()})
         print("%-22s %6.0f m, Steigung bis %.1f %%" % (z["name"], s[-1], 100 * np.abs(np.gradient(z["y"], s)).max()))
@@ -327,10 +336,21 @@ def strasse(streifen, gleis):
         if len(k):
             flur["%d_%d" % (x, z)] = [v for a in k for v in (int(a), int(round(neu[a] * 1000)))]
             punkte += len(k)
-    (STRECKE / "b17.json").write_text(json.dumps({"quelle": "Tools/baue_b17.py, Lage: OpenStreetMap-Mitwirkende (ODbL)", "zuege": aus, "flur": flur},
+    # Schutzplanken im Einschnitt und auf dem Deckel: Zug, Seite (0 links, 1 rechts), von, bis.
+    planken = []
+    for nr, wo in ((0, lambda z: z["y_alt"] - z["y"] > 1.2), (1, lambda z: abs(z["p"][:, 1] - 2741) < 52)):
+        for seite in (0, 1) if nr == 0 else (0,):
+            k = np.flatnonzero(wo(zuege[nr]) & ~zuege[nr]["offen"][:, seite])
+            planken += [[nr, seite, int(g[0]), int(g[-1])] for g in np.split(k, np.flatnonzero(np.diff(k) > 4) + 1) if len(g) > 3]
+    mitte = int(np.flatnonzero(zuege[0]["tunnel"]).mean())
+    (STRECKE / "b17.json").write_text(json.dumps({"quelle": "Tools/baue_b17.py, Lage: OpenStreetMap-Mitwirkende (ODbL)", "zuege": aus, "flur": flur,
+                                                  "planken": planken, "tunnel": [0, mitte]},
                                                  ensure_ascii=False, separators=(",", ":")), encoding="utf8", newline="\n")
     print("Kacheln mit Fahrbahnbett", len(flur), "Punkte", punkte)
-    return streifen, [(z["p"], z["halb"]) for z in zuege]
+    # Auf dem Deckel ist von der B 17 nichts zu sehen, auch nicht in der gemalten Karte.
+    achsen = [(z["p"], z["halb"]) for z in zuege[1:]]
+    b17, k = zuege[0], np.flatnonzero(zuege[0]["tunnel"])
+    return streifen, [(b17["p"][:k[0] + 1], b17["halb"][:k[0] + 1]), (b17["p"][k[-1]:], b17["halb"][k[-1]:])] + achsen, tief
 
 
 # --- Rundkurs ---------------------------------------------------------------------------------

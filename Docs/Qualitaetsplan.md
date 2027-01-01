@@ -686,9 +686,22 @@ in `Docs/Unterdiessen.md`.
 
 **Landstraße, Teil 1 (B 17 an der Stadtkante).** Die Bundesstraße endete bei Z 2180 vor einem bis zu 8 m hohen
 Erdwall und begann erst 600 m weiter wieder. Jetzt führt sie durch: Einschnitt mit höchstens 4,0 % Steigung,
-unter der Waldwegbrücke (4,31 m frei) hindurch, über das Gleis der Fuchstalbahn mit Halbschranken und weiter zur
-Anschlussstelle. In Wirklichkeit liegt die Straße am Gleis in einer kurzen Unterführung, hier ist sie ebenerdig.
+unter der Waldwegbrücke (4,31 m frei) hindurch und weiter zur Anschlussstelle.
 `pruefung/landstrasse.gd` tastet beide Fahrspuren alle 2 m ab: kein Loch, kein Hindernis, größte Stufe 11 cm.
+
+**Landstraße, Teil 2 (Unterführung).** Am Gleis der Fuchstalbahn lag die B 17 ebenerdig hinter Halbschranken. Jetzt taucht sie wie in
+Wirklichkeit unter Bahn und Schongauer Straße durch ([B 17](B17.md#unterführung)). `pruefung/unterfuehrung.gd`, alles erfüllt:
+
+| Nr | Kriterium | Ergebnis |
+|---|---|---|
+| 1 | Fahrbahn auf 560 m frei, kein Gelände darüber | 700 Strahlen, 0 Fehler |
+| 2 | Lichte Höhe mindestens 4,5 m | 4,58 m |
+| 3 | Gelände, Deckel und Nähte ohne Loch | 48 750 Strahlen, 0 Löcher |
+| 4 | Oben bleibt alles eben | größte Stufe neben dem Gleis 1 cm |
+| 5 | Wagen oben und unten bremsen nicht füreinander, auf gleicher Ebene schon | erfüllt |
+| 6 | Ein Zug fährt über den Spieler hinweg | kein Schub, kein Schaden |
+| 7 | Eigener Wagen fährt in beiden Richtungen mit 24 m/s durch | höchstens 1,2 m neben der Ideallinie, immer am Boden |
+| 8 | Keine Schranke mehr an der B 17 | 9 statt 10 Übergänge |
 
 Offen: Rasen im Ort ist flach, Hecken wirken aus der Nähe glatt, Kirche und Schloss sind nur grob.
 
@@ -1986,6 +1999,6 @@ Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (
   behoben. [B 17](B17.md), Prüfung `pruefung/b17_polizei.gd`.
 - **Navi bis Unterdießen (01.01.2027):** Route über B 17, LL 18 und die Ortsstraßen, LL 18 an den Ort angeschlossen, Andreaskreuze aus der
   Fahrspur gerückt. Die Linie steht auch auf Minikarte und großer Karte. [B 17](B17.md), Prüfung `pruefung/navi.gd`.
-- **Offen:** Unterführungen und Brücken der B 17. Der Stausee ist eine flache Farbfläche.
+- **Offen:** Unterführung der LL 18 und Brücke der Isotex-Straße. Der Stausee ist eine flache Farbfläche.
   Brücken der B 17 und die Haushöhen fehlen in den Daten.
 - **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.

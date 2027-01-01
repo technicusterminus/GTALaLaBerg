@@ -142,9 +142,10 @@ func _statik() -> void:
 				if t.is_empty() or t.collider.name!=&"B17" or absf(t.position.y-ort.y)>0.12:
 					falsch.append([z[0].name,i,q,ort.round(),t.get("position"),t.collider.name if t else ""])
 			if ort.z<7700:
-				var a: Vector4 = w.sued.bahn.damm._bei(ort.z)
-				if ort.x-a.x<60:
-					gleis = minf(gleis,ort.x-a.x-z[0].h[i]*0.01)
+				# Nur auf gleicher Höhe: In der Unterführung liegt die Bundesstraße sechs Meter tiefer.
+				var a: Vector3 = w.sued.bahn.gleis.get_closest_point(ort)
+				if absf(ort.y-a.y)<4.5:
+					gleis = minf(gleis,Vector2(ort.x-a.x,ort.z-a.z).length()-z[0].h[i]*0.01)
 	pruefe("Fahrbahn liegt oben",falsch.is_empty(),[geprueft,falsch.slice(0,6)])
 	pruefe("Abstand zum Gleis",gleis>4.0,gleis)
 

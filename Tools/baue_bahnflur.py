@@ -123,7 +123,7 @@ def ringe_schliessen(teile):
     return fertig
 
 
-def karte(osm, achse, strassen):
+def karte(osm, achse, strassen, tief):
     """Flurkarte des ganzen Streifens und eine Maske für alles, was kein Feld ist."""
     groesse = (round((X1 - X0) * FEIN) + 1, round((Z1 - Z0) * FEIN) + 1)
     bild = Image.new("RGB", groesse, WIESE)
@@ -150,13 +150,19 @@ def karte(osm, achse, strassen):
     for b, art, r in sorted(wege, key=lambda w: (w[1] not in UNBEFESTIGT, w[0])):
         d.line(P(r), fill=WEG if art in UNBEFESTIGT else ASPHALT if art in HAUPTSTRASSE else STRASSE,
                 width=max(2, round(b * FEIN)), joint="curve")
+    # Die Böschungen der Unterführung sind Wiese, kein Acker.
+    i, j = np.meshgrid(np.arange(-360, -60, 1.), np.arange(2420, 3010, 1.))
+    q = np.stack([i - 995, j], -1)
+    # Das Rückhaltebecken in der Schleife der Abfahrt läge sonst halb auf der Böschung.
+    for x, z in q[(tief.tiefe(q) > .1) | ((q[..., 0] > -1122) & (q[..., 0] < -1096) & (q[..., 1] > 2694) & (q[..., 1] < 2768))]:
+        d.rectangle([((x - X0 - 1.5) * FEIN, (z - Z0 - 1.5) * FEIN), ((x - X0 + 1.5) * FEIN, (z - Z0 + 1.5) * FEIN)], fill=WIESE)
     for p, halb in strassen[::-1]:
         d.line(P(p), fill=ASPHALT, width=round(2 * float(np.median(halb)) * FEIN), joint="curve")
     d.line(P(achse), fill=GLEIS, width=14, joint="curve")
     return bild
 
 
-def felder(bild, nachbar=True):
+def felder(bild, nachbar=True, wiese=None):
     """Schläge im Format von flurschlaege.bin, 2 m je Punkt: Kultur, Richtung, Zufall, Randabstand."""
     b, h = (X1 - X0) // 2, (Z1 - Z0) // 2
     klein = np.asarray(bild)[np.round((np.arange(h) * 2 + 1) * FEIN).astype(int)][:, np.round((np.arange(b) * 2 + 1) * FEIN).astype(int)]
@@ -211,11 +217,13 @@ def felder(bild, nachbar=True):
     rand[nummer == 0] = 255
     daten[..., 3] = 255 - np.asarray(Image.fromarray(rand).filter(ImageFilter.GaussianBlur(2.1)))
     daten[nummer == 0] = 0
+    if wiese is not None:                  # Böschungen: Gras, keine Kultur
+        daten[wiese] = 0
     print("Schläge", len(np.unique(nummer)) - 1)
     return daten
 
 
-def baeume(bild, achse, halte):
+def baeume(bild, achse, halte, tief):
     """Wald aus der gemalten Karte, dazu lose Gehölze an Wegen und Bächen."""
     a, f = np.asarray(bild)[::2, ::2], FEIN / 2
     wald, wasser = (a == WALD).all(2), (a == WASSER).all(2)
@@ -234,7 +242,9 @@ def baeume(bild, achse, halte):
             if np.hypot(*(achse - (u, v)).T).min() < 9 or min(np.hypot(*(h - (u, v))) for h in halte) < 30:
                 continue
             orte.append((u, v, art if wald[j, i] else art % 2))
-    return np.array(orte, "<f4")
+    # Böschungen und Deckel der Unterführung sind gehölzfrei.
+    orte = np.array(orte)
+    return orte[(tief.tiefe(orte[:, :2]) < .3) & ~tief.deckel(orte[:, :2])].astype("<f4")
 
 
 def haeuser(osm, hoehe):
@@ -337,7 +347,7 @@ def main():
     if len(sys.argv) > 1:
         gelaende(Hoehe(sys.argv[1])).astype("<f4").tofile(NATUR)
     h = mit_bahn(np.fromfile(NATUR, "<f4").reshape(REIHEN, SPALTEN).astype(float), gleis)
-    h, strassen = baue_b17.strasse(h, gleis)
+    h, strassen, tief = baue_b17.strasse(h, gleis)
     h.astype("<f4").tofile(ZIEL / "hoehen.bin")
 
     def hoehe(x, z):
@@ -346,9 +356,10 @@ def main():
         u, v = u - i, v - j
         return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - v) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * v
 
-    bild = karte(osm, achse, strassen)
-    Image.fromarray(felder(bild)).save(ZIEL / "schlaege.bin", format="PNG", optimize=True)
-    wald, haus = baeume(bild, achse, halte), haeuser(osm, hoehe)
+    bild = karte(osm, achse, strassen, tief)
+    mitte = np.stack(np.meshgrid(X0 + 1 + 2. * np.arange((X1 - X0) // 2), Z0 + 1 + 2. * np.arange((Z1 - Z0) // 2)), -1)
+    Image.fromarray(felder(bild, wiese=tief.tiefe(mitte) > .05)).save(ZIEL / "schlaege.bin", format="PNG", optimize=True)
+    wald, haus = baeume(bild, achse, halte, tief), haeuser(osm, hoehe)
     for k in range((Z1 - Z0) // LANG):
         a, b = Z0 + k * LANG, Z0 + (k + 1) * LANG
         oben = round((a - Z0) * FEIN)

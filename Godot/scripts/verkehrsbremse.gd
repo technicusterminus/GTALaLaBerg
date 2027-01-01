@@ -8,6 +8,7 @@ extends RefCounted
 const ABSTAND_AUTO := 9.0     ## so nah voraus bremst ein Wagen fuer den naechsten
 const SPIEGEL := 2.1           ## Mittenabstand, mit dem sich zwei Wagen ohne Zögern begegnen
 const SPIEGEL_ENG := 1.75     ## so eng fahren sie aneinander vorbei, wenn sonst beide stehen blieben
+const ANDERE_EBENE := 3.2    ## so viel höher oder tiefer fährt ein Wagen über die Brücke oder darunter durch
 const KURVEN_SICHT := 25.0    ## so weit voraus zaehlt die Richtungsaenderung
 
 
@@ -24,7 +25,7 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 		var diff := a.position_jetzt() - ort
 		var dist := diff.length()
 		var zusatz := auto.mehrlaenge+a.mehrlaenge
-		if dist > ABSTAND_AUTO+zusatz or dist < 0.01:
+		if dist > ABSTAND_AUTO+zusatz or dist < 0.01 or absf(diff.y) > ANDERE_EBENE:
 			continue
 		if a.am_strassenrand and absf(diff.y)<1.8 and diff.dot(vor)>-4.8 and vor.dot(a.vorwaerts())>0.83:
 			var rechts := Vector3(-vor.z,0,vor.x)
@@ -170,6 +171,8 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 					or not andere.weg.gueltig():
 				continue
 			var ao := andere.position_jetzt()
+			if absf(ao.y-ort.y) > ANDERE_EBENE:
+				continue
 			var andere2 := Vector2(ao.x, ao.z)
 			var anderer := andere2.distance_to(kreuz)
 			if anderer > relevanz:

@@ -3,6 +3,8 @@ extends Node3D
 ## Leitpfosten und Wegweiser. Das Gelände darunter ist 15 cm tiefer eingebettet, sichtbare und
 ## befahrbare Fläche sind dieselben Dreiecke. Dazu die Regelung des Verkehrs auf dem Rundkurs.
 const B17 := preload("res://scripts/b17.gd")
+const Brueckenbau := preload("res://scripts/brueckenbau.gd")
+const Unterfuehrung := preload("res://scripts/unterfuehrung.gd")
 const ABSCHNITT := 64            ## Querschnitte zu 4 m je Baustück
 const NAH := 1150.0
 const FERN := 1400.0
@@ -125,7 +127,7 @@ func _baue(i: int) -> void:
 				for ecke: int in [h-4,h,h-3,h-3,h,h+1]:
 					ecken.append(ecke)
 		# Leitpfosten alle 48 m, nicht in Einmündungen.
-		if k%12==6 and k<b:
+		if k%12==6 and k<b and not art&128:
 			for seite: float in [-1.0,1.0]:
 				if art & (1 if seite<0.0 else 2) or (int(zug.h[k])<300 and seite<0.0):
 					continue
@@ -159,6 +161,10 @@ func _baue(i: int) -> void:
 	form.shape = shape
 	traeger.add_child(form)
 	g.add_child(traeger)
+	Brueckenbau.ausstatten(g,B17.plan(),_stuecke[i][1],a,b)
+	var tunnel: Array = B17.plan().get("tunnel",[])
+	if not tunnel.is_empty() and int(tunnel[0])==_stuecke[i][1] and int(tunnel[1])>=a and int(tunnel[1])<b:
+		g.add_child(Unterfuehrung.new())
 	if not pfosten.is_empty():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

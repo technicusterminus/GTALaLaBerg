@@ -1379,7 +1379,8 @@ func _pruefe_flug_und_ufer() -> bool:
 	ok = _pruefe("lechwald",anzahl>1000 and rand.get_child_count()>3 and rand.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
 	rand.free()
 	ok = _pruefe("geratshof_grasbahn",ort.is_finite() and absf(ort.distance_to(sued.piste(945,0))-945.0)<1.0) and ok
-	ok = _pruefe("fuchstalbahn_halte",sued.bahn.halte.size()==4 and sued.bahn.uebergaenge.size()==10 and sued.bahn.uebergaenge.all(func(u) -> bool: return not u.zu)) and ok
+	ok = _pruefe("fuchstalbahn_halte",sued.bahn.halte.size()==4 and sued.bahn.uebergaenge.size()==9 and sued.bahn.uebergaenge.all(func(u) -> bool: return not u.zu)) and ok
+	ok = _pruefe("b17_unterfuehrung",_pruefe_unterfuehrung()) and ok
 	ok = _pruefe_dorf() and ok
 	ok = _pruefe("segelflug",sued.segelflug==null or sued.segelflug._helfer.size()==6) and ok
 	ok = _pruefe("fluggrenze",sued.im_gebiet(Vector2(-1500,1760)) and not sued.im_gebiet(Vector2(40000,40000))) and ok
@@ -1408,6 +1409,23 @@ func _pruefe_flug_und_ufer() -> bool:
 
 
 ## Unterdießen: Zellen vollständig, jede steht über ihrem Platz, Nah- und Fernteil bauen, Bodenkarte da.
+## Unter Gleis und Schongauer Straße bleiben 4,5 m frei (Deckel 90 cm), davor liegt das Gelände unter der Fahrbahn.
+func _pruefe_unterfuehrung() -> bool:
+	var land = sued.bahn.damm._flurland
+	var zug: Dictionary = preload("res://scripts/b17.gd").plan().zuege[0]
+	var unten := 0
+	for i in range(100,240):
+		var ort := Vector3(zug.p[i*2],zug.y[i*2],zug.p[i*2+1])*0.01
+		var boden: float = land.hoehe(ort.x,ort.z)
+		if land.auf_deckel(ort.x,ort.z) and absf(ort.z-2725.0)<60.0:
+			unten += 1
+			if boden-ort.y<5.2:
+				return false
+		elif boden>ort.y-0.03 or boden<ort.y-0.9:
+			return false
+	return unten>=8
+
+
 func _pruefe_dorf() -> bool:
 	var dorf = sued.dorfbau
 	# Die 16 Kacheln, deren einfache Häuser Tools/baue_unterdiessen.py ersetzt.
