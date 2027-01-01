@@ -8,6 +8,7 @@ var takt:=0.0
 var direkt:=false
 var welt
 var weite:=preload("res://scripts/flurferne.gd").new()
+var _bekannt:={}
 var nordweite:=preload("res://scripts/flurferne.gd").new()
 var bahn := preload("res://scripts/fuchstalbahn.gd").new()
 var dorf=preload("res://shader/dorf.gdshader")
@@ -257,12 +258,17 @@ func _process(dt:float) -> void:
 			var e:=_ecke(p)+Vector2i(i,j)*400
 			var dist:=(Vector2(e)+Vector2(200,200)).distance_to(p)
 			if dist>=nah or aktiv.has(e):continue
-			if not FileAccess.file_exists(_pfad(e)+".bin"):continue
+			if not _gibt_es(e):continue
 			nah=dist
 			ziel=e
 	if ziel!=Vector2i.ZERO:
 		_lade(ziel)
 		if nah<550:takt=0.0
+
+## Einmal je Kachel auf der Platte nachsehen. Am Stadtrand fehlen die meisten, die Suche liefe sonst endlos.
+func _gibt_es(e:Vector2i) -> bool:
+	if not _bekannt.has(e):_bekannt[e]=FileAccess.file_exists(_pfad(e)+".bin")
+	return _bekannt[e]
 
 func _ferne(e:Vector2i) -> Node3D:
 	return nordweite if e.y<1780 else weite
