@@ -3,6 +3,56 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Bildzeit auf der Breslauer Straße · 01.01.2027
+
+Ausgang 3ed6ec3 mit 36,7 FPS am REWE, aber nur 24 in der langsamsten Sekunde. Längstes Bild 65,7 ms bei x = −1649,9 und z = −77,6. Der Hauptplatz erreichte im selben Lauf 36,9 FPS und 32 in der langsamsten Sekunde bei bis zu 49,6 ms. Messziel für diese Runde ist das Maximum der Bildzeit. Drei Ansätze gezielt prüfen und unbrauchbare Varianten verwerfen.
+
+1. Unveränderte Querfahrt mit Seed 4713, 20 m/s und fünf Sekunden Vorlauf pro Abschnitt, ohne Bildexport messen.
+2. REWE mindestens 30 FPS in jedem gleitenden Sekundenfenster, kein Bild über 33,33 ms.
+3. Hauptplatz dieselben Grenzen, P95 und P99 je Abschnitt protokollieren.
+4. 1.600 × 900 in Forward+, Skala 1,00 und unveränderte Sichtweite, Schatten und Kantenglättung.
+5. Verkehr, Passanten, Animationen und Kollisionen erhalten, keine Bodenfehler.
+6. Fensterspiegelungen unverändert, Farbtafel hinter der Kamera ändert mindestens 10 % der Messfläche.
+7. Getrennte Aufnahmen aus denselben Perspektiven von Markt, Anfahrt und Platz.
+8. Am REWE vier Standläufe mit je zwölf Werten in der Reihenfolge alt, neu, alt, neu. Fremdlast dokumentieren.
+9. Stummer Hintergrundbetrieb ohne Mausfang, Rauchtest mit 250 Sekunden Grenze und ohne ERROR.
+
+Erster Lauf mit 3ed6ec3 und Nebenlast (laufende Bildausgabe mit Standardeinstellungen). REWE 26,9 FPS, Minimum 17, P95/P99 59,6/74,5 ms, Spitze 120,0 ms. Hauptplatz 25,5 FPS, Minimum 19, P95/P99 61,0/88,6 ms, Spitze 90,7 ms. Für die Schlussmessung auf beiden Seiten den zwischenzeitlichen Verkehrsstand a38115a übernommen. Die Bildpaare stammen vom ursprünglichen Startpunkt 3ed6ec3 und der Schlussfassung.
+
+- Diagnose in einer getrennten Kopie mit Zeitmessung um die Physikschritte, die einzelnen Ladeabschnitte und die Bildausgabe. Diese Läufe zählen nicht als Abnahme. Während der Anfahrt mehrfach über 20 ms **vor** den eigentlichen Straßendetails. Eingangslagen direkt in ein 8-m-Raster schreiben, 2 m Abstand und 3,5 m Höhenfenster nach wie vor exakt prüfen. Die unabhängige Kontrolle am fertigen Netz bleibt im Rauchtest.
+- Baumarten beim Nachladen außerhalb der Sichtweite einzeln aufstellen, jeweils mit unveränderten Stammformen und Gruppen für Nah- und Fernkronen. Im ersten Profil 11,6 und 14,3 ms für zwei Aufträge. In der Gegenprobe höchstens 4,6 ms pro Abschnitt. Bänke, Zäune, Pflanzen, Schilder und Gullys nicht mehr im letzten Physikschritt eines Auftrags bündeln.
+- Gemeinsame Eckpunkte erst nach Berechnung der Normalen indizieren. Die sieben Radmodelle behalten 32.274 Dreiecksecken bei 12.798 gespeicherten Eckpunkten. Hallen und Sichtgruppen arbeiten mit den einzelnen Instanzdaten, ohne den kompletten Grafikpuffer zurückzulesen. Beim Hallenaufbau lag die teuerste gemessene Gruppe am REWE vor der Umstellung bei 10,4 ms und danach bei 4,0 ms. Am Hauptplatz waren es 55,9 und 7,8 ms. Die Werte einzelner Ladeabschnitte sind Beobachtungen aus zwei Diagnoseläufen mit variabler Nebenlast.
+
+Standmessung an der REWE-Anfahrt mit `--fpsmessung --zeit=13 --fpsort=-1649.9,-77.55,-1582,-85`, jeweils zwölf Messungen. Alle vier Läufe luden 30 Boden- und 30 Wandpakete.
+
+| Reihenfolge | FPS Ø | Spanne | GPU Ø ms | weitere Godot-Prozesse vor Start / Stichproben |
+| --- | ---: | ---: | ---: | --- |
+| alt 1 | 35,92 | 33–38 | 22,57 | 1 / 0, 0 |
+| neu 1 | 28,17 | 24–34 | 24,21 | 0 / 6, 2 |
+| alt 2 | 33,58 | 30–38 | 23,49 | 2 / 0, 0 |
+| neu 2 | 37,00 | 34–39 | 24,15 | 0 / 8, 0 |
+
+Die Testläufe dieser Prüfung liefen nacheinander. Die Prozesszahlen sind Momentaufnahmen über den gesamten Lauf einschließlich Laden. Sie geben weder die genaue gleichzeitige Grafiklast noch die Ursache einzelner Ausreißer an. Die beiden Standpaare ergeben 34,75 FPS alt und 32,58 FPS neu. Kein reproduzierbarer Gewinn im Stand.
+
+Vergleich auf Basis a38115a, ohne Screenshots und ohne zusätzliche Diagnoseaufrufe. Je Abschnitt fünf Sekunden Vorlauf, dann 72 km/h mit Verkehr, Fußgängern und Nachladen. 1.600 × 900 in Forward+, Skala 1,00. Beide Fahrten ohne Bodenfehler und ohne ERROR. Stichproben zusätzlicher Godot-Prozesse im Lauf alt 1/1/0, neu 1/1.
+
+| Fahrt | Abschnitt | FPS Ø | Min. 1 s | P95 ms | P99 ms | längstes Bild ms | über 33,33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| alt | REWE | 28,7 | 18 | 52,7 | 69,9 | 84,7 | 212/477 (44,4 %) |
+| neu | REWE | 30,4 | 21 | 44,2 | 52,7 | 70,5 | 226/504 (44,8 %) |
+| alt | Hauptplatz | 27,8 | 20 | 51,9 | 70,8 | 84,0 | 92/169 (54,4 %) |
+| neu | Hauptplatz | 31,9 | 23 | 43,7 | 56,1 | 57,2 | 70/191 (36,6 %) |
+
+**Offen.** Beide Fahrten enden wie vorgesehen mit `stabil=false` und Exit 1. Im Vergleich wird das langsamste Prozent der Bilder an beiden Orten schneller. Am Markt ist der Anteil der Überschreitungen praktisch unverändert. Dort liegt das langsamste Bild jetzt bei (−1666,92 / 26,80 / −73,63). Die übrigen Spitzen betreffen unter anderem den Bildaufbau und die Straßenbepflanzung. Die eingefrorene Karosserie folgt dem Kamerapfad des Fahrtests, es handelt sich um eine Prüfung der Darstellung mit aktiver Umgebung, keine Messung der eigenen Fahrphysik.
+
+Schlussfahrt nach Einbindung der B-17-Unterführung aus 91b6883. REWE 31,5 FPS, Minimum 18, P95/P99 41,1/67,2 ms, Maximum 91,4 ms, 168/525 über Budget. Hauptplatz 24,8 FPS, Minimum 14, P95/P99 66,4/92,8 ms, Maximum 126,9 ms, 92/150 über Budget. Zwei weitere Godot-Läufe während der Stichproben.
+
+Bei der ersten vollständigen Prüfung haben zwei neue Bildprüfungen im Betrieb ohne Grafiktreiber keine brauchbaren Positionen aus dem MultiMesh geliefert. An die Sichtfelder gehen daher die ursprünglichen Fassadenlagen direkt. Das Türraster wird unabhängig von der Ausgabe geprüft. Die zusätzliche Kontrolle am tatsächlich erzeugten Netz läuft mit Grafiktreiber. Alle elf Einzelprüfungen bestanden separat mit und ohne Grafiktreiber.
+
+Erneute Fahrt mit dieser Korrektur. REWE 33,1 FPS, Minimum 22, P95/P99 44,2/61,8 ms, Maximum 75,7 ms, 156/547 über Budget. Hauptplatz 29,9 FPS, Minimum 16, P95/P99 57,0/69,0 ms, Maximum 105,5 ms, 68/180 über Budget. Stichproben weiterer Godot-Prozesse 2 und 0. Skala 1,00, keine Bodenfehler.
+
+Die elf Prüfungen in `pruefung/fahrnetze.gd` prüfen unter anderem die sieben einzelnen Radmodelle, Form, Farben und Sichtweiten nach der Feldaufteilung, drei tatsächlich verschiedene Einhängebilder, das Entladen nach der ersten Gruppe und Eingangsschutz über eine Zellgrenze hinweg. Bei unveränderter Auflösung liegen fünf Bildpaare sowie zwei Nahansichten des Glases lokal vor. Die Kontrolltafel hinter der Kamera veränderte 5.642 von 5.700 Bildpunkten im geprüften Ausschnitt. Stumm, eigener Desktop, Testkonto, kein Mausfang. Vollständiger Rauchtest mit 250 Sekunden Grenze bestanden, 472 Prüfungen, Exit 0, `ok=true`, kein ERROR. Die angezeigten 11 FPS im letzten Schritt des Rauchtests stammen aus dem Test ohne Bildausgabe und sind keine Messung der Fahrgrafik.
+
 ## Fahrleistung mit Fensterglas · 01.01.2027
 
 Ausgangsstand 0d9ecb6 im klassischen Spiel auf dem Ryzen 7 PRO 6850U mit Radeon PRO Graphics. Die letzte Zwischenmessung unter Fremdlast lag am REWE bei 22,3 und am Hauptplatz bei 16,9 Bildern/s. Vor dem Umbau gelten die folgenden Kriterien.

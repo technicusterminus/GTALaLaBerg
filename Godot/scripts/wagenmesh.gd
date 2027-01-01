@@ -1383,6 +1383,9 @@ static func _jeder_zweite(a: Array) -> Array:
 
 static func _anfuegen(netz: ArrayMesh, st: SurfaceTool, material: Material) -> void:
 	st.generate_normals()
+	# Erst nach der Beleuchtungsgeometrie zusammenfassen. Dadurch bleiben
+	# Kanten mit verschiedenen Normalen und Materialgrenzen getrennt.
+	st.index()
 	st.commit(netz)
 	netz.surface_set_material(netz.get_surface_count() - 1, material)
 

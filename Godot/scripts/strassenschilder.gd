@@ -128,6 +128,7 @@ func _stelle_schilder(wurzel: Node3D) -> void:
 	var beginn := Time.get_ticks_usec()
 	for z: Array in liste:
 		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			await get_tree().process_frame
 			await get_tree().physics_frame
 			if not _lebt(wurzel):
 				return
@@ -144,9 +145,33 @@ func _stelle_schilder(wurzel: Node3D) -> void:
 			neu.append(eintrag)
 	var halt := StaticBody3D.new()
 	halt.name = "Schilderkoerper"
+	wurzel.add_child(halt)
 	var felder := {}
 	for e in neu:
-		if e.hoch > 0.0:
+		var zelle := Vector2i(floori(e.fuss.x/FELD),floori(e.fuss.z/FELD))
+		if not felder.has(zelle):
+			felder[zelle] = []
+		felder[zelle].append(e)
+	for zelle: Vector2i in felder:
+		# Netz und Pfosten einer Zelle immer zusammen freigeben.
+		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			if not _lebt(wurzel):
+				return
+			beginn = Time.get_ticks_usec()
+		var inst := MeshInstance3D.new()
+		inst.name = "Schilder_%d_%d" % [zelle.x,zelle.y]
+		inst.position = felder[zelle][0].fuss
+		inst.mesh = _netz(felder[zelle],inst.position)
+		inst.visibility_range_end = SICHT
+		wurzel.add_child(inst)
+		for e: Dictionary in felder[zelle]:
+			gestellt[{"name":"Name","wand":"Wandname","zeichen":"Zeichen"}[e.teile[0][0]]] += 1
+			e.inst = inst
+			e.gruppe = felder[zelle]
+			if e.hoch == 0.0:
+				continue
 			var form := CollisionShape3D.new()
 			var rohr := CylinderShape3D.new()
 			rohr.radius = 0.04
@@ -155,28 +180,10 @@ func _stelle_schilder(wurzel: Node3D) -> void:
 			form.position = e.fuss+Vector3.UP*1.3
 			halt.add_child(form)
 			e.form = form
-		var zelle := Vector2i(floori(e.fuss.x/FELD),floori(e.fuss.z/FELD))
-		if not felder.has(zelle):
-			felder[zelle] = []
-		felder[zelle].append(e)
-		gestellt[{"name":"Name","wand":"Wandname","zeichen":"Zeichen"}[e.teile[0][0]]] += 1
-	for zelle: Vector2i in felder:
-		var inst := MeshInstance3D.new()
-		inst.name = "Schilder_%d_%d" % [zelle.x,zelle.y]
-		inst.position = felder[zelle][0].fuss
-		inst.mesh = _netz(felder[zelle],inst.position)
-		inst.visibility_range_end = SICHT
-		wurzel.add_child(inst)
-		for e: Dictionary in felder[zelle]:
-			e.inst = inst
-			e.gruppe = felder[zelle]
-			if e.hoch == 0.0:
-				continue
 			var feld := _raster(e.fuss)
 			if not pfosten.has(feld):
 				pfosten[feld] = {}
 			pfosten[feld][e.id] = e
-	wurzel.add_child(halt)
 	if "--detailorte" in OS.get_cmdline_user_args():
 		for e in neu:
 			var vor: Vector3 = e.teile[0][2]
@@ -382,6 +389,7 @@ func _lege_deckel(wurzel: Node3D) -> void:
 	var beginn := Time.get_ticks_usec()
 	for d: Array in _deckel[wurzel.get_meta(&"index")]:
 		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			await get_tree().process_frame
 			await get_tree().physics_frame
 			if not _lebt(wurzel):
 				return
@@ -403,6 +411,13 @@ func _lege_deckel(wurzel: Node3D) -> void:
 		if d[2] > 0.25 and d[2] < 0.75 and Vector2(p.x,p.z).distance_to(Moebel.ALTSTADT_MITTE) > Moebel.ALTSTADT_R:
 			_deckelstueck(wurzel,raum,p+quer*rand*0.35+laengs*5.0,laengs.rotated(Vector3.UP,d[2]*9.0),"deckel",0.80,felder)
 	for zelle: Vector2i in felder:
+		# Auch die fertigen Netze auf mehrere Bilder verteilen.
+		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			if not _lebt(wurzel):
+				return
+			beginn = Time.get_ticks_usec()
 		var inst := MeshInstance3D.new()
 		inst.name = "Kanaldeckel_%d_%d" % [zelle.x,zelle.y]
 		var werte := _leer()

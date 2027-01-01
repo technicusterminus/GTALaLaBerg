@@ -230,18 +230,28 @@ func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 				continue
 			gueltig[art].append(p)
 		if art == "saum" and not gueltig.saum.is_empty():
-			_saum.stelle(wurzel,gueltig,["saum"])
-	if not is_instance_valid(wurzel):
-		return
-	# Laternen stellt moebel.gd (historische Leuchten in der Altstadt, Masten draussen).
-	_baeume(wurzel, gueltig["baeume"], false)
-	_baeume(wurzel, gueltig["buesche"], true)
-	_baenke(wurzel, gueltig["baenke"])
-	_zaeune(wurzel, gueltig["zaeune"])
-	_vorgaerten(wurzel, gueltig["zaeune"])
-	_saum.stelle(wurzel,gueltig,["baeume","buesche"])
-	_obst(wurzel, gueltig["obst"])
-	_huetten(wurzel, gueltig["huetten"])
+			await _saum.stelle(wurzel,gueltig,["saum"],BODENPRUEFUNG_US)
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			raum = wurzel.get_world_3d().direct_space_state
+			beginn = Time.get_ticks_usec()
+	# Die Bodenprüfungen sind fertig. Große Gruppen einzeln einhängen,
+	# damit sich Bänke, Zäune und Straßenbäume nicht im letzten Bild stauen.
+	for arbeit: Callable in [
+			_baeume.bind(wurzel,gueltig.baeume,false), _baeume.bind(wurzel,gueltig.buesche,true),
+			_baenke.bind(wurzel,gueltig.baenke), _zaeune.bind(wurzel,gueltig.zaeune),
+			_vorgaerten.bind(wurzel,gueltig.zaeune), _obst.bind(wurzel,gueltig.obst),
+			_huetten.bind(wurzel,gueltig.huetten)]:
+		if Time.get_ticks_usec()-beginn >= BODENPRUEFUNG_US:
+			await get_tree().process_frame
+			beginn = Time.get_ticks_usec()
+		if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+			return
+		arbeit.call()
+	await _saum.stelle(wurzel,gueltig,["baeume","buesche"],BODENPRUEFUNG_US)
 
 
 ## Parkbaenke (Holzlatten, Gusseisenfuesse) mit Muelleimer daneben, zur Strasse gedreht.

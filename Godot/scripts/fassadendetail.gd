@@ -875,6 +875,17 @@ func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
 
 
 func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
+	# Die Straßenausstattung braucht diese Positionen erst deutlich später.
+	# Noch hier aus den Originaldaten übernehmen, bevor das Netz an die GPU geht.
+	if name.begins_with("tuer") or name.begins_with("portal") or name.begins_with("laden"):
+		var raster: Dictionary = wurzel.get_meta(&"zugangsraster",{})
+		for lage: Transform3D in lagen:
+			var p := lage.origin
+			var feld := zugangsfeld(p)
+			if not raster.has(feld):
+				raster[feld] = PackedVector3Array()
+			raster[feld].append(p)
+		wurzel.set_meta(&"zugangsraster",raster)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _teile[name]
@@ -903,9 +914,13 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	if inst.visibility_range_end >= 140.0 and not (name.begins_with("portal_") or name.begins_with("erker_") or name.begins_with("laden_")):
 		# Weit sichtbare Teile in Feldern von 250 m: Auch in der Feldecke bleiben sie bis 80 m
 		# sicher stehen, bei einem Bruchteil der Zeichenaufrufe kleiner Felder.
-		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst,250.0 if inst.visibility_range_end >= 200.0 else 0.0)
+		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst,250.0 if inst.visibility_range_end >= 200.0 else 0.0,lagen)
 	else:
 		wurzel.add_child(inst)
+
+
+static func zugangsfeld(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/8.0),floori(p.z/8.0))
 
 
 # --- Die Teile (lokal: X entlang der Wand, Y hoch, Z nach draussen, Ursprung auf der Wand) ---

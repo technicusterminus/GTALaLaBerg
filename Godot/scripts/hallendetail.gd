@@ -50,17 +50,11 @@ func _stelle(wurzel: Node3D, id: String) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = netz(art)
 		mm.instance_count = werte.size()/6
-		var puffer := PackedFloat32Array()
-		puffer.resize(mm.instance_count*12)
 		for i in mm.instance_count:
 			var j := i*6
 			var b := Basis(Vector3.UP,werte[j+3]).scaled_local(Vector3(werte[j+4],werte[j+5],1.0))
-			var o := i*12
-			for zeile in 3:
-				for spalte in 3:
-					puffer[o+zeile*4+spalte] = b[spalte][zeile]
-				puffer[o+zeile*4+3] = werte[j+zeile]
-		mm.buffer = puffer
+			var ort := Vector3(werte[j],werte[j+1],werte[j+2])
+			mm.set_instance_transform(i,Transform3D(b,ort))
 		var inst := MultiMeshInstance3D.new()
 		inst.multimesh = mm
 		inst.name = "Halle_"+art

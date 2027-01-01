@@ -93,7 +93,7 @@ func _ausfuehren(wurzel: Node3D) -> void:
 		await get_tree().physics_frame
 	if not _lebt(wurzel):
 		return
-	var tueren := _tueren(wurzel)
+	var tueren: Dictionary = wurzel.get_meta(&"zugangsraster",{})
 	var raum := wurzel.get_world_3d().direct_space_state
 	var k: Vector2i = wurzel.get_meta(&"index")
 	var lagen := {}
@@ -101,6 +101,9 @@ func _ausfuehren(wurzel: Node3D) -> void:
 	var beginn := Time.get_ticks_usec()
 	for platz: Array in _plaetze[k]:
 		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			# Erst ein Bild fertigstellen. Bei zwei oder drei Physikschritten
+			# pro Bild sonst dieselbe Zeit mehrfach fürs Nachladen ausgeben.
+			await get_tree().process_frame
 			await get_tree().physics_frame
 			if not _lebt(wurzel):
 				return
@@ -108,7 +111,9 @@ func _ausfuehren(wurzel: Node3D) -> void:
 			beginn = Time.get_ticks_usec()
 		_kleinmuell(wurzel,raum,platz[0],platz[1],lagen)
 		_an_der_wand(wurzel,raum,k,platz[0],platz[1],tueren,belegt,lagen)
-	_uebernimm(wurzel,lagen)
+	await _uebernimm(wurzel,lagen,beginn)
+	if not _lebt(wurzel):
+		return
 	if "--detailorte" in OS.get_cmdline_user_args():
 		for art: String in lagen:
 			for i in lagen[art].size():
@@ -117,6 +122,7 @@ func _ausfuehren(wurzel: Node3D) -> void:
 							lagen[art][i][0].origin.y,lagen[art][i][0].origin.z,lagen[art][i][0].basis.z.x,lagen[art][i][0].basis.z.z])
 
 
+# Unabhängige Kontrolle am fertigen Netz für den Rauchtest.
 func _tueren(wurzel: Node3D) -> PackedVector3Array:
 	var aus := PackedVector3Array()
 	for kind in wurzel.get_children():
@@ -131,8 +137,21 @@ static func _strahl(raum: PhysicsDirectSpaceState3D, von: Vector3, bis: Vector3)
 	return raum.intersect_ray(PhysicsRayQueryParameters3D.create(von,bis,1))
 
 
+static func _vor_tuer(raster: Dictionary, p: Vector3) -> bool:
+	var von := Fassadendetail.zugangsfeld(p-Vector3(2,0,2))
+	var bis := Fassadendetail.zugangsfeld(p+Vector3(2,0,2))
+	for x in range(von.x,bis.x+1):
+		for z in range(von.y,bis.y+1):
+			var feld := Vector2i(x,z)
+			if raster.has(feld):
+				for t: Vector3 in raster[feld]:
+					if absf(t.y-p.y) < 3.5 and Vector2(t.x-p.x,t.z-p.z).length() < 2.0:
+						return true
+	return false
+
+
 func _an_der_wand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, k: Vector2i, p: Vector3, aus: Vector3,
-		tueren: PackedVector3Array, belegt: Array[Vector3], lagen: Dictionary) -> void:
+		tueren: Dictionary, belegt: Array[Vector3], lagen: Dictionary) -> void:
 	var w := _h(p.x*1.37+aus.x*3.1,p.z*0.83+aus.z*5.7)
 	var altstadt := Vector2(p.x,p.z).distance_to(Strassenmoebel.ALTSTADT_MITTE) < Strassenmoebel.ALTSTADT_R
 	var gruppe := ""
@@ -168,9 +187,8 @@ func _an_der_wand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, k: Vector2i, 
 	for ort: Vector3 in [fuss+n*1.5,fuss+n*0.9+x*1.1,fuss+n*0.9-x*1.1,fuss+n*0.3]:
 		if Gras.auf_fahrbahn(wurzel,Vector3(ort.x,y,ort.z)):
 			return
-	for t in tueren:
-		if absf(t.y-y) < 3.5 and Vector2(t.x-fuss.x,t.z-fuss.z).length() < 2.0:
-			return
+	if _vor_tuer(tueren,Vector3(fuss.x,y,fuss.z)):
+		return
 	for b in belegt:
 		if b.distance_to(fuss) < 4.5:
 			return
@@ -288,19 +306,34 @@ static func _kennung(p: Vector3) -> Vector3i:
 	return Vector3i((p*20.0).round())
 
 
-func _uebernimm(wurzel: Node3D, lagen: Dictionary) -> void:
+func _uebernimm(wurzel: Node3D, lagen: Dictionary, beginn: int) -> void:
 	var halt := StaticBody3D.new()
 	halt.name = "Strassendetailkoerper"
+	# Die Wurzel besitzt den Körper auch beim Abbruch. Ein Feld und
+	# seine Formen werden gemeinsam im selben Physikschritt sichtbar.
+	wurzel.add_child(halt)
 	# Godot misst die Sichtweite bis zur Mitte des Netzes, deshalb kleine Felder.
 	var gruppen := {}
 	for art: String in lagen:
 		var zelle := clampf(ARTEN[art][1]*0.6,40.0,90.0)
 		for teil: Array in lagen[art]:
+			if Time.get_ticks_usec()-beginn >= scheibe_us:
+				await get_tree().process_frame
+				await get_tree().physics_frame
+				if not _lebt(wurzel):
+					return
+				beginn = Time.get_ticks_usec()
 			var k := [art,floori(teil[0].origin.x/zelle),floori(teil[0].origin.z/zelle)]
 			if not gruppen.has(k):
 				gruppen[k] = []
 			gruppen[k].append(teil)
 	for k: Array in gruppen:
+		if Time.get_ticks_usec()-beginn >= scheibe_us:
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			if not _lebt(wurzel):
+				return
+			beginn = Time.get_ticks_usec()
 		var art: String = k[0]
 		var liste: Array = gruppen[k]
 		var masse: Vector3 = ARTEN[art][0]
@@ -335,7 +368,6 @@ func _uebernimm(wurzel: Node3D, lagen: Dictionary) -> void:
 			inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wurzel.add_child(inst)
 		gestellt[art] = int(gestellt.get(art,0))+liste.size()
-	wurzel.add_child(halt)
 
 
 func _physics_process(delta: float) -> void:

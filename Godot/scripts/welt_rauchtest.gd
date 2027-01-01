@@ -111,6 +111,10 @@ func _rauchtest_ablauf() -> void:
 	var fahrmaterial := preload("res://pruefung/fahrmaterial.gd").pruefe(stadt)
 	for fall: String in fahrmaterial:
 		ok = _pruefe("fahrmaterial_"+fall,fahrmaterial[fall]) and ok
+	var fahrnetze := preload("res://pruefung/fahrnetze.gd").pruefe()
+	fahrnetze.merge(await preload("res://pruefung/fahrnetze.gd").nachladen(self))
+	for fall: String in fahrnetze:
+		ok = _pruefe("fahrnetze_"+fall,fahrnetze[fall]) and ok
 	var anfahrt := preload("res://scripts/startverkehr.gd").pruefe(verkehr)
 	ok = _pruefe("anfahrten=%s" % [anfahrt],anfahrt.ok) and ok
 	var fb = sued.bahn

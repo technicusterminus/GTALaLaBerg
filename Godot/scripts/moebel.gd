@@ -459,11 +459,29 @@ const TREPPENRAND := {
 func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 	if not stadt.baeume_als_modell:
 		return
+	auftraege_aktiv += 1
+	await _baumgruppen(wurzel,k)
+	auftraege_aktiv -= 1
+
+
+func _baumgruppen(wurzel: Node3D, k: Vector2i) -> void:
+	# Nur beim Anfahren aus der Ferne verteilen. Beim Start oder einem
+	# Ortswechsel im Sichtbereich müssen die Stämme sofort im Raum stehen.
+	var teilen := not stadt.startaufbau and is_instance_valid(stadt.fokus)
+	if teilen:
+		var ort := stadt.fokus.global_position
+		teilen = stadt._entfernung_zum_sektor(k,Vector2(ort.x,ort.z)) > 600.0
+	var beginn := Time.get_ticks_usec()
 	var laub: Array[Transform3D] = []
 	var nadel: Array[Transform3D] = []
 	var ahorne: Array[Transform3D] = []
 	var birken: Array[Transform3D] = []
 	for b: Array in stadt.baeume_von(k):
+		if teilen and Time.get_ticks_usec()-beginn >= 800:
+			await get_tree().process_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			beginn = Time.get_ticks_usec()
 		var t: float = b[4]
 		var stammfuss := Vector3(b[0], b[1] - 0.15, b[2])
 		if k == Klinikum.SEKTOR:
@@ -500,8 +518,18 @@ func _setze_baeume(wurzel: Node3D, k: Vector2i) -> void:
 			ahorne.append(lage)
 		else:
 			laub.append(lage)
-	baeume += stelle_modelle(wurzel, {"Baum_Linde": laub,"Baum_Fichte": nadel,
-			"Baum_Ahorn": ahorne,"Baum_Birke": birken})
+	# Jede Art als vollständige Gruppe übergeben. So bleiben die Mittelpunkte
+	# für den Wechsel der Kronen und die Zahl der Zeichenaufrufe identisch.
+	var arten := {"Baum_Linde":laub,"Baum_Fichte":nadel,"Baum_Ahorn":ahorne,"Baum_Birke":birken}
+	for art: String in arten:
+		if arten[art].is_empty():
+			continue
+		if teilen and Time.get_ticks_usec()-beginn >= 800:
+			await get_tree().process_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			beginn = Time.get_ticks_usec()
+		baeume += stelle_modelle(wurzel,{art:arten[art]})
 
 
 # Blattmasken in linearen Kanälen für die vier Zweige pro Art.

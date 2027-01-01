@@ -79,12 +79,21 @@ func _horst(art: int) -> ArrayMesh:
 	return st.commit()
 
 
-func stelle(sektor: Node3D, standorte: Dictionary, arten: Array) -> void:
+func stelle(sektor: Node3D, standorte: Dictionary, arten: Array, budget_us: int) -> void:
 	var felder := {}
+	var baum := sektor.get_tree()
+	var beginn := Time.get_ticks_usec()
+	# Der Zufallsgenerator gehört nur diesem Auftrag. Pausen ändern weder
+	# Pflanzenart noch Position, auch wenn ein zweiter Sektor hinzukommt.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = String(sektor.name).hash()
 	for art: String in arten:
 		for platz: Dictionary in standorte[art]:
+			if Time.get_ticks_usec()-beginn >= budget_us:
+				await baum.process_frame
+				if not is_instance_valid(sektor) or not sektor.is_inside_tree() or sektor.is_queued_for_deletion():
+					return
+				beginn = Time.get_ticks_usec()
 			var ort: Vector3 = platz.ort
 			ort.y = platz.boden
 			var k := Vector2i(floori(ort.x/48),floori(ort.z/48))
@@ -104,6 +113,11 @@ func stelle(sektor: Node3D, standorte: Dictionary, arten: Array) -> void:
 				var sorte := farbe if rng.randf()<0.53*absf(typisch) else 0
 				lagen[sorte].append(Transform3D(Basis(Vector3.UP,d).scaled(Vector3(g*1.09,g*(0.88+0.34*wuchs),g*1.09)),fuss))
 	for lagen: Array in felder.values():
+		if Time.get_ticks_usec()-beginn >= budget_us:
+			await baum.process_frame
+			if not is_instance_valid(sektor) or not sektor.is_inside_tree() or sektor.is_queued_for_deletion():
+				return
+			beginn = Time.get_ticks_usec()
 		_gruppen(sektor,lagen)
 
 

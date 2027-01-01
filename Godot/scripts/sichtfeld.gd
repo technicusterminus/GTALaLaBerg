@@ -6,19 +6,22 @@ extends RefCounted
 
 ## Hängt das Netz ein, bei Bedarf auf quadratische Felder verteilt. Mit fester Zellengröße
 ## bleiben die Grenzen unverändert, damit nahe und ferne Stufe im selben Feld wechseln.
-static func haenge(eltern: Node3D, inst: MultiMeshInstance3D, fest := 0.0) -> void:
+static func haenge(eltern: Node3D, inst: MultiMeshInstance3D, fest := 0.0, lagen: Array = []) -> void:
 	var mm := inst.multimesh
 	var sicht := inst.visibility_range_end
 	var zelle := fest if fest > 0.0 else clampf(sicht*0.6,40.0,250.0)
-	var werte := mm.buffer
-	var breite := 12+(4 if mm.use_colors else 0)+(4 if mm.use_custom_data else 0)
-	if sicht <= 0.0 or mm.instance_count < 2 or werte.size() != mm.instance_count*breite:
+	if sicht <= 0.0 or mm.instance_count < 2 or mm.transform_format != MultiMesh.TRANSFORM_3D:
 		eltern.add_child(inst)
 		return
+	# Bei den gerade gesetzten Instanzen sind Transformation und Farben lokal
+	# verfügbar. Den gesamten Grafikpuffer dafür nicht wieder zurücklesen.
+	# Die Fassaden liefern die ursprünglichen Lagen direkt mit. Damit bleibt
+	# die räumliche Aufteilung auch ohne Grafiktreiber reproduzierbar.
+	var aus_plan := lagen.size() == mm.instance_count
 	var felder := {}
 	for i in mm.instance_count:
-		# Zeilenweise 3x4-Matrix, die Lage steht in den Spalten 3, 7 und 11.
-		var k := Vector2i(floori(werte[i*breite+3]/zelle),floori(werte[i*breite+11]/zelle))
+		var ort: Vector3 = lagen[i].origin if aus_plan else mm.get_instance_transform(i).origin
+		var k := Vector2i(floori(ort.x/zelle),floori(ort.z/zelle))
 		if not felder.has(k):
 			felder[k] = PackedInt32Array()
 		felder[k].append(i)
@@ -26,16 +29,19 @@ static func haenge(eltern: Node3D, inst: MultiMeshInstance3D, fest := 0.0) -> vo
 		eltern.add_child(inst)
 		return
 	for k: Vector2i in felder:
-		var teil := PackedFloat32Array()
-		for i: int in felder[k]:
-			teil.append_array(werte.slice(i*breite,(i+1)*breite))
 		var feld := MultiMesh.new()
 		feld.transform_format = MultiMesh.TRANSFORM_3D
 		feld.use_colors = mm.use_colors
 		feld.use_custom_data = mm.use_custom_data
 		feld.mesh = mm.mesh
 		feld.instance_count = felder[k].size()
-		feld.buffer = teil
+		for j in feld.instance_count:
+			var i: int = felder[k][j]
+			feld.set_instance_transform(j,lagen[i] if aus_plan else mm.get_instance_transform(i))
+			if mm.use_colors:
+				feld.set_instance_color(j,mm.get_instance_color(i))
+			if mm.use_custom_data:
+				feld.set_instance_custom_data(j,mm.get_instance_custom_data(i))
 		var kopie: MultiMeshInstance3D = inst.duplicate()
 		kopie.name = "%s_%d_%d" % [inst.name,k.x,k.y]
 		kopie.multimesh = feld
