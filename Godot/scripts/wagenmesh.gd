@@ -8,6 +8,7 @@ const SHADER := preload("res://shader/flach.gdshader")
 const SHADER_INSTANZ := preload("res://shader/flach_instanz.gdshader")
 
 const AUTO_SHADER := preload("res://shader/auto.gdshader")
+const ZWEIRAD_SHADER := preload("res://shader/auto_zweirad.gdshader")
 const GLAS_SHADER := preload("res://shader/auto_glas.gdshader")
 const RING := 18   ## Punkte je Querschnitt: Mitte unten, rechte Haelfte hinauf, linke herunter
 
@@ -643,9 +644,9 @@ static func _textur(modell: String, ansicht: String) -> Texture2D:
 
 
 static func _material(farbe: Color, lackiert := false, instanziert := false, glas := false,
-		rauheit := 0.4, metall := 0.0, leuchten := Vector3.ZERO) -> ShaderMaterial:
+		rauheit := 0.4, metall := 0.0, leuchten := Vector3.ZERO, shader: Shader = AUTO_SHADER) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = AUTO_SHADER
+	m.shader = shader
 	m.set_shader_parameter("farbe", Vector3(farbe.r, farbe.g, farbe.b))
 	m.set_shader_parameter("lackiert", lackiert)
 	m.set_shader_parameter("instanziert", instanziert)
@@ -855,8 +856,7 @@ static func _karosserie(lack: Color, instanziert: bool, p: Dictionary, modell: S
 		_fernraeder(netz, modell)
 		return netz
 	if mit_zeichnung:
-		var glasmaterial := _material(lack, true, instanziert, false, 0.3)
-		glasmaterial.shader = GLAS_SHADER
+		var glasmaterial := _material(lack, true, instanziert, false, 0.3, 0.0, Vector3.ZERO, GLAS_SHADER)
 		_zeichnung_zuweisen(glasmaterial, p, modell)
 		glasmaterial.set_shader_parameter("eigene_scheiben", true)
 		glasmaterial.set_shader_parameter("glashaus", true)
@@ -946,7 +946,7 @@ static func _zweirad(lack: Color, instanziert: bool, p: Dictionary, modell: Stri
 		var q: Array = schnitte[ende]
 		_viereck(rahmen, q[0], q[1], q[2], q[3], Vector3(1.0 if ende == 0 else -1.0, 0, 0), -1)
 	var netz := ArrayMesh.new()
-	var lackmaterial := _material(lack, true, instanziert, false, 0.3)
+	var lackmaterial := _material(lack, true, instanziert, false, 0.3, 0.0, Vector3.ZERO, ZWEIRAD_SHADER)
 	_zeichnung_zuweisen(lackmaterial, p, modell)
 	lackmaterial.set_shader_parameter("ausschneiden", true)
 	_anfuegen(netz, rahmen, lackmaterial)

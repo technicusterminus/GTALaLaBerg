@@ -553,7 +553,7 @@ void fragment() {
 			c = mix(wand, mix(paneel, vec3(0.16, 0.2, 0.24), 0.48), zu_fein);
 			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
 			leuchten += glaslicht*glas;
-			rau = mix(0.55, 0.15, glas);
+			rau = mix(0.55, 0.15-0.055*strassenspiegel(welt), glas);
 			spek = mix(0.35, 0.95, glas);
 			// Nachts: Bueros und Flure kaltweiss, nicht ueberall.
 			float buero = step(0.5, hash21(vec2(floor(zg.x / 3.0), fn) + 3.0));
@@ -971,8 +971,9 @@ void fragment() {
 		float anteil_fenster = (fb.x - fa.x) * (fb.y - fa.y);
 		vec3 mittel = mix(mix(c, vec3(0.74, 0.72, 0.68), 0.12), vec3(0.08, 0.085, 0.09), anteil_fenster * 0.8);
 		c = mix(mix(c, mittel, zu_fein), wand, nah);
-		rau = mix(rau, 0.19, glas * nah);
-		spek = mix(spek, 0.44, glas * nah);
+		float nachbar = strassenspiegel(welt);
+		rau = mix(rau, 0.19-0.084*nachbar, glas * nah);
+		spek = mix(spek, 0.44+0.50*nachbar, glas * nah);
 		// Nachts brennt in gut jedem dritten Fenster Licht: warm, verschieden hell, hinter
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
 		leuchten += vec3(1.0,0.68,0.42) * nacht * anteil_fenster * 0.08 * (1.0-nah) * (1.0-turm);
@@ -1156,7 +1157,7 @@ void fragment() {
 			vec3 szene = glasumfeld(welt,reflect(-v,lot),lot,cosinus);
 			float spiegelanteil = (0.13+0.46*pow(1.0-cosinus,3.0))*(1.0-nacht);
 			auslage *= 1.0-spiegelanteil;
-			auslagenlicht = mix(auslagenlicht,szene,spiegelanteil);
+			auslagenlicht = mix(auslagenlicht,szene,spiegelanteil*(1.0-0.94*strassenspiegel(welt)));
 			float sichtbar=1.0-smoothstep(52.0,90.0,abstand);
 			innen=mix(innen,auslage,sichtbar);
 			auslagenlicht*=sichtbar;
@@ -1237,8 +1238,9 @@ void fragment() {
 		hoehe = pfeiler>0.5 ? 0.045*h_pfeiler : max(0.030*h_rand,max(0.022*h_holz,0.018*h_quer))
 				-0.013*h_kassette+0.0012*maserung*holz;
 		float glas = (1.0-pfeiler)*(1.0-holz)*(1.0-gold)*(1.0-clamp(rahmen+sprosse+stab,0.0,1.0));
-		rau = mix(0.85, 0.12, glas);
-		spek = mix(0.3, 0.5, glas);
+		float gasse = strassenspiegel(welt);
+		rau = mix(0.85, 0.12-0.035*gasse, glas);
+		spek = mix(0.3, 0.5+0.44*gasse, glas);
 		leuchten += auslagenlicht * glas * (1.0-stoff);
 	} else if (art == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================

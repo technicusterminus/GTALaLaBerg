@@ -14,7 +14,7 @@ const TOTZONE := 0.18
 const ZIEL_WEIT := 45.0
 const ZIEL_KEGEL := 12.0            ## Grad neben der Bildmitte, in denen die Zielhilfe greift
 const AKTIONEN := ["links", "rechts", "vorwaerts", "rueckwaerts", "rennen", "springen", "handbremse", "feuer", "ducken", "schleichen",
-	"einsteigen", "ansprechen", "radio", "cockpit", "karte", "menue"]
+	"einsteigen", "ansprechen", "radio", "cockpit", "karte", "menue", "heli_sinken"]
 
 const GEHEN := {"links": ["a", 0, -1], "rechts": ["a", 0, 1], "vorwaerts": ["a", 1, -1], "rueckwaerts": ["a", 1, 1]}
 const FAHREN := {"links": ["a", 0, -1], "rechts": ["a", 0, 1], "vorwaerts": ["a", 5, 1], "rueckwaerts": ["a", 4, 1],
@@ -36,7 +36,7 @@ const KNOPF := {
 }
 const TRIGGER := {4: ["LT", "L2"], 5: ["RT", "R2"]}
 const TASTEN := {"ducken": "Strg", "schleichen": "Alt", "einsteigen": "F", "ansprechen": "E", "cockpit": "V", "karte": "M", "radio": "R", "menue": "Esc",
-	"rennen": "Shift", "springen": "Leertaste", "handbremse": "Leertaste", "feuer": "Maus links", "zielen": "Maus rechts",
+	"rennen": "Shift", "springen": "Leertaste", "heli_sinken": "Strg", "handbremse": "Leertaste", "feuer": "Maus links", "zielen": "Maus rechts",
 	"bewegen": "WASD", "schauen": "Maus", "waffe": "1–8", "gas": "W", "bremse": "S", "lenken": "A D",
 	"waehlen": "↑ ↓", "ok": "Enter", "zurueck": "Esc", "loeschen": "Maus rechts", "setzen": "Maus links",
 	"fuss_radio": "R", "wagen_radio": "R", "nahkampf": "C", "deckung": "Q", "waffenrad": "Tab halten"}
@@ -192,7 +192,8 @@ func _belegung(l: Lage) -> Dictionary:
 			b["einsteigen"] = ["b", JOY_BUTTON_Y]
 		Lage.HELI:
 			b.merge(GEHEN)
-			b["springen"] = ["a", 5, 1]
+			b["springen"] = ["a", JOY_AXIS_TRIGGER_RIGHT, 1]
+			b["heli_sinken"] = ["a", JOY_AXIS_TRIGGER_LEFT, 1]
 			b["einsteigen"] = ["b", JOY_BUTTON_Y]
 		Lage.ZUG:
 			b["einsteigen"] = ["b", JOY_BUTTON_Y]
@@ -361,10 +362,12 @@ func _wechsle_waffe(schritt: int) -> void:
 	var s: Spieler = _welt().spieler
 	if s.gesperrt:
 		return
-	var zahl := Waffe.NAMEN.size()
+	var zahl := Waffe.RAD.size()
 	var vorher: int = s.waffe.art
 	for i in range(1, zahl):
-		s.waehle_waffe(posmod(vorher + schritt * i, zahl))
+		var platz := posmod(vorher + schritt * i, zahl)
+		if not Konto.hat_waffe(platz): continue
+		s.waehle_waffe(platz)
 		if s.waffe.art != vorher:
 			return
 
@@ -648,7 +651,7 @@ func zeichen(aktion: String) -> String:
 	match aktion:
 		"bewegen", "lenken": return "stick_L"
 		"schauen": return "stick_R"
-		"zielen", "bremse": return TRIGGER[4][art]
+		"zielen", "bremse", "heli_sinken": return TRIGGER[4][art]
 		"gas": return TRIGGER[5][art]
 		"waffe": return KNOPF[JOY_BUTTON_LEFT_SHOULDER][art]
 		"waehlen": return "kreuz_hoch_runter"
@@ -686,7 +689,9 @@ func meldung_fuer_pad(text: String) -> String:
 	if text.begins_with("Panzer –"):
 		return "Panzer   {bewegen} fahren   {schauen} Turm   {feuer} feuern   {einsteigen} aussteigen"
 	if text.begins_with("Hubschrauber –"):
-		return "Hubschrauber   {springen} steigen   {bewegen} fliegen   {einsteigen} aussteigen"
+		return "Hubschrauber   {gas} steigen   {heli_sinken} sinken   {bewegen} fliegen   {einsteigen} aussteigen"
+	if text.begins_with("Zum Landen Strg"):
+		return "Zum Landen {heli_sinken} halten und anhalten."
 	if text.ends_with(" – Taste F"):
 		return text.trim_suffix(" – Taste F") + "   {einsteigen} einsteigen"
 	var stelle := text.find(" gekauft – Taste ")

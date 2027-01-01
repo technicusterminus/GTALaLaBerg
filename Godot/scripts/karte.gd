@@ -30,6 +30,8 @@ var fokus: Node3D
 var kamera: Kamera
 var besitz: Node   ## besitz.gd: Haeuser auf beiden Karten
 var auftraege: Auftraege
+var drehbuch: Drehbuch
+var _angebote: Array[Dictionary] = []
 var voll := false
 var markierung := Vector3.INF
 var navi := preload("res://scripts/navi.gd").new()
@@ -380,6 +382,81 @@ func _auf_vollkarte(ort: Vector3) -> Vector2:
 	return r.position + atlaspunkt(ort) * (r.size / _bild.get_size())
 
 
+func angebote_setzen(laeden: Laeden, bude: Schiessbude, markt: Vector3) -> void:
+	_angebote.clear()
+	for laden: Dictionary in laeden._laeden:
+		if laden.aufgestellt:
+			_angebote.append({"art":"laden","ort":laden.ort,"name":laden.name})
+	_angebote.append({"art":"laden","ort":markt,"name":"REWE Lischka"})
+	if bude.ist_aufgestellt():
+		_angebote.append({"art":"stand","ort":bude.stand(),"name":"Schießbude"})
+
+
+## Einträge und ihre Bildschirmpositionen für Zeichnung und Zielwahl.
+## Auch über einem Startpunkt bleibt der Richtungspfeil erkennbar.
+func kartenzeichen(gross: bool) -> Array[Dictionary]:
+	var eintraege: Array[Dictionary] = []
+	if _bild == null or fokus == null: return eintraege
+	if auftraege != null:
+		if auftraege.unterwegs:
+			eintraege.append({"art":"ziel","ort":auftraege.hole_wegpunkt(),"name":auftraege.hole_zielname()})
+		elif auftraege.angebot and auftraege._start_marke.visible:
+			eintraege.append({"art":"brief","ort":auftraege.hole_wegpunkt(),"name":"Auftrag annehmen"})
+	if drehbuch != null:
+		var ziel := drehbuch.kartenziel()
+		if ziel.is_finite():
+			eintraege.append({"art":"mission","ort":ziel,"name":"Missionsziel"})
+		else:
+			eintraege.append_array(drehbuch.kartenangebote)
+	eintraege.append_array(_angebote)
+	var mitte := _mini.size*0.5
+	var rand := mitte.x-11.0
+	var hier := atlaspunkt(fokus.global_position)
+	var faktor := _mini.size.x*_m_je_px/MINI_SICHT_M
+	var rahmen := _kartenrahmen().grow(-11.0) if gross else Rect2()
+	var belegt := PackedVector2Array([_auf_vollkarte(fokus.global_position) if gross else mitte])
+	belegt.append(_auf_vollkarte(BASKETBALL) if gross else mitte+(atlaspunkt(BASKETBALL)-hier)*faktor)
+	var ergebnis: Array[Dictionary] = []
+	for e in eintraege:
+		var ort: Vector3 = e.ort
+		var d := (atlaspunkt(ort)-hier)*faktor
+		if not gross and (e.art=="laden" or e.art=="stand") and d.length_squared()>rand*rand:
+			continue
+		var anker := _auf_vollkarte(ort) if gross else mitte+d.limit_length(rand)
+		var punkt := anker
+		# Auf dem Landkreisatlas können Bahnhof und mehrere Geschäfte in
+		# einer Symbolbreite liegen. Ein kurzer Strich hält den Bezug zum Ort.
+		var abstand := 24.0 if gross else 18.0
+		for i in 33:
+			if i>0:
+				var sprung := Vector2.UP.rotated((i-1)%8*TAU/8.0)
+				punkt = anker+sprung*ceilf(i/8.0)*abstand
+			if gross:
+				punkt = punkt.clamp(rahmen.position,rahmen.end)
+			else:
+				punkt = mitte+(punkt-mitte).limit_length(rand)
+			var frei := true
+			for anderes in belegt:
+				if punkt.distance_squared_to(anderes)<abstand*abstand-0.01:
+					frei = false
+					break
+			if frei: break
+		belegt.append(punkt)
+		ergebnis.append({"art":e.art,"name":e.name,"ort":ort,"punkt":punkt,"anker":anker})
+	return ergebnis
+
+
+func _unter_zeiger(zeichen: Array[Dictionary], punkt: Vector2) -> Dictionary:
+	var bestes := {}
+	var abstand := 13.0*13.0
+	for e in zeichen:
+		var d := punkt.distance_squared_to(e.punkt)
+		if d < abstand:
+			abstand = d
+			bestes = e
+	return bestes
+
+
 func _setze_marke(punkt: Vector2) -> void:
 	var r := _kartenrahmen()
 	# Der Stick erreicht auch die rechte und untere Kante. Rect2.has_point
@@ -388,6 +465,10 @@ func _setze_marke(punkt: Vector2) -> void:
 		return
 	if punkt.distance_squared_to(_auf_vollkarte(BASKETBALL)) <= 13.0*13.0:
 		markierung = Vector3(BASKETBALL.x,0,BASKETBALL.z)
+		return
+	var zeichen := _unter_zeiger(kartenzeichen(true),punkt)
+	if not zeichen.is_empty():
+		markierung = Vector3(zeichen.ort.x,0,zeichen.ort.z)
 		return
 	var pixel := (punkt - r.position) / r.size * _bild.get_size()
 	# Das Ende der Vorlage liegt bereits außerhalb der letzten Pixelzelle.
@@ -497,15 +578,84 @@ func _zeichne_mini() -> void:
 			var haus := (atlaspunkt(besitz.ort_von(o)) - mitte) * faktor
 			if haus.length() < radius - 10.0:
 				_hauszeichen(_mini, mitte_mini + haus, 7.0, Konto.hat_besitz(o["id"]))
-	if markierung.is_finite():
-		var punkt := (atlaspunkt(markierung)-mitte)*faktor
-		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
-	elif auftraege != null and auftraege.unterwegs:
-		var d := (atlaspunkt(_ziel()) - mitte) * faktor
-		d = d.limit_length(MINI_PX / 2.0 - 8.0)
-		_mini.draw_circle(mitte_mini + d, 6.0, ZIEL)
+	_wegweiser(_mini,false)
 	_pfeil(_mini, mitte_mini, 9.0)
 	_mini.draw_arc(_mini.size / 2.0, radius - 1.5, 0.0, TAU, 64, Color(0.65, 0.8, 1.0, 0.9), 3.0, true)
+
+
+## Kleine, gezeichnete Piktogramme mit dunkler Kontur. Die Form bleibt
+## auch bei Nacht und bei eingeschränkter Farbwahrnehmung unterscheidbar.
+func _symbol(f: Control, punkt: Vector2, art: String, gross: bool) -> void:
+	f.draw_set_transform(punkt,0.0,Vector2.ONE*(1.17 if gross else 0.88))
+	var form := PackedVector2Array()
+	var farbe := Color("acdff5")
+	match art:
+		"brief":
+			form = PackedVector2Array([Vector2(-9,-6),Vector2(9,-6),Vector2(9,6),Vector2(-9,6)])
+		"ziel","mission":
+			farbe = Color("ffce70") if art=="ziel" else Color("98ebbd")
+			f.draw_line(Vector2(-6,-9),Vector2(-6,9),RAND,5,true)
+			f.draw_line(Vector2(-6,-9),Vector2(-6,9),Color.WHITE,2,true)
+			form = PackedVector2Array([Vector2(-6,-8),Vector2(9,-8),Vector2(5,-3),Vector2(9,2),Vector2(-6,2)])
+		"laden":
+			farbe = Color("a4ddc1")
+			f.draw_arc(Vector2(0,-4),4,PI,TAU,12,RAND,5,true)
+			f.draw_arc(Vector2(0,-4),4,PI,TAU,12,farbe,2,true)
+			form = PackedVector2Array([Vector2(-7,-4),Vector2(7,-4),Vector2(8,8),Vector2(-8,8)])
+		"story":
+			farbe = Color("ffcf78")
+			for i in 10: form.append(Vector2.UP.rotated(i*TAU/10.0)*(10.0 if i%2==0 else 4.9))
+		"neben":
+			farbe = Color("f5b1a3")
+			form = PackedVector2Array([Vector2(-9,-7),Vector2(9,-7),Vector2(9,5),Vector2(0,5),
+					Vector2(-6,9),Vector2(-6,5),Vector2(-9,5)])
+		"stand":
+			f.draw_circle(Vector2.ZERO,9,RAND,true,-1,true)
+			f.draw_arc(Vector2.ZERO,6,0,TAU,24,Color("ffb28c"),2.8,true)
+			f.draw_circle(Vector2.ZERO,2.4,Color.WHITE,true,-1,true)
+		"navi":
+			farbe = SPIELER
+			form = PackedVector2Array([Vector2(0,8),Vector2(-6,-1),Vector2(-6,-6),Vector2(-3,-9),
+					Vector2(3,-9),Vector2(6,-6),Vector2(6,-1)])
+	if not form.is_empty():
+		f.draw_colored_polygon(form,farbe)
+		form.append(form[0])
+		f.draw_polyline(form,RAND,2.2,true)
+	match art:
+		"brief":
+			f.draw_polyline(PackedVector2Array([Vector2(-8,-5),Vector2(0,1.4),Vector2(8,-5)]),RAND,1.85,true)
+		"neben":
+			for x in [-4,0,4]: f.draw_circle(Vector2(x,-1),1.25,RAND)
+		"navi":
+			f.draw_circle(Vector2(0,-4),2.6,RAND,true,-1,true)
+	f.draw_set_transform(Vector2.ZERO)
+
+
+func _wegweiser(f: Control, gross: bool) -> void:
+	if fokus == null: return
+	var zeichen := kartenzeichen(gross)
+	for e in zeichen:
+		if e.punkt.distance_squared_to(e.anker) > 1.0:
+			f.draw_line(e.anker,e.punkt,RAND,3.0,true)
+			f.draw_line(e.anker,e.punkt,Color.WHITE,1.0,true)
+	if markierung.is_finite():
+		var d := (atlaspunkt(markierung)-atlaspunkt(fokus.global_position))*_m_je_px*_mini.size.x/MINI_SICHT_M
+		_symbol(f,_auf_vollkarte(markierung) if gross else _mini.size*0.5+d.limit_length(_mini.size.x*0.5-11.0),"navi",gross)
+	for e in zeichen:
+		_symbol(f,e.punkt,e.art,gross)
+		if markierung.is_finite() and atlaspunkt(e.ort).distance_squared_to(atlaspunkt(markierung))<0.01:
+			f.draw_line(e.punkt+Vector2(-7,10),e.punkt+Vector2(7,10),SPIELER,2.5,true)
+	if not gross: return
+	var treffer := _unter_zeiger(zeichen,_zeiger if Gamepad.aktiv else f.get_local_mouse_position())
+	var text := "Brief · Auftrag      Flagge · Ziel      Tasche · Laden      Stern · Geschichte      Sprechblase · Nebenmission"
+	if not treffer.is_empty():
+		var typ: String = {"brief":"Auftrag","ziel":"Ziel","mission":"Geschichte","laden":"Laden",
+				"stand":"Schießstand","story":"Geschichte","neben":"Nebenmission"}[treffer.art]
+		text = "%s · %s    %d m" % [typ,treffer.name,roundi(fokus.global_position.distance_to(treffer.ort))]
+	var pos := Vector2(0,f.size.y-9)
+	var groesse := clampi(int(f.size.x/54.0),11,16)
+	f.draw_string_outline(ThemeDB.fallback_font,pos,text,HORIZONTAL_ALIGNMENT_CENTER,f.size.x,groesse,5,RAND)
+	f.draw_string(ThemeDB.fallback_font,pos,text,HORIZONTAL_ALIGNMENT_CENTER,f.size.x,groesse,Color.WHITE)
 
 
 ## Haus mit Giebel: gold zu kaufen, gruen im eigenen Besitz.
@@ -543,6 +693,32 @@ func _ballzeichen(karte: Control, punkt: Vector2, r: float) -> void:
 		karte.draw_arc(punkt-Vector2.from_angle(m)*r*1.35,r*0.91,m-0.8,m+0.8,14,RAND,1.2,true)
 
 
+## Ortsnamen liegen in zwei Spalten neben dem Atlas. In Landsberg teilen
+## sich Stadt und Bahnhof fast dieselbe Kartenzeile, daher die Auffächerung.
+func _ortstext(rahmen: Rect2, punkt: Vector2, text: String, farbe: Color, links: bool, versatz := 0.0) -> void:
+	var schrift := ThemeDB.fallback_font
+	var groesse := clampi(roundi(_gross.size.y/52.0),13,17)
+	var breite := schrift.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,groesse).x
+	var seite := -1.0 if links else 1.0
+	var rand := rahmen.position.x if links else rahmen.end.x
+	var x := rand - breite - 22.0 if links else rand + 22.0
+	x = clampf(x,10.0,_gross.size.x-breite-10.0)
+	var y := clampf(punkt.y+versatz,60.0,_gross.size.y-50.0)
+	var ende := Vector2(x+breite+7.0 if links else x-7.0,y)
+	# Bei schmalen Bildschirmen über bzw. unter den dicht gesetzten Punkten bleiben.
+	if (ende.x-punkt.x)*seite < 25.0:
+		y = clampf(y+(-22.0 if versatz<=0.0 else 22.0),60.0,_gross.size.y-50.0)
+		ende = Vector2(clampf(punkt.x,x,x+breite),y+9.0*signf(punkt.y-y))
+	var knie := punkt.lerp(ende,0.42)
+	knie.y = ende.y
+	var linie := PackedVector2Array([punkt,knie,ende])
+	_gross.draw_polyline(linie,Color(0,0,0,0.75),3.0,true)
+	_gross.draw_polyline(linie,Color(farbe,0.73),1.2,true)
+	var ort := Vector2(x,y+(schrift.get_ascent(groesse)-schrift.get_descent(groesse))*0.5).round()
+	_gross.draw_string_outline(schrift,ort,text,HORIZONTAL_ALIGNMENT_LEFT,-1,groesse,5,RAND)
+	_gross.draw_string(schrift,ort,text,HORIZONTAL_ALIGNMENT_LEFT,-1,groesse,farbe)
+
+
 func _zeichne_gross() -> void:
 	if _bild == null:
 		return
@@ -558,11 +734,14 @@ func _zeichne_gross() -> void:
 			linie.append(_auf_vollkarte(navi.route[i]))
 		_linie(_gross, linie, 3.0)
 	var zugang := _auf_vollkarte(BASKETBALL)
-	var schrift := ThemeDB.fallback_font
-	var textort_sport := zugang + Vector2(17,-13)
+	_ortstext(rahmen,zugang,"Streetball",Color("ffb762"),true)
+	if _atlas_aktiv:
+		for ort: String in ORTE:
+			var punkt := _auf_vollkarte(ORTE[ort])
+			var links := ort in ["Erpfting","Ellighofen","Unterdießen","Flugplatz Geratshof"]
+			var versatz := -24.0 if ort=="Landsberg" else (24.0 if ort=="Bahnhof Landsberg" else 0.0)
+			_ortstext(rahmen,punkt,ort,ZIEL if ORTE[ort]==FLUGPLATZ else Color.WHITE,links,versatz)
 	_ballzeichen(_gross,zugang,11.0)
-	_gross.draw_string_outline(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,5,RAND)
-	_gross.draw_string(schrift,textort_sport,"Streetball",HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("ffb762"))
 	if besitz != null:
 		for o: Dictionary in besitz.objekte:
 			var haus := _auf_vollkarte(besitz.ort_von(o))
@@ -572,7 +751,6 @@ func _zeichne_gross() -> void:
 			var punkt := _auf_vollkarte(ORTE[ort])
 			var flug: bool = ORTE[ort] == FLUGPLATZ
 			var farbe := ZIEL if flug else Color.WHITE
-			var textort := punkt + Vector2(16, 5)
 			if flug:
 				_gross.draw_circle(punkt, 12, RAND)
 				_gross.draw_arc(punkt, 11, 0, TAU, 32, farbe, 2, true)
@@ -581,14 +759,9 @@ func _zeichne_gross() -> void:
 			else:
 				_gross.draw_circle(punkt, 5, RAND)
 				_gross.draw_circle(punkt, 3, SPIELER)
-			_gross.draw_string_outline(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, RAND)
-			_gross.draw_string(ThemeDB.fallback_font, textort, ort, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, farbe)
+	_wegweiser(_gross,true)
 	if fokus != null:
 		_pfeil(_gross, _auf_vollkarte(fokus.global_position), 12.0)
-	if markierung.is_finite():
-		_gross.draw_circle(_auf_vollkarte(markierung),9.0,SPIELER)
-	elif auftraege != null and auftraege.unterwegs:
-		_gross.draw_circle(_auf_vollkarte(_ziel()), 8.0, ZIEL)
 	if Gamepad.aktiv:
 		var zeiger := _zeiger
 		for stufe: Array in [[Color(0, 0, 0, 0.8), 5.0], [Color.WHITE, 2.0]]:

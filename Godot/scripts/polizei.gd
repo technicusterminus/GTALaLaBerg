@@ -6,8 +6,8 @@ extends Node
 ## wird alle 1,5 s neu geplant. Sieht eine Streife den Spieler, fahren alle zu
 ## ihm; sonst zu dem Ort, an dem er zuletzt gesehen wurde, und suchen dort die
 ## Strassen ab. Wer ungesehen bleibt, ist die Fahndung nach einer Weile los,
-## ausserhalb des Suchgebiets dreimal so schnell wie mittendrin. Wer neben einem
-## Streifenwagen stehen bleibt, wird festgenommen. Ab drei Sternen baut die
+## ausserhalb des Suchgebiets dreimal so schnell wie mittendrin. Am Auto muss
+## die Fußstreife erst die Fahrertür erreichen. Ab drei Sternen baut die
 ## Polizei eine Strassensperre voraus.
 
 const Brueckenplan := preload("res://scripts/brueckenplan.gd")
@@ -50,6 +50,7 @@ var _gesehen := false
 var _ungesehen := 0.0
 var _letzter_ort := Vector3.ZERO
 var _festnahme_uhr := 0.0
+var fahrerzugriff := preload("res://scripts/fahrerzugriff.gd").new()
 var _naechster_einsatz := 0.0
 var _streifen: Array = []   # je Streife ein Dictionary (siehe _neue_streife)
 var _sperrwagen: Array[Verkehrsauto] = []
@@ -188,6 +189,8 @@ func such_anteil() -> float:
 
 ## 0 bis 1: wie weit eine Festnahme schon ist.
 func festnahme_anteil() -> float:
+	if fokus is Auto:
+		return fahrerzugriff.zeit / fahrerzugriff.DAUER
 	return _festnahme_uhr / FESTNAHME_DAUER
 
 
@@ -757,6 +760,12 @@ func _stelle_sperre(wo: Vector3, fahrt: Vector3) -> void:
 # --- Takt -------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if pausiert or sterne == 0:
+		if fahrerzugriff.beamter != null or fahrerzugriff.zeit > 0.0:
+			fahrerzugriff.abbrechen()
+	elif fahrerzugriff.weiter(delta, fokus):
+		_festnahme()
+		return
 	if pausiert:
 		return
 	_takt += delta
@@ -848,10 +857,11 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 			if p.global_position.distance_to(wo) > 60.0:
 				p.queue_free()
 		return
-	if jetzt < _fuss_bis and not (sterne<=2 and sitzt_fest and get_tree().get_nodes_in_group("fusspolizei").size()==1):
+	var halt: bool = fokus is Auto and fokus.geschwindigkeit_ms().length_squared() <= 0.81
+	if jetzt < _fuss_bis and not halt and not (sterne<=2 and sitzt_fest and get_tree().get_nodes_in_group("fusspolizei").size()==1):
 		return
 	var vor_ort := get_tree().get_nodes_in_group("fusspolizei")
-	if sterne == 1 and not sitzt_fest:
+	if sterne == 1 and not sitzt_fest and not halt:
 		return
 	var bedarf := 2*maxi(1,sterne-2) if sterne>=3 or sitzt_fest else 1
 	var anzahl := mini(2,bedarf-vor_ort.size())
@@ -863,9 +873,11 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 		var a: Verkehrsauto = s["auto"]
 		if not s["im_einsatz"] or not is_instance_valid(a) or a.ist_geparkt():
 			continue
-		if sterne<3 and sitzt_fest and s["haengt"]<HAENGT_S:
+		if sterne<3 and sitzt_fest and s["haengt"]<HAENGT_S and not halt:
 			continue
 		if _abstand2(a.position_jetzt(), wo) > 60.0 or a.geschwindigkeit_ms().length() > 4.0:
+			continue
+		if sterne == 1 and halt and _abstand2(a.position_jetzt(), wo) > 15.0:
 			continue
 		_fuss_bis = jetzt + (25.0 if sterne<=3 else (16.0 if sterne==4 else 10.0))
 		var seite := a.vorwaerts().cross(Vector3.UP).normalized()
@@ -881,12 +893,13 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 
 ## Ein Beamter hat den Gesuchten erreicht: Das ist die Festnahme.
 func kontakt() -> void:
-	if sterne >= 1 and not pausiert:
+	if sterne >= 1 and not pausiert and not fokus is Auto:
 		print("LALABERG_KONTAKT festnahme")
 		_festnahme()
 
 
 func _raeume_fuss() -> void:
+	fahrerzugriff.abbrechen()
 	for p in get_tree().get_nodes_in_group("fusspolizei"):
 		p.queue_free()
 
@@ -949,9 +962,12 @@ func _suche(s: Dictionary, a: Verkehrsauto) -> void:
 	_plane(s, s["suchziel"])
 
 
-## Festnahme: neben einem Streifenwagen stehen bleiben (zu Fuss wie im Wagen).
-## Wer wieder losfaehrt oder -rennt, baut den Balken ab.
+## Im Pkw und auf Zweirädern entscheidet ausschließlich der Zugriff der
+## Fußstreife. Die Nähe des Streifenwagens allein genügt dort nicht.
 func _pruefe_festnahme(wo: Vector3, dt: float) -> void:
+	if fokus is Auto:
+		_festnahme_uhr = 0.0
+		return
 	var naechste := INF
 	for s in _streifen:
 		if s["im_einsatz"] and _sieht(s["auto"]):

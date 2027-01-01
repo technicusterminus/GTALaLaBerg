@@ -56,7 +56,7 @@ void gegenlicht(vec3 blick, inout vec3 innen, inout vec3 schein) {
 	vec2 kante = min(scheibe,1.0-scheibe);
 	float saum = smoothstep(0.0,0.028,min(kante.x,kante.y));
 	innen *= (1.0-reflex)*mix(0.54,0.95,saum);
-	schein = schein*(1.0-reflex*0.5)+glas*vec3(0.75,0.89,1.0)*reflex*mix(0.93,0.055,nacht)*mix(0.42,1.0,saum);
+	schein = schein*(1.0-reflex*0.5)+glas*vec3(0.75,0.89,1.0)*reflex*mix(0.93,0.055,nacht)*mix(0.42,1.0,saum)*(1.0-0.94*strassenspiegel(ort));
 }
 
 void fragment() {
@@ -67,6 +67,7 @@ void fragment() {
 	if (vorstadtglas && !strukturglas) {
 		gegenlicht(blick,ALBEDO,EMISSION);
 	}
-	ROUGHNESS = (strukturglas ? 0.38 : 0.22) * (1.0 - naesse*0.27);
-	SPECULAR = 0.66;
+	float nah = strukturglas ? 0.0 : strassenspiegel(ort);
+	ROUGHNESS = (strukturglas ? 0.38 : 0.22-0.112*nah) * (1.0 - naesse*0.27);
+	SPECULAR = 0.66+0.26*nah;
 }

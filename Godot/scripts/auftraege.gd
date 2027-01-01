@@ -1,9 +1,8 @@
 class_name Auftraege
 extends Node
-## Auftraege: an der blauen Saeule nimmt man eine Fahrt an, faehrt unter Zeitdruck
-## zu einem echten Ort in Landsberg (die Wahrzeichen aus orte.json, auf die
-## naechste Strasse gesetzt), bekommt Geld und findet die naechste blaue Saeule an
-## einem Ort in der Naehe. Laeuft die Zeit ab, bleibt die Saeule, wo sie war.
+## Der Brief auf der Karte zeigt den Startort, die Flagge das aktuelle Ziel.
+## Bei Erfolg folgt ein anderer Startort in der Nähe. Nach Ablauf der Frist
+## bleibt der Auftrag am bisherigen Startort verfügbar.
 ## Sechs Arten: Lieferung (auch zu Fuss), Taxi (Strecke, Trinkgeld), Rennen (vier
 ## Kontrollpunkte, Einsatz und Preisgeld), Verfolgung (einen Wagen stellen),
 ## Krankenwagen (Verletzter ins Klinikum, Rempler ziehen ab) und Streife (drei
@@ -11,7 +10,7 @@ extends Node
 
 enum Art { LIEFERUNG, TAXI, RENNEN, VERFOLGUNG, KRANKENWAGEN, STREIFE }
 
-## Wie nah man kommen muss (waagerecht, Meter): in die Saeule zu Fuss hineinlaufen,
+## Wie nah man kommen muss (waagerecht, Meter): zum Startpunkt zu Fuß gehen,
 ## ans Ziel auch mit dem Wagen auf der Fahrbahn.
 const ANNAHME_RADIUS := 6.0
 const ZIEL_RADIUS := 8.0
@@ -21,11 +20,9 @@ const HOEHE_SPIEL := 15.0
 ## Ziele nach Luftlinie: nicht um die Ecke, nicht quer durch den Landkreis.
 const ZIEL_MIN := 400.0
 const ZIEL_MAX := 2500.0
-## Naechste Saeule nach einem erledigten Auftrag: ein Ort in der Naehe.
+## Nächster Start nach einem erledigten Auftrag.
 const NAECHSTE_MIN := 150.0
 const NAECHSTE_MAX := 900.0
-const BLAU := Color(0.05, 0.45, 1.0)
-const GELB := Color(1.0, 0.78, 0.05)
 const BEUTE_LACK := Color(0.85, 0.05, 0.55)
 
 var fokus: Node3D
@@ -40,7 +37,11 @@ var rennen_punkt := 0
 var streife_rest := 0
 
 var _ziele: Array[Dictionary] = []   # {n, ort}
-var _start_ort := Vector3.ZERO
+## Die Figurenwahl blendet den Startpunkt mitsamt der Karte aus.
+var _start_marke := Marker3D.new()
+var _start_ort: Vector3:
+	get: return _start_marke.position
+	set(wert): _start_marke.position = wert
 var _start_ziel := -1
 var _akt_ziel := -1
 var _erst_hinaus := false
@@ -52,17 +53,13 @@ var _beute: Verkehrsauto
 var _wagen_anfang := 100.0
 var _letzter_hinweis := -10.0
 var _erzwungene_art := -1
-var _start_marke := Saeule.neu(BLAU, ANNAHME_RADIUS * 2.0, 60.0, 2.5)
-var _ziel_marke := Saeule.neu(GELB, ZIEL_RADIUS * 2.0, 60.0, 2.5)
 var _takt := 0.0
 
 
 func _ready() -> void:
 	add_to_group("auftraege")
-	_start_marke.zeige(false)
-	_ziel_marke.zeige(false)
-	get_tree().current_scene.add_child.call_deferred(_start_marke)
-	get_tree().current_scene.add_child.call_deferred(_ziel_marke)
+	_start_marke.hide()
+	add_child(_start_marke)
 	_lade_ziele()
 
 
@@ -129,7 +126,7 @@ func jagd_auf_wagen() -> bool:
 	return art == Art.VERFOLGUNG or art == Art.STREIFE
 
 
-## Wohin der Pfeil zeigt: im Auftrag das Ziel, sonst die blaue Saeule.
+## Karte und Wegweiser folgen auch bei einer Verfolgung demselben Wagen.
 func hole_wegpunkt() -> Vector3:
 	if not unterwegs:
 		return _start_ort
@@ -169,14 +166,8 @@ func setze_start_ort(ort: Vector3) -> void:
 	_start_ort = ort
 	_start_ziel = -1
 	angebot = true
-	_zeige(true, true, _start_ort)
+	_start_marke.show()
 	print("LALABERG_AUFTRAG angebot %s" % _start_ort)
-
-
-func _zeige(start: bool, sichtbar: bool, ort: Vector3) -> void:
-	var m := _start_marke if start else _ziel_marke
-	m.position = ort   # die Szene liegt im Ursprung
-	m.zeige(sichtbar)
 
 
 func _melde(text: String) -> void:
@@ -217,7 +208,7 @@ func _nimm_an() -> void:
 		return
 	_akt_ziel = moeglich[randi() % moeglich.size()]
 	# Der Krankenwagen faehrt nicht irgendwohin, sondern in eine Klinik: die
-	# naechstgelegene, die nicht die Saeule selbst ist. Gibt es keine, wird es
+	# naechstgelegene, die nicht der Startort selbst ist. Gibt es keine, wird es
 	# eine Lieferung.
 	if art == Art.KRANKENWAGEN:
 		var klinik := -1
@@ -262,8 +253,7 @@ func _nimm_an() -> void:
 		_wagen_anfang = 100.0 * (fokus as Auto).lebensanteil()
 	unterwegs = true
 	angebot = false
-	_zeige(true, false, _start_ort)
-	_zeige(false, true, _ziele[_akt_ziel]["ort"])
+	_start_marke.hide()
 	var minuten := floori(zeit / 60.0)
 	var sekunden := floori(zeit) % 60
 	var ziel_name: String = _ziele[_akt_ziel]["n"]
@@ -352,7 +342,6 @@ func _erledige() -> void:
 	if art == Art.RENNEN and rennen_punkt + 1 < _strecke.size():
 		rennen_punkt += 1
 		_akt_ziel = _strecke[rennen_punkt]
-		_zeige(false, true, _ziele[_akt_ziel]["ort"])
 		_melde("Kontrollpunkt %d von %d – weiter zu %s" % [
 				rennen_punkt, _strecke.size(), _ziele[_akt_ziel]["n"]])
 		return
@@ -392,8 +381,7 @@ func _erledige() -> void:
 	erledigt += 1
 	unterwegs = false
 	var hier: Dictionary = _ziele[_akt_ziel]
-	_zeige(false, false, hier["ort"])
-	# Naechste Saeule: ein anderer Ort in der Naehe, nicht genau hier, sonst
+	# Nächster Startpunkt an einem anderen Ort in der Nähe, sonst
 	# stuende man schon drin und der naechste Auftrag liefe ungefragt los.
 	var nah: Array[int] = []
 	for i in _ziele.size():
@@ -404,12 +392,12 @@ func _erledige() -> void:
 		_start_ziel = nah[randi() % nah.size()]
 		_start_ort = _ziele[_start_ziel]["ort"]
 	angebot = true
-	_zeige(true, true, _start_ort)
+	_start_marke.show()
 	var text := "Angekommen! +%d €" % (lohn + trinkgeld)
 	if trinkgeld > 0:
 		text += " (davon %d € Trinkgeld)" % trinkgeld
-	_melde(text + " – nächster Auftrag an der blauen Säule" if art == Art.TAXI
-			else "Geschafft! +%d € – nächster Auftrag an der blauen Säule" % lohn)
+	_melde(text + " – nächster Auftrag beim Brief auf der Karte" if art == Art.TAXI
+			else "Geschafft! +%d € – nächster Auftrag beim Brief auf der Karte" % lohn)
 	print("LALABERG_AUFTRAG erledigt art=%s ziel=%s geld=%d" % [
 			art_name().to_lower(), hier["n"], Konto.geld()])
 	_akt_ziel = -1
@@ -418,28 +406,26 @@ func _erledige() -> void:
 func _scheitere() -> void:
 	gescheitert += 1
 	unterwegs = false
-	_zeige(false, false, ziel_ort())
 	angebot = true
-	_zeige(true, true, _start_ort)
-	# Wer noch in der Saeule steht, bekommt nicht gleich den naechsten Auftrag:
+	_start_marke.show()
+	# Wer noch am Start steht, bekommt nicht gleich den nächsten Auftrag.
 	# erst wieder hinaus und hinein.
 	_erst_hinaus = true
-	_melde("Zu spät – der Auftrag ist verfallen. Neuer Versuch an der blauen Säule")
+	_melde("Zu spät – versuch es beim Brief auf der Karte noch einmal")
 	print("LALABERG_AUFTRAG gescheitert art=%s" % art_name().to_lower())
 	_akt_ziel = -1
 
 
-## Nach einer Festnahme: der laufende Auftrag faellt weg, die Saeule bleibt.
+## Nach einer Festnahme endet der Auftrag, der Startpunkt bleibt.
 func abbrechen() -> void:
 	if not unterwegs:
 		return
 	unterwegs = false
-	_zeige(false, false, ziel_ort())
 	print("LALABERG_AUFTRAG abgebrochen art=%s" % art_name().to_lower())
 	_akt_ziel = -1
 	angebot = true
 	_erst_hinaus = true
-	_zeige(true, true, _start_ort)
+	_start_marke.show()
 
 
 func test_erzwinge(neue_art: Art) -> void:

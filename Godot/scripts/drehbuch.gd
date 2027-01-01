@@ -7,12 +7,10 @@ extends Node
 ## im_wagen, warte_revier) warten auf eine Bedingung, Filmstufen (szene, titel,
 ## funk, wahl) laufen im Kino ab, wenn und setze lenken die Geschichte.
 ##
-## Die Hauptgeschichte hat eine gruene Saeule, die Nebenauftraege eine orange; beide
-## stehen am Startort der naechsten offenen Mission. Missionen mit start "auto"
+## Stern und Sprechblase zeigen auf der Karte den Start der nächsten offenen
+## Haupt- und Nebenmission. Missionen mit start "auto"
 ## beginnen von selbst, sobald sie dran sind.
 
-const GRUEN := Color(0.2, 0.9, 0.4)
-const ORANGE := Color(1.0, 0.6, 0.1)
 const ANNAHME_RADIUS := 6.0
 const ZIEL_RADIUS := 10.0
 const HOEHE_SPIEL := 15.0
@@ -36,7 +34,7 @@ var _figuren := {}
 var _aktiv := {}
 var _lauf := 0
 var _angebot := {"story": -1, "neben": -1}
-var _marken := {}
+var kartenangebote: Array[Dictionary] = []
 var _strassen := {}
 var _grund := ""
 var _stufe_text := ""
@@ -54,11 +52,6 @@ func _ready() -> void:
 	add_to_group("drehbuch")
 	add_child(kino)
 	add_child(_proxy)
-	_marken["story"] = Saeule.neu(GRUEN, 13.0, 40.0, 1.3)
-	_marken["neben"] = Saeule.neu(ORANGE, 11.0, 30.0, 1.0)
-	for k in _marken:
-		_marken[k].zeige(false)
-		get_tree().current_scene.add_child.call_deferred(_marken[k])
 	_lade()
 
 
@@ -224,14 +217,12 @@ func _suche_angebote() -> void:
 			neben = i
 	_angebot["story"] = story
 	_angebot["neben"] = neben
+	kartenangebote.clear()
 	for art: String in ["story", "neben"]:
 		var i: int = _angebot[art]
-		var marke: Saeule = _marken[art]
 		if i < 0 or _missionen[i]["start"] == "auto" or not bereit or laeuft():
-			marke.zeige(false)
 			continue
-		marke.position = ort_von(_missionen[i]["start"])
-		marke.zeige(true)
+		kartenangebote.append({"art":art,"ort":ort_von(_missionen[i]["start"]),"name":_missionen[i]["name"]})
 
 
 # --- Ablauf -----------------------------------------------------------------
@@ -304,7 +295,7 @@ func _vollende(m: Dictionary) -> void:
 
 func _scheitere(m: Dictionary) -> void:
 	_melde("%s gescheitert – %s. Neuer Versuch %s" % [m["name"], _grund,
-			"im Geschäft" if m["art_der_mission"] == "besitz" else "an der Säule"])
+			"im Geschäft" if m["art_der_mission"] == "besitz" else "am Startort"])
 	print("LALABERG_MISSION gescheitert %s grund=%s" % [m["id"], _grund])
 	_ende_der_mission()
 
@@ -315,7 +306,7 @@ func _ende_der_mission() -> void:
 	_stufe_text = ""
 	_stufe_hat_ort = false
 	_frist = 0.0
-	# Wer noch in der Saeule steht, bekommt nicht gleich die naechste Mission.
+	# Wer noch am Startort steht, bekommt nicht gleich die nächste Mission.
 	_erst_hinaus = true
 	_suche_angebote()
 
@@ -494,19 +485,21 @@ func _suche_gegner() -> Verkehrsauto:
 
 # --- HUD --------------------------------------------------------------------
 
-## Die Missionszeilen fuers HUD: laufende Stufe mit Pfeil, Entfernung und Frist;
-## sonst die offenen Angebote mit der Saeule, zu der man muss.
+func kartenziel() -> Vector3:
+	if not laeuft() or not _stufe_hat_ort: return Vector3.INF
+	if is_instance_valid(_gegner) and _stufe_text != "": return _gegner.position_jetzt()
+	return _stufe_ort
+
+
+## Laufende Stufe mit Pfeil, Entfernung und Frist oder die offenen Angebote.
 func hud_text(vorwaerts: Vector3) -> String:
 	if fokus == null:
 		return ""
 	var wo := fokus.global_position
 	if laeuft():
 		var zeile := "%s – %s" % [_aktiv["name"], _stufe_text]
-		var ziel := _stufe_ort
-		if is_instance_valid(_gegner) and _stufe_hat_ort and _stufe_text != "":
-			ziel = _gegner.position_jetzt()
 		if _stufe_hat_ort:
-			zeile += "   " + _pfeil(wo, ziel, vorwaerts)
+			zeile += "   " + _pfeil(wo, kartenziel(), vorwaerts)
 		if _frist > 0.0:
 			var rest := maxf(0.0, _frist - _jetzt())
 			zeile += "   %d:%02d" % [floori(rest / 60.0), floori(rest) % 60]
@@ -517,8 +510,8 @@ func hud_text(vorwaerts: Vector3) -> String:
 		if i < 0 or _missionen[i]["start"] == "auto":
 			continue
 		var m := _missionen[i]
-		zeilen.append("%s: %s – %s   %s" % [
-				"Grüne Säule" if art == "story" else "Orange Säule", m["name"], m["start"],
+		zeilen.append("%s · %s – %s   %s" % [
+				"Stern" if art == "story" else "Sprechblase", m["name"], m["start"],
 				_pfeil(wo, ort_von(m["start"]), vorwaerts)])
 	return "\n".join(zeilen)
 

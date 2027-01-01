@@ -8,6 +8,27 @@ func _pruefe(name: String, bedingung: bool) -> bool:
 	return bedingung
 
 
+func _markt_fassaden() -> bool:
+	var ort := Node3D.new()
+	var viertel := Hartmannviertel.new()
+	viertel._rewe(ort)
+	viertel._pflegeschule(ort)
+	viertel._kinderhaus(ort)
+	var glas := 0
+	var markt := ort.get_node("REWEMarktBreslauerStrasse")
+	for teil in markt.get_children():
+		if teil is MeshInstance3D and teil.material_override is ShaderMaterial and teil.material_override.shader==preload("res://shader/marktglas.gdshader"):
+			glas += 1
+	var bauteile := 0
+	var schule := ort.get_node("BerufsfachschuleFuerPflege")
+	for band: MultiMeshInstance3D in ort.find_children("*","MultiMeshInstance3D",true,false):
+		if band.get_parent()==markt or schule.is_ancestor_of(band) or band.get_parent().name==&"KinderhausRoemerauterrasse":
+			bauteile += band.multimesh.instance_count
+	var koerper := schule.find_children("*","CollisionShape3D",true,false).size()
+	ort.free()
+	return glas==13 and bauteile==384 and koerper==4
+
+
 ## Laeuft nur mit --rauchtest: prueft die Spielsysteme der Reihe nach und beendet
 ## das Spiel mit Exit-Code 0, wenn alles stimmt.
 # Eine kurze Partie am echten Standort. Die verzerrten Ärmel wurden erst
@@ -90,7 +111,28 @@ func _rauchtest_ablauf() -> void:
 	var anfahrt := preload("res://scripts/startverkehr.gd").pruefe(verkehr)
 	ok = _pruefe("anfahrten=%s" % [anfahrt],anfahrt.ok) and ok
 	var fb = sued.bahn
+	var zugwerte: Dictionary = preload("res://pruefung/zugtempo.gd").pruefe(self)
+	for fall: String in zugwerte:
+		ok = _pruefe("zug_"+fall,zugwerte[fall]) and ok
+	var kai := Node3D.new()
+	preload("res://scripts/lechrand.gd").baue(kai,Vector2i(-1,0))
+	var lechsaum := kai.get_node_or_null("Lechkante") as MeshInstance3D
+	ok = _pruefe("lechkante",lechsaum != null and lechsaum.mesh != null and lechsaum.mesh.get_aabb().size.z > 240 and kai.get_node_or_null("Uferbruchsteine") is MultiMeshInstance3D) and ok
+	ok = _pruefe("lechkante_schwimmfrei",kai.find_children("*","CollisionObject3D",true,false).is_empty()) and ok
+	kai.free()
 	ok = _pruefe("zwei_bahnen",is_instance_valid(fb) and fb != bahn and bahn.linie == "RB 69" and bahn.bahnsteigseite == 1 and fb.bahnsteigseite == -1 and fb.wagen.size() == 2 and fb.tueren.size() == 8) and ok
+	for zug in [bahn,fb]:
+		var fest := 0
+		var fluegel := 0
+		for kopf in zug.wagen:
+			for teil in kopf.get_children():
+				if teil is MultiMeshInstance3D and teil.multimesh.mesh == zug._wuerfel and teil.visibility_range_end >= 410.0:
+					fest += teil.multimesh.instance_count
+		for tuer in zug.tueren:
+			for blatt in tuer.blaetter:
+				if blatt.get_parent() == tuer.wagen and blatt.get_child_count() == 6:
+					fluegel += 1
+		ok = _pruefe("zugteile_%s_%d" % [zug.linie.replace(" ","_"),fest],fest >= 200 and fluegel == 16) and ok
 	if is_instance_valid(fb):
 		ok = _pruefe("fuchstal_halte",fb.halte.size() == 4 and absf(fb.halte[1]-fb.halte[0]-5300)<2 and absf(fb.halte[3]-fb.halte[0]-7922.5)<1 and fb.halte[0]>=28 and fb.gleis.get_baked_length()-fb.halte[3]>=28) and ok
 		ok = _pruefe("fuchstal_steige",fb.gruppen.size() == 2 and fb.gruppen[0].wartende.size() == 4 and fb._steige.size() == 4) and ok
@@ -115,7 +157,24 @@ func _rauchtest_ablauf() -> void:
 		varianten[form] = true
 	var handgriff := spieler._figur._griff
 	ok = _pruefe("fingergelenke", handgriff!=null and handgriff.abzug.size()==3 and handgriff.stuetzfinger.size()==15) and ok
+	if handgriff!=null:
+		var griffformen := {}
+		for i in handgriff.stuetzfinger.size():
+			if handgriff.schale[i].angle_to(handgriff.umfassen[i])>.05:
+				var knochen := spieler._figur._hand_sk.get_bone_name(handgriff.stuetzfinger[i])
+				griffformen[String(knochen).get_slice("_",0)] = true
+		ok = _pruefe("stuetzgriffe", griffformen.size()==5 and handgriff.finger.size()==15) and ok
+		var mitte := handgriff.abzug.find(handgriff.mittelglied)
+		var winkel := handgriff.druck[mitte].angle_to(handgriff.am_abzug[handgriff.mittelglied]) if mitte>=0 else 0.0
+		ok = _pruefe("abzugsweg",winkel>=.25 and winkel<=.35) and ok
 	ausruestung.setze_art(ursprung)
+	ok = _pruefe("markt_fassaden",_markt_fassaden()) and ok
+	var glasprobe := Wetter.Strassenspiegel.new()
+	ok = _pruefe("glas_aufnahme", glasprobe.box_projection and glasprobe.update_mode == ReflectionProbe.UPDATE_ONCE and not glasprobe.enable_shadows and glasprobe.max_distance <= 48.0 and glasprobe.max_distance >= 30.0 and glasprobe.size.x == 48.0 and glasprobe.ambient_mode == ReflectionProbe.AMBIENT_DISABLED) and ok
+	glasprobe.free()
+	var rahmen := Wagenmesh.netz(Color.WHITE,false,"fahrrad").surface_get_material(0) as ShaderMaterial
+	var auto_lack := Wagenmesh.netz(Color.WHITE,false,"klein").surface_get_material(0) as ShaderMaterial
+	ok = _pruefe("fahrzeugoberflaechen",rahmen!=null and rahmen.shader==Wagenmesh.ZWEIRAD_SHADER and rahmen.get_shader_parameter("ausschneiden")==true and auto_lack!=null and auto_lack.shader==Wagenmesh.AUTO_SHADER) and ok
 	var altstand := Konto._spielstand({"waffen":513, "geld":123, "flags":{"katze":true}, "kapitel":4})
 	ok = _pruefe("startinventar", Konto._stand.waffen == 255 and Konto._spielstand().waffen == 255) and ok
 	ok = _pruefe("altinventar", altstand.waffen == 767 and altstand.geld == 123 and altstand.flags.katze and altstand.kapitel == 4) and ok
@@ -278,6 +337,13 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("wassersprung",sprung.x>=3.0 and sprung.y>=6.4 and Spieler.wassersprung(Vector3.FORWARD,true).z < -sprung.x and Spieler.wassersprung(Vector3.ZERO,false).slide(Vector3.UP).is_zero_approx()) and ok
 	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
+	ok = _pruefe_fahrklang() and ok
+	var griffwerte: Dictionary = await load("res://pruefung/fahrerzugriff.gd").pruefe(self)
+	for merkmal in griffwerte:
+		ok = _pruefe("fahrerzugriff_"+str(merkmal),griffwerte[merkmal]) and ok
+	var sitzwerte: Dictionary = await load("res://pruefung/sitzreaktion.gd").pruefe(self)
+	for merkmal in sitzwerte:
+		ok = _pruefe(merkmal,sitzwerte[merkmal]) and ok
 	ok = _pruefe_aussenkanten() and ok
 	ok = _pruefe_stosskontakt() and ok
 	var rest := Spieler.wandrest(Vector3(0.08,0,-0.06),Vector3(0.02,0,-0.02),Vector3.LEFT)
@@ -513,6 +579,16 @@ func _pruefe_ueberholen() -> bool:
 	var fahrer := Verkehrsauto.new()
 	add_child(fahrer)
 	fahrer.setze_lage(start, Vector3.RIGHT)
+	# Eine Steigung darf weder den Vordermann verstecken noch den
+	# Verkehr auf einer sechs Meter höheren Brücke einbeziehen.
+	fahrer._blick = Vector3(1,.08,0).normalized()
+	blocker.setze_lage(start + fahrer._blick*13.8, Vector3.RIGHT)
+	var am_hang := Verkehrsbremse.hindernis_voraus(fahrer)==blocker
+	blocker.setze_lage(start + fahrer._blick*8 + Vector3.UP*6, Vector3.RIGHT)
+	var auf_bruecke := Verkehrsbremse.hindernis_voraus(fahrer)==null
+	var abstand_ok := _pruefe("hindernis_am_hang",am_hang and auf_bruecke)
+	fahrer.setze_lage(start, Vector3.RIGHT)
+	blocker.setze_lage(start + Vector3(40, 0, 1.5), Vector3.RIGHT)
 	fahrer.folge_weg(PackedVector3Array([start, start + Vector3(200, 0, 0)]), 40.0)
 	var frist := 25.0
 	while frist > 0.0 and fahrer.position_jetzt().x < start.x + 55.0:
@@ -523,7 +599,7 @@ func _pruefe_ueberholen() -> bool:
 			vorbei and fahrer.ueberholungen >= 1)
 	blocker.queue_free()
 	fahrer.queue_free()
-	return ok
+	return ok and abstand_ok
 
 
 func _pruefe_aussenkanten() -> bool:
@@ -870,6 +946,9 @@ func _pruefe_sonder() -> bool:
 	ok = _pruefe("heli_eingestiegen abstand=%.1f heli=%s figur=%s" % [
 			abstand, hubschrauber.position_jetzt(), spieler.global_position],
 			aktuelles_sonder == hubschrauber) and ok
+	var flugwerte: Dictionary = await load("res://pruefung/heliflug.gd").pruefe(self)
+	for merkmal in flugwerte:
+		ok = _pruefe(merkmal,flugwerte[merkmal]) and ok
 	var hoehe := hubschrauber.position_jetzt().y
 	hubschrauber.test_steuerung(0.0, 0.0, 1.0)
 	await get_tree().create_timer(3.0).timeout
@@ -921,9 +1000,27 @@ func _gehe_zu(ort: Vector3) -> void:
 	await get_tree().create_timer(0.3).timeout
 
 
+func _pruefe_kartenzeichen(art: String, ort: Vector3) -> bool:
+	var voll := karte.kartenzeichen(true)
+	var mini := karte.kartenzeichen(false)
+	var nah := false
+	for z in mini:
+		if z.art==art and z.ort.is_equal_approx(ort):
+			var d: float = z.punkt.distance_to(karte._mini.size*0.5)
+			nah = d>=15.0 and d<=karte._mini.size.x*0.5-9.0
+	for z in voll:
+		if z.art!=art or not z.ort.is_equal_approx(ort): continue
+		var vorher := karte.markierung
+		karte._setze_marke(z.punkt)
+		var erreichbar := karte.markierung.is_equal_approx(Vector3(ort.x,0,ort.z))
+		karte.markierung = vorher
+		return nah and erreichbar and z.anker.distance_to(karte._auf_vollkarte(ort))<0.01
+	return false
+
+
 func _pruefe_wirtschaft() -> bool:
 	var ok := true
-	# --- Lieferung zu Fuss: annehmen, hinlaufen, kassieren, naechste Saeule
+	# --- Lieferung zu Fuß annehmen, Ziel erreichen und den nächsten Brief finden.
 	var ziele := auftraege.ziele_zahl()
 	ok = _pruefe("auftrag_ziele ziele=%d" % ziele, ziele >= 20) and ok
 	var geld_vor := Konto.geld()
@@ -933,6 +1030,7 @@ func _pruefe_wirtschaft() -> bool:
 	ok = _pruefe("auftrag_angenommen", auftraege.unterwegs) and ok
 	var lohn := auftraege.lohn
 	var ziel_vor := auftraege.ziel_ort()
+	ok = _pruefe("auftrag_zielflagge",_pruefe_kartenzeichen("ziel",ziel_vor)) and ok
 	# Direkt an den Zielpunkt: geprueft wird die Ankunft, nicht das Laden der Stadt.
 	spieler.global_position = ziel_vor + Vector3(0, 0.5, 0)
 	spieler.velocity = Vector3.ZERO
@@ -946,6 +1044,27 @@ func _pruefe_wirtschaft() -> bool:
 			lohn, abstand, spieler.global_position.y - ziel_vor.y],
 			auftraege.erledigt == 1 and Konto.geld() == geld_vor + lohn) and ok
 	ok = _pruefe("naechste_saeule", auftraege.angebot) and ok
+	var start := auftraege._start_marke
+	ok = _pruefe("auftrag_ohne_geometrie",start.get_child_count()==0 and auftraege.get_child_count()==1
+			and start.position==auftraege.hole_wegpunkt() and Auftraege.ANNAHME_RADIUS==6.0) and ok
+	ok = _pruefe("auftrag_brief",_pruefe_kartenzeichen("brief",start.position)) and ok
+	var zeichen := karte.kartenzeichen(true)
+	var laeden_ok := true
+	for laden: Dictionary in laeden._laeden:
+		laeden_ok = laeden_ok and laden.marke==null and zeichen.any(func(z: Dictionary) -> bool:
+			return z.art=="laden" and z.ort==laden.ort and z.name==laden.name)
+	ok = _pruefe("ladenzeichen",laeden_ok and zeichen.any(func(z: Dictionary) -> bool:
+		return z.art=="stand" and z.ort==schiessbude.stand())) and ok
+	var treffbar := 0
+	var reine_wegweiser := 0
+	for knoten in get_children():
+		if knoten is Saeule:
+			if knoten.koerper()!=null and knoten.get_child_count()==2 \
+					and knoten.find_children("*","MeshInstance3D",false,false).size()==1:
+				treffbar += 1
+			else:
+				reine_wegweiser += 1
+	ok = _pruefe("nur_revierziele",treffbar>0 and reine_wegweiser==0) and ok
 
 	# --- Waffenladen: zu Fuss hinein, MP kaufen und waehlen
 	await _gehe_zu(laeden.ort_von(Laeden.Ladenart.WAFFEN))
@@ -966,6 +1085,7 @@ func _pruefe_wirtschaft() -> bool:
 	ok = _pruefe("laden_achte", achte and not laeden.kaufe(6) and Konto.hat_waffe(Waffe.Art.SCHNELLPISTOLE) and Konto.geld() == vor_kauf-540) and ok
 
 	Konto._stand.waffen = inventar
+	ok = _pruefe_nahwahl() and ok
 	ok = (await _pruefe_ladenkasse()) and ok
 	# --- Lackiererei: mit dem Wagen hinein, umlackieren
 	# Die Figur steht ausserhalb des Rings (so ist der Boden geladen); der Wagen
@@ -1001,9 +1121,9 @@ func _pruefe_wirtschaft() -> bool:
 	# Die Streife war nicht in Sicht: die Fahndung ist vorbei.
 	ok = _pruefe("lackiererei_fahndung_weg", polizei.hole_sterne() == 0) and ok
 
-	# Die zufällige Folgesäule der Lieferung kann auf einem Ladenbesuch liegen.
+	# Der zufällige Folgeauftrag der Lieferung kann auf einem Ladenbesuch liegen.
 	# Einen dort angenommenen Auftrag regulär verlassen und zuerst außerhalb
-	# der nächsten Säule stehen, wie beim Anfahren im Spiel.
+	# dem nächsten Startpunkt stehen, wie beim Anfahren im Spiel.
 	auftraege.abbrechen()
 	auftraege.setze_start_ort(auto.global_position + Vector3.RIGHT * (Auftraege.ANNAHME_RADIUS + 20.0))
 	await get_tree().create_timer(0.4).timeout
@@ -1287,6 +1407,9 @@ func _pruefe_haus() -> bool:
 	var resultat:Dictionary=await pfad.pruefe(self,haus)
 	for name_pruefung in resultat:
 		ok=_pruefe(name_pruefung,resultat[name_pruefung]) and ok
+	var kraft: Dictionary = await load("res://pruefung/krafttraining.gd").pruefe(self)
+	for merkmal in kraft:
+		ok = _pruefe(merkmal,kraft[merkmal]) and ok
 	# Beide Durchgänge im Keller mit der Spielfigur und dem realen Schrank überprüfen.
 	spieler.global_position=haus.to_global(Vector3(0.63,-2.81,1.05))
 	spieler.velocity=Vector3.ZERO
@@ -1529,6 +1652,55 @@ func _pruefe_spielcode() -> bool:
 	ok = _pruefe("bini_gespeichert", Konto._pfad == _testdatei() and gespeichert is Dictionary and gespeichert.geld == vorher + 10_000_000) and ok
 	# Die nachfolgenden Wirtschaftsprüfungen beginnen wieder bei ihrem Ausgangsbetrag.
 	ok = _pruefe("bini_rueckgabe", Konto.bezahle(10_000_000) and Konto.geld() == vorher) and ok
+	return ok
+
+
+func _pruefe_fahrklang() -> bool:
+	const Fahrklang := preload("res://scripts/fahrklang.gd")
+	var spuren := {}
+	var gueltig := true
+	for modell: String in Fahrklang.BEREICHE:
+		for lastwert in [false,true]:
+			var spur := Fahrklang.motor(modell,lastwert)
+			if not spur or spur.loop_end != 48000 or spur.mix_rate != 24000 or spur.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+				gueltig = false
+				continue
+			spuren[hash(spur.data)] = true
+	var ok := _pruefe("motorstimmen",gueltig and spuren.size()==24 and Fahrklang.motor("fahrrad")==null)
+	var klang := Fahrklang.new()
+	klang._typ = "sport"
+	klang.last = 1.0
+	klang._schalten(14.1,1.0,0.1)
+	var hoch := klang.gang == 2
+	klang._schalten(12.5,1.0,0.5)
+	ok = _pruefe("schaltabstand",hoch and klang.gang==2) and ok
+	klang._schalten(-10,-1.0,0.5)
+	return _pruefe("rueckwaertsgang",klang.gang == -1) and ok
+
+
+func _pruefe_nahwahl() -> bool:
+	var stand: Dictionary = Konto._stand
+	var w := spieler.waffe
+	var vorher: int = w.art
+	var schuesse: int = w.schuesse
+	var munition: Array = w.magazin.duplicate()
+	Konto._stand = Konto._spielstand({"waffen": 513, "geld": 84})
+	spieler.waehle_waffe(Waffe.Art.FAUST)
+	var ok := _pruefe("faust", w.art == Waffe.Art.FAUST and w.nahkampf() and not w._ansicht.visible)
+	w.nachladen()
+	ok = _pruefe("faust_ohne_munition", not w.feuern(Vector3.ZERO,Vector3.FORWARD,spieler) and w.schuesse == schuesse and w.magazin == munition) and ok
+	spieler.waehle_waffe(Waffe.Art.MESSER)
+	ok = _pruefe("messer_gesperrt",not Konto.hat_waffe(Waffe.Art.MESSER) and w.art == Waffe.Art.FAUST and not laeden.kaufe(7) and Konto.geld() == 84) and ok
+	Konto.gutschrift(1)
+	ok = _pruefe("messer_preis",laeden.kaufe(7) and Konto.geld() == 0) and ok
+	Konto._lade(Konto._pfad)
+	Konto.gutschrift(85)
+	spieler.waehle_waffe(Waffe.Art.MESSER)
+	ok = _pruefe("messer_bleibt",w.art == Waffe.Art.MESSER and w._ansicht.visible and w._ansicht.mesh != null and not laeden.kaufe(7) and Konto.geld() == 85) and ok
+	ok = _pruefe("messer_ohne_munition", not w.feuern(Vector3.ZERO,Vector3.FORWARD,spieler) and w.schuesse == schuesse and w.magazin == munition) and ok
+	Konto._stand = stand
+	Konto.speichere()
+	spieler.waehle_waffe(vorher)
 	return ok
 
 

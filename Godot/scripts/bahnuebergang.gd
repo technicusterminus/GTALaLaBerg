@@ -102,9 +102,12 @@ func stellen(wert: float) -> void:
 
 
 ## spitze und ende: Strecke der Zugspitze und des Zugschlusses, tempo mit Vorzeichen.
-func aktualisiere(delta: float,mitte: float,halb: float,tempo: float) -> void:
+func aktualisiere(delta: float,mitte: float,halb: float,tempo: float,anzug := 0.0,bis_halt := INF) -> void:
 	var weg := (bei-mitte)*signf(tempo) if tempo!=0.0 else INF
-	zu=absf(bei-mitte)<halb+7.0 or (weg>0 and weg-halb<maxf(60.0,absf(tempo)*14.0))
+	# Auch beim Anfahren aus dem Bahnhof genug Zeit für drei Sekunden
+	# Blinklicht, 4,5 Sekunden Schließzeit und das Räumen der Fahrbahn lassen.
+	var vorlauf := maxf(60.0,maxf(absf(tempo)*14.0,absf(tempo)*10.0+50.0*anzug))
+	zu=absf(bei-mitte)<halb+7.0 or (weg>0 and weg-halb<minf(vorlauf,bis_halt))
 	if not gesichert:return
 	var soll := 1.0 if zu else 0.0
 	if stellung!=soll and (_uhr>3.0 or not zu):stellen(move_toward(stellung,soll,delta/4.5))

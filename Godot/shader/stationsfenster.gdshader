@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shader/strassenspiegel.gdshaderinc"
 uniform sampler2D umfeld : source_color, filter_linear_mipmap, repeat_disable;
 global uniform float nacht;
 varying vec3 ort;
@@ -18,8 +19,9 @@ void fragment() {
 	vec3 umgebung = texture(umfeld,clamp(uv,vec2(0.02),vec2(0.98)),1.1).rgb;
 	float stoff = (0.5+0.5*cos(UV.x*71.0)) * smoothstep(0.32,0.47,abs(UV.x-0.5));
 	ALBEDO = vec3(0.027,0.059,0.075) * (0.6+0.75*raum) + stoff*0.045;
-	ROUGHNESS = 0.24;
-	SPECULAR = 0.38;
-	EMISSION = umgebung*vec3(0.060,0.088,0.107)*(1.0-0.96*nacht)
+	float nah = strassenspiegel(ort);
+	ROUGHNESS = mix(0.24,0.13,nah);
+	SPECULAR = mix(0.38,0.87,nah);
+	EMISSION = umgebung*vec3(0.060,0.088,0.107)*(1.0-0.96*nacht)*(1.0-0.94*nah)
 			+ vec3(0.64,0.45,0.24)*nacht*step(0.64,raum)*(0.82+stoff*0.18);
 }

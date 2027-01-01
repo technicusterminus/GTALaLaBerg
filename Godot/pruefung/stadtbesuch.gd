@@ -193,9 +193,17 @@ func _waffenhand(ort: Vector3) -> void:
 	var stuetzabstand := {}
 	var sk: Skeleton3D = s._figur._hand_sk
 	var knoechel := sk.find_bone("middle_01_l")
+	var ring := sk.find_bone("ring_01_r")
+	var klein := sk.find_bone("pinky_01_r")
+	var griffkante := {}
 	# Im Signal steht noch die tatsächlich gezeichnete Pose zur Verfügung.
 	var messen := func():
-		if knoechel<0 or w.art in [0,6,7] or s._figur._griff.anschlag<.99: return
+		if s._figur._griff.anschlag<.99: return
+		if ring>=0 and klein>=0:
+			var lokal: Transform3D = w._ansicht.global_transform.affine_inverse()*sk.global_transform
+			var rand := minf((lokal*sk.get_bone_global_pose(ring).origin).x,(lokal*sk.get_bone_global_pose(klein).origin).x)
+			griffkante[w.art] = minf(griffkante.get(w.art,INF),rand)
+		if knoechel<0 or w.art in [0,6,7]: return
 		var punkt: Vector3 = sk.global_transform * sk.get_bone_global_pose(knoechel).origin
 		var ort_lokal: Vector3 = w._ansicht.to_local(punkt)
 		var ziel := Vector3(.038,.001 if w.art==3 else .013,-.215 if w.art==1 else -.246)
@@ -233,6 +241,9 @@ func _waffenhand(ort: Vector3) -> void:
 			_blick(hand+seite*1.45+Vector3.UP*.15,hand.lerp(s.global_position+Vector3.UP*1.43,.23),43)
 			await _foto("anschlag" if art==0 else "stuetzhand")
 	sk.skeleton_updated.disconnect(messen)
+	# Die seitlichen Griffrippen sind 42,8 mm breit. Beide Knöchel
+	# müssen sich rechts davon befinden, auch im Gehzyklus.
+	_pruefe("Griffkante",griffkante.size()==8 and griffkante.values().min()>.0214,griffkante)
 	_pruefe("Schaftkontakt",stuetzabstand.size()==5 and stuetzabstand.values().max()<.03,stuetzabstand)
 	_pruefe("Stuetzfinger",stuetzgriffe==8,stuetzgriffe)
 	_pruefe("Radbilder",radbilder==8,radbilder)
@@ -250,7 +261,7 @@ func _waffenhand(ort: Vector3) -> void:
 	for i in 12:
 		await RenderingServer.frame_post_draw
 		spitze = maxf(spitze,griff.abzugwinkel)
-	_pruefe("Abzugsbewegung",abgegeben and vorher<.02 and spitze>.24 and griff.abzugwinkel<.02,[vorher,spitze,griff.abzugwinkel])
+	_pruefe("Abzugsbewegung",abgegeben and vorher<.02 and spitze>=.25 and spitze<=.35 and griff.abzugwinkel<.02,[vorher,spitze,griff.abzugwinkel])
 	s._zielt_bis = 0.0
 	_pruefe("Griff_in_Bewegung",kontakte==112 and maximum<.001 and schritte>50,[kontakte,maximum,schritte])
 	if not bild.is_empty():
@@ -278,6 +289,9 @@ func _nahaufnahmen(ort: Vector3) -> void:
 			var mitte := hand+richtung*([.07,.10,.155,.095,.25,.155,.105,.07][art] as float)+Vector3.UP*.046
 			_blick(mitte+seite*abstand+richtung*abstand*.36+Vector3.UP*.12,mitte,31)
 			await _foto("%s_%d"%[licht[0],art])
+			if art==0:
+				_blick(mitte-seite*.65+richtung*.31+Vector3.UP*.07,mitte,31)
+				await _foto("pistole_links")
 			if art==5:
 				_blick(hand-seite*2.15+richtung*1.25+Vector3.UP*.39,hand,38)
 				await _foto("%s_links"%licht[0])

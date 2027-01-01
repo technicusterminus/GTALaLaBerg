@@ -13,31 +13,37 @@ uniform bool hut;
 uniform bool lang;
 
 void vertex() {
-	mat3 basis = ausrichtung();
-	ort = lokal(VERTEX,basis);
-	float x = abs(ort.x);
-	float krone = smoothstep(0.035,0.117,ort.y);
-	float seite = smoothstep(0.038,0.079,x);
-	float vorne = smoothstep(-0.027,0.025,ort.z);
-	vec3 delta = vec3(0.0);
-	if (!hut) {
-		delta.x = krone*(profil.x*0.5+ort.x*profil.y*6.0);
-		delta.y = krone*(profil.y+profil.x*ort.x*6.0);
-		delta.z = krone*(ort.z+0.08)*0.02;
-		if (pony) {
-			// Die Stirnpartie in Richtung SchlÃƒÆ’Ã‚Â¤fe kÃƒÆ’Ã‚Â¤mmen.
-			float straehne = vorne*(1.0-smoothstep(-0.026,0.074,ort.y));
-			delta.z -= straehne*(schraeg ? 0.016 : 0.003);
-			delta.y += straehne*(bob ? 0.032 : 0.024)*(1.0-seite*0.84);
-			delta.x -= straehne*(bob ? 0.014 : 0.004)*(1.0-seite);
+	// Bei abgeschalteter Kopfkorrektur sind alle drei Achsen null.
+	// Die alte Rechnung ergab dann ort = 0 und keinen Versatz.
+	if (dot(kopf_x.xyz, kopf_x.xyz) == 0.0) {
+		ort = vec3(0.0);
+	} else {
+		mat3 basis = ausrichtung();
+		ort = lokal(VERTEX,basis);
+		float x = abs(ort.x);
+		float krone = smoothstep(0.035,0.117,ort.y);
+		float seite = smoothstep(0.038,0.079,x);
+		float vorne = smoothstep(-0.027,0.025,ort.z);
+		vec3 delta = vec3(0.0);
+		if (!hut) {
+			delta.x = krone*(profil.x*0.5+ort.x*profil.y*6.0);
+			delta.y = krone*(profil.y+profil.x*ort.x*6.0);
+			delta.z = krone*(ort.z+0.08)*0.02;
+			if (pony) {
+				// Die Stirnpartie in Richtung SchlÃƒÆ’Ã‚Â¤fe kÃƒÆ’Ã‚Â¤mmen.
+				float straehne = vorne*(1.0-smoothstep(-0.026,0.074,ort.y));
+				delta.z -= straehne*(schraeg ? 0.016 : 0.003);
+				delta.y += straehne*(bob ? 0.032 : 0.024)*(1.0-seite*0.84);
+				delta.x -= straehne*(bob ? 0.014 : 0.004)*(1.0-seite);
+			}
+			if (lang) {
+				float spitzen = smoothstep(0.007,0.136,-ort.y);
+				delta.y += spitzen*profil.z;
+				delta.x += spitzen*(profil.x+sign(ort.x)*profil.y);
+			}
 		}
-		if (lang) {
-			float spitzen = smoothstep(0.007,0.136,-ort.y);
-			delta.y += spitzen*profil.z;
-			delta.x += spitzen*(profil.x+sign(ort.x)*profil.y);
-		}
+		VERTEX += basis*delta*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
 	}
-	VERTEX += basis*delta*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
 }
 void fragment() {
 	vec4 haar = texture(atlas,UV);

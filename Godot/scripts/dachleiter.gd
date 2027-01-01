@@ -170,7 +170,8 @@ func _physics_process(delta: float) -> void:
 				var pad = get_node("/root/Gamepad")
 				var einsteigen: String = pad.zeichen("einsteigen").replace("ps_dreieck","Dreieck")
 				var steigen: String = pad.zeichen("gas" if pad.aktiv else "springen")
-				Schaden.rueckmeldung(get_tree(), "Rettungsheli frei · %s einsteigen · %s zum Abheben halten" % [einsteigen,steigen])
+				Schaden.rueckmeldung(get_tree(), "Rettungsheli frei · %s einsteigen · %s steigen · %s sinken" % [
+						einsteigen, steigen, pad.zeichen("heli_sinken")])
 		_ende()
 
 

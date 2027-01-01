@@ -11,6 +11,7 @@ var _dach := _material("#777b6d")
 var _holz := _material("#957457")
 var _sand := _material("#ccb694")
 var _solarmodul := _material("#273c55", 0.38)
+var _quadernetze: Dictionary[Vector3, BoxMesh] = {}
 
 
 func baue(sektor: Node3D, k: Vector2i, breslauer_objekte: Array) -> void:
@@ -55,14 +56,20 @@ func _rewe(sektor: Node3D) -> void:
 	laden.shader = preload("res://shader/marktglas.gdshader")
 	var tuer := laden.duplicate() as ShaderMaterial
 	tuer.set_shader_parameter("scheibenmass",Vector2(1.99,2.65))
+	var pfosten := PackedVector3Array()
+	var querleisten := PackedVector3Array()
+	var stuetzen := PackedVector3Array()
 	for i in 10:
 		var x := -24.35 + i * 5.40
 		_quader(front, Vector3(x, 1.70, 0.22), Vector3(4.58, 2.50, 0.16), laden)
 		for v in [-2.28, 0.0, 2.28]:
-			_quader(front, Vector3(x + v, 1.70, 0.33), Vector3(0.072, 2.55, 0.14), _metall)
-		_quader(front, Vector3(x, 2.83, 0.34), Vector3(4.60, 0.10, 0.16), _weiss)
+			pfosten.append(Vector3(x + v, 1.70, 0.33))
+		querleisten.append(Vector3(x, 2.83, 0.34))
 		if i % 2 == 0:
-			_quader(front, Vector3(x - 1.3, 1.60, 1.52), Vector3(0.15, 3.22, 0.15), _metall)
+			stuetzen.append(Vector3(x - 1.3, 1.60, 1.52))
+	_reihe(front, pfosten, Vector3(0.072, 2.55, 0.14), _metall)
+	_reihe(front, querleisten, Vector3(4.60, 0.10, 0.16), _weiss)
+	_reihe(front, stuetzen, Vector3(0.15, 3.22, 0.15), _metall)
 	var eingang := Vector3(7.55, 0.0, 0.0)
 	_quader(front, eingang + Vector3(0, 1.49, 0.38), Vector3(6.40, 2.95, 0.20), _metall)
 	for x in [-2.10, 0.0, 2.10]:
@@ -75,6 +82,11 @@ func _rewe(sektor: Node3D) -> void:
 		for z in [-0.88, 0.88]:
 			_quader(wagen, Vector3(x, 0.99, z), Vector3(0.12, 1.98, 0.12), _metall)
 	_einkaufswagen(wagen)
+	# Im vordersten Wagen neben dem roten Griff liegt eine Einkaufstasche.
+	var fund := preload("res://scripts/messerfund.gd").new()
+	fund.name = "Einkaufstasche"
+	fund.position = Vector3(-2.01,0.54,0.42)
+	wagen.add_child(fund)
 
 
 func _einkaufswagen(unterstand: Node3D) -> void:
@@ -124,12 +136,18 @@ func _pflegeschule(sektor: Node3D) -> void:
 		var breit := 32.9 if seite % 2 == 0 else 29.6
 		_quader(front, Vector3(0, 0.35, rand), Vector3(breit, 0.72, 0.19), sockel)
 		_quader(front, Vector3(0, 7.49, rand), Vector3(breit, 0.20, 0.20), _weiss)
+		var rahmen := PackedVector3Array()
+		var scheiben := PackedVector3Array()
+		var sprossen := PackedVector3Array()
 		for i in range(10):
 			var x := -breit * 0.44 + breit * 0.098 * i
 			for stock in [2.02, 5.51]:
-				_quader(front, Vector3(x, stock, rand + 0.06), Vector3(2.15, 2.41, 0.11), _metall)
-				_quader(front, Vector3(x - 0.03, stock, rand + 0.14), Vector3(1.96, 2.24, 0.07), _glas)
-				_quader(front, Vector3(x + 0.20, stock, rand + 0.18), Vector3(0.045, 2.25, 0.08), _weiss)
+				rahmen.append(Vector3(x, stock, rand + 0.06))
+				scheiben.append(Vector3(x - 0.03, stock, rand + 0.14))
+				sprossen.append(Vector3(x + 0.20, stock, rand + 0.18))
+		_reihe(front, rahmen, Vector3(2.15, 2.41, 0.11), _metall)
+		_reihe(front, scheiben, Vector3(1.96, 2.24, 0.07), _glas)
+		_reihe(front, sprossen, Vector3(0.045, 2.25, 0.08), _weiss)
 	var eingang := _gruppe(bau, "EingangPflegecampus", Vector3(16.6, 0, 0), PI * 0.5)
 	_quader(eingang, Vector3(0, 1.73, 0.16), Vector3(6.0, 3.22, 0.16), _glas)
 	_quader(eingang, Vector3(0, 3.39, 1.04), Vector3(6.55, 0.24, 2.15), _metall)
@@ -141,11 +159,17 @@ func _pflegeschule(sektor: Node3D) -> void:
 
 func _kinderhaus(sektor: Node3D) -> void:
 	var front := _gruppe(sektor, "KinderhausRoemerauterrasse", Vector3(-1742.0, 28.4, 162.3), 0.337)
+	var scheiben := PackedVector3Array()
+	var sprossen := PackedVector3Array()
+	var stuetzen := PackedVector3Array()
 	for i in range(9):
 		var x := -16.2 + i * 4.03
-		_quader(front, Vector3(x, 1.47, 0.14), Vector3(3.75, 2.66, 0.20), _glas)
-		_quader(front, Vector3(x, 1.47, 0.27), Vector3(0.10, 2.70, 0.17), _weiss)
-		_quader(front, Vector3(x + 1.78, 1.47, 1.68), Vector3(0.15, 2.98, 0.15), _weiss)
+		scheiben.append(Vector3(x, 1.47, 0.14))
+		sprossen.append(Vector3(x, 1.47, 0.27))
+		stuetzen.append(Vector3(x + 1.78, 1.47, 1.68))
+	_reihe(front, scheiben, Vector3(3.75, 2.66, 0.20), _glas)
+	_reihe(front, sprossen, Vector3(0.10, 2.70, 0.17), _weiss)
+	_reihe(front, stuetzen, Vector3(0.15, 2.98, 0.15), _weiss)
 	_quader(front, Vector3(0, 2.93, 0.88), Vector3(36.9, 0.24, 2.14), _weiss)
 	_schrift(front, "KINDERHAUS RÖMERAUTERRASSE", Vector3(-5.6, 3.38, 0.25),
 			0.008, Color("#4b5d66"))
@@ -163,11 +187,11 @@ func _kinderhaus(sektor: Node3D) -> void:
 
 
 func _solaranlage(eltern: Node3D, start: Vector3, spalten: int, reihen: int) -> void:
+	var platten := PackedVector3Array()
 	for z in reihen:
 		for x in spalten:
-			var platte := _quader(eltern, start + Vector3(x * 1.19, 0, z * 1.73),
-					Vector3(1.12, 0.065, 1.56), _solarmodul)
-			platte.rotation.x = 0.10
+			platten.append(start + Vector3(x * 1.19, 0, z * 1.73))
+	_reihe(eltern, platten, Vector3(1.12, 0.065, 1.56), _solarmodul, Basis(Vector3.RIGHT, 0.10))
 
 
 func _haltestelle(eltern: Node3D, ort: Vector3, winkel: float, name: String) -> void:
@@ -204,12 +228,36 @@ func _gruppe(eltern: Node3D, name: String, ort: Vector3, winkel: float) -> Node3
 	return gruppe
 
 
+## Marktglas berechnet die Auslage aus den lokalen Eckpunkten. Deshalb
+## je Originalgröße ein gemeinsames Netz, ohne Skalierung der Instanzen.
+func _quadernetz(masse: Vector3) -> BoxMesh:
+	if not _quadernetze.has(masse):
+		var netz := BoxMesh.new()
+		netz.size = masse
+		_quadernetze[masse] = netz
+	return _quadernetze[masse]
+
+
+## Nur dicht benachbarte Teile derselben Fassadenseite oder Dachfläche
+## bündeln. So bleibt jede Gebäudeseite getrennt auf Sichtbarkeit prüfbar.
+func _reihe(eltern: Node3D, orte: PackedVector3Array, masse: Vector3, material: Material,
+		drehung := Basis.IDENTITY) -> void:
+	var reihe := MultiMesh.new()
+	reihe.transform_format = MultiMesh.TRANSFORM_3D
+	reihe.mesh = _quadernetz(masse)
+	reihe.instance_count = orte.size()
+	for i in orte.size():
+		reihe.set_instance_transform(i, Transform3D(drehung, orte[i]))
+	var instanz := MultiMeshInstance3D.new()
+	instanz.multimesh = reihe
+	instanz.material_override = material
+	eltern.add_child(instanz)
+
+
 func _quader(eltern: Node3D, ort: Vector3, masse: Vector3, material: Material,
 		fest := false) -> MeshInstance3D:
-	var netz := BoxMesh.new()
-	netz.size = masse
 	var instanz := MeshInstance3D.new()
-	instanz.mesh = netz
+	instanz.mesh = _quadernetz(masse)
 	instanz.material_override = material
 	instanz.position = ort
 	eltern.add_child(instanz)

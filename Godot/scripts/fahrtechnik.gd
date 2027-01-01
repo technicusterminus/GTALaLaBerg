@@ -67,11 +67,6 @@ static func quietschton() -> AudioStreamWAV:
 static func profil(typ:String) -> Array:
 	return PROFILE.get(typ,PROFILE.klein)
 
-static func ton(d:Array,v:float,last:float) -> float:
-	var gang := minf(4,floorf(v/d[3]))
-	var drehzahl := clampf((v-gang*d[3])/d[3],0,1)
-	return d[2]*(1.0+gang*0.095+drehzahl*0.58+last*0.19)
-
 # Radmitten im Koordinatensystem des Aufbaus. Nur der erste Reifen im Strahl zählt.
 static func rad(lagen:Array,ort:Vector3,dir:Vector3) -> int:
 	var nr := -1

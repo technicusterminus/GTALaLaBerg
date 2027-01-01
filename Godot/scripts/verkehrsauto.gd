@@ -124,6 +124,7 @@ var _blockiert := 0.0
 var geduld := 0.0            ## Sekunden vor einer Kreuzung ohne freie Fahrt (Verkehrsbremse)
 var _leuchten: Array[MeshInstance3D] = []
 var _blaulicht: OmniLight3D
+var _blaulicht_phase := -1
 var _sirene: AudioStreamPlayer3D
 ## Zweiraeder (Motorrad, Fahrrad): alles haengt an einem Knoten, der sich in die Kurve legt.
 var _einspurig := false
@@ -378,8 +379,10 @@ func _federung(delta: float, a: float, tempo: float) -> void:
 		_feder_v += beschl * dt
 		_feder += _feder_v * dt
 	_feder.x = clampf(_feder.x, -FEDERWEG, FEDERWEG)
-	_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
-	_aufbau.position.y = _feder.x
+	if _einspurig:
+		# Die Tretbewegung liest den Aufbau im Physiktakt.
+		_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
+		_aufbau.position.y = _feder.x
 
 
 # Die Feder integriert jeden Physikschritt. Nur die letzte Pose geht an den Renderer.
@@ -387,17 +390,23 @@ func _process(_delta: float) -> void:
 	if not _pose_offen:
 		return
 	_pose_offen = false
-	for k in _raeder.size():
-		var lenk := _lenkwinkel if _vorne[k] else 0.0
-		_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
-		if _vorne[k]:
-			_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
-	# Raeder: auf dem Boden, gegen den Aufbau federnd.
+	# Optischer Aufbau der Autos, erst nach dem letzten Federschritt je Bild.
+	if not _einspurig:
+		_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
+		_aufbau.position.y = _feder.x
+	# Einmal je Achse drehen und pro Rad genau eine vollständige Pose schreiben.
+	var hinten := Basis(Vector3.BACK,-_drehung)
+	var lenkung := Basis(Vector3.UP,_lenkwinkel)
+	var vorne := lenkung*hinten
 	for k in mini(_raeder.size(), _lagen.size()):
 		var l: Vector4 = _lagen[k]
-		var y := l.y * karosserie.y + _rad_hub[k]
-		_raeder[k].position.y = y
-		_bremsen[k].position.y = y
+		var ort := Vector3(l.x,l.y,l.z)*karosserie
+		ort.y += _rad_hub[k]
+		var achse := vorne if _vorne[k] else hinten
+		if loch[k]:
+			achse = achse*Basis.from_scale(_raeder[k].scale)
+		_raeder[k].transform = Transform3D(achse,ort)
+		_bremsen[k].transform = Transform3D(lenkung if _vorne[k] else Basis.IDENTITY,ort)
 
 
 ## Boden unter den vier Raedern (nur nah an der Kamera): wie weit jedes Rad gegenueber der
@@ -568,12 +577,15 @@ func _blinke() -> void:
 			_sirene.play()
 		else:
 			_sirene.stop()
+	var links := fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25
+	var phase := (1 if links else 2) if an else 0
+	if phase == _blaulicht_phase: return
+	_blaulicht_phase = phase
 	if not an:
 		_blaulicht.light_energy = 0.0
 		for m in _leuchten:
 			(m.material_override as StandardMaterial3D).emission_enabled = false
 		return
-	var links := fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25
 	var farben := [Color(0.1, 0.25, 1.0), Color(1.0, 0.1, 0.05)]
 	for i in 2:
 		var mat := _leuchten[i].material_override as StandardMaterial3D

@@ -292,15 +292,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func waehle_waffe(art: int) -> void:
+	if art < 0 or art >= Waffe.RAD.size() or Nahkampf.schlag >= 0:
+		return
 	if not Konto.hat_waffe(art):
-		Schaden.rueckmeldung(get_tree(), "%s gehört dir noch nicht – gibt es im Laden" % Waffe.NAMEN[art])
+		Schaden.rueckmeldung(get_tree(), "Messer finden oder im Waffenladen kaufen" if art == Waffe.Art.MESSER else "%s gehört dir noch nicht – gibt es im Laden" % Waffe.RAD[art])
 		return
 	_weggesteckt = false
 	waffe.visible = _liegt_noch<=0.0 and not schwimmt and Nahkampf.schlag < 0
 	waffe.setze_art(art)
+	if waffe.nahkampf(): _zielt_bis = 0.0
 	if _figur!=null:
 		_figur.halte_waffe(waffe,-waffe.global_basis.z.normalized() if _zielt() else Vector3.ZERO)
-	Schaden.rueckmeldung(get_tree(), Waffe.NAMEN[art])
+	Schaden.rueckmeldung(get_tree(), Waffe.RAD[art])
 
 
 # --- Bewegung ---------------------------------------------------------------
@@ -414,7 +417,7 @@ func _animiere(lauf: float) -> void:
 
 
 func _zielt() -> bool:
-	return Time.get_ticks_msec() / 1000.0 < _zielt_bis
+	return not waffe.nahkampf() and Time.get_ticks_msec() / 1000.0 < _zielt_bis
 
 
 ## Aus der Hoehe gefallen. Gemessen wird die Geschwindigkeit beim Aufsetzen: bis
@@ -431,7 +434,18 @@ func _gelandet(aufprall: float) -> void:
 ## Die Waffe zeigt dorthin, wo die Bildmitte hintrifft; bei gedrueckter
 ## Feuertaste (und eingefangener Maus) schiesst sie.
 func _ziele_und_feuere() -> void:
-	if kamera == null or Nahkampf.schlag >= 0:
+	if kamera == null:
+		return
+	if waffe.nahkampf():
+		if not _weggesteckt and _figur!=null:
+			_figur.halte_waffe(waffe,Vector3.ZERO)
+		# Einmal drücken pro Schlag. Die vorhandene Folge merkt eine weitere Eingabe vor.
+		if Input.is_action_just_pressed("feuer") and not gesperrt and not Waffenrad.offen \
+				and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Gamepad.aktiv and Gamepad.zu_fuss())):
+			_weggesteckt = false
+			Nahkampf.schlage()
+		return
+	if Nahkampf.schlag >= 0:
 		return
 	if _weggesteckt:
 		if not _zielt() or gesperrt:
@@ -460,7 +474,7 @@ func _ziele_und_feuere() -> void:
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
-	if _liegt_noch>0.0 or schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
+	if waffe.nahkampf() or _liegt_noch>0.0 or schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
 		return false
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()

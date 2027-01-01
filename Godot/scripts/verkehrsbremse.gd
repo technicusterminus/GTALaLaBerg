@@ -196,7 +196,10 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 	var ort := auto.position_jetzt()
 	var bestes: Node3D = null
 	var beste := 14.0
-	var kandidaten: Array = Verkehrsauto.umgebung(ort, 15.0) if absf(vor.y) < 0.000001 else auto.get_tree().get_nodes_in_group("verkehrsauto")
+	# Schon ein Millimeter Gefälle löste eine Suche in der ganzen Stadt aus.
+	# Auf der eigenen Fahrbahn reichen 14 m längs, 2 m quer und 3 m Höhe.
+	var normal := rechts.cross(vor).normalized()
+	var kandidaten := Verkehrsauto.umgebung(ort, 15.0)
 	if Verkehrsauto.fokus != null:
 		kandidaten.append(Verkehrsauto.fokus)
 	for k: Node3D in kandidaten:
@@ -205,7 +208,7 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 		var p: Vector3 = k.position_jetzt() if k is Verkehrsauto else k.global_position
 		var diff := p - ort
 		var voraus := diff.dot(vor)
-		if voraus < 1.0 or voraus > beste or absf(diff.dot(rechts)) > 2.0:
+		if voraus < 1.0 or voraus > beste or absf(diff.dot(rechts)) > 2.0 or absf(diff.dot(normal)) > 3.0:
 			continue
 		var tempo := 0.0
 		if k.has_method("geschwindigkeit_ms"):

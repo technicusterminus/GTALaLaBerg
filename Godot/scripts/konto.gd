@@ -42,7 +42,7 @@ func _spielstand(gelesen: Dictionary = {}) -> Dictionary:
 	var stand := {
 		"version": 1, "geld": 0, "waffen": STARTWAFFEN, "hat_lack": false, "lack": [1.0, 1.0, 1.0],
 		"erledigt": 0, "ausdauer": 0.0, "zielsicherheit": 0.0, "fahren": 0.0, "ruf": 0.0,
-		"reviere": 0, "kapitel": 0, "funde": 0,
+		"reviere": 0, "kapitel": 0, "funde": 0, "messer": false,
 		"lieferungen": 0, "taxifahrten": 0, "rennen": 0, "verfolgungen": 0,
 		"krankenfahrten": 0, "streifen": 0,
 		"missionen": {}, "flags": {}, "dosen": [], "beste_bude": 0, "sender": 1,
@@ -90,11 +90,21 @@ func strafe(betrag: int) -> int:
 
 
 func hat_waffe(art: int) -> bool:
+	if art == Waffe.Art.FAUST:
+		return true
+	if art == Waffe.Art.MESSER:
+		# Alte Spielstände können unbekannte Bits über den acht Magazinen haben.
+		return _stand.get("messer",false) == true
 	return art == 0 or (int(_stand["waffen"]) & (1 << art)) != 0
 
 
 func gib_waffe(art: int) -> void:
-	_stand["waffen"] = int(_stand["waffen"]) | (1 << art)
+	if art == Waffe.Art.FAUST:
+		return
+	if art == Waffe.Art.MESSER:
+		_stand.messer = true
+	else:
+		_stand["waffen"] = int(_stand["waffen"]) | (1 << art)
 	speichere()
 
 

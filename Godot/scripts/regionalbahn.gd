@@ -2,7 +2,10 @@ extends Node3D
 ## Ein zweiteiliger Regionaltriebwagen pendelt unabhängig vom Laden der Stadtsektoren.
 const DATEN := preload("res://strecke/rueckweg.json")
 const HALB := 9.55
-const BREMSUNG := 0.92
+const ANZUG := 1.6
+const BREMSUNG := 1.8
+const STADTTEMPO := 30.0
+var hoechsttempo := STADTTEMPO
 const AUFENTHALT := 18.0
 const GLAS := "#60879342"
 const Wechsel := preload("res://scripts/bahnsteigwechsel.gd")
@@ -15,6 +18,7 @@ var halte := PackedFloat32Array()
 var station := 1
 var richtung := -1
 var strecke := 0.0
+var _wagenstand := -INF
 var tempo := 8.0
 var wartezeit := 0.0
 var letztes_ziel := -1
@@ -66,7 +70,8 @@ func _am_bahnsteig() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_fahrt(delta)
-	_setze_wagen()
+	if strecke != _wagenstand:
+		_setze_wagen()
 	_tuerstellung()
 	for gruppe in gruppen:
 		if _am_bahnsteig():
@@ -79,11 +84,16 @@ func _fahrt(delta: float) -> void:
 		wartezeit=maxf(0.0,wartezeit-delta)
 		return
 	var entfernt := absf(halte[station]-strecke)
-	var soll := minf(15.0,sqrt(2.0*BREMSUNG*entfernt))
-	tempo=move_toward(tempo,soll,delta*(BREMSUNG if soll<tempo else 0.72))
-	var schritt := minf(entfernt,tempo*delta)
+	# Trapezschritt und anschließender Bremsweg müssen zusammen bis zum
+	# Bahnsteig passen. So bremst der Zug auch bei großen Schritten bis null.
+	var vorher := tempo
+	var halb := BREMSUNG*delta*0.5
+	var grenze := sqrt(maxf(0.0,2.0*BREMSUNG*entfernt-2.0*halb*tempo+halb*halb))-halb
+	var soll := clampf(grenze,0.0,hoechsttempo)
+	tempo = move_toward(tempo,soll,delta*(BREMSUNG if soll<tempo else ANZUG))
+	var schritt := minf(entfernt,(vorher+tempo)*0.5*delta)
 	strecke+=richtung*schritt
-	if entfernt-schritt<=0.015:
+	if entfernt-schritt<=0.00001:
 		strecke=halte[station]
 		tempo=0.0
 		letztes_ziel=station
@@ -106,6 +116,7 @@ func wagenlage(index: int, bei: float) -> Transform3D:
 func _setze_wagen() -> void:
 	for i in wagen.size():
 		wagen[i].transform = wagenlage(i, strecke)
+	_wagenstand = strecke
 
 
 func offen() -> bool:
@@ -482,8 +493,51 @@ func _wagen(index: int) -> AnimatableBody3D:
 	for k in 4:
 		_teil(body,Vector3(0,1.96,9.00+k*0.15),Vector3(2.27,2.28,0.042),"#353c3d")
 	_innenraum(body)
+	_feste_teile(body)
+	# Das Volumen fährt im lokalen Wagenraum mit. Auch seitlich eintretende
+	# Tropfen verschwinden an der Scheibe, der Bahnsteig bleibt im Regen.
+	Wetter.regenschutz(body,Vector3(0,1.96,-0.10),Vector3(2.88,2.90,19.04))
 	_beschriften()
 	return body
+
+
+## Ein bewegter Triebkopf zieht sonst jedes einzelne Wand- und Dachstück mit.
+## Nur starre, deckende Einzelteile gleicher Reichweite und Farbe zusammenfassen.
+func _feste_teile(body: AnimatableBody3D) -> void:
+	var gruppiert := {}
+	for teil in body.get_children():
+		if not teil is MeshInstance3D or teil.get_child_count() != 0:
+			continue
+		if teil.mesh != _wuerfel or teil.visibility_range_end != 410.0:
+			continue
+		var stoff := teil.material_override as StandardMaterial3D
+		if not stoff or stoff.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or stoff.emission_enabled:
+			continue
+		if not gruppiert.has(stoff):
+			gruppiert[stoff] = []
+		gruppiert[stoff].append(teil)
+	for stoff: StandardMaterial3D in gruppiert:
+		var teile: Array = gruppiert[stoff]
+		if teile.size() < 3:
+			continue
+		var netz := MultiMesh.new()
+		netz.transform_format = MultiMesh.TRANSFORM_3D
+		netz.mesh = _wuerfel
+		netz.instance_count = teile.size()
+		for i in teile.size():
+			netz.set_instance_transform(i,teile[i].transform)
+		var gruppe := MultiMeshInstance3D.new()
+		gruppe.multimesh = netz
+		gruppe.material_override = stoff
+		# Sichtweite wird von der gemeinsamen Mitte gemessen. Kein Ende früher ausblenden.
+		var mitte := netz.get_aabb().get_center()
+		var zuschlag := 0.0
+		for teil: MeshInstance3D in teile:
+			zuschlag = maxf(zuschlag,mitte.distance_to(teil.position))
+			teil.free()
+		gruppe.visibility_range_end = 410.0 + zuschlag
+		body.add_child(gruppe)
+
 
 func _beschriften() -> void:
 	for anzeige in _innenanzeigen:

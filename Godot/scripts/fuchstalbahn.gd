@@ -15,7 +15,9 @@ const Uebergang := preload("res://scripts/bahnuebergang.gd")
 ## Sicherung nach OpenStreetMap: Z-Lage und Art der Schranke.
 const SICHERUNG := [[332.0,"full"],[691.94,"no"],[1535.56,"no"],[1683.63,"half"],[1701.12,"yes"],
 	[2356.2,"no"],[4365.98,"yes"],[6516.22,"no"],[7612.32,"no"]]
-const VORLAUF := 230.0         ## so weit vor dem Halt endet das Vorspulen
+const LANDTEMPO := 40.0
+## Voller Bremsweg zuzüglich einer Wagenlänge zum Einblenden.
+const VORLAUF := LANDTEMPO*LANDTEMPO/(2.0*BREMSUNG)+22.0
 var uebergaenge: Array[Uebergang] = []
 var spult := false
 var _gepfiffen := -1
@@ -23,6 +25,7 @@ var _gepfiffen := -1
 
 func _ready() -> void:
 	name = "Fuchstalbahn"
+	hoechsttempo = LANDTEMPO
 	_welt = get_parent().welt
 	linie = "Fuchstalbahn"
 	wagenanschrift = "Fuchstalbahn   ·   Sonderfahrt"
@@ -95,8 +98,10 @@ func _physics_process(delta: float) -> void:
 func _sichere(delta: float) -> void:
 	for i in uebergaenge.size():
 		var u := uebergaenge[i]
-		u.aktualisiere(delta, strecke, HALB*2, richtung*tempo)
-		if not u.gesichert and _gepfiffen != i and tempo > 5.0 and absf(u.bei-strecke-richtung*170.0) < 12.0:
+		u.aktualisiere(delta, strecke, HALB*2, richtung*tempo, ANZUG, absf(halte[station]-strecke))
+		var entfernt := (u.bei-strecke)*richtung
+		if not u.gesichert and _gepfiffen != i and tempo > 5.0 and entfernt > HALB*2 \
+				and entfernt < minf(absf(halte[station]-strecke),maxf(170.0,tempo*7.0)):
 			_gepfiffen = i
 			Ton.einmal(get_tree(), "SFX_Hupe", wagen[0].global_position+Vector3.UP*3, 5.0, 0.72)
 
@@ -130,7 +135,9 @@ func spulen() -> void:
 		var lief := is_physics_processing()
 		set_physics_process(false)
 		strecke = halte[station]-richtung*VORLAUF
+		tempo = hoechsttempo
 		_setze_wagen()
+		_sichere(0.0)
 		var hier := gleis.sample_baked(strecke)
 		var dort := gleis.sample_baked(halte[station])
 		damm.lade_bei(hier)

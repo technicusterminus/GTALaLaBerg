@@ -250,18 +250,66 @@ func _ecke(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, z: Array, neu: Array
 
 
 func _verkehrszeichen(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, z: Array, neu: Array[Dictionary]) -> Dictionary:
-	var fuss := _am_rand(wurzel,raum,Vector3(z[1],0,z[2]),Vector3(z[3],0,z[4]),8.0,neu)
-	if not fuss.is_finite():
-		return {}
-	var teile := [["zeichen",z[0],Vector3(z[5],0,z[6]).normalized(),MASSE[z[0]][1]]]
-	if not _tafeln_frei(raum,fuss,teile):
-		return {}
-	# Ohne Bordkante steht ein Pfosten nur dicht vor einer Hauswand nicht im Weg.
-	if _altstadt(fuss.x,fuss.z):
-		var brust := fuss+Vector3.UP*1.4
-		if _strahl(raum,brust,brust+Vector3(z[3],0,z[4])*1.5).is_empty():
-			return {}
-	return {"id":Vector3i((fuss*10.0).round()),"fuss":fuss,"teile":teile,"hoch":2.86}
+	var mitte := Vector3(z[1],0,z[2])
+	var aus := Vector3(z[3],0,z[4]).normalized()
+	var vor := Vector3(z[5],0,z[6]).normalized()
+	var teile := [["zeichen",z[0],vor,MASSE[z[0]][1]]]
+	# An einer Hausecke auch entlang derselben Straßenseite Platz suchen.
+	for versatz: float in [0.0,0.65,-0.65,1.3,-1.3]:
+		if versatz != 0.0 and not _altstadt(mitte.x,mitte.z):
+			break
+		var fuss := _am_rand(wurzel,raum,mitte+vor*versatz,aus,8.0,neu)
+		if not fuss.is_finite() or not _tafeln_frei(raum,fuss,teile):
+			continue
+		var blick: Vector3 = fuss+Vector3.UP*teile[0][3]
+		if not _strahl(raum,blick+vor*6.0,blick+vor*0.1).is_empty():
+			continue
+		return {"id":Vector3i((fuss*10.0).round()),"fuss":fuss,"teile":teile,"hoch":2.86}
+	return {}
+
+
+## Ein Auto oder Passant auf Ebene 1 kann den Wandstrahl kurz verdecken.
+## Nur die dauerhafte Gebäudekollision des eigenen Sektors trägt das Schild.
+static func _wandtreffer(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, von: Vector3, bis: Vector3) -> Dictionary:
+	var strahl := PhysicsRayQueryParameters3D.create(von,bis,1)
+	var uebergehen: Array[RID] = []
+	for i in 5:
+		var t := raum.intersect_ray(strahl)
+		if t.is_empty():
+			break
+		var koerper := t.collider as StaticBody3D
+		# AnimatableBody3D erbt selbst von StaticBody3D.
+		if koerper and not koerper is AnimatableBody3D and koerper.get_parent() == wurzel:
+			var form := koerper.shape_owner_get_owner(koerper.shape_find_owner(t.shape)) as CollisionShape3D
+			if form and form.shape is ConcavePolygonShape3D:
+				return t
+		uebergehen.append(t.rid)
+		strahl.exclude = uebergehen
+	return {}
+
+
+static func _gassenrand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, fuss: Vector3) -> bool:
+	if not _altstadt(fuss.x,fuss.z):
+		return true
+	var brust := fuss+Vector3.UP*1.4
+	for w in 16:
+		var aus := Vector3(cos(w*TAU/16.0),0,sin(w*TAU/16.0))
+		var t := _wandtreffer(wurzel,raum,brust,brust+aus*1.5)
+		if t.is_empty() or absf(t.normal.y) > 0.15:
+			continue
+		# Eine breite, senkrechte Fläche von einem einzelnen Pfosten unterscheiden.
+		var n: Vector3 = t.normal
+		var quer := Vector3.UP.cross(n).normalized()
+		var breit := true
+		for seite: float in [-0.40,0.40]:
+			var p: Vector3 = t.position+quer*seite+Vector3.UP*0.40
+			var rand := _wandtreffer(wurzel,raum,p+n*0.20,p-n*0.20)
+			if rand.is_empty() or rand.rid != t.rid or rand.normal.dot(n) < 0.90:
+				breit = false
+				break
+		if breit:
+			return true
+	return false
 
 
 ## Vom Punkt auf der Fahrbahn nach außen bis 45 cm hinter die Kante. INF, wenn dort kein Platz ist.
@@ -289,6 +337,10 @@ func _am_rand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, p: Vector3, aus: 
 		if t.is_empty() or t.normal.y < 0.94 or absf(t.position.y-p.y) > 0.7:
 			return Vector3.INF
 		fuss.y = t.position.y
+		# Auch eine Kreuzung außerhalb der Altstadt kann ihren Pfosten
+		# bis zu 13,45 m nach innen auf das Pflaster verschieben.
+		if not _gassenrand(wurzel,raum,fuss):
+			return Vector3.INF
 		# Ein schmaler Streifen zwischen zwei Fahrbahnen ist kein Gehweg.
 		for w in 8:
 			if Gras.auf_fahrbahn(wurzel,fuss+Vector3(cos(w*PI*0.25),0,sin(w*PI*0.25))*0.32):

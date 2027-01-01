@@ -1,8 +1,10 @@
 class_name Waffe
 extends Node3D
-enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE }
+enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE, FAUST, MESSER }
 
 const NAMEN := ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver","Schnellfeuerpistole"]
+# Nur die ersten acht Plätze haben Magazine, Hülsen und Mündungen.
+const RAD := NAMEN + ["Faust","Messer"]
 const KENNZAHLEN := [
 	{"feuerrate":0.28,"kugeln":1,"streuung":0.0,"muendung":0.35},
 	{"feuerrate":0.09,"kugeln":1,"streuung":2.2,"muendung":0.5},
@@ -48,18 +50,25 @@ func _ready() -> void:
 
 
 func art_name() -> String:
+	if nahkampf(): return RAD[art]
 	return NAMEN[art]+"  "+("Lädt …" if ladeende>0 else "%d/%d"%[magazin[art],kapazitaet()])
+
+func nahkampf() -> bool:
+	return art == Art.FAUST or art == Art.MESSER
 
 ## Auch das Rad liest die Ausbaustufe, ohne die Waffe zu wechseln.
 func kapazitaet(typ: int = -1) -> int:
 	if typ == -1:
 		typ = art
+	if typ >= KAPAZITAET.size(): return 0
 	if typ == Art.MASCHINE and Konto.hat_waffe(typ): return 45
 	if typ == Art.SCHROTFLINTE and Konto.hat_waffe(typ): return 9
 	return KAPAZITAET[typ]
 
 func setze_art(neu: int) -> void:
-	if neu < 0 or neu >= NAMEN.size() or art == neu:
+	if neu < 0 or neu >= RAD.size() or art == neu:
+		return
+	if neu == Art.MESSER and not Konto.hat_waffe(neu):
 		return
 	ladeende=0.0
 	art = neu as Art
@@ -69,6 +78,7 @@ func setze_art(neu: int) -> void:
 ## Loest einen Schuss aus, wenn die Feuerrate es zulaesst; true bei Schuss.
 ## ort: Muendung in Weltkoordinaten, richtung: Zielrichtung.
 func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
+	if nahkampf(): return false
 	var k: Dictionary = KENNZAHLEN[art]
 	var jetzt := Time.get_ticks_msec() / 1000.0
 	if jetzt - _letzter_schuss < k["feuerrate"]:
@@ -117,6 +127,7 @@ func _auswerfen(halter: Node3D, blick: Vector3) -> void:
 
 
 func muendung_abstand() -> float:
+	if nahkampf(): return 0.0
 	return KENNZAHLEN[art]["muendung"]
 
 
@@ -187,6 +198,12 @@ func _kegel(richtung: Vector3, halbwinkel: float) -> Vector3:
 
 
 func _baue_modell() -> void:
+	_ansicht.visible = art != Art.FAUST
+	if nahkampf():
+		_ansicht.name = RAD[art]
+		_ansicht.mesh = preload("res://scripts/messermodell.gd").netz() if art == Art.MESSER else null
+		_lauf = _griff
+		return
 	_ansicht.name = "Schnellpistole" if art==Art.SCHNELLPISTOLE else NAMEN[art]
 	_ansicht.mesh = Form.netz(art)
 	_lauf = _griff + Form.muendung(art)
@@ -197,7 +214,7 @@ var magazin := KAPAZITAET.duplicate()
 var ladeende := 0.0
 
 func nachladen() -> void:
-	if ladeende>0 or magazin[art]>=kapazitaet(): return
+	if nahkampf() or ladeende>0 or magazin[art]>=kapazitaet(): return
 	if art == Art.REVOLVER and _trommel > 0:
 		var halter = _traeger.get_ref()
 		if is_instance_valid(halter):

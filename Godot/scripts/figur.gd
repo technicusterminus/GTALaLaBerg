@@ -18,6 +18,7 @@ var _anim: AnimationPlayer
 var _aktuell := ""
 var _innen := Node3D.new()
 var _skelett: Skeleton3D   ## gesetzt von fahrhaltung (fuer tritt)
+var _pedalgelenke: Array[Vector4i] = []
 var statur := Vector3.ONE   ## Breite, Hoehe, Tiefe je Person (ausstatten)
 var frau := false
 var echt := false   ## MPFB-Mensch (mensch()) statt Quaternius-Modell
@@ -71,6 +72,11 @@ static func neu(art: int) -> Figur:
 func spiele(clip: String, tempo := 1.0) -> void:
 	if _anim == null:
 		return
+	# Auch Bedrohung, Flucht und Erholung dürfen das Becken nicht über
+	# einen Standclip vom Stuhl lösen. Gesten bleiben im Oberkörper.
+	if _rollstuhl != null and clip not in ["Sitzen", "Sitzen_Reden"]:
+		clip = "Sitzen"
+		tempo = 1.0
 	if haltung!=null:
 		if clip=="Walk":
 			if haltung.formal and _anim.has_animation("Walk_Formal"):
@@ -172,6 +178,10 @@ func fahrhaltung(art: String) -> void:
 		setze.call("LowerArm" + n, Quaternion(Vector3.BACK, deg_to_rad(-v * float(h["unterarm"]))))
 	setze.call("Torso", Quaternion(Vector3.RIGHT, deg_to_rad(float(h["vor"]))))
 	_skelett = sk
+	_pedalgelenke.clear()
+	for n in [".L", ".R"]:
+		_pedalgelenke.append(Vector4i(sk.find_bone("UpperLeg"+n),sk.find_bone("LowerLeg"+n),
+			sk.find_bone("LowerLeg"+n+"_end"),sk.find_bone("Foot"+n)))
 	_fuesse_setzen(sk)
 
 
@@ -182,19 +192,18 @@ func tritt(pedale: Array, vorwaerts: Vector3, oben: Vector3) -> void:
 	var sk := _skelett
 	if sk == null or not sk.is_inside_tree():
 		return
-	var seiten := [[".L", 1.0], [".R", -1.0]]
+	var g := sk.global_transform
 	for k in 2:
-		var n: String = seiten[k][0]
-		var v: float = seiten[k][1]
-		var ober := sk.find_bone("UpperLeg" + n)
-		var knie := sk.find_bone("LowerLeg" + n)
-		var ende := sk.find_bone("LowerLeg" + n + "_end")
+		var v := 1.0 if k==0 else -1.0
+		var ober := _pedalgelenke[k].x
+		var knie := _pedalgelenke[k].y
+		var ende := _pedalgelenke[k].z
 		if ober < 0 or knie < 0 or ende < 0:
 			continue
-		var g := sk.global_transform
 		var huefte := g * sk.get_bone_global_rest(ober).origin
-		var l1 := huefte.distance_to(g * sk.get_bone_global_rest(knie).origin)
-		var l2 := (g * sk.get_bone_global_rest(knie).origin).distance_to(g * sk.get_bone_global_rest(ende).origin)
+		var gelenk := g * sk.get_bone_global_rest(knie).origin
+		var l1 := huefte.distance_to(gelenk)
+		var l2 := gelenk.distance_to(g * sk.get_bone_global_rest(ende).origin)
 		var t: Vector3 = (pedale[k] as Vector3) - huefte
 		var vor := t.dot(vorwaerts)
 		var hoch := t.dot(oben)
@@ -210,9 +219,9 @@ func tritt(pedale: Array, vorwaerts: Vector3, oben: Vector3) -> void:
 
 ## Die Fuesse haengen im Rig an der Wurzel: an die Enden der Unterschenkel setzen.
 func _fuesse_setzen(sk: Skeleton3D) -> void:
-	for n in [".L", ".R"]:
-		var fuss := sk.find_bone("Foot" + n)
-		var ende := sk.find_bone("LowerLeg" + n + "_end")
+	for bein in _pedalgelenke:
+		var fuss := bein.w
+		var ende := bein.z
 		if fuss < 0 or ende < 0:
 			continue
 		var ziel := _knochen_global(sk, ende).origin
@@ -221,13 +230,9 @@ func _fuesse_setzen(sk: Skeleton3D) -> void:
 		sk.set_bone_pose_position(fuss, basis.affine_inverse() * ziel)
 
 
-## Lage eines Knochens im Skelettraum aus den aktuellen Posen (ohne auf die Engine zu warten).
+## Die Engine aktualisiert bei Bedarf auch die übergeordneten Gelenke.
 func _knochen_global(sk: Skeleton3D, i: int) -> Transform3D:
-	var t := Transform3D()
-	while i >= 0:
-		t = sk.get_bone_pose(i) * t
-		i = sk.get_bone_parent(i)
-	return t
+	return sk.get_bone_global_pose(i)
 
 
 func clip() -> String:
@@ -306,7 +311,7 @@ func einkleiden(samen: int) -> void:
 			var sk := _innen.find_children("*","Skeleton3D",true,false)
 			if not sk.is_empty():
 				haltung = Strassenhaltung.new()
-				haltung.einrichten(sk[0],samen,mensch_name,_anim.get_animation("Idle"))
+				haltung.einrichten(sk[0],samen,mensch_name,_anim.get_animation("Idle"),_anim)
 				haltung.augenniveau *= statur.y
 				_schrittphase = fposmod(haltung.phase/TAU,1.0)
 				_anim.seek(_schrittphase*_anim.current_animation_length,true)
@@ -844,6 +849,39 @@ var _griff: Waffenhand
 # Die rechte Hand führt. Die zweite Hand liegt je nach Modell am Griff
 # oder unter dem Vorderschaft. Die Armbewegung des Gangs bleibt erhalten.
 class Waffenhand extends SkeletonModifier3D:
+	# Kalibriert am Handgelenk der Zielanimation, im Koordinatensystem der Waffe.
+	# Die leichte Rollung bringt auch den kleinen Finger außen um den Griff.
+	const HANDLAGE := Quaternion(-.595505, -.233806, .248010, .727461)
+	const STUETZLAGE := Quaternion(-.583075, .263277, -.284058, .714157)
+	const LOCKER := Vector3(-.26,.83,.018)
+	const ANGELEGT := Vector3(-.32787,.84265,.14723)
+	# Seitliche Öffnung am Knöchel und Korrektur der drei Beugewinkel zum Clip.
+	const GRIFF := {
+		"index": Vector4(.12, .22, .01, -.05),
+		"middle": Vector4(-.07, -.44, -.13, .14),
+		"ring": Vector4(-.02, -1.13, .14, .29),
+		"pinky": Vector4(.13, -1.82, .33, .32),
+		"thumb": Vector4(-.67, -.10, .06, .02)
+	}
+	const STUETZE := {
+		"index": Vector4(-.14, -.11, -.49, -.25),
+		"middle": Vector4(.42, -.15, -.14, .02),
+		"ring": Vector4(.44, -.44, -.15, .02),
+		"pinky": Vector4(.60, -.38, -.28, -.01),
+		"thumb": Vector4(-.35, -.41, .13, -.28)
+	}
+	# Auf dem Vorderschaft liegen die Finger nebeneinander, der Daumen
+	# bleibt seitlich. Die kurze Waffe stützen sie an der anderen Hand.
+	const SCHAFT := {
+		"index": Vector4(-.08, .56, .87, .42),
+		"middle": Vector4(-.02, .68, 1.01, .53),
+		"ring": Vector4(.02, .74, 1.05, .55),
+		"pinky": Vector4(.08, .81, 1.10, .59)
+	}
+	var griffpunkt := LOCKER
+	var am_abzug: Array[Quaternion] = []
+	var geschlossen: Array[Quaternion] = []
+	var mittelglied := -1
 	var waffe: Waffe
 	var richtung := Vector3.ZERO
 	var hand := -1
@@ -854,7 +892,6 @@ class Waffenhand extends SkeletonModifier3D:
 	var umfassen: Array[Quaternion] = []
 	var schale: Array[Quaternion] = []
 	var abzug := PackedInt32Array()
-	var ruhe: Array[Quaternion] = []
 	var druck: Array[Quaternion] = []
 	var impuls := 0.0
 	var schuesse := 0
@@ -888,14 +925,18 @@ class Waffenhand extends SkeletonModifier3D:
 					var glied := knochen.get_slice("_",1).to_int()-1
 					if glied<0 or glied>2: continue
 					var name_finger := knochen.get_slice("_",0)
+					var winkel: Vector4 = GRIFF[name_finger]
+					var korrigiert := pose * Quaternion(Vector3.BACK, winkel.x if glied==0 else 0.0) * Quaternion(Vector3.RIGHT, winkel[glied+1])
 					if name_finger=="index":
+						if glied==1: mittelglied = finger.size()
 						abzug.append(finger.size())
-						ruhe.append(sk.get_bone_rest(i).basis.get_rotation_quaternion())
-						if glied==0: pose *= Quaternion(Vector3.BACK,.29)
-						druck.append(pose * Quaternion(Vector3.RIGHT, [.25,.37,.09][glied]))
-						pose = pose * Quaternion(Vector3.RIGHT, [.08,-.13,-.08][glied])
+						druck.append(korrigiert * Quaternion(Vector3.RIGHT, [.03,.30,.105][glied]))
+						pose = sk.get_bone_rest(i).basis.get_rotation_quaternion()
 					finger.append(i)
+					var krumm := sk.get_bone_rest(i).basis.get_rotation_quaternion()*Quaternion(Vector3.RIGHT,[1.05,1.30,.76][glied])
+					geschlossen.append(krumm if name_finger=="index" else korrigiert)
 					drehungen.append(pose)
+					am_abzug.append(korrigiert)
 					# Im gespiegelten Rig wechselt das Vorzeichen um Y und Z.
 					var j := sk.find_bone(knochen.trim_suffix("_r")+"_l")
 					if j<0: continue
@@ -904,9 +945,14 @@ class Waffenhand extends SkeletonModifier3D:
 					if name_finger=="index":
 						gespiegelt = offen*Quaternion(Vector3.RIGHT,[.97,1.10,.66][glied])
 					stuetzfinger.append(j)
-					umfassen.append(offen.slerp(gespiegelt,.88 if name_finger!="thumb" else .62))
-					var anteil := .83 if name_finger!="thumb" else .57
-					schale.append(offen.slerp(gespiegelt,anteil))
+					var kurz := offen.slerp(gespiegelt,.88 if name_finger!="thumb" else .62)
+					var linkswinkel: Vector4 = STUETZE[name_finger]
+					umfassen.append(kurz * Quaternion(Vector3.BACK,linkswinkel.x if glied==0 else 0.0) * Quaternion(Vector3.RIGHT,linkswinkel[glied+1]))
+					if name_finger=="thumb":
+						schale.append(offen.slerp(gespiegelt,.40)*Quaternion(Vector3.BACK, [.18,.04,0.0][glied]))
+					else:
+						var bogen: Vector4 = SCHAFT[name_finger]
+						schale.append(offen * Quaternion(Vector3.BACK, bogen.x if glied==0 else 0.0) * Quaternion(Vector3.RIGHT, bogen[glied+1]))
 		sk.add_child(self)
 		# Erst nach dem Oberkörper und allen anderen Modifikatoren ablesen.
 		sk.skeleton_updated.connect(anlegen)
@@ -916,14 +962,18 @@ class Waffenhand extends SkeletonModifier3D:
 			impuls = 1.0
 			schuesse = waffe.schuesse
 		else:
-			impuls = move_toward(impuls,0.0,delta*8.0)
+			impuls = move_toward(impuls,0.0,delta*6.0)
+		# Erst kurz halten, dann weich lösen. Der Bewegungsweg hängt nicht
+		# davon ab, ob der nächste Bildwechsel nach 16 oder 50 ms kommt.
+		var zug := smoothstep(.0,.65,impuls)
+		griffpunkt = LOCKER.lerp(ANGELEGT,gewicht)
 		for i in finger.size():
-			sk.set_bone_pose_rotation(finger[i],drehungen[i])
-		for i in abzug.size():
-			var j := abzug[i]
-			var pose := ruhe[i].slerp(drehungen[j],gewicht).slerp(druck[i],impuls)
-			sk.set_bone_pose_rotation(finger[j],pose)
-			if i==1: abzugwinkel = pose.angle_to(drehungen[j])
+			var pose := drehungen[i].slerp(am_abzug[i],gewicht)
+			if zug>0.0:
+				var k := abzug.find(i)
+				if k>=0: pose = pose.slerp(druck[k],zug)
+			sk.set_bone_pose_rotation(finger[i],pose)
+			if i==mittelglied: abzugwinkel = pose.angle_to(am_abzug[i])
 		beugung = 0.0
 		if gewicht<=0.0: return
 		for i in stuetzfinger.size():
@@ -939,6 +989,14 @@ class Waffenhand extends SkeletonModifier3D:
 			return
 		var sk := get_skeleton()
 		if finger.is_empty() or -1 in links or -1 in rechts: return
+		if waffe.nahkampf():
+			anschlag = 0.0
+			impuls = 0.0
+			schuesse = waffe.schuesse
+			griffpunkt = ANGELEGT
+			for i in finger.size():
+				sk.set_bone_pose_rotation(finger[i],geschlossen[i])
+			return
 		anschlag = move_toward(anschlag, 1.0 if richtung.length_squared()>.01 else 0.0, delta*7.0)
 		var gewicht := smoothstep(.2,1.0,anschlag)
 		schaft = move_toward(schaft,0.0 if waffe.art in Waffe.Form.KURZ else 1.0,delta*8.0)
@@ -955,17 +1013,24 @@ class Waffenhand extends SkeletonModifier3D:
 		var rueck := .155 if lang else (.095 if waffe.art==Waffe.Art.MASCHINE else 0.0)
 		rueckweg = move_toward(rueckweg,rueck,delta*1.6)
 		var inv := sk.global_transform.affine_inverse()
-		var auflage := vor*.007-quer*.039-hoch*.027
+		var auflage := vor*.01381-quer*.03614-hoch*.02513
 		var unterseite := .001 if waffe.art==Waffe.Art.RAKETENWERFER else .011
 		var weg := .176 if waffe.art==Waffe.Art.MASCHINE else .202
 		auflage = auflage.lerp(vor*weg+quer*.031+hoch*unterseite, schaft)
-		var alt := sk.get_bone_global_pose(links[2]).basis.orthonormalized()
+		var visier := inv.basis*Basis.looking_at(vor,Vector3.UP)
+		var kurz := (visier*Basis(STUETZLAGE.normalized())).orthonormalized()
 		var innen := hoch
 		var quergriff := (quer*.79+vor*.61).normalized()
 		var zielbasis := (inv.basis*Basis(innen,quergriff,innen.cross(quergriff))).orthonormalized()
-		var lage := alt.slerp(zielbasis,schaft)
+		var lage := kurz.slerp(zielbasis,schaft)
 		var auflagepunkt := inv.basis*(auflage*mass) - lage.y*lerpf(.72,.99, schaft)*laenge
-		var mitte := Vector3(-.26,.83,.018)*laenge
+		# Die Zielrichtung ändert sich auch beim Gehen. Das Handgelenk folgt
+		# ihr im Raum des Unterarms, dessen eigene Animation erhalten bleibt.
+		var greifbasis := (visier*Basis(HANDLAGE.normalized())).orthonormalized()
+		var unterarm := sk.get_bone_global_pose(sk.get_bone_parent(hand)).basis.orthonormalized()
+		var zielhand := (unterarm.transposed()*greifbasis).get_rotation_quaternion()
+		sk.set_bone_pose_rotation(hand,sk.get_bone_pose_rotation(hand).slerp(zielhand,gewicht))
+		var mitte := griffpunkt*laenge
 		if rueckweg>.001:
 			# Wenn der linke Arm zu kurz wäre, beide Hände gemeinsam zurückführen.
 			# Sonst klafft am ausgestreckten Arm unter dem Schaft ein Luftspalt.
@@ -1014,7 +1079,7 @@ class Waffenhand extends SkeletonModifier3D:
 		# Griffmitte innerhalb der gekrümmten Finger, nicht auf dem Handrücken.
 		# Rechter Handknochen des MPFB-Rigs, Maß vom Gelenk bis zum Mittelfinger.
 		var mass := clampf(laenge*t.basis.y.length()/.103,.62,1.10)
-		var lokal := Vector3(-.26,.83,.018) if not finger.is_empty() else Vector3(0,.70,0)
+		var lokal := griffpunkt if not finger.is_empty() else Vector3(0,.70,0)
 		faust = t*(lokal*laenge)
 		var vorn := t.basis*Vector3(-.04,.982,-.18)
 		var oben := t.basis*Vector3(.35,.17,.92)
@@ -1080,7 +1145,7 @@ func liegt() -> bool:
 
 
 func ragdoll(impuls: Vector3) -> void:
-	if not echt or _sim != null or not is_inside_tree():
+	if not echt or _rollstuhl != null or _sim != null or not is_inside_tree():
 		return
 	var sk: Skeleton3D = null
 	for k in _innen.find_children("*", "Skeleton3D", true, false):
@@ -1160,6 +1225,52 @@ func aufstehen() -> Vector3:
 ## Setzt die Figur in einen Rollstuhl (Tools/baue_rollstuhl.py): Sitzanimation, das Becken
 ## auf die Sitzflaeche. rolle(strecke) dreht die Raeder nach der gefahrenen Strecke.
 const SITZHOEHE := 0.52
+var _sitzreflex: Sitzreflex
+
+
+## Die Sitzanimation führt Becken und Beine. Der Stoß bewegt nur die
+## Wirbelsäule darüber. Die kurze Rücklage endet an der Rückenlehne.
+class Sitzreflex extends SkeletonModifier3D:
+	const GEWICHT := [0.20, 0.24, 0.24, 0.18, 0.14]
+	var wirbel := PackedInt32Array()
+	var achsen := Basis.IDENTITY
+	var neigung := Vector3.ZERO
+	var impuls := Vector3.ZERO
+	var bewusstlos := false
+	var zeit := 1.0
+
+	func _process_modification_with_delta(delta: float) -> void:
+		if zeit >= 0.55 and not bewusstlos and neigung == Vector3.ZERO:
+			return
+		# Bei einem langen Ladebild die erste Reaktion nicht überspringen.
+		zeit += minf(delta, 0.08)
+		var ziel := impuls * (1.0 - smoothstep(0.09, 0.48, zeit))
+		if bewusstlos:
+			ziel += Vector3(-0.49, 0.035, 0.08) * smoothstep(0.06, 0.45, zeit)
+		neigung = neigung.lerp(ziel, 1.0 - exp(-22.0 * delta))
+		if zeit >= 0.55 and not bewusstlos and neigung.length_squared() < 0.000001:
+			neigung = Vector3.ZERO
+			return
+		var sk := get_skeleton()
+		var drehung := achsen * neigung
+		for i in wirbel.size():
+			var k := wirbel[i]
+			if k < 0:
+				continue
+			var pose := sk.get_bone_global_pose(k)
+			pose.basis = Basis.from_euler(drehung * GEWICHT[i]) * pose.basis
+			sk.set_bone_global_pose(k, pose)
+
+
+func sitztreffer(richtung: Vector3, hart: bool, bewusstlos: bool) -> void:
+	if _sitzreflex == null:
+		return
+	spiele("Sitzen")
+	var lokal := global_basis.inverse() * richtung
+	var kraft := 0.24 if hart else 0.16
+	_sitzreflex.impuls = Vector3(minf(0.075, lokal.z * kraft), lokal.x * 0.06, -lokal.x * kraft)
+	_sitzreflex.zeit = 0.0
+	_sitzreflex.bewusstlos = bewusstlos
 
 
 func setze_in_rollstuhl() -> void:
@@ -1172,12 +1283,23 @@ func setze_in_rollstuhl() -> void:
 		var r := _rollstuhl.find_child(n, true, false) as Node3D
 		if r != null:
 			_raeder.append(r)
-	spiele("Sitzen")
 	if _anim != null:
-		# Die Überblendung von Idle und die Gesprächsgeste verschieben das Becken.
-		# Erst nach Auswertung der jeweiligen Pose auf den Sitz setzen.
+		# Schon das erste Bild vollständig sitzend, ohne Blende aus dem Stand.
+		_aktuell = "Sitzen"
+		_anim.play(CLIPS.Sitzen, 0.0)
 		_anim.mixer_applied.connect(_sitz_ausrichten)
 		_anim.advance(0.0)
+		if _sitzskelett == null:
+			_sitz_ausrichten()
+		if _sitzskelett != null:
+			_sitzreflex = Sitzreflex.new()
+			_sitzreflex.achsen = (_sitzskelett.global_basis.inverse() * global_basis).orthonormalized()
+			for knochen in ["spine_01", "spine_02", "spine_03", "neck_01", "head"]:
+				_sitzreflex.wirbel.append(_sitzskelett.find_bone(knochen))
+			_sitzskelett.add_child(_sitzreflex)
+			# Die Gesichtszüge folgen der bereits korrigierten Kopfhaltung.
+			if haltung != null and haltung.get_parent() == _sitzskelett:
+				_sitzskelett.move_child(_sitzreflex, haltung.get_index())
 
 
 var _bank_basis := Vector3.ZERO

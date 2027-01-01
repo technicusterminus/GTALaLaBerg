@@ -386,6 +386,11 @@ func _koerpersprache(jetzt: float, frei: bool) -> void:
 	_koerper.vorn = Basis(Vector3.UP, _gier) * Vector3.FORWARD
 	if dienst and ziel == null and sin(jetzt * 0.87 + farbe) > -0.65:
 		_koerper.blick_ort = global_position + Vector3.UP*1.12 + _koerper.vorn*0.48
+	# Erst abschalten, wenn auch die letzte Geste vollständig ausgeblendet ist.
+	# Neue Blickziele und Arbeit aktivieren den Modifikator im selben Bild.
+	var bewegt := not _koerper.ruht()
+	if bewegt != _koerper.active:
+		_koerper.active = bewegt
 
 
 func gespraech_beenden() -> void:
@@ -719,6 +724,14 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	_figur.augen_zu(ist_ausgeschaltet())
 	_figur.setze_gefuehl("Wut",0.9)
+	if _figur._rollstuhl != null:
+		# Der letzte Schlag der Kombination verwendet ebenfalls ANPRALL.
+		# Weder die Flugbahn noch die Fallbewegung passen zur Sitzhaltung.
+		_sturz = false
+		_aufprall_bis = jetzt + (0.65 if anprall else 0.46)
+		_stolpert_bis = _aufprall_bis + 0.14
+		_figur.sitztreffer(stoss, anprall, ist_ausgeschaltet())
+		return
 	if not anprall:
 		# Der Trefferclip nimmt die Schultern zurück, der Fallclip führt
 		# Becken und Knie bis zum Boden. Keine laufende Route darunter.
@@ -833,7 +846,10 @@ func _physics_process(delta_ein: float) -> void:
 		if _figur != null:
 			_figur.position = Vector3.ZERO
 			_figur.augen_zu(false)
-			_figur.spiele("Idle")
+			if _figur._rollstuhl != null:
+				_figur.sitztreffer(Vector3.ZERO, false, false)
+			else:
+				_figur.spiele("Idle")
 	if jetzt < _aufprall_bis or (_figur != null and _figur.liegt()):
 		return
 	if not weg.gueltig():
@@ -937,7 +953,7 @@ func _ruhe() -> void:
 	var bis := _uhr + _fern_takt - (_uhr + _takt_versatz) % _fern_takt
 	_wartet_seit = _uhr
 	_faellig = bis
-	set_physics_process(false)
+	if is_physics_processing(): set_physics_process(false)
 	var fach: int = bis % 48
 	if not _faecher.has(fach):
 		_faecher[fach] = []
@@ -963,9 +979,12 @@ func _wecke(dt: float) -> void:
 		return
 	_fern_rest += (_uhr - _wartet_seit - 1) * dt
 	_wartet_seit = -1
-	set_physics_process(true)
+	# Der direkte Fernschritt kann sich sofort erneut in ein Fach legen.
+	# Nur bei der Rückkehr in den Nahbereich wieder dauerhaft anmelden.
 	if is_inside_tree() and can_process():
 		_physics_process(dt)
+	if _wartet_seit<0:
+		set_physics_process(true)
 
 
 ## Fahrzeugkontakt vor dem Physikschritt, auch im Rückwärtsgang.

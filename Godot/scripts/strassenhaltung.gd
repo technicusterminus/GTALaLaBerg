@@ -47,16 +47,33 @@ var armruhe := Vector2.ZERO
 var handdrehung := 0.0
 var handseite := 1.0
 const TEINT := ["ffefe6","fffbf4","ecd4c0","f1ddcf","ffffff"]
+static var _standclip: Animation
+static var _armvorlage: Array[Array] = []
+var _mit_mischer := false
+var _ferne_ruhe := -1.0
+var _ferne_beine: Array[Quaternion] = []
+var _ferne_huefte := Transform3D.IDENTITY
 
-func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> void:
-	# Armhaltung der vorhandenen Standanimation als entspannte Gegenpose.
+
+## Die Standanimation ist allen Figuren gemeinsam, die Knochenindizes nicht.
+static func _lese_armvorlage(stand: Animation) -> void:
+	if _standclip == stand:
+		return
+	_standclip = stand
+	_armvorlage.clear()
 	for i in stand.get_track_count():
 		if stand.track_get_type(i)!=Animation.TYPE_ROTATION_3D or stand.track_get_path(i).get_subname_count()==0: continue
 		var knochen := String(stand.track_get_path(i).get_subname(0))
 		if knochen.trim_suffix("_l").trim_suffix("_r") not in ["upperarm","lowerarm","hand"]: continue
-		var index := sk.find_bone(knochen)
+		_armvorlage.append([knochen,stand.rotation_track_interpolate(i,0.25),knochen.ends_with("_l"),knochen.begins_with("hand")])
+
+
+func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation, mischer: AnimationMixer = null) -> void:
+	_lese_armvorlage(stand)
+	for vorlage in _armvorlage:
+		var index := sk.find_bone(vorlage[0])
 		if index>=0:
-			armposen.append([index,stand.rotation_track_interpolate(i,0.25),knochen.ends_with("_l"),knochen.begins_with("hand")])
+			armposen.append([index,vorlage[1],vorlage[2],vorlage[3]])
 	kopf = sk.find_bone("head")
 	if kopf>=0: augenniveau = sk.get_bone_global_rest(kopf).origin.y+0.094
 	becken = sk.find_bone("pelvis")
@@ -77,6 +94,10 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 				var glied := sk.find_bone(k+gelenk+seitenname)
 				if glied>=0: finger.append(glied)
 	# Die lokale Ruhepose bleibt bei allen Animationswechseln gleich.
+	if mischer != null:
+		_mit_mischer = true
+		_ferne_beine.resize(beine.size())
+		mischer.mixer_applied.connect(_pose_gemischt)
 	_ruhe_drehung.resize(sk.get_bone_count())
 	for liste in [beine,wirbelsaeule,finger,PackedInt32Array([becken])]:
 		for knochen: int in liste:
@@ -361,25 +382,47 @@ func aktualisiere(delta: float, zeit: float, figur: Node3D, clip: String, redet:
 	rolle = lerpf(rolle,schief,k)
 	schulter = lerpf(schulter,(-0.38*aufrecht if gehen else 0.0)+0.009*sin(t*1.96),k)
 
+## Auch beim Spulen, Überblenden und manuellen Fortschalten neu berechnen.
+func _pose_gemischt() -> void:
+	_ferne_ruhe = -1.0
+
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if kopf<0 or brust<0 or sk==null: return
+	if nah or not boden:
+		_ferne_ruhe = -1.0
 	if boden and becken>=0 and not kontakt.is_empty():
+		# Zwischen zwei Schritten des Fernclips nimmt Godot die Korrektur
+		# zurück. Nur dieselbe Pose bei identischer Gewichtung erneut auflegen.
+		var fern := not nah and _mit_mischer
+		if fern and _ferne_ruhe == ruhe:
+			if ruhe > 0.01:
+				for k in beine.size():
+					sk.set_bone_pose_rotation(beine[k], _ferne_beine[k])
+			sk.set_bone_global_pose(becken, _ferne_huefte)
+			return
 		# Die Clips enthalten eine absolute Beckenhöhe für nur eine Statur.
 		# Am tiefsten Punkt der belasteten Sohle korrigieren, ohne die
 		# Beinlängen zu ändern oder das angehobene Bein herunterzuziehen.
 		if ruhe>0.01:
 			var basis := _ruhe_drehung[becken]
 			sk.set_bone_pose_rotation(becken,sk.get_bone_pose_rotation(becken).slerp(basis,0.66*ruhe))
-			for i in beine:
-				var ziel := _ruhe_drehung[i]
-				sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.61*ruhe))
+			for k in beine.size():
+				var i := beine[k]
+				var drehung := sk.get_bone_pose_rotation(i).slerp(_ruhe_drehung[i],0.61*ruhe)
+				sk.set_bone_pose_rotation(i,drehung)
+				if fern:
+					_ferne_beine[k] = drehung
 		var tief := INF
 		for i in kontakt.size():
 			tief = minf(tief,sk.get_bone_global_pose(kontakt[i]).origin.y-abstand[i])
 		var huefte := sk.get_bone_global_pose(becken)
 		huefte.origin.y += clampf(0.009-tief,-0.38,0.24)
 		sk.set_bone_global_pose(becken,huefte)
+		if fern:
+			_ferne_huefte = huefte
+			_ferne_ruhe = ruhe
 	if not nah: return
 	if ruhe>0.01:
 		for i in wirbelsaeule:

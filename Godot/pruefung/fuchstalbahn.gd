@@ -6,6 +6,8 @@ var figur
 var proben := 0
 var spruenge := 0
 var spitze := 0.0
+var anzug := 0.0
+var bremsung := 0.0
 var offen_gequert := 0
 var gequert := {}
 
@@ -30,9 +32,13 @@ func _tippe() -> void:
 
 func _takt() -> void:
 	var start: float = zug.strecke
+	var vorher: float = zug.tempo
 	zug._physics_process(0.1)
-	if absf(zug.strecke-start) > 1.52:
+	var schritt := absf(zug.strecke-start)
+	if schritt > 4.001 or absf(schritt-(vorher+zug.tempo)*0.05) > 0.003:
 		spruenge += 1
+	anzug = maxf(anzug,(zug.tempo-vorher)*10.0)
+	bremsung = maxf(bremsung,(vorher-zug.tempo)*10.0)
 	spitze = maxf(spitze, zug.tempo)
 	for u in zug.uebergaenge:
 		if absf(u.bei-zug.strecke) < 19.0 and zug.tempo > 0.0:
@@ -103,7 +109,11 @@ func _aussteigen(nr: int) -> bool:
 
 
 func _fahrt(nr: int, fotos: bool) -> void:
+	var vorher: int = zug.letztes_ziel
+	var zeit := 0.0
 	for i in 150:
+		if zug.wartezeit <= 0.0:
+			zeit += 0.1
 		_takt()
 	await _warte(4)
 	# Der Hinweis entsteht je gezeichnetem Bild. Vier Physikschritte passen in ein einziges.
@@ -119,6 +129,8 @@ func _fahrt(nr: int, fotos: bool) -> void:
 	_pruefe("Ausstieg_gesperrt", welt.zugtuer.get("zug") == zug, figur.global_position)
 	var im_tal := false
 	for i in 4200:
+		if zug.wartezeit <= 0.0:
+			zeit += 0.1
 		_takt()
 		if fotos and not im_tal and zug.strecke > 3180:
 			im_tal = true
@@ -126,9 +138,17 @@ func _fahrt(nr: int, fotos: bool) -> void:
 			var ort: Vector3 = figur.global_position
 			await _sicht("Fahrt",ort+Vector3(-37,14,24),ort)
 			await _foto("Fensterplatz")
+			if "--regen" in OS.get_cmdline_user_args():
+				var wetter = welt.wetter
+				var matrix: Transform3D = wetter._fensterregen.get_shader_parameter("welt_in_wagen")
+				var innen: Vector3 = matrix * root.get_camera_3d().global_position
+				var halb: Vector3 = wetter._fensterregen.get_shader_parameter("halbe_groesse")
+				_pruefe("Fensterregen",wetter._tropfen.emitting and wetter._tropfen.material_override == wetter._fensterregen and AABB(-halb,2.0*halb).has_point(innen),innen)
 		if zug.letztes_ziel == nr and zug.wartezeit > 0.0 and zug.wartezeit < 3.6:
 			break
 	await _warte(32)
+	var dauer: float = [156.2,53.3,59.5][mini(nr,vorher)]
+	_pruefe("Fahrzeit",absf(zeit-dauer)<0.25,[vorher,nr,zeit])
 	_halt(nr)
 
 
@@ -237,7 +257,8 @@ func _lauf() -> void:
 			await _sicht("Geratshof",p+Vector3(-22,7.5,21),p+Vector3(3,1,0))
 		elif nr == 3:
 			await _sicht("Unterdiessen",p+Vector3(26,12,-28),p+Vector3(2,1,-2))
-	_pruefe("Rundfahrt",zug.letztes_ziel == 0 and zug.richtung == 1 and spruenge == 0 and spitze >= 14.9 and spitze <= 15.01,[spruenge, spitze])
+	_pruefe("Rundfahrt",zug.letztes_ziel == 0 and zug.richtung == 1 and spruenge == 0 and spitze >= 39.99 and spitze <= 40.01,[spruenge, spitze])
+	_pruefe("Anzug_und_Bremsung",absf(anzug-1.6)<0.01 and absf(bremsung-1.8)<0.01,[anzug,bremsung])
 	_pruefe("Uebergaenge_gesichert",gequert.size() == zug.uebergaenge.size() and offen_gequert == 0,[gequert.size(),offen_gequert])
 	var noch_zu := 0
 	for u in zug.uebergaenge:

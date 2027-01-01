@@ -71,8 +71,9 @@ void vertex() {
 	lok = VERTEX;
 	lnorm = NORMAL;
 	haus = vec4(UV, UV2);
-	// Nur die Karosserie und Scheiben verwenden das Relief in Wagenkoordinaten.
-	if (!rad_teile) {
+	// Nur die Funktion zeichnung() liest die lokale Blickrichtung. Auch die
+	// Glasscheiben rufen sie ausschließlich bei eingeschalteten Details auf.
+	if (detail_an) {
 		vec3 kamera = (inverse(MODEL_MATRIX) * vec4(INV_VIEW_MATRIX[3].xyz, 1.0)).xyz;
 		lok_blick = kamera - VERTEX;
 		achse_x = normalize(MODELVIEW_MATRIX[0].xyz);

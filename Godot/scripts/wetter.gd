@@ -31,7 +31,12 @@ var _zufall := RandomNumberGenerator.new()
 var sonne: DirectionalLight3D
 var env: Environment
 var himmel: ShaderMaterial
+const Strassenspiegel := preload("res://scripts/strassenspiegel.gd")
+var strassenspiegel: Strassenspiegel
 var _tropfen: GPUParticles3D
+var _regenort := Vector3.INF
+var _regenversatz := Vector3.ZERO
+var _fensterregen := ShaderMaterial.new()
 var _klang: AudioStreamPlayer
 var _schatten := true
 # Beim ersten SSR-Bild lädt Forward+ die erweiterten Shader für die ganze Szene.
@@ -50,6 +55,9 @@ func richte_ein(s: DirectionalLight3D, e: Environment, h: ShaderMaterial) -> voi
 	_schatten = s.shadow_enabled
 	if DisplayServer.get_name() != "headless":
 		_startbild = Engine.get_frames_drawn()+2
+		if _schatten and RenderingServer.get_current_rendering_method() == "forward_plus":
+			strassenspiegel = Strassenspiegel.new()
+			add_child(strassenspiegel)
 	_zufall.seed = 20260801
 	_regen_uhr = _zufall.randf_range(1.5, 4.0)
 	var args := OS.get_cmdline_user_args()
@@ -121,7 +129,7 @@ func _process(delta: float) -> void:
 	if _lichttakt >= 0.25:
 		_lichttakt = fmod(_lichttakt,0.25)
 		_stelle()
-	_regen_folgen()
+	_regen_folgen(delta)
 
 
 ## Richtung zur Sonne (x Ost, -z Nord) und ihre Hoehe in Grad.
@@ -214,6 +222,8 @@ func _stelle() -> void:
 		himmel.set_shader_parameter("stadtglanz", 1.0-smoothstep(180.0,1750.0,Vector2(ort.x,ort.z+25.0).length()))
 	var am_fluss := kamera != null and absf(kamera.global_position.x + 170.0) < 430.0
 	env.ssr_enabled = _schatten and (Engine.get_frames_drawn() < _startbild or am_fluss or naesse > 0.12)
+	if strassenspiegel != null:
+		strassenspiegel.verfolge(kamera,stunde,naesse)
 	RenderingServer.global_shader_parameter_set("naesse", naesse)
 	# Fenster gehen in der Daemmerung an, bei dunklem Regenwetter auch tagsueber ein paar.
 	var licht := maxf(smoothstep(4.0, -4.0, hoehe), grau * 0.3)
@@ -234,6 +244,7 @@ static func regenschutz(gebaeude:Node3D,mitte:Vector3,ausmass:Vector3) -> void:
 	gebaeude.add_child(dach)
 
 func _baue_regen() -> void:
+	_fensterregen.shader = preload("res://shader/regenfenster.gdshader")
 	_tropfen = GPUParticles3D.new()
 	_tropfen.name = "Regen"
 	_tropfen.layers |= REGENEBENE
@@ -272,14 +283,47 @@ func _baue_regen() -> void:
 		add_child(_klang)
 
 
-func _regen_folgen() -> void:
+func _wagenregen() -> void:
+	# Die Partikelphysik folgt festen Zeitschritten, die Zugdarstellung
+	# kann zwischen zwei Schritten schon mehrere Meter weiter sein.
+	var welt := get_tree().current_scene
+	var schutz: GPUParticlesCollisionBox3D
+	if regen > 0.03 and welt and "zugtuer" in welt:
+		var wagen := welt.zugtuer.get("wagen") as Node3D
+		if is_instance_valid(wagen):
+			schutz = wagen.get_node_or_null("Regenschutz") as GPUParticlesCollisionBox3D
+	if schutz:
+		_fensterregen.set_shader_parameter("welt_in_wagen",schutz.global_transform.affine_inverse())
+		_fensterregen.set_shader_parameter("halbe_groesse",schutz.size*0.5)
+		if _tropfen.material_override != _fensterregen:
+			_tropfen.material_override = _fensterregen
+	elif _tropfen.material_override != null:
+		_tropfen.material_override = null
+
+
+func _regen_folgen(delta: float) -> void:
 	var kam := get_viewport().get_camera_3d()
 	if _tropfen != null:
+		if regen > 0.03 or _tropfen.material_override != null:
+			_wagenregen()
 		_tropfen.emitting = regen > 0.03
 		_tropfen.amount_ratio = clampf(regen, 0.05, 1.0)
 		if kam != null:
 			var v := kam.global_position
-			_tropfen.global_position = Vector3(v.x, v.y + 12.0, v.z)
+			# Bis auf Augenhöhe fallen die Tropfen rund 0,72 Sekunden.
+			# Bei 144 km/h liegen fast 29 m Gleis zwischen Start und Auftreffen.
+			# Nur die Quelle vorziehen. Bereits gefallene Tropfen bleiben ortsfest.
+			if regen > 0.03 and _regenort.is_finite() and delta > 0.0:
+				var bewegung := (v-_regenort).slide(Vector3.UP)
+				if bewegung.length_squared() <= 100.0*100.0*delta*delta:
+					var vorhalt := bewegung.limit_length(40.0*delta)*(0.72/delta)
+					_regenversatz = _regenversatz.lerp(vorhalt,1.0-exp(-delta*6.0))
+				else:
+					_regenversatz = Vector3.ZERO
+			else:
+				_regenversatz = Vector3.ZERO
+			_regenort = v
+			_tropfen.global_position = Vector3(v.x, v.y + 12.0, v.z)+_regenversatz
 	if _klang != null:
 		if regen > 0.02 and not _klang.playing:
 			_klang.play(randf() * 5.0)

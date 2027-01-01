@@ -2,15 +2,14 @@ class_name Laeden
 extends Node
 ## Wofuer das Geld aus den Auftraegen gut ist: ein Waffenladen (zu Fuss
 ## hineingehen, Waffen kaufen) und eine Lackiererei (mit dem Wagen hineinfahren,
-## neu lackieren; wer dabei ungesehen ist, ist auch die Fahndung los). Gruene
-## Marken. Im Laden waehlen Pfeil hoch und runter, Enter kauft, hinausgehen
+## neu lackieren; wer dabei ungesehen ist, ist auch die Fahndung los).
+## Im Laden waehlen Pfeil hoch und runter, Enter kauft, hinausgehen
 ## schliesst.
 
 enum Ladenart { WAFFEN, LACKIEREREI, MODE }
 
 const RADIUS := 7.0
 const HOEHE_SPIEL := 5.0
-const GRUEN := Color(0.1, 0.85, 0.35)
 
 var fokus: Node3D
 var offen := -1
@@ -30,7 +29,8 @@ func _ready() -> void:
 		{"name": "Präzisionsgewehr", "preis": 950, "art": "waffe", "waffe": 4},
 		{"name": "Karabiner", "preis": 800, "art": "waffe", "waffe": 5},
 		{"name": "Revolver", "preis": 450, "art": "waffe", "waffe": 6},
-		{"name": Waffe.NAMEN[Waffe.Art.SCHNELLPISTOLE], "preis": 540, "art": "waffe", "waffe": Waffe.Art.SCHNELLPISTOLE}
+		{"name": Waffe.NAMEN[Waffe.Art.SCHNELLPISTOLE], "preis": 540, "art": "waffe", "waffe": Waffe.Art.SCHNELLPISTOLE},
+		{"name": "Messer", "preis": 85, "art": "waffe", "waffe": Waffe.Art.MESSER}
 	]})
 	var lacke := [
 		["Tiefschwarz", Color(0.02, 0.02, 0.025)], ["Alpinweiss", Color(0.85, 0.86, 0.86)],
@@ -56,13 +56,6 @@ func stelle(laden: int, ort: Vector3) -> void:
 		l["ort"] = load("res://scripts/modehaus.gd").VORPLATZ
 		return
 	l["ort"] = ort
-	# Niedriger als die Auftragssaeulen (20 m statt 60 m): ein Laden ist kein Ziel,
-	# das man ueber die Stadt hinweg suchen muss. Am Rand des Rings, nicht in der
-	# Mitte: im Laden steht man ja drin, und die Kamera steckte sonst in der Saeule.
-	var marke := Saeule.neu(GRUEN, RADIUS * 2.0, 20.0, 1.2, Vector3(0, 0, RADIUS + 1.5))
-	get_tree().current_scene.add_child(marke)
-	marke.global_position = ort
-	l["marke"] = marke
 	print("LALABERG_LADEN %s bei %s" % [l["name"], ort])
 
 
@@ -116,7 +109,10 @@ func kaufe(index: int) -> bool:
 		return false
 	if ware["art"] == "waffe":
 		Konto.gib_waffe(ware["waffe"])
-		_melde("%s gekauft – Taste %d" % [ware["name"], int(ware["waffe"]) + 1])
+		if ware.waffe == Waffe.Art.MESSER:
+			_melde("Messer gekauft – im Waffenrad verfügbar")
+		else:
+			_melde("%s gekauft – Taste %d" % [ware["name"], int(ware["waffe"]) + 1])
 	else:
 		var farbe: Color = ware["farbe"]
 		if fokus is Auto:

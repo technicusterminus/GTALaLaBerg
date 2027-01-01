@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, shadows_disabled;
+#include "res://shader/strassenspiegel.gdshaderinc"
 
 // Gegenblick aus dem Spiel, von der jeweiligen Front nach draußen (16:9, 116° vertikal).
 // Die Weltachsen des Fotos bleiben beim Wechsel zwischen benachbarten Scheiben gleich.
@@ -35,8 +36,9 @@ void fragment() {
 	float fresnel = pow(1.0 - cosinus, 4.0);
 	float saum = 1.0 - smoothstep(0.0, 0.014, min(min(UV.x, 1.0-UV.x), min(UV.y, 1.0-UV.y)));
 	ALBEDO = vec3(0.014,0.033,0.037);
-	EMISSION = umgebung * vec3(0.82,0.93,1.0) * mix(0.83,0.045,nacht) * (1.0 - 0.6 * saum);
-	ROUGHNESS = mix(0.16,0.085,naesse);
-	SPECULAR = 0.48;
+	float nah = strassenspiegel(ort);
+	EMISSION = umgebung * vec3(0.82,0.93,1.0) * mix(0.83,0.045,nacht) * (1.0 - 0.6 * saum) * (1.0-0.90*nah);
+	ROUGHNESS = mix(0.16-0.055*nah,0.085,naesse);
+	SPECULAR = mix(0.48,1.0,nah);
 	ALPHA = clamp(spiegelung + 0.64 * fresnel + 0.16 * saum + 0.035 * naesse, 0.0, 0.86);
 }

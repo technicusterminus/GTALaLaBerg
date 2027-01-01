@@ -128,6 +128,7 @@ func _ready() -> void:
 	add_child(radio)
 	karte.kamera = kamera
 	karte.auftraege = auftraege
+	karte.drehbuch = drehbuch
 	karte.navi.netz = polizei
 	add_child(verkehr)
 	hauptplatz_leben.uhr = wetter
@@ -148,6 +149,7 @@ func _ready() -> void:
 	hauptplatz_leben.laeden = laeden
 	add_child(hauptplatz_leben)
 	add_child(polizei)
+	polizei.fahrerzugriff.ausstieg_begonnen.connect(_cockpit_aus)
 	# Aufträge und Reviere brauchen das Strassennetz der Polizei (Hoehe der Ziele).
 	auftraege.polizei = polizei
 	revier.polizei = polizei
@@ -334,9 +336,8 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	print("LALABERG_START boden=%s auto=%s" % [boden, auto.global_position])
 
 
-## Die erste blaue Saeule zwischen Startpunkt und Wagen, die Lackiererei nah am
-## Start und der Paintball-Laden am Weg in die Stadt (beim Bahnhof), alle auf einer
-## Fahrbahn.
+## Der erste Auftrag beginnt zwischen Startpunkt und Wagen. Die Karte
+## übernimmt direkt die erreichbaren Eingänge und den Stand der Schießbude.
 func _stelle_marken(start: Vector3) -> void:
 	var mitte := (start + auto.global_position) * 0.5
 	auftraege.setze_start_ort(polizei.naechster_punkt(mitte))
@@ -345,11 +346,12 @@ func _stelle_marken(start: Vector3) -> void:
 		auftraege._erst_hinaus = true
 	laeden.stelle(Laeden.Ladenart.LACKIEREREI, polizei.naechster_punkt(Vector3(-1500.0, 0, 120.0)))
 	laeden.stelle(Laeden.Ladenart.WAFFEN, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
-	# Die Schiessbude steht an der Strasse hinter dem Paintball-Laden, die Scheiben stehen
+	# Die Schießbude steht an der Straße hinter dem Waffenladen, die Scheiben stehen
 	# quer ueber der Strasse.
 	laeden.stelle(Laeden.Ladenart.MODE,Vector3(-6,0.5,-12))
 	innen.laden=laeden
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
+	karte.angebote_setzen(laeden,schiessbude,innen.MARKT)
 	drehbuch.bereit = true
 	verkehrsnaehe.bereit = true
 	_stelle_sonderfahrzeuge()
@@ -390,6 +392,9 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if polizei.fahrerzugriff.fuehrt_heraus() and (event.is_action_pressed("einsteigen") or event.is_action_pressed("cockpit")):
+		get_viewport().set_input_as_handled()
+		return
 	if fahrschule.eingabe(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -671,6 +676,8 @@ func _process(delta: float) -> void:
 	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"
+		if aktuelles_sonder.art == Sonderfahrzeug.Art.HUBSCHRAUBER:
+			hud.hinweis = aktuelles_sonder.flughinweis()
 	elif aktuelles_auto != null:
 		var vor := -aktuelles_auto.global_basis.z
 		kamera.folge_yaw = atan2(-vor.x, -vor.z) if aktuelles_auto.tempo_ms > 2.0 else NAN
@@ -741,7 +748,7 @@ func _auftrag_text() -> String:
 	var ang := kamera.vorwaerts().signed_angle_to(Vector3(d.x, 0, d.y), Vector3.UP)
 	var pfeil: String = pfeile[posmod(roundi(ang / (PI / 4.0)), 8)]
 	if not auftraege.unterwegs:
-		return "Blaue Säule: Auftrag annehmen   %s %d m" % [pfeil, roundi(d.length())]
+		return "Brief auf der Karte · Auftrag annehmen   %s %d m" % [pfeil, roundi(d.length())]
 	var rest := auftraege.restzeit()
 	var art_text := auftraege.art_name()
 	if auftraege.art == Auftraege.Art.RENNEN:
@@ -1070,6 +1077,7 @@ func _eingaben() -> void:
 		"vorwaerts": [KEY_W, KEY_UP], "rueckwaerts": [KEY_S, KEY_DOWN],
 		"links": [KEY_A, KEY_LEFT], "rechts": [KEY_D, KEY_RIGHT],
 		"rennen": [KEY_SHIFT], "springen": [KEY_SPACE], "handbremse": [KEY_SPACE],
+		"heli_sinken": [KEY_CTRL],
 		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R], "cockpit": [KEY_V],
 		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4], "waffe5": [KEY_5], "waffe6": [KEY_6], "waffe7": [KEY_7],
 	}

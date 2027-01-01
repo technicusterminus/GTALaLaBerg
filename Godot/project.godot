@@ -51,6 +51,11 @@ worker_pool/max_threads=4
 
 [shader_globals]
 
+glasort={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+
 sonnenwind={
 "type": "vec4",
 "value": Vector4(0, 1, 0, 1)

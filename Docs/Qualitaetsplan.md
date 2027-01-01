@@ -3,6 +3,131 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Lesbare Ziele und Spiegelungen in Straßennähe
+
+Der Startauftrag überdeckte den Stellplatz am Klinikum mit einer blauen Scheibe. Im Trockenen zeigten Wohnfenster vor allem zwei projizierte Standbilder. Geprüft werden
+
+1. Keine farbige Fläche auf Fahrbahn, Reifen oder Gras in der Ansicht an der Fahrertür.
+2. Angebot, aktives Ziel, Missionen und Geschäfte bleiben auf der Karte auffindbar.
+3. Die bisherigen Annahmeradien, Treffbarkeit der Revierziele und alle Missionsprüfungen bleiben erhalten.
+4. Die 13 Scheiben des Marktes zeigen weiter Auslagen und Durchblicke.
+5. Ein außerhalb des Kamerabilds geänderter Gegenstand verändert messbar das Spiegelbild im Glas.
+6. Die Aufnahme folgt Orts- und Beleuchtungswechseln. Keine eigene Kamera pro Fenster.
+7. Begrenztes Aufnahmevolumen, keine laufende Neuberechnung im schnellen Verkehr. Unveränderte Wasserreflexionen und Bildskala.
+8. Gleicher Blickwinkel vor und nach dem Wechsel, Spielprüfung mit freier Maus und stummem Ton.
+
+## Fahrertür und Trefferreaktion im Rollstuhl
+
+Vor der Anpassung prüfen wir folgende Situationen im klassischen Spiel.
+
+1. Bei der Festnahme im Auto muss der Beamte an der Fahrertür stehen.
+2. Geschlossene Hindernisse verhindern den Zugriff.
+3. Die Tür öffnet sichtbar vor der Festnahme und endet geschlossen.
+4. Anfahren, Entfernung und Aussteigen brechen einen unzulässigen Zugriff ab.
+5. Keine Türsequenz für Zweiräder, bisherige Festnahme zu Fuß weiterhin möglich.
+6. Bei leichter Reaktion bleiben Sitzhöhe und Rollstuhl erhalten.
+7. Auch wiederholte Treffer vermischen keine stehenden und sitzenden Posen.
+8. Nach der Reaktion bleibt die Zuordnung zwischen Person und Stuhl korrekt.
+
+Für den Kraftraum sind zwei unterscheidbare Bewegungen, Hände an den Griffen, sichtbare Last, stabiler Stand, gesperrtes Schießen während des Übens, sauberer Abbruch, Rückgabe der Gewichte und wieder freie Steuerung zu prüfen.
+
+Für den Hubschrauber prüfen wir aktives Sinken über Tastatur und Pad, langsames Sinken ohne Eingabe, deutliche Zunahme auf Tastendruck, bodennahes Abbremsen, weiche Landung, unverändertes Steigen und lesbare Steuerungshinweise.
+
+## Antrieb und Fahrgeräusche
+
+Bisher verwendet der Spieler denselben Motor wie der KI-Verkehr. Gas und Gang setzen lediglich Tonhöhe und Pegel des einen Samples. Gegensteuern zum Bremsen gilt dabei als Vollgas. Vorbild sind unterscheidbare Motoren, hörbarer Lastwechsel und dezente Umgebungsgeräusche.
+
+1. Zwölf motorisierte Modelle mit je eigener Grund- und Lastschicht. Das Fahrrad bleibt motorlos.
+2. Der Sportwagen hat bei gleichem Drehzahlverhältnis eine andere Zündfolge als ein Nutzfahrzeug. Keine harten Sprünge an den Schleifenenden.
+3. Gas erhöht die Last im Stand und beim Beschleunigen. Bremsen in Gegenrichtung gibt kein Gas.
+4. Rückwärtsfahrt ohne Vorwärtsgangwechsel. Hysterese beim Schalten, kein Flattern an einer Schwelle.
+5. Rollen und Fahrtwind getrennt vom Motor, Rollen nur bei Bodenkontakt, keine neue Pfeifstimme beim Lenken.
+6. Beim Aussteigen und nach Motorausfall enden die Motorstimmen. Keine dauerhaft laufenden Einzelstimmen für abgestellte Autos.
+7. Höchstens sechs Motorstimmen im Straßenverkehr. Typwechsel übernimmt die passende Klangquelle. Radio und Straßendämpfung bleiben erhalten.
+8. Verdeckte Testfahrt und Rauchtest mit Prüfung der Klangdaten, ohne Ton oder Mausfang. Hörurteil und Messung getrennt ausweisen.
+
+## Schilder und Fahrt bei freiem Rechner
+
+Stand 379a8c0 mit den lokalen Griff- und Verkehrsänderungen. Die frühere Fahrt hatte konkurrierende Tests. In der Altstadt konnte der Wandtest einen beliebigen Körper der Ebene 1 treffen. An einer Ecke wurde der Ursprung statt des endgültigen Fußpunkts auf die Lage in der Altstadt geprüft. Ziel wie im Vergleichsspiel sind freie Laufwege und gleichmäßige Bildzeiten.
+
+Vorab festgelegte Abnahme
+
+1. Nur eindeutig alte Testprozesse beenden, keine parallelen eigenen Messungen, kein Mausfang oder Ton.
+2. Dieselben Abschnitte mit 20 m/s bei Tag in 1600 × 900 und Skala 1,00 ohne Fotos vergleichen.
+3. Am REWE mindestens 30 FPS, P95 und Maximum höchstens 33,33 ms.
+4. Am Hauptplatz dieselben Anforderungen, kein Bodenfehler auf beiden Strecken.
+5. Unveränderte Sichtweite, Schatten und Kantenglättung, mindestens die bisherige Stadtbelebung.
+6. Im Altstadtradius gilt die Wandbedingung auch für den versetzten Standfuß. Eine bewegliche Wand und schmale Stützen dürfen keinen Standplatz freigeben, eine feste Hauswand schon.
+7. Alle bisherigen Prüfungen für Gassen, Tafeln, Schilder und Pfosten bleiben bestehen. Die Gassenprüfung muss bei wiederholtem Laden bestehen.
+8. Aktuelle Bilder aus der Fahrt, vom Markteingang und vom Hauptplatz. Wasser und Spiegel bleiben unverändert.
+9. Vor der Übernahme vollständiger Rauchtest in 250 Sekunden mit ok=true, exit=0, ohne ERROR. Wenn das Bildzeitbudget gerissen wird, bleibt das Leistungsziel offen.
+
+### Erweiterung um Lech, Bahn und Nahkampf
+
+1. Faust im Rad frei, Messer bei Spielbeginn gesperrt. Die acht vorhandenen Schusswaffen behalten ihre Plätze und Magazine.
+2. Der Waffenladen verkauft das Messer genau einmal. Zu wenig Geld darf nichts abbuchen. Alternativ ist das Messer als Objekt in der Welt kostenlos zu finden.
+3. Messerbesitz überlebt Speichern und Laden. Die Auswahl von Faust und Messer löst keine Schüsse aus.
+4. Beide Nahkampfarten sind mit der Feuertaste bedienbar und verursachen erst im Moment des Kontakts Schaden. Hindernisse schützen weiterhin.
+5. Wasser, Ufersaum und Mauer haben einen durchgehenden sichtbaren Anschluss. Keine zusätzliche Kollision auf den Wegen.
+6. Beide Triebköpfe beider Linien schirmen Regen ab. Die Partikel der Außenwelt bleiben eingeschaltet.
+7. Schnellere Fahrt auf beiden Linien, exaktes Anhalten an den Stationen, unveränderte Türfunktion und gesicherte Übergänge.
+8. Belege durch Aufnahmen, zusätzliche Tests und vollständige Spielprüfung ohne sichtbares Fenster, Ton oder Mausfang.
+
+### Prüfstand im klassischen Landsberg, 01.01.2027
+
+Die untenstehenden früheren Messungen zu 2dffdcb sind historisch. Die gemeinsame Basis ist 0fc74a0 einschließlich Navi über die B 17 und der neuen Routenlinie. Alle eigenen Läufe nacheinander, verdeckter Desktop, Testkonto, Dummy-Ton, kein Mausfang. Keine verwaisten LaLaBerg-Läufe vor Beginn. Zeitweise liefen gleichzeitig mehrere externe Tests, die ich nicht beendet habe.
+
+- Am Klinikparkplatz keine blaue Vollscheibe mehr. Die Ansicht an der Fahrertür zeigt wieder Straße, Gras und Rad. Die untreffbaren Säulen sind entfallen. Brief, Tasche, Stern, Sprechblase und Flagge stehen auf der Karte. Das Navi übernimmt die ursprüngliche Weltposition auch bei versetztem Zeichen. Die Beschriftung der Vollkarte liegt nach der zweiten Bildprüfung seitlich. Die treffbaren Revierziele bleiben stehen. Acht separate Prüfungen nach Integration der Route bis Unterdießen ergaben keine Fehler. 495 Punkte über 10.107 m, Ausblendung im Flug und Wiederaufnahme nach Landung.
+- Fensterglas in Forward+ verwendet eine einzige lokale Aufnahme von 48 × 28 × 48 m. Nach ca. einer Sekunde langsamer Bewegung an einem neuen Ort, einem Lichtwechsel oder mehr als 9 m Versatz wird neu aufgenommen. Während schneller Durchfahrt verbleiben die bisherigen Fernansichten und die vorhandenen Bildschirmreflexionen. Keine neue Kamera je Scheibe. Im REWE-Test lag die gesamte rote Prüftafel hinter der Kamera. Bei 5.558 von 5.700 Stichproben auf dem Glas nahm die Rot-Grün-Differenz um mehr als 0,035 zu. Anschließend die Tafel wieder entfernt. 13 Marktfenster, Blick durch das Glas erhalten. Das Bild ist weich. Bewegt sich allein ein gespiegeltes Fahrzeug, aktualisiert sich die Aufnahme nicht sofort.
+- An der Gasse sind bewegliche Autos, Menschen und enge Stützen keine Hauswand mehr. Versetzte Standfüße werden erneut geprüft. Bei den Figuren bleiben beide Hände an der Waffe. Sitzende Treffer in fünf Fällen mit dem Rollstuhl geprüft. Beim Fahrerzugriff öffnet der Beamte die Tür und führt den Fahrer heraus. Anfahren vor Beginn des Ausstiegs oder ein Hindernis unterbrechen den Zugriff.
+- Keller der 102 mit E. Abbruch vor Ende ohne Belohnung, sonst 15 Ausdauer. Höhen 0,71 / 1,30 / 1,86 m und maximale Abweichung Hand zu Griff 0,124 mm. Klinikheli über 10 m angehoben, beim Loslassen 2,22 m/s abwärts, Teildruck 3,40 m/s, voller Sinkbefehl 6,50 m/s, unmittelbar vor Kontakt 0,42 m/s. Eingabe probeweise über Aktionen, Pad-Belegung über die Eingabeliste geprüft. Kein physischer Controller benutzt.
+- Lechufer mit sechs Anschlussflächen über etwa 246 m. Drei Perspektiven an der Mauer und der Brücke geprüft, keine neue Kollision. 71 Prüfungen der Fuchstalbahn ohne Fehler. Die Teilstrecken brauchen 156,2 / 53,3 / 59,5 s plus je 18 s in Ellighofen und Geratshof, insgesamt 305 s. Schule bis Bahnhof rund 41 s. Regenschutz beider Zughälften je Linie, Fensterplatz im Regen fotografiert.
+- Tab zeigt zehn Plätze. Faust von Anfang an, Messer einzeln für 85 Euro oder als Fund im vorderen Einkaufswagen beim REWE. Kontaktwerte 9 und 27 ohne Verbrauch von Munition. Acht Schusswaffen behalten ihre alten Nummern.
+- 26 selbst erzeugte Schleifen für zwölf Motoren mit Antriebs- und Lastschicht sowie Straßen- und Windgeräusch. Im Fahrtest fällt die Last beim Bremsen von 1 auf 0, nach Ausstieg verstummen die eigenen Fahrstimmen. Die fünf Hörbeispiele sind aus denselben Klängen mit einer vorgegebenen Fahrt berechnet, keine Aufnahme des stummen Spiels.
+
+**Leistung bleibt offen.** 1.600 × 900, Skala 1,00. Fahrt bei 20 m/s ohne Fotos vor der Änderung am REWE 25,3 FPS (P95 62,7 ms), am Hauptplatz 18,2 FPS (89,4 ms). Unter Fremdlast im Zwischenstand 16,4 (95,5 ms) und 14,7 (99,5 ms). Keine Bodenfehler. Standmessungen am Hauptplatz mit --fpsmessung im Wechsel alt / neu / alt / neu 25,33 / 10,83 / 10,17 / 15,50 FPS. Die Fremdlast wechselte, damit ist eine Verbesserung nicht belegt. Sichtweite, Renderauflösung, Kantenglättung und Bevölkerung blieben unverändert.
+
+Auf der abschließenden Fahrt mit Spiegelungen und Navi lagen am REWE 310 von 370 Bildern und am Hauptplatz 103 von 104 Bildern über 33,33 ms. Bei der Marktanfahrt war der Sektor S_N1_N3 in Arbeit, beim Ausreißer auf dem Hauptplatz kein Sektor. An beiden Spitzen wurden keine neuen Grafikpipelines erzeugt. Die Messung unter gleichzeitiger Fremdlast erlaubt keine isolierte Aussage zu den Mehrkosten der Fenster.
+
+| Abschnitt | FPS vorher | FPS jetzt | P95 jetzt | Maximum jetzt |
+|---|---:|---:|---:|---:|
+| REWE | 25,3 | 22,3 | 76,5 ms | 130,5 ms |
+| Hauptplatz | 18,2 | 16,9 | 95,9 ms | 146,5 ms |
+
+Die Ruckler sind reproduzierbar. Keine Bodenfehler auf der Teststrecke. Beim Start wurden 122 Autos, 711 Passanten und 3.382 geparkte Wagen gemeldet. Die 30 FPS sind nicht abgenommen.
+
+**Testablauf.** Das erste kombinierte Bildprotokoll mit neuer Karte endete nach der Festnahme ohne weiteres Bild. Der erneute vollständige Durchlauf mit Karte, Tür, Festnahme, Keller und Flug endete mit null Fehlern und freier Maus. Eine Ursache des Hängers ist nicht nachgewiesen. Der Funktionslauf ohne Fenster wurde im PowerShell-Helfer an den dokumentierten Aufruf angepasst. Das Godot-Argument --headless stand hinter der Trennung der Spielargumente und war damit unwirksam. Die Werkstatt mit Kundenraum wird nun auch ohne Grafikausgabe aufgebaut. Alle bisherigen Prüfungen und die Grenze von 250 s gelten weiter. Vor und nach der Übernahme der Navilinie je 443 bestandene Prüfungen, exit=0, ok=true, keine ERROR-Meldung. Bildrate und Screenshots immer mit separatem Grafiklauf ermitteln.
+
+## Griff und Bildzeiten an REWE und Hauptplatz
+
+Ausgangsstand 2dffdcb. Beim Zielen leitet figur.gd beide Stützgriffe von fast derselben Handpose ab. Der Zeigefinger knickt bei jedem Schuss am Mittelgelenk um 0,50 rad ein. Auf der letzten Fahrt lagen REWE und Hauptplatz unter 26 FPS. Angestrebt sind wie beim Vergleichsspiel ein ruhiger Zweihandgriff und flüssige Fahrt bei voller Sichtqualität.
+
+Vor der Änderung festgelegte Abnahme
+
+1. Alle acht Modelle behalten beim Wechsel, Gehen und Zielen 112 von 112 Griffkontakten mit weniger als 1 mm Fehler.
+2. Der Abzugsfinger bewegt sich am Mittelgelenk um 0,25 bis 0,35 rad und kehrt unter 0,02 rad zurück.
+3. Beide Hände verwenden je 15 Fingergelenke. Die linke Hand hat für kurzen Griff und Schaft unterschiedliche Posen an Daumen, Zeige-, Mittel-, Ring- und kleinem Finger.
+4. Alle fünf langen Modelle halten die 30-mm-Grenze des bisherigen Schafttests ein.
+5. Vergleich der Pistole und des Karabiners im selben Blickwinkel sowie Schaftbilder bei Tag, Abend, Nacht und Regen.
+6. Je Abschnitt Durchschnitt mindestens 30 FPS, P95 höchstens 33,33 ms, keine Überschreitung der 33,33 ms im strengen Fahrtest.
+7. Alle Messungen mit 1600 × 900 und Skala 1,00. Weder Sichtweite, Schatten und Kantenglättung noch Personenzahl reduzieren.
+8. Vergleich alt, neu, alt, neu ohne gleichzeitig gestartete eigene Spiele. Getrennte Fotos und Zeitmessungen, keine Bodenfehler.
+9. Rauchtest mit 250 Sekunden Frist, ok=true, exit=0 und kein ERROR. Bei den eigenen Tests bleibt die Maus frei.
+
+**Prüfrunden und Grenzen**
+
+1. Ausgangsbild Alt_tag_0. Ringfinger und kleiner Finger verschwanden im Griff, der Zeigefinger war gestreckt und der linke Daumen stand unnatürlich eng am Zeigefinger. Die Handachse und die Beugung jedes Fingerglieds folgen jetzt der Geometrie des Figurenmodells.
+2. In der ersten Fassung stimmte der rechnerische Griffpunkt bereits, die Finger der Stützhand lagen bei der Pistole aber zu eng beieinander. Deshalb die kurze Waffe von beiden Seiten geprüft, die Position neu ausgerichtet und den Kontakt der Knöchel separat in den Test aufgenommen.
+3. Der Stadtbesuch Griff2 endete ohne Fehler und mit freier Maus. Bei allen acht Modellen zusammen 112 von 112 Kontakte, davon 105 in Bewegung. Größte Abweichung vom rechten Griffpunkt 0,153 mm. Ringfinger und kleiner Finger mindestens 29,27 mm von der Mittellinie bei 21,4 mm Griffhalbbreite. Das prüft Knochenpunkte. Haut und Stoff können sich in Nahansichten noch überschneiden.
+4. Je 15 Fingergelenke, bei allen fünf Fingern links unterschiedliche Winkel an Griff und Schaft. Abzugsweg 0 → 0,300 → 0 rad. Bei den fünf langen Modellen 11,82 bis 12,35 mm Abstand zum Referenzpunkt am Schaft. Vergleichsaufnahmen Alt und Griff2 von Pistole und Karabiner, Schaft rechts und links jeweils bei Tag, Abend, Nacht und Regen.
+5. Die 384 festen Bauteile an Markt, Schule und Kinderhaus liegen in 20 Gruppen. 13 einzelne Glasflächen und vier Schul-Kollisionen geprüft. 282 feste Teile der RB 69 und 292 der Fuchstalbahn gebündelt, pro Zug 16 einzelne Türflügel geprüft. Wagen auf einer Steigung erkennen ein Hindernis in 13,8 m Entfernung und ignorieren das Fahrzeug sechs Meter darüber.
+6. Nur Zweiräder benötigen die Ausschnitte im Fahrzeugmaterial. Schatten, Scheiben, Auflösung 1600 × 900, Skala 1,00 und Stadtbelebung bleiben erhalten. FahrtAlt und FahrtZiel luden jeweils 122 fahrende Autos, 711 Passanten, 3.382 geparkte Fahrzeuge und 44 Ampeln. Einen Versuch mit separatem Renderthread nach vier Texturfehlern verworfen.
+7. Hauptplatz im Stand mit --fpsmessung, zwölf Sekundenwerte pro Lauf im Wechsel. Alt 16,17 / neu 19,17 / alt 14,83 / neu 14,33 FPS. Während der Reihe gab es weitere Godot-Läufe anderer Arbeitskopien. Daraus lässt sich kein belastbarer Zugewinn ableiten.
+8. Querfahrt mit --schwerpunkte --profil, gleicher Kamerapfad mit 20 m/s ohne Bildexport. Ausgangsstand REWE 15,3 FPS und P95 104,9 ms, Hauptplatz 10,0 FPS und P95 129,1 ms. Vor dem Bündeln der Zugteile 15,6 und 9,7 FPS. Danach 16,1 FPS / P95 98,2 ms am REWE und 11,3 FPS / P95 107,2 ms am Hauptplatz. Null Bodenfehler. Im letzten Lauf brauchten 271 von 272 bzw. 69 von 70 Bildern mehr als 33,33 ms. Drei bis vier gleichzeitig beobachtete weitere Godot-Prozesse in den Stichproben. Die Physik erreichte am Platz 48,2 ms bei 28,7 ms Grafikzeit. Die Zielfahrt meldet korrekt stabil=false und Exitcode 1.
+9. Der erste, zweite, dritte und vierte Rauchtest erreichten die 250-Sekunden-Grenze im Schulrundgang. In zwei dieser Läufe stand ein Schilderpfosten im Weg (schilder_gassen_frei). Die Zählung wechselte zwischen 54 und 55 Verkehrszeichen. Die genaue Ursache ist offen. Die Schilderdateien sind anderweitig belegt und die Prüfung blieb unverändert. Im vollständigen Diagnoselauf bei verlängerter Frist ergaben sich 377 bestandene Prüfungen, exit=0, ok=true, kein ERROR, Protokolldauer 276,3 Sekunden. Der letzte Augenblick dieses Tests mit Sektorwechsel lag bei 3 FPS. Er ersetzt keine Fahrmessung.
+
+**Offen.** Fahrten unterschreiten das Ziel von 30 FPS. Auch nach zwei Wartefenstern mit zusammen über 230 Sekunden waren immer mindestens zwei andere Godot-Prozesse aktiv. Ein ungestörter Vergleich und der vorgeschriebene 250-Sekunden-Rauchtest stehen aus. Kein Commit und kein Push ohne Freigabe. Die lokalen Aufnahmen liegen in Griff-und-Stadtfahrt/Bilder.html neben dem Starter.
+
 ## Waffen und Handhaltung im klassischen Spiel
 
 Ausgangslage d09b60c. Die Stützfinger folgen noch der zugrunde liegenden Animation. Langwaffen haben scharfkantige Kastenformen. Ziel wie beim Vergleichsspiel sind ein klar erkennbarer Griff und ein ruhiger Bildlauf beim Waffenwechsel und Fahren.
