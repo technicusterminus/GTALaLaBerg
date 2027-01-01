@@ -1,6 +1,6 @@
 extends "res://pruefung/b17.gd"
 ## Navi über die Stadtgrenze: Wege, Anzeige im Wagen und eine Fahrt nur nach der Linie bis Unterdießen.
-##   --testkonto --kein-mausfang --spielbeginn=frei --nur=wege|fahrt|bilder   --bild=ORDNER/
+##   --testkonto --kein-mausfang --spielbeginn=frei --nur=wege|fahrt|karten|bilder   --bild=ORDNER/
 const HOF := Vector3(-3593,0,7720)
 const PLATZ := Vector3(-10,8,1)
 
@@ -33,6 +33,8 @@ func _lauf() -> void:
 		_wege()
 	if nur in ["","fahrt"]:
 		await _nach_linie()
+	if nur in ["","karten"]:
+		await _karten()
 	if nur == "bilder":
 		await _ansichten()
 	print("NAVI Fehler=",fehler)
@@ -125,7 +127,7 @@ func _einsteigen(ort: Vector3, blick: Vector3) -> void:
 	auto.linear_velocity = Vector3.ZERO
 	auto.freeze = false
 	w.cockpit = w.Cockpit.new()
-	w.cockpit.einbauen(auto,w.karte,w.polizei)
+	w.cockpit.einbauen(auto,w.karte)
 	await warte(30)
 
 
@@ -197,7 +199,7 @@ func _nach_linie() -> void:
 			var a := (r[j]-(r[j-1] if j>1 else p)).slide(Vector3.UP)
 			var b := (r[j+1]-r[j]).slide(Vector3.UP)
 			if a.length()>1.0 and b.length()>1.0:
-				soll = minf(soll,sqrt(pow(clampf(sqrt(3.0*(a.length()+b.length())*0.5/maxf(a.angle_to(b),0.02)),5.0,19.0),2)+6.0*weit))
+				soll = minf(soll,sqrt(pow(clampf(sqrt(3.0*(a.length()+b.length())*0.5/maxf(a.angle_to(b),0.02)),5.0,19.0),2)+3.5*weit))
 			weit += b.length()
 		soll = minf(soll,maxf(4.0,sqrt(6.0*n.rest)))
 		var nase: Vector3 = (-auto.global_basis.z).slide(Vector3.UP).normalized()
@@ -225,17 +227,82 @@ func _nach_linie() -> void:
 	pruefe("Angezeigte Strecke stimmt",absf(gefahren-rest0)<rest0*0.06,[roundi(gefahren),roundi(rest0)])
 	pruefe("Restweg springt nicht",sprung<30.0,sprung)
 	pruefe("Linie liegt auf der Straße",quer<5.0,[quer,wo])
-	pruefe("Route bleibt beim Folgen stehen",n.berechnet<25,n.berechnet)
+	pruefe("Route bleibt beim Folgen stehen",w.karte.navi.berechnet<25,w.karte.navi.berechnet)
 	pruefe("Wagen bleibt am Boden",luft<1.5,[luft,flug])
 	pruefe("Markierung nach Ankunft gelöscht",not w.karte.markierung.is_finite())
+	await warte(60)
+	pruefe("Ankunft bleibt kurz stehen",n.titel=="Ziel erreicht",n.titel)
 	# Abseits der Route neu rechnen, im Feld wieder ehrlich Luftlinie zeigen.
 	auto.freeze = true
 	w.karte.markierung = HOF
 	for e: Array in [[Vector3(-3100,62,7757),true],[Vector3(-3342,62,7700),true],[Vector3(-2900,60,6400),false]]:
-		var vorher: int = n.berechnet
+		var vorher: int = w.karte.navi.berechnet
 		auto.global_position = e[0]
-		await warte(40)
-		pruefe("Nach Versetzen %s" % e[0],n.berechnet>vorher and (n.titel!="Luftlinie")==e[1] and (n.route.size()>1)==e[1],[n.berechnet-vorher,n.titel,roundi(n.rest)])
+		await warte(200)
+		pruefe("Nach Versetzen %s" % e[0],n.titel!="Ziel erreicht" and w.karte.navi.berechnet>vorher and (n.titel!="Luftlinie")==e[1] and (n.route.size()>1)==e[1],[w.karte.navi.berechnet-vorher,n.titel,roundi(n.rest)])
+
+
+## Die Karten führen auch zu Fuß und in der Außenansicht, im Auftrag und ohne Cockpit.
+func _karten() -> void:
+	var karte = w.karte
+	var figur = w.spieler
+	var platz: Vector3 = w.polizei._knoten[w.polizei._naechster_knoten(PLATZ)]
+	hin(platz+Vector3.UP*2,platz+Vector3.BACK*20)
+	figur.global_position = platz+Vector3.UP
+	await warte(60)
+	pruefe("Ohne Ziel keine Linie",karte.navi.route.is_empty() and not karte._ziel().is_finite())
+	karte.schalte_vollkarte(true)
+	karte._setze_marke(karte._auf_vollkarte(HOF))
+	for i in 5:
+		await process_frame
+	var r: PackedVector3Array = karte.navi.route
+	pruefe("Linie erscheint sofort auf der großen Karte",r.size()>300 and _flach(r[-1]-HOF)<20.0,[r.size(),roundi(karte.navi.rest(figur.global_position))])
+	if bild!="":
+		await _knips("karte_stadt")
+	karte.schalte_vollkarte(false)
+	await warte(20)
+	if bild!="":
+		await _knips("mini_stadt")
+	# Hoch über der Stadt gibt es keine Straßenroute.
+	figur.global_position = platz+Vector3(40,90,0)
+	await warte(250)
+	pruefe("Im Flug keine Straßenroute",karte.navi.route.is_empty(),karte.navi.route.size())
+	figur.global_position = platz+Vector3.UP
+	await warte(250)
+	pruefe("Nach der Landung wieder Route",karte.navi.route.size()>300)
+	karte.markierung = Vector3.INF
+	for i in 4:
+		await process_frame
+	pruefe("Löschen entfernt die Linie",karte.navi.route.is_empty())
+	# Ankunft zu Fuß löscht die Markierung auch ohne Cockpit.
+	karte.markierung = platz+Vector3(5,0,0)
+	for i in 4:
+		await process_frame
+	pruefe("Ankunft löscht die Markierung",not karte.markierung.is_finite())
+	# Auftrag: Linie zum Ziel, danach weg.
+	var a = w.auftraege
+	a._akt_ziel = 0
+	a._frist = a._jetzt()+900.0
+	a.unterwegs = true
+	for i in a._ziele.size():
+		if _flach(a._ziele[i].ort-platz)>300.0:
+			a._akt_ziel = i
+			break
+	await warte(250)
+	r = karte.navi.route
+	pruefe("Auftrag zeigt die Linie",r.size()>3 and _flach(r[-1]-a.ziel_ort())<1.0,[r.size(),a.hole_zielname()])
+	if bild!="":
+		await _knips("mini_auftrag")
+	a.unterwegs = false
+	for i in 4:
+		await process_frame
+	pruefe("Nach dem Auftrag ist sie weg",karte.navi.route.is_empty())
+
+
+func _knips(name: String) -> void:
+	for i in 4:
+		await process_frame
+	root.get_texture().get_image().save_png(bild+name+".png")
 
 
 func _ansichten() -> void:

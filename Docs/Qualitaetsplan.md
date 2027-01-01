@@ -1793,7 +1793,7 @@ Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (
 - **Polizei auf der B 17 (01.01.2027):** Verfolgung, Überholen, Sperre und Festnahme bis zum Südrand, dazu eine Dauerblockade an Kreuzungen
   behoben. [B 17](B17.md), Prüfung `pruefung/b17_polizei.gd`.
 - **Navi bis Unterdießen (01.01.2027):** Route über B 17, LL 18 und die Ortsstraßen, LL 18 an den Ort angeschlossen, Andreaskreuze aus der
-  Fahrspur gerückt. [B 17](B17.md), Prüfung `pruefung/navi.gd`.
+  Fahrspur gerückt. Die Linie steht auch auf Minikarte und großer Karte. [B 17](B17.md), Prüfung `pruefung/navi.gd`.
 - **Offen:** Unterführungen und Brücken der B 17. Der Stausee ist eine flache Farbfläche.
   Brücken der B 17 und die Haushöhen fehlen in den Daten.
 - **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.

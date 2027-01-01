@@ -8,27 +8,21 @@ var atlas := SubViewport.new()
 var tafel := Control.new()
 var wagen: Auto
 var karte: Karte
-var netz: Polizei
 var kmh := 0
 var route := PackedVector3Array()
-var _weg := PackedVector3Array()   ## die berechnete Route ohne den Startpunkt
-var _stelle := 0                   ## Abschnitt von _weg, auf dem der Wagen gerade ist
-var berechnet := 0                 ## zählt die Neuberechnungen
 var ziel := Vector3.INF
-var start := Vector3.INF
 var rest := 0.0
 var takt := 0.0
 var titel := ""
-var _letzter_titel := ""
 const M := Vector2(256,181)
 const BLAU := Color("091628")
 const HELL := Color("53e0ff")
 const GOLD := Color("ffad44")
 
-func einbauen(a: Auto, k: Karte, n: Polizei) -> void:
+func einbauen(a: Auto, k: Karte) -> void:
 	wagen = a
 	karte = k
-	netz = n
+	k.cockpit = self
 	a._huelle.add_child(self)
 	var p := Wagenmesh._profil(a.modell)
 	var x: float = (0.5-p.windschutz[0])*p.laenge
@@ -144,66 +138,22 @@ func _process(delta: float) -> void:
 		return
 	takt = maxf(0.01,takt+0.05)
 	kmh = roundi(wagen.tempo_ms*3.6)
-	var ort := wagen.global_position
-	var neu := karte.markierung
+	# Die Route rechnet karte.gd, damit alle drei Karten dieselbe zeigen.
+	var navi := karte.navi
 	titel = "Markierung"
-	if not neu.is_finite():
-		neu = karte.auftraege.hole_wegpunkt()
+	if not karte.markierung.is_finite():
 		titel = karte.auftraege.hole_zielname()
 		if titel.is_empty():
 			titel = "Auftragsstart"
-	if _delta(neu,ort).length()>=12 and (not ziel.is_finite() or ort.distance_to(start)>12 or ziel.distance_to(neu)>5 or titel!=_letzter_titel):
-		_letzter_titel = titel
-		var gleiches_ziel := ziel.is_finite() and ziel.distance_to(neu)<=5
-		start = ort
-		ziel = neu
-		# Außerhalb der Straßennetze zeigt das Navi die direkte Entfernung (Polizei.fuehrt).
-		if not (gleiches_ziel and _folgt(ort)):
-			if (karte.im_stadtgebiet(ort) and karte.im_stadtgebiet(ziel)) or netz.fuehrt(ort, ziel):
-				route = netz.route(ort, ziel)
-			else:
-				route.clear()
-			_weg = route.slice(1)
-			_stelle = 0
-			berechnet += 1
-	var direkt := _delta(neu,ort).length()
-	rest = 0
-	var von := ort
-	for i in range(1,route.size()):
-		rest += _delta(route[i],von).length()
-		von = route[i]
-	if direkt<12:
-		ziel = neu
+	route = navi.route
+	ziel = navi.ziel
+	rest = navi.rest(wagen.global_position)
+	if (navi.gerade_angekommen() and not karte.markierung.is_finite()) or (ziel.is_finite() and _delta(ziel,wagen.global_position).length()<navi.NAH):
 		titel = "Ziel erreicht"
-		route.clear()
-		_weg.clear()
-		start = Vector3.INF
-		rest = direkt
-		karte.markierung = Vector3.INF
 	elif route.is_empty():
-		rest = direkt
 		titel = "Luftlinie"
 	tafel.queue_redraw()
 	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-## Solange der Wagen auf der Route bleibt, wird sie nur gekürzt. Sonst spränge sie an
-## getrennten Richtungsspuren auf die Gegenspur. Wer abbiegt oder wendet, bekommt eine neue.
-func _folgt(ort: Vector3) -> bool:
-	var p := Vector2(ort.x,ort.z)
-	var nah := 100.0
-	var treffer := -1
-	for i in range(_stelle,mini(_stelle+8,_weg.size()-1)):
-		var q := Geometry2D.get_closest_point_to_segment(p,Vector2(_weg[i].x,_weg[i].z),Vector2(_weg[i+1].x,_weg[i+1].z))
-		var d := q.distance_squared_to(p)
-		if d<nah:
-			nah = d
-			treffer = i
-	if treffer<0:
-		return false
-	_stelle = treffer
-	route = PackedVector3Array([ort])+_weg.slice(treffer+1)
-	return true
-
 
 func _delta(a: Vector3,b: Vector3) -> Vector2:
 	return Vector2(a.x-b.x,a.z-b.z)
@@ -230,10 +180,11 @@ func _zeichnen() -> void:
 				break
 		tafel.draw_polyline(linie,BLAU,18,true)
 		tafel.draw_polyline(linie,HELL,10,true)
-	var d := _delta(ziel,ort)*faktor
-	var marke := M+d/maxf(1,maxf(absf(d.x)/234,absf(d.y)/115))
-	tafel.draw_circle(marke,16,BLAU)
-	tafel.draw_circle(marke,11,GOLD)
+	if ziel.is_finite():
+		var d := _delta(ziel,ort)*faktor
+		var marke := M+d/maxf(1,maxf(absf(d.x)/234,absf(d.y)/115))
+		tafel.draw_circle(marke,16,BLAU)
+		tafel.draw_circle(marke,11,GOLD)
 	var r := richtung.orthogonal()
 	tafel.draw_circle(M,24,BLAU)
 	tafel.draw_colored_polygon(PackedVector2Array([M+richtung*22,M-richtung*14+r*15,M-richtung*8,M-richtung*14-r*15]),Color.WHITE)

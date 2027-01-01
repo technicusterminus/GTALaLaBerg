@@ -128,6 +128,7 @@ func _ready() -> void:
 	add_child(radio)
 	karte.kamera = kamera
 	karte.auftraege = auftraege
+	karte.navi.netz = polizei
 	add_child(verkehr)
 	hauptplatz_leben.uhr = wetter
 	for gast in verkehr.passanten:
@@ -405,7 +406,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cockpit_aus()
 		elif not Wagenmesh.ist_einspurig(aktuelles_auto.modell):
 			cockpit = Cockpit.new()
-			cockpit.einbauen(aktuelles_auto,karte,polizei)
+			cockpit.einbauen(aktuelles_auto,karte)
 			hud._tacho.visible = false
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():

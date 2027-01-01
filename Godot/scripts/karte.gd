@@ -23,6 +23,8 @@ const MINI_SICHT_M := 420.0
 const RAND := Color(0.05, 0.05, 0.07, 0.9)
 const SPIELER := Color(1.0, 0.85, 0.15)
 const ZIEL := Color(0.25, 0.85, 1.0)
+const ROUTE := Color("53e0ff")
+const ROUTE_RAND := Color("091628")
 
 var fokus: Node3D
 var kamera: Kamera
@@ -30,6 +32,8 @@ var besitz: Node   ## besitz.gd: Haeuser auf beiden Karten
 var auftraege: Auftraege
 var voll := false
 var markierung := Vector3.INF
+var navi := preload("res://scripts/navi.gd").new()
+var cockpit: Node3D   ## führt auch zum nächsten Auftragsstart, den die Karten nicht markieren
 var menue_offen := false
 
 var _bild: Texture2D
@@ -404,12 +408,40 @@ func _process(delta: float) -> void:
 		var s: Vector2 = Gamepad.stick(false)
 		if not s.is_zero_approx():
 			_zeiger += s * s.length() * 620.0 * delta
+	_fuehre()
 	if _bild != null and fokus != null:
 		if not _atlas_geprueft and fokus.global_position.z > _stadt.end.y - MINI_SICHT_M:
 			_lade_atlas()
 		_mini.queue_redraw()
 		if voll:
 			_gross.queue_redraw()
+
+
+## Das Ziel auf beiden Karten: eigene Markierung vor laufendem Auftrag, sonst keines.
+func _ziel() -> Vector3:
+	if markierung.is_finite():
+		return markierung
+	return auftraege.hole_wegpunkt() if auftraege != null and auftraege.unterwegs else Vector3.INF
+
+
+func _fuehre() -> void:
+	if fokus == null or not is_instance_valid(fokus) or not fokus.is_inside_tree():
+		return
+	var neu := _ziel()
+	if not neu.is_finite() and is_instance_valid(cockpit) and auftraege != null:
+		neu = auftraege.hole_wegpunkt()
+	var ort := fokus.global_position
+	var eigenes := markierung.is_finite()
+	if navi.aktualisiere(ort, neu, im_stadtgebiet(ort) and im_stadtgebiet(neu)) and eigenes and not voll:
+		markierung = Vector3.INF
+		navi.angekommen()
+
+
+## Dunkler Rand wie im Cockpit, damit die Linie auch auf hellen Straßen auffällt.
+func _linie(flaeche: Control, punkte: PackedVector2Array, breite: float) -> void:
+	if punkte.size() > 1:
+		flaeche.draw_polyline(punkte, ROUTE_RAND, breite+3.0, true)
+		flaeche.draw_polyline(punkte, ROUTE, breite, true)
 
 
 ## Pfeil auf (mitte), Spitze in Blickrichtung der Kamera.
@@ -449,6 +481,14 @@ func _zeichne_mini() -> void:
 	_mini.draw_colored_polygon(_kreis, Color.WHITE, _uvs, _bild)
 	var faktor := _mini.size.x / (halb * 2.0)
 	var mitte_mini := _mini.size / 2.0
+	if _ziel().is_finite() and navi.route.size() > 1:
+		var linie := PackedVector2Array([mitte_mini])
+		for i in range(1, navi.route.size()):
+			linie.append(mitte_mini+(atlaspunkt(navi.route[i])-mitte)*faktor)
+			if linie[-1].distance_to(mitte_mini) > radius*4.0:
+				break
+		for teil in Geometry2D.intersect_polyline_with_polygon(linie, _kreis):
+			_linie(_mini, teil, 4.0)
 	var sport := (atlaspunkt(BASKETBALL)-mitte)*faktor
 	if sport.length_squared() < (radius-10.0)*(radius-10.0):
 		_ballzeichen(_mini,mitte_mini+sport,7.0)
@@ -461,7 +501,7 @@ func _zeichne_mini() -> void:
 		var punkt := (atlaspunkt(markierung)-mitte)*faktor
 		_mini.draw_circle(mitte_mini+punkt.limit_length(radius-8.0),6.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
-		var d := (atlaspunkt(auftraege.ziel_ort()) - mitte) * faktor
+		var d := (atlaspunkt(_ziel()) - mitte) * faktor
 		d = d.limit_length(MINI_PX / 2.0 - 8.0)
 		_mini.draw_circle(mitte_mini + d, 6.0, ZIEL)
 	_pfeil(_mini, mitte_mini, 9.0)
@@ -512,6 +552,11 @@ func _zeichne_gross() -> void:
 	if not rahmen.has_area():
 		return
 	_gross.draw_texture_rect(_bild, rahmen, false)
+	if _ziel().is_finite() and navi.route.size() > 1 and fokus != null:
+		var linie := PackedVector2Array([_auf_vollkarte(fokus.global_position)])
+		for i in range(1, navi.route.size()):
+			linie.append(_auf_vollkarte(navi.route[i]))
+		_linie(_gross, linie, 3.0)
 	var zugang := _auf_vollkarte(BASKETBALL)
 	var schrift := ThemeDB.fallback_font
 	var textort_sport := zugang + Vector2(17,-13)
@@ -543,7 +588,7 @@ func _zeichne_gross() -> void:
 	if markierung.is_finite():
 		_gross.draw_circle(_auf_vollkarte(markierung),9.0,SPIELER)
 	elif auftraege != null and auftraege.unterwegs:
-		_gross.draw_circle(_auf_vollkarte(auftraege.ziel_ort()), 8.0, ZIEL)
+		_gross.draw_circle(_auf_vollkarte(_ziel()), 8.0, ZIEL)
 	if Gamepad.aktiv:
 		var zeiger := _zeiger
 		for stufe: Array in [[Color(0, 0, 0, 0.8), 5.0], [Color.WHITE, 2.0]]:
