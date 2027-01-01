@@ -1,8 +1,8 @@
 extends "res://pruefung/b17.gd"
 ## Polizei auf der B 17: Netz, Verfolgung im eigenen Wagen, Zugriff beim Anhalten, Sperre, Suche.
-##   --testkonto --kein-mausfang --spielbeginn=frei --nur=netz|jagd|naht|sperre   --bild=ORDNER/
+##   --testkonto --kein-mausfang --spielbeginn=frei --nur=netz|jagd|naht|sperre --saat=17   --bild=ORDNER/
 var pol
-var nummer := 0
+var saat := 17
 
 
 func _lauf() -> void:
@@ -10,6 +10,8 @@ func _lauf() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--nur="):
 			wahl = arg.trim_prefix("--nur=")
+		if arg.begins_with("--saat="):
+			saat = int(arg.trim_prefix("--saat="))
 		if arg.begins_with("--bild="):
 			bild = arg.trim_prefix("--bild=")
 	change_scene_to_file("res://szenen/welt.tscn")
@@ -28,7 +30,7 @@ func _lauf() -> void:
 	k.far = 5000
 	k.fov = 62
 	k.current = true
-	seed(17)
+	seed(saat)
 	if DisplayServer.get_name()=="headless":
 		Engine.physics_ticks_per_second *= 3
 		Engine.time_scale = 3.0
@@ -38,7 +40,7 @@ func _lauf() -> void:
 	if wahl in ["","jagd"]:
 		await _jagd(2,false)
 	if wahl in ["","naht"]:
-		await _jagd(2,false,Vector3(-1041,41,2184))
+		await _jagd(2,false,Vector3(-1056,39,2225))
 	if wahl in ["","sperre"]:
 		await _jagd(4,true)
 	print("B17P Fehler=",fehler)
@@ -97,6 +99,17 @@ func _ausweichen(a) -> float:
 	return 3.7 if voraus and frei else 0.0
 
 
+## Abstand zur Mitte der nächsten gebauten Straße, auch Rampen zählen. Punkte alle 4 m.
+func _zur_strasse(ort: Vector3) -> float:
+	if ort.z<2200.0:
+		return 0.0
+	var weit := INF
+	for z: Dictionary in s.B17.plan().zuege:
+		for i in z.h.size():
+			weit = minf(weit,Vector2(z.p[i*2]*0.01-ort.x,z.p[i*2+1]*0.01-ort.z).length_squared())
+	return sqrt(weit)
+
+
 ## Fahrbahn unter einem Streifenwagen, ohne die Wagen selbst.
 func _boden(ort: Vector3) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*2.5,ort-Vector3.UP*4,1)
@@ -149,7 +162,7 @@ func _jagd(sterne: int, sperren: bool, start := Vector3(-1165,38,3250)) -> void:
 		m = r.meter[r.naechster(a.global_position,0,r._sued)]
 		var v: float = a.linear_velocity.length()
 		var ziel := _punkt(r,m+8.0+v*0.7)
-		ziel[0] -= Vector3(-ziel[1].z,0,ziel[1].x)*_ausweichen(a)
+		ziel[0] -= Vector3(-ziel[1].z,0,ziel[1].x)*(_ausweichen(a) if a.global_position.z>3250.0 else 0.0)
 		var d: Vector3 = a.global_basis.inverse()*(ziel[0]-a.global_position)
 		var lenk := clampf(atan2(d.x,-d.z)*2.2,-1.0,1.0)
 		for t in ["links","rechts","vorwaerts","rueckwaerts"]:
@@ -161,6 +174,12 @@ func _jagd(sterne: int, sperren: bool, start := Vector3(-1165,38,3250)) -> void:
 			Input.action_press("vorwaerts",1.0)
 		elif halt and v>1.0:
 			Input.action_press("rueckwaerts",0.8)
+		if not halt and i>40 and i%20==0 and v<1.0:
+			var nahe := []
+			for x in get_nodes_in_group("verkehrsauto"):
+				if not x.geparkt and x.position_jetzt().distance_to(a.global_position)<12.0:
+					nahe.append([x.modell,x.polizei,(a.global_basis.inverse()*(x.position_jetzt()-a.global_position)).round()])
+			print("  Flucht steht: ",a.global_position.snapped(Vector3.ONE*0.1)," Räder=",a._raeder.filter(func(e): return e.is_in_contact()).size()," ziel=",d.round()," ",nahe)
 		k.look_at_from_position(a.global_position+a.global_basis.z*11.0+Vector3.UP*4.0,a.global_position+Vector3.UP)
 		w.sued.bahn.damm.lade_bei(a.global_position)
 		s.lade_bei(a.global_position)
@@ -173,10 +192,11 @@ func _jagd(sterne: int, sperren: bool, start := Vector3(-1165,38,3250)) -> void:
 				continue
 			var ort: Vector3 = p.position_jetzt()
 			if orte.has(p):
-				groesster = maxf(groesster,p.geschwindigkeit_ms().length())
 				# Über 100 m: abgezogen und neu eingesetzt, keine Fahrt.
 				if ort.distance_to(orte[p])<100.0:
 					sprung = maxf(sprung,ort.distance_to(orte[p]))
+					# Neun Schritte zu 1/60 s. Der Einzelschritt beim Einsetzen enthält den Spurversatz.
+					groesster = maxf(groesster,ort.distance_to(orte[p])/0.15)
 				if v>15.0 and p.geschwindigkeit_ms().length()<1.0:
 					stand += 0.05
 			orte[p] = ort
@@ -186,8 +206,7 @@ func _jagd(sterne: int, sperren: bool, start := Vector3(-1165,38,3250)) -> void:
 				if not g.is_empty():
 					tiefe = maxf(tiefe,absf(g.position.y-ort.y))
 				if v>15.0:
-					var q := _punkt(r,r.meter[r.naechster(ort,0,r._sued)])
-					daneben = maxf(daneben,absf((ort-q[0]).dot(Vector3(-q[1].z,0,q[1].x))))
+					daneben = maxf(daneben,_zur_strasse(ort))
 		if v>12.0:
 			for x in get_nodes_in_group("fusspolizei"):
 				zu_fuss += int(x.global_position.distance_to(a.global_position)>75.0 or i<20)

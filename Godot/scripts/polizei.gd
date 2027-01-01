@@ -436,7 +436,7 @@ func _plane(s: Dictionary, ziel: Vector3) -> void:
 	var route_punkte := PackedVector3Array([ort])
 	var alter_pfad: PackedInt32Array = s["pfad"]
 	s["pfad"] = PackedInt32Array()
-	var land := _auf_land(ort)
+	var land := _landfahrt(ort)
 	var jagd := false
 	if land and _gesehen:
 		# Ein fahrendes Ziel dort anfahren, wo es gleich ist. Sonst ist der Wagen vor der
@@ -502,8 +502,15 @@ func _haltepunkt(von: Vector3, ziel: Vector3, auto: Verkehrsauto) -> Vector3:
 
 # --- Landstraße -------------------------------------------------------------
 
+## Das letzte Stück der Schongauer Straße gehört dazu. Begänne die Landstraße erst am
+## Stadtrand, wäre jede Flucht nach Süden dort schon abgehängt.
 func _auf_land(ort: Vector3) -> bool:
-	return ort.z > LAND and _knoten.size() > netz_stadt
+	return _knoten.size() > netz_stadt and (ort.z > LAND or (ort.z > 1950.0 and ort.x > -1130.0 and ort.x < -930.0))
+
+
+## Ein Streifenwagen fährt nach Landstraßenregeln, auch wenn er der Flucht aus der Stadt nacheilt.
+func _landfahrt(ort: Vector3) -> bool:
+	return _auf_land(ort) or (ort.z > 1300.0 and fokus != null and _auf_land(fokus.global_position))
 
 
 ## Höchsttempo auf der B 17 in m/s: 127 km/h bei einem Stern, 175 bei fünf.
@@ -538,6 +545,8 @@ func _fahre_land(auto: Verkehrsauto, wo: Vector3, dt: float) -> void:
 	var ort := auto.position_jetzt()
 	var vor := auto.vorwaerts()
 	var soll := _landtempo() * (1.0 if _gesehen else 0.8)
+	if not _auf_land(ort):
+		soll = minf(soll, 25.0)   # in der Stadt höchstens 90
 	var ziel := wo if _gesehen else _letzter_ort
 	var v: float = fokus.geschwindigkeit_ms().length() if _gesehen else 8.0
 	soll = minf(soll, sqrt(v * v + 8.0 * maxf(_abstand2(ort, ziel) - (12.0 if v > 8.0 else 4.0), 0.0)))
@@ -747,7 +756,7 @@ func _physics_process(delta: float) -> void:
 	_pflege_sperre(wo, jetzt)
 	_pflege_streifen(wo, jetzt)
 	for s in _streifen:
-		if s["im_einsatz"] and is_instance_valid(s["auto"]) and _auf_land(s["auto"].route_ort()):
+		if s["im_einsatz"] and is_instance_valid(s["auto"]) and _landfahrt(s["auto"].route_ort()):
 			_fahre_land(s["auto"], wo, dt)
 	_pflege_fussstreife(wo, jetzt, dt)
 	_pruefe_festnahme(wo, dt)
@@ -867,7 +876,7 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			continue
 		if jetzt < s["naechste_planung"]:
 			continue
-		s["naechste_planung"] = jetzt + (0.7 if _gesehen and _auf_land(a.route_ort()) else 1.5)
+		s["naechste_planung"] = jetzt + (0.7 if _gesehen and _landfahrt(a.route_ort()) else 1.5)
 		if _gesehen:
 			s["sucht"] = false
 			_plane(s, wo)
@@ -884,7 +893,7 @@ func _suche(s: Dictionary, a: Verkehrsauto) -> void:
 		return
 	if not s["sucht"] or _abstand2(hier, s["suchziel"]) < 15.0 or a.am_ziel():
 		# Im weiten Netz träfe man Knoten an der B 17 zu selten.
-		var ab := netz_stadt if _auf_land(_letzter_ort) else 0
+		var ab := netz_stadt if _letzter_ort.z > LAND and netz_stadt < _knoten.size() else 0
 		for versuch in 200 if ab > 0 else 30:
 			var k := _knoten[randi_range(ab, _knoten.size() - 1)]
 			if _abstand2(k, _letzter_ort) < _suchradius() and _abstand2(k, hier) > 50.0:

@@ -125,7 +125,7 @@ static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null, freifahrt := 
 	if freifahrt>0.0 and fokus is Spieler and not auto.polizei:
 		return fussgaengerbremse(frei,freifahrt,auto.geschwindigkeit_ms().dot(vor),delta)
 	if frei<0.08: return 0.0
-	if auto.polizei and auto.weg.ort.z>2360.0 and fokus.has_method("geschwindigkeit_ms"):
+	if auto.polizei and auto.weg.ort.z>1950.0 and fokus.has_method("geschwindigkeit_ms"):
 		# Verfolgung auf der Landstraße: nur der Tempounterschied zählt, sonst pendelt die Streife.
 		var mit: float = maxf(fokus.geschwindigkeit_ms().dot(vor),0.0)
 		return clampf((mit+frei*1.1)/maxf(5,auto.tempo_ms),0.0,1.0)
