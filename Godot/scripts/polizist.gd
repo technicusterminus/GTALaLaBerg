@@ -77,6 +77,7 @@ class Greifarm extends SkeletonModifier3D:
 
 func _ready() -> void:
 	collision_mask |= Verkehr.PARK_EBENE
+	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING  # siehe Spieler.mitnahme()
 	add_to_group("verletzbar")
 	add_to_group("fusspolizei")
 	_bis = _jetzt() + LEBENSDAUER

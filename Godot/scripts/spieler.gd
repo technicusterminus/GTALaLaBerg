@@ -50,6 +50,7 @@ func kann_interagieren() -> bool:
 
 func _ready() -> void:
 	add_to_group("verletzbar")
+	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING  # siehe mitnahme()
 	collision_mask = FUSS_MASKE
 	_zusatztasten()
 	_gang.richte_ein(self)
@@ -317,6 +318,12 @@ func waehle_waffe(art: int) -> void:
 
 # --- Bewegung ---------------------------------------------------------------
 
+## Wer von einem fahrenden Wagen springt, nimmt dessen Fahrt mit. Setzt der Verkehr einen Wagen in einem Bild
+## um, meldet Godot daraus Hunderte m/s. Godots eigene Mitnahme schleuderte damit Leute 200 m in die Luft.
+static func mitnahme(platte: Vector3) -> Vector3:
+	return Vector3(platte.x,clampf(platte.y,0.0,2.0),platte.z) if absf(platte.y) < 12.0 and platte.length_squared() < 2500.0 else Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
 	if in_gewahrsam:
 		waffe.hide()
@@ -385,7 +392,10 @@ func _physics_process(delta: float) -> void:
 	var vorher := global_position
 	velocity = Kartenkante.bremse(global_position,velocity)
 	var strecke := Vector3(velocity.x,0,velocity.z)*delta
+	var mitfahrt := mitnahme(get_platform_velocity()) if war_am_boden else Vector3.ZERO
 	move_and_slide()
+	if war_am_boden and not is_on_floor():
+		velocity += mitfahrt
 	if war_am_boden and fallgeschwindigkeit>=0.0 and velocity.y<=0.01 and strecke.length_squared()>0.000001:
 		var geschafft := (global_position-vorher).slide(Vector3.UP)
 		if geschafft.dot(strecke)<strecke.length_squared()*0.94 and _bodenkontakt_loesen(strecke,geschafft):
