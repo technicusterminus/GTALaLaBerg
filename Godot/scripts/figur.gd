@@ -1202,8 +1202,8 @@ func ragdoll(impuls: Vector3) -> void:
 		pb.mass = float(d[2])
 		pb.friction = 0.9
 		pb.bounce = 0.05
-		pb.linear_damp = 0.15
-		pb.angular_damp = 0.8
+		pb.linear_damp = 0.40
+		pb.angular_damp = 4.0
 		pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
 		pb.collision_layer = 8
 		pb.collision_mask = 1
@@ -1229,6 +1229,20 @@ func ragdoll(impuls: Vector3) -> void:
 	for pb in teile:
 		pb.linear_velocity = impuls
 		pb.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
+	if impuls.y > 1.0: _heben(teile, impuls.y)
+
+
+## Der Wagen ist schneller als der Geworfene und schiebt nach. Die schräge Haube hebt ihn dabei an, die
+## Kollisionsbox mit ihrer senkrechten Front würde ihn nur vor sich herdrücken. Solange der Kontakt
+## dauert, behält der Körper deshalb den Steigflug, mit dem er abgeworfen wurde.
+func _heben(teile: Array[PhysicalBone3D], steigen: float) -> void:
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for i in roundi(0.16 / dt):
+		await get_tree().physics_frame
+		if _sim == null or not is_inside_tree(): return
+		steigen -= 9.8 * dt
+		for pb in teile:
+			if pb.linear_velocity.y < steigen: pb.linear_velocity.y = steigen
 
 
 ## Steht wieder auf: Physik aus, Animation an. Liefert die Weltlage des Beckens auf dem

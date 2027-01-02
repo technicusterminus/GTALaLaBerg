@@ -167,10 +167,18 @@ func _teil(g: Node3D, st: SurfaceTool, titel: String, weite: float, kollision :=
 		_koerper(g,netz)
 
 
+## Am Rand eines Abschnitts bleiben beim Zuschneiden Dreiecke ohne Fläche übrig. Sie tragen nichts.
 func _koerper(g: Node3D, netz: Mesh) -> void:
+	var alle := netz.get_faces()
+	var ecken := PackedVector3Array()
+	for i in range(0,alle.size(),3):
+		if (alle[i+1]-alle[i]).cross(alle[i+2]-alle[i]).length_squared() > 1e-8:
+			ecken.append_array([alle[i],alle[i+1],alle[i+2]])
+	if ecken.is_empty(): return
 	var traeger := StaticBody3D.new()
 	var form := CollisionShape3D.new()
-	var shape := netz.create_trimesh_shape()
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(ecken)
 	shape.backface_collision = true
 	form.shape = shape
 	traeger.add_child(form)
