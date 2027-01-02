@@ -1,11 +1,17 @@
 extends Node3D
 ## Sichtbare Schadensstufen für Verkehr und Spielerwagen.
+const Effekte := preload("res://scripts/effekte.gd")
+const Druckwelle := preload("res://scripts/druckwelle.gd")
 static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3, leben: float) -> void:
 	if karosse==null or leben>55: return
 	if not wagen.has_node("Qualm"): Einschuss.rauch(wagen,vorne)
 	if leben>0 or wagen.has_meta("wrack"): return
 	wagen.set_meta("wrack",true)
 	wagen.get_tree().call_group("welt","alarm",true,wagen.global_position)
+	var brandherd := Effekte.haenge(wagen,"Flammen","motorbrand",vorne*1.45+Vector3.UP*0.62)
+	if brandherd != null:
+		_brenne(wagen,karosse,brandherd)
+		return
 	var licht := OmniLight3D.new()
 	wagen.add_child(licht)
 	licht.position=vorne+Vector3.UP*0.72
@@ -64,9 +70,8 @@ static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3,
 		rest.tween_interval(4.0)
 		rest.tween_callback(qualm.queue_free)
 
-static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> void:
-	if not is_instance_valid(karosse): return
-	wagen.set_meta("explodiert",true)
+## Ersatz ohne Effekseer.
+static func _feuerball(wagen: Node3D, quad: QuadMesh) -> void:
 	var explosion:=CPUParticles3D.new()
 	explosion.one_shot=true
 	explosion.amount=105
@@ -87,6 +92,30 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 	wagen.add_child(explosion)
 	explosion.position=Vector3.UP*0.85
 	explosion.restart()
+	explosion.finished.connect(explosion.queue_free)
+
+
+## Feuer im Motorraum, nach vier Sekunden geht der Tank hoch. Das Wrack brennt aus und qualmt noch eine Weile.
+static func _brenne(wagen: Node3D, karosse: MeshInstance3D, brandherd: Node3D) -> void:
+	brandherd.leuchte(Color("#ff922c"),9.0,2.6,0.72)
+	var rauch := Effekte.haenge(wagen,"Brandrauch","brandrauch",brandherd.position,true)
+	var qualm := wagen.get_node_or_null("Qualm")
+	var t := brandherd.create_tween()
+	t.tween_interval(4.0)
+	t.tween_callback(_explosion.bind(wagen,karosse,null))
+	t.tween_interval(13.0)
+	t.tween_callback(brandherd.aus)
+	if rauch != null: t.parallel().tween_callback(rauch.aus)
+	if qualm != null and qualm.has_method("aus"):
+		var rest := qualm.create_tween()
+		rest.tween_interval(34.0)
+		rest.tween_callback(qualm.aus)
+
+
+static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> void:
+	if not is_instance_valid(karosse): return
+	wagen.set_meta("explodiert",true)
+	if not Effekte.explosion(wagen.get_tree(),wagen.global_position+Vector3.UP*0.3): _feuerball(wagen,quad)
 	var blitz:=OmniLight3D.new()
 	wagen.add_child(blitz)
 	blitz.position=Vector3.UP*1.6
@@ -96,14 +125,9 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 	var t:=blitz.create_tween()
 	t.tween_property(blitz,"light_energy",0,0.61)
 	t.tween_callback(blitz.queue_free)
-	explosion.finished.connect(explosion.queue_free)
 	Ton.einmal(wagen.get_tree(),"SFX_Panzer_Schuss",wagen.global_position,2,0.67)
 	if wagen is Auto: wagen.apply_central_impulse(Vector3.UP*wagen.mass*2.7)
-	for n:Node3D in wagen.get_tree().get_nodes_in_group("verletzbar"):
-		if n==wagen:continue
-		var d:=n.global_position-wagen.global_position
-		if d.length()<6.8 and n.has_method("verletze"):
-			n.verletze(85.0*(1.0-d.length()/6.8),d.normalized(),Schaden.Art.SPRENGUNG)
+	Druckwelle.zuende(wagen.get_tree(),wagen.global_position+Vector3.UP*0.6,115.0,7.0,[wagen])
 	var metall := StandardMaterial3D.new()
 	metall.albedo_color=Color("#413d37")
 	metall.metallic=0.46

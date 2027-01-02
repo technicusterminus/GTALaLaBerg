@@ -1,11 +1,14 @@
 extends Node3D
 const LEBENSDAUER := 8.0
 const SCHWERKRAFT := 9.81
+const Effekte := preload("res://scripts/effekte.gd")
+const Druckwelle := preload("res://scripts/druckwelle.gd")
 var farbe := Color(1.0,0.64,0.22)
 var radius := 0.06
 var schwerkraft := 0.25
 var wucht := 0.0
 var wucht_radius := 0.0
+var rauchspur := false
 var halter: Node3D
 var geschwindigkeit := Vector3.ZERO
 var _alter := 0.0
@@ -13,6 +16,7 @@ var _ignoriere: Array[RID] = []
 
 func abschiessen(richtung: Vector3, tempo: float) -> void:
 	geschwindigkeit = richtung.normalized() * tempo
+	if rauchspur: Effekte.spur(self)
 
 
 ## Die Kugeln einer Salve entstehen dicht nebeneinander und sollen sich nicht treffen.
@@ -61,20 +65,10 @@ func _aufprall(treffer: Dictionary) -> void:
 	if ziel.has_meta("parkplatz"):
 		var park: Dictionary=ziel.get_meta("parkplatz")
 		if not park.frei: ziel=ziel.get_parent().uebernehme_parker(park,false)
-	_wirkung_im_umkreis(treffer.position)
-	Einschuss._funken(ziel,treffer.position,treffer.normal)
+	if wucht>0.0: Druckwelle.zuende(get_tree(),treffer.position+treffer.normal*0.4,wucht,wucht_radius,[halter])
+	var groesse := clampf(wucht_radius/8.0,0.45,1.35)
+	if wucht_radius>0.0 and Effekte.explosion(get_tree(),treffer.position+treffer.normal*0.3,groesse):
+		Effekte.blitz(get_tree(),treffer.position+treffer.normal*1.4,Color("ffb151"),19.0*groesse,30.0*groesse,0.55)
+	else:
+		Einschuss._funken(ziel,treffer.position,treffer.normal)
 	get_tree().call_group("welt","zaehle_farbtreffer")
-
-func _wirkung_im_umkreis(ort: Vector3) -> void:
-	var getroffen := 0
-	for n: Node in get_tree().get_nodes_in_group("verletzbar"):
-		if n == halter or not (n is Node3D):
-			continue
-		var weg: Vector3 = (n as Node3D).global_position - ort
-		var abstand := weg.length()
-		if abstand > wucht_radius:
-			continue
-		n.verletze(wucht * (1.0 - abstand / wucht_radius),
-				weg / abstand if abstand > 0.01 else Vector3.UP, Schaden.Art.SPRENGUNG)
-		getroffen += 1
-	print("LALABERG_WUCHT radius=%.0fm getroffen=%d" % [wucht_radius, getroffen])

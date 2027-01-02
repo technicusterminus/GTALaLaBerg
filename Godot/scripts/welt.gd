@@ -321,6 +321,7 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	_boden_y = boden.y
 	spieler.global_position = boden + Vector3(0, 0.1, 0)
 	spieler.aktiv(true)
+	preload("res://scripts/effekte.gd").waerme(get_tree())
 	auto = Auto.new()
 	add_child(auto)
 	var voraus := kamera.vorwaerts() * 7.0

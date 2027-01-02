@@ -10,6 +10,16 @@ Der Name, der Hof, die Markierungen und die Maschine sind eigene Entwürfe. Der 
 - Eigener Materialgraph [hofbeton.ptex](../Tools/Westhof/hofbeton.ptex) für [Material Maker 1.8](https://github.com/RodZill4/material-maker/releases/tag/1.8). Mit dem Profil `Godot/Godot 4 ORM` in 1024 × 1024 exportieren. Nur die drei PNGs in `Godot/texturen` übernehmen. Der Hofshader verwendet Grundfarbe, Normalen und Rauheit mit 2,8 m Kachelbreite. Fugen, Linien, Reifenabrieb und Nässe kommen hinzu. Der erste Kommandozeilenexport blieb leer. Nach Initialisierung der Grafik lieferte das Programm alle drei geprüften Karten. Im externen Programm gab es Meldungen zur ersten Fenstereinrichtung und beim Beenden nach dem Export.
 - Die Zufahrt wird aus neun Anschlusshöhen des Geländeprofils geformt. Eine gemeinsame Dreiecksliste bestimmt sichtbare Oberseite und Kollision. Der Milan prüft den Platz für die Rotorfläche bei Vortrieb und Steigen. Deren Radius entspricht 5,11 m. Die Prüfung umfasst keine realistische Bruchsimulation der Blätter.
 
+## Effekte mit Effekseer
+
+Explosion, Motorbrand, Brandrauch, Qualm, Funken auf Blech, Staub auf Stein, Mündungsfeuer, Raketenspur und Gischt laufen seit Januar 2027 über [Effekseer für Godot 1.80.5.1](https://github.com/effekseer/EffekseerForGodot4/releases/tag/1.80.5.1) (MIT, Lizenz in `Godot/addons/effekseer/LICENSE`).
+
+- `Godot/scripts/effekte.gd` lädt die Bibliothek erst zur Laufzeit und nur unter Windows x86-64 mit Bildausgabe. Auf dem Mac, ohne Bild oder ohne die Datei bleiben die bisherigen Godot-Partikel. Der Ordner trägt deshalb `.gdignore`.
+- Bilder und Effekte sind selbst gerechnet: `Tools/Effekte/baue_texturen.py`, `baue_effekte.py`. Neu bauen mit `bash Tools/Effekte/baue.sh ORDNER_MIT_EFFEKSEER_EXE GODOT_CONSOLE_EXE [nur_effekte]`, ohne Fenster, rund 20 Sekunden. Den Editor braucht nur, wer neu baut.
+- Effekseer kennt kein Licht der Spielwelt. `tageslicht()` tönt Rauch und Staub nach der Uhrzeit, Rauch nahe am Feuer wärmer. Feuer und Explosion bringen ein eigenes flackerndes Licht mit.
+- `Godot/scripts/druckwelle.gd` rechnet jede Explosion: Die Front läuft sichtbar nach außen und trifft Nahes zuerst. Der Schaden fällt mit `(1/(1+9x²)−0,1)/0,9` bis zum Rand auf null. Hinter Mauern kommen 28 % an. Wagen werden gestoßen, Scheiben platzen, Schilder knicken, Menschen fliegen oder laufen weg, die Kamera bebt nach Abstand.
+- Prüfungen: `pruefung/effekte.gd` (`--teil=treffer|brand|rakete|messen`, `--stunde=23.5`, `--ersatz` für die Godot-Partikel) und `pruefung/druckwelle.gd` (Abnahme, Reihenfolge, Deckung, Stoß, Menschen).
+
 ## Wiederholbare Prüfungen außerhalb der Stadt
 
 Programme und Erweiterungen bleiben in getrennten Testordnern. Die Daten stammen aus der lokalen Stadt und aus den neuen Modellen. Die externen Programme, Beispielprojekte und Binärbibliotheken gehören nicht zum Spielpaket.

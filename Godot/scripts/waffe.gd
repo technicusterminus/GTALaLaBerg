@@ -26,6 +26,7 @@ const SCHUSSKLANG := {
 }
 
 static var _blitz_mat: StandardMaterial3D
+const Effekte := preload("res://scripts/effekte.gd")
 var art := Art.PISTOLE
 var schuesse := 0
 var huelsen
@@ -121,6 +122,7 @@ func feuern(ort: Vector3, richtung: Vector3, halter: Node3D) -> bool:
 			rakete.halter=halter
 			rakete.wucht=175.0
 			rakete.wucht_radius=8.0
+			rakete.rauchspur=true
 			get_tree().current_scene.add_child(rakete)
 			rakete.global_position=ort
 			rakete.abschiessen(richtung,52.0)
@@ -167,6 +169,9 @@ func anlegen(faust: Transform3D, richtung: Vector3, mass: float) -> void:
 
 ## Muendungsblitz: kurzes Licht und ein heller Stern an der Muendung, ein Bild lang.
 func _blitz(ort: Vector3, richtung: Vector3) -> void:
+	if Effekte.spiele(get_tree(),"muendung",ort,richtung,[1.0,0.9,1.5,2.0,1.4,1.15,1.3,0.8][art]):
+		Effekte.blitz(get_tree(),ort+richtung*0.1,Color(1.0,0.78,0.45),4.5,2.5,0.06)
+		return
 	var licht := OmniLight3D.new()
 	licht.light_color = Color(1.0, 0.78, 0.45)
 	licht.light_energy = 2.5

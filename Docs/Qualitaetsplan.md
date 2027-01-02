@@ -366,7 +366,7 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | Partikeleffekte mit Effekseer: Explosion, Brand, Qualm, Treffer auf Blech und Stein, Mündungsfeuer, Gischt | neu `addons/effekseer/`, `effekte/`, `effekte.gd`, `Tools/Effekte/`, `pruefung/effekte.gd`; `einschuss.gd`, `wrack.gd`, `geschoss.gd` (Aufschlag); Anschlüsse in `waffe.gd` und `spieler.gd` (je eine Zeile) | 2.1.2027 |
+| Claude | Partikeleffekte mit Effekseer: Explosion, Brand, Qualm, Treffer auf Blech und Stein, Mündungsfeuer, Gischt | neu `addons/effekseer/`, `effekte/`, `effekte.gd`, `Tools/Effekte/`, `pruefung/effekte.gd`, `druckwelle.gd`, `shader/druckwelle.gdshader`, `pruefung/druckwelle.gd`; `einschuss.gd`, `wrack.gd`, `geschoss.gd` (Aufschlag); Anschlüsse in `waffe.gd` und `spieler.gd` (je eine Zeile) | 2.1.2027 |
 | Claude | Geräusche: Explosion, Einschläge, Feuer, Wasser, Schritte nach Untergrund, Hupen, Sirene | neu `klaenge.gd`, `strecke/klaenge.bin`, `Tools/baue_klaenge.py`; `ton.gd`, `spieler.gd` (nur `_schrittklang`), `welt_rauchtest.gd` (Prüfung) | 2.1.2027 |
 | Claude | Jolt gegen Godot-Physik im Stadtverkehr vergleichen; `project.godot` bleibt bis zum Ergebnis unverändert | getrennte Arbeitskopie, `Docs/Weltwerkzeuge.md` (Abschnitt Jolt) | 2.1.2027 |
 | Claude | Landstraße: zweite Brücke der B 17, Wegweiser am Autobahnkreisel, Verkehr der A 96, Karte im Nordwesten; danach Landsberg Straße für Straße | `b17.gd`, `bundesstrasse.gd`, `strecke/b17*.json`, `strecke/bahnflur/*`, `Tools/baue_b17*.py`, `bahnflur_quellen/b17.json`, `kartenkante.gd`, `karte.gd`, `verkehr.gd` (Landstraße), `pruefung/b17*.gd`; `unterdiessen*`, `dorf*.gdshader*` | 2.1.2027 |

@@ -4,8 +4,10 @@ extends RefCounted
 ## abgeplatzter Lack ringsum) als Decal am Wagen, dazu ein Funkenregen. Die Loecher fahren
 ## mit und bleiben; je Fahrzeug hoechstens MAX, die aeltesten gehen zuerst.
 ## rauch(): ein zerschossener Wagen qualmt aus dem Motorraum.
+## Funken und Qualm kommen aus Effekseer (effekte.gd), die Partikel hier sind der Ersatz ohne die Erweiterung.
 
 const MAX := 36
+const Effekte := preload("res://scripts/effekte.gd")
 static var _textur: ImageTexture
 static var _funken_mat: StandardMaterial3D
 static var _rauch_mat: StandardMaterial3D
@@ -37,6 +39,7 @@ static func setze(ziel: Node3D, ort: Vector3, normale: Vector3) -> void:
 
 
 static func _funken(ziel: Node3D, ort: Vector3, hoch: Vector3) -> void:
+	if Effekte.treffer(ziel, ort, hoch): return
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.amount = 14
@@ -70,6 +73,8 @@ static func _funken(ziel: Node3D, ort: Vector3, hoch: Vector3) -> void:
 ## Qualm aus dem Motorraum (vorn ist +X im Wagenmodell der KI, -Z beim Spielerauto).
 static func rauch(wagen: Node3D, vorn: Vector3) -> void:
 	if wagen.has_node("Qualm"):
+		return
+	if Effekte.haenge(wagen, "Qualm", "qualm", vorn * 1.5 + Vector3(0, 0.75, 0), true) != null:
 		return
 	var p := CPUParticles3D.new()
 	p.name = "Qualm"

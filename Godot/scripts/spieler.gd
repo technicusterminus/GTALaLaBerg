@@ -568,16 +568,22 @@ func _aufstehen() -> void:
 		ins_krankenhaus()
 		return
 	global_position = _wurfstart
-	if not wo.is_finite() or wo.distance_squared_to(_wurfstart)>=900.0:
+	if not wo.is_finite() or Vector2(wo.x-_wurfstart.x,wo.z-_wurfstart.z).length()>=32.0:
+		print("LALABERG_LANDUNG zu weit ",wo," ab ",_wurfstart)
 		return
 	# Nur in unmittelbarer Nähe der Landung suchen. Ein Strahl vom Himmel
 	# würde unter Brücken oder Vordächern auf das falsche Stockwerk führen.
 	var raum := get_world_3d().direct_space_state
-	for versatz: Vector3 in [Vector3.ZERO,Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
-		var punkt := wo+versatz
+	# Erst genau dort, dann im Umkreis: Ein liegender Wagen oder ein Graben darf
+	# niemanden an den Unfallort zurückspringen lassen. Ist der Körper bei hartem
+	# Aufschlag durch den Boden gerutscht, zählt zuletzt die Höhe des Unfallorts.
+	for nr in 34:
+		var k := nr%17
+		var punkt := wo if k==0 else wo+Vector3.RIGHT.rotated(Vector3.UP,k*TAU/8.0)*(1.0 if k<9 else 2.4)
+		if nr>=17: punkt.y = maxf(wo.y,_wurfstart.y)
 		if not Kartenkante.enthaelt(Vector2(punkt.x,punkt.z)):
 			continue
-		var q := PhysicsRayQueryParameters3D.create(punkt+Vector3.UP*0.5,punkt-Vector3.UP*2.5,1,[get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(punkt+Vector3.UP*(0.5 if k<9 else 1.5),punkt-Vector3.UP*2.5,1,[get_rid()])
 		var hit := raum.intersect_ray(q)
 		if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<0.7:
 			continue
@@ -585,6 +591,7 @@ func _aufstehen() -> void:
 		if not test_move(Transform3D(global_basis,ziel),Vector3.ZERO,null,0.002,true):
 			global_position = ziel
 			return
+	print("LALABERG_LANDUNG kein freier Platz bei ",wo)
 
 
 ## Wo die Muendung im Anschlag sitzt: Schulterhoehe, etwas rechts, Arm ausgestreckt.
@@ -767,6 +774,8 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 		if schwimmt:
 			_schwimmende()
 		return false
+	if not schwimmt and velocity.y<-2.0:
+		preload("res://scripts/effekte.gd").spiele(get_tree(),"gischt",Vector3(global_position.x,pegel,global_position.z),Vector3.UP,clampf(velocity.y*-0.16,0.5,1.2),true)
 	schwimmt = true
 	waffe.hide()
 	var z := pegel-0.91
