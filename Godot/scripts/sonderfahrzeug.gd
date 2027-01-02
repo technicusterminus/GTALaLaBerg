@@ -8,7 +8,8 @@ extends AnimatableBody3D
 ## aus: der Panzer bleibt stehen, der Hubschrauber sinkt zu Boden, und wer drin
 ## sitzt, steigt aus. Das Modell schaut nach +X, wie bei den Autos.
 
-enum Art { PANZER, HUBSCHRAUBER, FLUGZEUG }
+enum Art { PANZER, HUBSCHRAUBER, FLUGZEUG, KAMPFHELI }
+const Milan := preload("res://scripts/kampfheli_modell.gd")
 
 const Flugschule := preload("res://scripts/flugschule.gd")
 const Kartenkante := preload("res://scripts/kartenkante.gd")
@@ -34,6 +35,7 @@ const HELI_LACK := Color(0.80, 0.82, 0.84)
 const AUSGEBRANNT := Color(0.05, 0.045, 0.04)
 const HELI_SHADER := preload("res://shader/heli.gdshader")
 var _heli_glb := false
+var _rotorprobe: PhysicsShapeQueryParameters3D
 
 var art := Art.PANZER
 var flugschule: Flugschule
@@ -100,6 +102,20 @@ func _ready() -> void:
 		_feuer.light_energy = 0.0
 		_feuer.shadow_enabled = false
 		_dreher.add_child(_feuer)
+	elif art == Art.KAMPFHELI:
+		_heli_glb = true
+		Milan.new().baue(_koerper,_dreher,_heck,_modelle)
+		var rotor := CylinderShape3D.new()
+		rotor.radius = 5.11
+		rotor.height = 0.30
+		_rotorprobe = PhysicsShapeQueryParameters3D.new()
+		_rotorprobe.shape = rotor
+		_rotorprobe.collision_mask = 1
+		_rotorprobe.exclude = [get_rid()]
+		_feuer.position = Milan.MUENDUNG
+		_feuer.light_color = Color(1.0,0.64,0.21)
+		_feuer.omni_range = 5.2
+		_feuer.shadow_enabled = false
 	elif ResourceLoader.exists("res://daten/modelle/Heli_Rettung.glb"):
 		# Rettungshubschrauber aus Tools/baue_hubschrauber.py: Rumpf, Rotor und Heckrotor als
 		# eigene Teile; die Drehpunkte stehen in der Datei.
@@ -126,7 +142,7 @@ func _ready() -> void:
 		_modell(_heck, "SM_Heli_Heckrotor")
 	if not _heli_glb:
 		_faerbe(OLIV if panzer else HELI_LACK)
-	print("LALABERG_SONDER %s bei %s" % ["Panzer" if panzer else "Hubschrauber", global_position])
+	print("LALABERG_SONDER %s bei %s" % ["Panzer" if panzer else ("Milan" if _rotorprobe else "Hubschrauber"), global_position])
 
 
 ## Das Modell aus dem FBX unter einen Drehpunkt haengen.
@@ -141,7 +157,13 @@ func _modell(eltern: Node3D, name: String) -> void:
 
 
 func _faerbe(farbe: Color) -> void:
-	if art == Art.HUBSCHRAUBER:
+	if art == Art.KAMPFHELI:
+		var russ := StandardMaterial3D.new()
+		russ.albedo_color = farbe
+		for teil: MeshInstance3D in _modelle:
+			teil.material_override = russ
+		return
+	if art in [Art.HUBSCHRAUBER, Art.KAMPFHELI]:
 		_lackiere_heli(farbe == AUSGEBRANNT)
 		return
 	var stoff := ShaderMaterial.new()
@@ -240,6 +262,8 @@ func sperrtext() -> String:
 
 
 func steuerungstext() -> String:
+	if art == Art.KAMPFHELI:
+		return "Milan – Leertaste steigen, Strg sinken, W/S fliegen, A/D drehen, Maus links feuern"
 	if art == Art.PANZER:
 		return "Panzer – W/S fahren, A/D drehen, Turm folgt dem Blick, Maus links feuert, F aussteigen"
 	return "Hubschrauber – Leertaste steigen, Strg sinken, W/S fliegen, A/D drehen, F aussteigen"
@@ -251,6 +275,9 @@ func flughinweis() -> String:
 	var stand := "Höhe unbekannt"
 	if not is_nan(_flughoehe):
 		stand = "Am Boden" if _flughoehe < 0.04 else "%.1f m über Grund" % _flughoehe
+	if art == Art.KAMPFHELI:
+		var feuer := "{feuer} Bordkanone" if im_schussfeld() else ("Zum Feuern abheben" if _flughoehe < 1.5 else "Nach vorn schauen")
+		return "Milan   " + stand + "   {springen} steigen   {heli_sinken} sinken   " + feuer + "   {einsteigen} aussteigen"
 	return stand + "   {springen} steigen   {heli_sinken} sinken   {einsteigen} aussteigen"
 
 
@@ -267,7 +294,7 @@ func aussteigen_hinweis() -> String:
 	var boden := _boden_y(global_position)
 	if is_nan(boden):
 		return "Hier geht es nicht hinaus."
-	if art == Art.HUBSCHRAUBER:
+	if art in [Art.HUBSCHRAUBER, Art.KAMPFHELI]:
 		if global_position.y - boden - _kufenabstand() > 0.06 or absf(_sinkflug) > 0.7:
 			return "Zum Landen Strg halten und anhalten."
 		if absf(tempo) > 1.0:
@@ -311,6 +338,8 @@ func verletze(schaden: float, _richtung: Vector3, schadensart: Schaden.Art) -> v
 ## Die Kanone des Panzers: ein Schuss alle drei Sekunden, danach faehrt das Rohr
 ## zurueck. false, wenn noch geladen wird oder es kein Panzer ist.
 func feuern() -> bool:
+	if art == Art.KAMPFHELI:
+		return _bordkanone()
 	if kaputt or art != Art.PANZER:
 		return false
 	var jetzt := Time.get_ticks_msec() / 1000.0
@@ -336,11 +365,59 @@ func feuern() -> bool:
 	return true
 
 
+## Nur in der Luft und im vorderen Schwenkbereich. Die Kamera kann frei
+## um den Heli kreisen, ohne dass dadurch Schüsse durchs Heck möglich sind.
+func im_schussfeld() -> bool:
+	if art != Art.KAMPFHELI or kaputt or gesperrt or fahrer == null or kamera == null:
+		return false
+	if is_nan(_flughoehe) or _flughoehe < 1.5:
+		return false
+	return vorwaerts().dot(kamera.vorwaerts()) > 0.42 and kamera.pitch <= 0.15
+
+
+func _bordkanone() -> bool:
+	if not im_schussfeld():
+		return false
+	var jetzt := Time.get_ticks_msec() / 1000.0
+	if jetzt - _letzter_schuss < 0.18:
+		return false
+	var strahl := kamera.blick_strahl()
+	var start: Vector3 = strahl.von
+	var ziel: Vector3 = start + strahl.richtung * 440.0
+	var ausschluss: Array[RID] = [get_rid()]
+	if fahrer is CollisionObject3D:
+		ausschluss.append(fahrer.get_rid())
+	var abfrage := PhysicsRayQueryParameters3D.create(start,ziel,17,ausschluss)
+	var treffer := get_world_3d().direct_space_state.intersect_ray(abfrage)
+	if not treffer.is_empty():
+		ziel = treffer.position
+	var muendung := to_global(Milan.MUENDUNG + Vector3.RIGHT * 0.12)
+	var richtung := muendung.direction_to(ziel)
+	if richtung.dot(global_basis.x) < 0.12:
+		return false
+	var kugel := preload("res://scripts/geschoss.gd").new()
+	kugel.halter = self
+	kugel.radius = 0.085
+	kugel.schwerkraft = 0.0
+	kugel.wucht = 54.0
+	kugel.wucht_radius = 3.2
+	kugel.add_to_group("bordgeschoss")
+	get_tree().current_scene.add_child(kugel)
+	kugel.global_position = muendung
+	kugel.abschiessen(richtung, 265.0)
+	_letzter_schuss = jetzt
+	schuesse += 1
+	_feuer.light_energy = 3.4
+	_feuer.visible = true
+	Ton.einmal(get_tree(),"SFX_Schuss_Maschine",muendung,1.0)
+	return true
+
+
 # --- Fahren --------------------------------------------------------------------
 
 func _boden_y(ort: Vector3) -> float:
 	var abfrage := PhysicsRayQueryParameters3D.create(
-			ort + Vector3(0, 6, 0), Vector3(ort.x, minf(-80.0, ort.y - 200.0), ort.z))
+			ort + Vector3(0, 0.85 if _rotorprobe else 6.0, 0), Vector3(ort.x, minf(-80.0, ort.y - 200.0), ort.z))
 	var aus: Array[RID] = [get_rid()]
 	if fahrer is CollisionObject3D:
 		aus.append((fahrer as CollisionObject3D).get_rid())
@@ -359,11 +436,13 @@ func _setze_position(ort: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	var faehrt := fahrer != null and not kaputt
+	if art == Art.KAMPFHELI and _feuer.visible and Time.get_ticks_msec()/1000.0 - _letzter_schuss > 0.065:
+		_feuer.visible = false
 	_klang(faehrt)
 	if faehrt and not _test:
 		_schub = 0.0 if gesperrt else Input.get_axis("rueckwaerts", "vorwaerts")
 		_drehen = 0.0 if gesperrt else Input.get_axis("rechts", "links")
-		if art == Art.HUBSCHRAUBER:
+		if art in [Art.HUBSCHRAUBER, Art.KAMPFHELI]:
 			_steigen = 0.0 if gesperrt else Input.get_axis("heli_sinken", "springen")
 		if Input.is_action_pressed("feuer") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 				and not gesperrt:
@@ -429,6 +508,16 @@ func _panzer(delta: float, faehrt: bool) -> void:
 		tempo -= 2.6 * _rueckstoss * delta   # der Schuss schiebt den Panzer zurueck
 
 
+## Die Rumpfbox allein passt durchs Straßentor, der Rotor nicht. Der schlanke
+## Zylinder liegt auf der echten Nabe und schwenkt mit der Maschine mit.
+func rotor_frei(ort: Vector3) -> bool:
+	if not _rotorprobe:
+		return true
+	var basis := Basis.from_euler(Vector3(_roll,_gier,_nick))
+	_rotorprobe.transform = Transform3D(basis,ort+basis*Milan.NABE)
+	return get_world_3d().direct_space_state.intersect_shape(_rotorprobe,1).is_empty()
+
+
 func _hubschrauber(delta: float, faehrt: bool) -> void:
 	var ziel := clampf(_schub, -0.5, 1.0) * HELI_TEMPO
 	tempo = move_toward(tempo, ziel if faehrt else 0.0, HELI_SCHUB * delta)
@@ -440,6 +529,11 @@ func _hubschrauber(delta: float, faehrt: bool) -> void:
 		steig_ziel = HELI_STEIGEN * _steigen if _steigen > 0.0 else -lerpf(HELI_GLEITEN, HELI_SINKEN, -_steigen)
 	_sinkflug = lerpf(_sinkflug, steig_ziel, 1.0 - exp(-(5.0 if faehrt else 2.5) * delta))
 	var ort := _weiter(delta, 8.0, 12.0)
+	if _rotorprobe and faehrt and not ort.is_equal_approx(_lage) and not rotor_frei(ort):
+		ort = _lage
+		tempo = 0.0
+	if _rotorprobe and faehrt and _sinkflug > 0.0 and not rotor_frei(ort+Vector3.UP*_sinkflug*delta):
+		_sinkflug = 0.0
 	var boden := _boden_y(ort) + _kufenabstand()
 	if faehrt and not is_nan(boden):
 		# Am Ende des Landeanflugs sinkt die zulässige Geschwindigkeit mit

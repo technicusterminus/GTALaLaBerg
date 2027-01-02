@@ -59,6 +59,7 @@ var aktuelles_auto: Auto
 var aktuelles_sonder: Sonderfahrzeug
 var panzer: Sonderfahrzeug
 var hubschrauber: Sonderfahrzeug
+var kampfheli: Sonderfahrzeug
 var flugplatztaxi
 var farbtreffer := 0
 
@@ -369,6 +370,7 @@ func _stelle_sonderfahrzeuge() -> void:
 	# Das Klinikum hat in der Mitte einen Innenhof; das Flachdach beginnt 14 m weiter
 	# noerdlich (y = 43,6), dort steht der Hubschrauber.
 	hubschrauber = _setze_sonder(Sonderfahrzeug.Art.HUBSCHRAUBER, Vector2(-1590.0, 156.0), PI)
+	kampfheli = preload("res://scripts/einsatzhof.gd").stelle(self)
 
 
 func _setze_sonder(art: Sonderfahrzeug.Art, xz: Vector2, gier: float) -> Sonderfahrzeug:
@@ -609,6 +611,11 @@ func _steige_ein_sonder(s: Sonderfahrzeug) -> void:
 	kamera.ziel = s
 	kamera.hoehe = 4.2 if s.art == Sonderfahrzeug.Art.PANZER else 2.2
 	kamera.abstand_setzen(16.0 if s.art == Sonderfahrzeug.Art.PANZER else 11.0)
+	if s.art == Sonderfahrzeug.Art.KAMPFHELI:
+		kamera.hoehe = 4.3
+		kamera.abstand_setzen(14.5)
+		kamera.yaw = s._gier - PI/2
+		kamera.pitch = -0.22
 	if s.art == Sonderfahrzeug.Art.FLUGZEUG:
 		kamera.hoehe = 3.1
 		kamera.abstand_setzen(15.0)
@@ -678,7 +685,9 @@ func _process(delta: float) -> void:
 	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"
-		if aktuelles_sonder.art == Sonderfahrzeug.Art.HUBSCHRAUBER:
+		if aktuelles_sonder.art == Sonderfahrzeug.Art.KAMPFHELI:
+			kamera.folge_yaw = aktuelles_sonder._gier - PI/2 if absf(aktuelles_sonder.tempo) > 3.0 else NAN
+		if aktuelles_sonder.art in [Sonderfahrzeug.Art.HUBSCHRAUBER, Sonderfahrzeug.Art.KAMPFHELI]:
 			hud.hinweis = aktuelles_sonder.flughinweis()
 	elif aktuelles_auto != null:
 		var vor := -aktuelles_auto.global_basis.z

@@ -3,6 +3,23 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Kampfheli und Spielkaserne · 02.01.2027
+
+Ausgang auf 6e0d7d8. Sonderfahrzeug kennt Rettungs- und Schulheli, nur der Panzer darf feuern. Im Spiel fehlt eine benannte Kaserne. Der neue fiktive Hof soll wie ein entdeckbarer Fahrzeugstandort zu Fuß erreichbar sein.
+
+1. Fester gekennzeichneter, ebener Landeplatz in der vorhandenen Welt mit freiem Anflug und offenem Eingang.
+2. Eigenständiges Modell, Haupt- und Heckrotor drehen um ihre Achsen. Fahrwerk liegt auf.
+3. Einsteigen über die reguläre Fahrzeugtaste ohne Schlüssel oder Flugprüfung.
+4. Abheben über drei Meter, aktives Sinken, Landung und sicherer Ausstieg.
+5. Nur die Kampfvariante feuert im Flug mit Pilot. Nachladen verhindert doppelte Salven.
+6. Richtung folgt dem Visier. Schüsse starten außerhalb der Fahrzeugkollision und treffen ein Testziel.
+7. Keine Schüsse bei Sperre, leerem Sitz oder ausgefallenem Antrieb. Klinik und Schulheli behalten ihre Freigaben.
+8. Begehbarer Weg vom Tor zum Fahrzeug, keine dauernden Wegabfragen im Stadtbetrieb.
+9. Gesamtprüfung verdeckt und stumm ohne Mausfang, Bilder des Hofs und im Flug. Neue Werkzeuge erst nach einem reproduzierbaren Test am Spielstand einsetzen.
+10. Bildprüfung am Tor. Kein Gras auf Zufahrt oder Vorfeld, beidseitige Randbepflanzung bleibt bestehen.
+
+Westhof, erster Durchgang. 18/18 Einzelprüfungen im Fahrzeugtest und im vollständigen Rauchtest. 657 positive Logzeilen, exit=0, ok=true, keine ERROR-Zeile. Die Bildschirmprobe im klassischen Stadtprojekt zeigt Einstieg ohne Freischaltung, Steigflug um 20,73 m, Visier und Schuss, Landung bis auf 1,55 cm und erfolgreichen Ausstieg. Im automatischen Zielversuch genau ein Treffer. Die erste Wegabfrage hatte zu früh stattgefunden. Nach Synchronisation der Navigationsregion führt der Dienstweg mit mindestens 10,40 m Abstand um die Landestelle. Im Torbild noch Halme im Beton. Messungen und Herkunft der Werkzeuge siehe [Weltwerkzeuge](Weltwerkzeuge.md). Die Langzeitbildrate und die übrigen Quartiere sind nicht abgenommen.
+
 ## Autoscheiben und Wandkontakt · 02.01.2027
 
 Stand 6e0d7d8. Bei einem normalen Pkw endet die Karosseriebox in auto.gd 0,90 m über der Radmitte. Der bisherige Schuss prüft nur diese Box, Reifen und Blech. Die Fahrzeugphysik muss steile Hindernisse von fahrbaren Anstiegen unterscheiden. Vorbild ist ein sichtbarer Schaden je Fenster und ein Aufprall, der den Wagen am Boden hält.

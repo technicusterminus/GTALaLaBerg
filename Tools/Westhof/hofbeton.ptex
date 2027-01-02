@@ -1,0 +1,425 @@
+{
+	"type": "graph",
+	"label": "Hofbeton",
+	"shortdesc": "Alte Betonplatte am Hangar",
+	"longdesc": "Matte Zementhaut mit kühlen Flecken, hellen Zuschlägen und kleinen offenen Poren. Kachelbreite 2,8 m.",
+	"name": "Hofbeton",
+	"node_position": {
+		"x": 0,
+		"y": 0
+	},
+	"seed_int": 25029,
+	"nodes": [
+		{
+			"name": "Material",
+			"type": "material",
+			"node_position": {
+				"x": 1660,
+				"y": 140
+			},
+			"parameters": {
+				"albedo_color": {
+					"r": 1,
+					"g": 1,
+					"b": 1,
+					"a": 1,
+					"type": "Color"
+				},
+				"ao": 1,
+				"depth_scale": 0.06,
+				"emission_energy": 1,
+				"flags_transparent": false,
+				"metallic": 0,
+				"normal": 1,
+				"roughness": 1,
+				"size": 10,
+				"sss": 0
+			},
+			"seed": 12042,
+			"export_paths": {}
+		},
+		{
+			"name": "Zementmilch",
+			"type": "perlin",
+			"node_position": {
+				"x": 0,
+				"y": 0
+			},
+			"parameters": {
+				"scale_x": 5,
+				"scale_y": 7,
+				"iterations": 6,
+				"persistence": 0.64
+			},
+			"seed": 8702
+		},
+		{
+			"name": "Kiesnest",
+			"type": "perlin",
+			"node_position": {
+				"x": 0,
+				"y": 300
+			},
+			"parameters": {
+				"scale_x": 29,
+				"scale_y": 31,
+				"iterations": 6,
+				"persistence": 0.86
+			},
+			"seed": 39529
+		},
+		{
+			"name": "Feinsand",
+			"type": "noise_white",
+			"node_position": {
+				"x": 0,
+				"y": 610
+			},
+			"parameters": {
+				"size": 10
+			},
+			"seed": 3503
+		},
+		{
+			"name": "Luftporen",
+			"type": "perlin",
+			"node_position": {
+				"x": 0,
+				"y": 830
+			},
+			"parameters": {
+				"scale_x": 32,
+				"scale_y": 27,
+				"iterations": 6,
+				"persistence": 0.99
+			},
+			"seed": 56752
+		},
+		{
+			"name": "Offene_Poren",
+			"type": "colorize",
+			"node_position": {
+				"x": 320,
+				"y": 810
+			},
+			"parameters": {
+				"gradient": {
+					"interpolation": 1,
+					"points": [
+						{
+							"pos": 0,
+							"r": 0.07,
+							"g": 0.07,
+							"b": 0.07,
+							"a": 1
+						},
+						{
+							"pos": 0.284,
+							"r": 0.18,
+							"g": 0.18,
+							"b": 0.18,
+							"a": 1
+						},
+						{
+							"pos": 0.344,
+							"r": 0.46,
+							"g": 0.46,
+							"b": 0.46,
+							"a": 1
+						},
+						{
+							"pos": 0.415,
+							"r": 0.5,
+							"g": 0.5,
+							"b": 0.5,
+							"a": 1
+						},
+						{
+							"pos": 0.664,
+							"r": 0.5,
+							"g": 0.5,
+							"b": 0.5,
+							"a": 1
+						},
+						{
+							"pos": 0.716,
+							"r": 0.68,
+							"g": 0.68,
+							"b": 0.68,
+							"a": 1
+						},
+						{
+							"pos": 1,
+							"r": 0.74,
+							"g": 0.74,
+							"b": 0.74,
+							"a": 1
+						}
+					],
+					"type": "Gradient"
+				}
+			},
+			"seed": 29713
+		},
+		{
+			"name": "Bindung",
+			"type": "blend",
+			"node_position": {
+				"x": 340,
+				"y": 95
+			},
+			"parameters": {
+				"blend_type": 0,
+				"amount": 0.48
+			},
+			"seed": 35739
+		},
+		{
+			"name": "Sandanteil",
+			"type": "blend",
+			"node_position": {
+				"x": 640,
+				"y": 235
+			},
+			"parameters": {
+				"blend_type": 0,
+				"amount": 0.195
+			},
+			"seed": 25183
+		},
+		{
+			"name": "Gefuege",
+			"type": "blend",
+			"node_position": {
+				"x": 944,
+				"y": 215
+			},
+			"parameters": {
+				"blend_type": 0,
+				"amount": 0.365
+			},
+			"seed": 34409
+		},
+		{
+			"name": "Zuschlag",
+			"type": "colorize",
+			"node_position": {
+				"x": 1270,
+				"y": -23
+			},
+			"parameters": {
+				"gradient": {
+					"interpolation": 1,
+					"points": [
+						{
+							"pos": 0,
+							"r": 0.115,
+							"g": 0.115,
+							"b": 0.11,
+							"a": 1
+						},
+						{
+							"pos": 0.305,
+							"r": 0.245,
+							"g": 0.237,
+							"b": 0.22,
+							"a": 1
+						},
+						{
+							"pos": 0.395,
+							"r": 0.398,
+							"g": 0.391,
+							"b": 0.377,
+							"a": 1
+						},
+						{
+							"pos": 0.47,
+							"r": 0.49,
+							"g": 0.493,
+							"b": 0.48,
+							"a": 1
+						},
+						{
+							"pos": 0.53,
+							"r": 0.552,
+							"g": 0.548,
+							"b": 0.523,
+							"a": 1
+						},
+						{
+							"pos": 0.635,
+							"r": 0.675,
+							"g": 0.658,
+							"b": 0.616,
+							"a": 1
+						},
+						{
+							"pos": 0.75,
+							"r": 0.75,
+							"g": 0.737,
+							"b": 0.69,
+							"a": 1
+						},
+						{
+							"pos": 1,
+							"r": 0.794,
+							"g": 0.787,
+							"b": 0.751,
+							"a": 1
+						}
+					],
+					"type": "Gradient"
+				}
+			},
+			"seed": 4394
+		},
+		{
+			"name": "Rauheit",
+			"type": "colorize",
+			"node_position": {
+				"x": 1270,
+				"y": 254
+			},
+			"parameters": {
+				"gradient": {
+					"interpolation": 1,
+					"points": [
+						{
+							"pos": 0,
+							"r": 0.97,
+							"g": 0.97,
+							"b": 0.97,
+							"a": 1
+						},
+						{
+							"pos": 0.35,
+							"r": 0.925,
+							"g": 0.925,
+							"b": 0.925,
+							"a": 1
+						},
+						{
+							"pos": 0.493,
+							"r": 0.837,
+							"g": 0.837,
+							"b": 0.837,
+							"a": 1
+						},
+						{
+							"pos": 0.675,
+							"r": 0.675,
+							"g": 0.675,
+							"b": 0.675,
+							"a": 1
+						},
+						{
+							"pos": 1,
+							"r": 0.62,
+							"g": 0.62,
+							"b": 0.62,
+							"a": 1
+						}
+					],
+					"type": "Gradient"
+				}
+			},
+			"seed": 15202
+		},
+		{
+			"name": "Relief",
+			"type": "normal_map",
+			"node_position": {
+				"x": 1270,
+				"y": 554
+			},
+			"parameters": {
+				"param0": 10,
+				"param1": 0.112,
+				"param2": 0,
+				"param4": 1
+			},
+			"seed": 3637
+		}
+	],
+	"connections": [
+		{
+			"from": "Luftporen",
+			"from_port": 0,
+			"to": "Offene_Poren",
+			"to_port": 0
+		},
+		{
+			"from": "Kiesnest",
+			"from_port": 0,
+			"to": "Bindung",
+			"to_port": 0
+		},
+		{
+			"from": "Zementmilch",
+			"from_port": 0,
+			"to": "Bindung",
+			"to_port": 1
+		},
+		{
+			"from": "Feinsand",
+			"from_port": 0,
+			"to": "Sandanteil",
+			"to_port": 0
+		},
+		{
+			"from": "Bindung",
+			"from_port": 0,
+			"to": "Sandanteil",
+			"to_port": 1
+		},
+		{
+			"from": "Offene_Poren",
+			"from_port": 0,
+			"to": "Gefuege",
+			"to_port": 0
+		},
+		{
+			"from": "Sandanteil",
+			"from_port": 0,
+			"to": "Gefuege",
+			"to_port": 1
+		},
+		{
+			"from": "Gefuege",
+			"from_port": 0,
+			"to": "Zuschlag",
+			"to_port": 0
+		},
+		{
+			"from": "Zuschlag",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 0
+		},
+		{
+			"from": "Gefuege",
+			"from_port": 0,
+			"to": "Rauheit",
+			"to_port": 0
+		},
+		{
+			"from": "Rauheit",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 2
+		},
+		{
+			"from": "Gefuege",
+			"from_port": 0,
+			"to": "Relief",
+			"to_port": 0
+		},
+		{
+			"from": "Relief",
+			"from_port": 0,
+			"to": "Material",
+			"to_port": 4
+		}
+	],
+	"parameters": {}
+}

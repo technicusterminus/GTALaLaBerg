@@ -194,6 +194,7 @@ func _belegung(l: Lage) -> Dictionary:
 			b.merge(GEHEN)
 			b["springen"] = ["a", JOY_AXIS_TRIGGER_RIGHT, 1]
 			b["heli_sinken"] = ["a", JOY_AXIS_TRIGGER_LEFT, 1]
+			b["feuer"] = ["b", JOY_BUTTON_RIGHT_SHOULDER]
 			b["einsteigen"] = ["b", JOY_BUTTON_Y]
 		Lage.ZUG:
 			b["einsteigen"] = ["b", JOY_BUTTON_Y]
@@ -688,6 +689,8 @@ func meldung_fuer_pad(text: String) -> String:
 		return "{gas} Gas   {bremse} bremsen   {handbremse} Handbremse   {einsteigen} aussteigen"
 	if text.begins_with("Panzer –"):
 		return "Panzer   {bewegen} fahren   {schauen} Turm   {feuer} feuern   {einsteigen} aussteigen"
+	if text.begins_with("Milan –"):
+		return "Milan   {gas} steigen   {heli_sinken} sinken   {bewegen} fliegen   {feuer} Bordkanone"
 	if text.begins_with("Hubschrauber –"):
 		return "Hubschrauber   {gas} steigen   {heli_sinken} sinken   {bewegen} fliegen   {einsteigen} aussteigen"
 	if text.begins_with("Zum Landen Strg"):

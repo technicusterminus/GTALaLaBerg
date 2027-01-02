@@ -296,7 +296,8 @@ func _process(delta: float) -> void:
 		zoom = neu
 		_zoomstufe = stufe
 		_visier.queue_redraw()
-	_visier.visible = ziel is Spieler and not ziel.schwimmt and ziel.kann_interagieren() and laden_text.is_empty()
+	_visier.visible = laden_text.is_empty() and ((ziel is Spieler and not ziel.schwimmt and ziel.kann_interagieren()) \
+			or (ziel is Sonderfahrzeug and ziel.im_schussfeld()))
 	if _trefferzeit > 0.0:
 		_trefferzeit -= delta
 		if _trefferzeit <= 0.0:
