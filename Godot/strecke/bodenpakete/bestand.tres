@@ -8,11 +8,11 @@ metadata/quellen = {
 "res://scripts/gras.gd": "da6282cf39c7f400287a6ef1daa7be0f",
 "res://scripts/haeuserblock.gd": "65fa013c4db3c393fe94efbcce860db5",
 "res://scripts/hauptplatz_fronten.gd": "5d50c80fbd194fa92e71066dbb7d5b4b",
-"res://scripts/inselbad.gd": "5caa7e022784df7e778d175b42ac707d",
+"res://scripts/inselbad.gd": "102bff41954fff22e5055a14966e49ec",
 "res://scripts/karolinenbruecke.gd": "c2789a4b1df49cdf9711a4b1e7948531",
 "res://scripts/katharinenweg.gd": "53dc6219208e659f6c0ceb58daaa18b9",
 "res://scripts/rueckweg.gd": "14261167d5324045fd7d7f39d7b75164",
-"res://scripts/stadt.gd": "89dc03b8df7a2a2b44f8ff240449a231",
+"res://scripts/stadt.gd": "fea0e679fde21315fa907e62995ebd06",
 "res://scripts/weganschluss.gd": "ccc81b0e48de4637cd6eb1b333238a50",
 "res://strecke/einschnitt.json": "a098e33149c6f784afe50efcbad2129b"
 }

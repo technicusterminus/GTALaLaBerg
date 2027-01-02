@@ -1,5 +1,6 @@
 class_name Waffe
 extends Node3D
+const Badegast := preload("res://scripts/badegast.gd")
 const Autoglas := preload("res://scripts/autoglas.gd")
 enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE, FAUST, MESSER }
 
@@ -281,11 +282,13 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 	if (ziel is Auto or ziel is Verkehrsauto) and ziel.reifentreffer(hit.position,dir):
 		get_tree().call_group("hud","trefferzeichen")
 		return
-	if ziel is Passant:
+	var gast := ziel is Passant or ziel is Badegast
+	if gast:
+		if ziel.ist_ausgeschaltet(): return
 		Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
 	if ziel is Auto or ziel is Verkehrsauto or ziel is Sonderfahrzeug:
 		Einschuss.setze(ziel,hit.position,hit.normal)
-	elif not (ziel is Passant or ziel is Polizist):
+	elif not (gast or ziel is Polizist):
 		Einschuss._funken(ziel,hit.position,hit.normal)
 	if ziel.has_method("verletze") and (not ziel.has_method("ist_ausgeschaltet") or not ziel.ist_ausgeschaltet()):
 		if ziel is Auto or ziel is Verkehrsauto:

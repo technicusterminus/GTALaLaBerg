@@ -30,7 +30,60 @@ static func merke_wege(punkte: PackedVector3Array,idx: PackedInt32Array,kandidat
 		kandidaten[Vector3i(((a+b+c)*100.0).round())]=true
 
 
+# Die alten Geländedreiecke liegen teils nur Zentimeter unter dem Wasser.
+# Zuerst die konvexen Teile aus dem Gelände ausschneiden. Das erhält auch
+# beim eingezogenen Rand des Wellenbeckens den trockenen Streifen daneben.
+static func _ausschnitte() -> Array:
+	var teile := []
+	for d: Dictionary in DATEN.data.becken.values():
+		var umriss := PackedVector2Array()
+		for p: Array in d.ecken:
+			umriss.append(Vector2(p[0],p[1]))
+		for teil: PackedVector2Array in Geometry2D.decompose_polygon_in_convex(umriss):
+			var kontur: Array[Plane] = []
+			var mitte := Vector2.ZERO
+			var rect := Rect2(teil[0], Vector2.ZERO)
+			for punkt in teil:
+				mitte += punkt / teil.size()
+				rect = rect.expand(punkt)
+			for i in teil.size():
+				var a := teil[i]
+				var k := teil[(i+1)%teil.size()]-a
+				var n := k.orthogonal().normalized()
+				if n.dot(mitte-a) > 0.0: n = -n
+				kontur.append(Plane(Vector3(n.x,0,n.y),n.dot(a)))
+			teile.append([rect,kontur,float(d.pegel)])
+	return teile
+
+
+static func _schneide_becken(dreieck: PackedVector3Array, rest: PackedVector3Array, teile: Array, start: int) -> void:
+	var a := dreieck[0]
+	var b := dreieck[1]
+	var c := dreieck[2]
+	var feld := Rect2(Vector2(a.x,a.z),Vector2.ZERO).expand(Vector2(b.x,b.z)).expand(Vector2(c.x,c.z))
+	for i in range(start,teile.size()):
+		var grenzen: Rect2 = teile[i][0]
+		var h: float = teile[i][2]
+		if not grenzen.intersects(feld) or minf(a.y,minf(b.y,c.y)) > h+0.25 or maxf(a.y,maxf(b.y,c.y)) < h-4.5:
+			continue
+		var innen := dreieck
+		for e: Plane in teile[i][1]:
+			if innen.size()<3: break
+			var aussen := Geometry3D.clip_polygon(innen,-e)
+			for j in range(1,aussen.size()-1):
+				if (aussen[j]-aussen[0]).cross(aussen[j+1]-aussen[0]).length_squared() < 0.00000001:
+					continue
+				_schneide_becken(PackedVector3Array([aussen[0],aussen[j],aussen[j+1]]),rest,teile,i+1)
+			innen = Geometry3D.clip_polygon(innen,e)
+		return
+	rest.append_array(dreieck)
+
+
 static func freier_platz(p: PackedVector3Array,kandidaten: Dictionary) -> PackedVector3Array:
+	var teile := _ausschnitte()
+	var bad: Rect2 = teile[0][0]
+	for teil: Array in teile:
+		bad = bad.merge(teil[0])
 	var ergebnis := PackedVector3Array()
 	var ebenen := [Plane(LAENGS,PLATZMITTE+LAENGS*16.5),Plane(-LAENGS,PLATZMITTE-LAENGS*21.5),
 		Plane(QUER,PLATZMITTE+QUER*6.7),Plane(-QUER,PLATZMITTE-QUER*10.4)]
@@ -38,6 +91,10 @@ static func freier_platz(p: PackedVector3Array,kandidaten: Dictionary) -> Packed
 		var a := p[i]
 		var b := p[i+1]
 		var c := p[i+2]
+		if maxf(a.x,maxf(b.x,c.x)) >= bad.position.x and minf(a.x,minf(b.x,c.x)) <= bad.end.x and \
+				maxf(a.z,maxf(b.z,c.z)) >= bad.position.y and minf(a.z,minf(b.z,c.z)) <= bad.end.y:
+			_schneide_becken(PackedVector3Array([a,b,c]),ergebnis,teile,0)
+			continue
 		if not kandidaten.has(Vector3i(((a+b+c)*100.0).round())):
 			ergebnis.append(a)
 			ergebnis.append(b)
@@ -190,9 +247,27 @@ func _becken(art: String,d: Dictionary) -> void:
 		polygon.append(Vector2(p[0],p[1]))
 	var wasser := SurfaceTool.new()
 	wasser.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wanne := PackedVector3Array()
+	var tiefe := 0.38 if art=="Kinder" else (3.85 if art=="Springer" else 1.95)
 	for j in Geometry2D.triangulate_polygon(polygon):
 		wasser.set_normal(Vector3.UP)
 		wasser.add_vertex(Vector3(polygon[j].x,h-0.085,polygon[j].y))
+		wanne.append(Vector3(polygon[j].x,h-tiefe,polygon[j].y))
+	# Eine geschlossene Wanne hält auch unter der Treppe und bei der Landung
+	# nach einem Sprung. Der Umgang bleibt der einzige begehbare obere Rand.
+	for i in polygon.size():
+		var p := polygon[i]
+		var q := polygon[(i+1)%polygon.size()]
+		var a := Vector3(p.x,h,p.y)
+		var b := Vector3(q.x,h,q.y)
+		var t := Vector3.DOWN*tiefe
+		wanne.append_array(PackedVector3Array([a,b,b+t,a,b+t,a+t]))
+	var form := ConcavePolygonShape3D.new()
+	form.set_faces(wanne)
+	form.backface_collision = true
+	var koll := CollisionShape3D.new()
+	koll.shape = form
+	_einbauten.add_child(koll)
 	var mat := ShaderMaterial.new()
 	mat.shader=preload("res://shader/badewasser.gdshader")
 	mat.set_shader_parameter("welle",1.0 if art=="Wellen" else 0.0)

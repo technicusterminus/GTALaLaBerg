@@ -3,7 +3,7 @@ extends Node
 ## Fahndung und Streifenwagen. Taten sammeln Punkte, die Punkte ergeben 0 bis 5
 ## Sterne (1, 4, 9, 16, 25 Punkte; jeder weitere Stern verlangt mehr). Je Stern
 ## ein Streifenwagen, der ueber den Strassengraphen (netz.json) faehrt; die Route
-## wird alle 1,5 s neu geplant. Sieht eine Streife den Spieler, fahren alle zu
+## wird bei Sichtkontakt je nach Fahndung öfter neu geplant. Sieht eine Streife den Spieler, fahren alle zu
 ## ihm; sonst zu dem Ort, an dem er zuletzt gesehen wurde, und suchen dort die
 ## Strassen ab. Wer ungesehen bleibt, ist die Fahndung nach einer Weile los,
 ## ausserhalb des Suchgebiets dreimal so schnell wie mittendrin. Am Auto muss
@@ -788,8 +788,16 @@ func _physics_process(delta: float) -> void:
 			if not a.ist_geparkt() and (a.am_ziel() or _abstand2(a.position_jetzt(), wo) > 250.0):
 				a.parke()
 		return
+	# Die Fußstreife kann den Flüchtenden auch hinter der nächsten Ecke
+	# noch sehen. Jeder Beamte mit Sichtkontakt bleibt im Einsatz.
 	_gesehen = false
+	if fokus is Spieler:
+		for p: Polizist in get_tree().get_nodes_in_group("fusspolizei"):
+			if p.polizei == self and p.meldet_sicht(fokus):
+				_gesehen = true
 	for s in _streifen:
+		if _gesehen:
+			break
 		if s["im_einsatz"] and _sieht(s["auto"]):
 			_gesehen = true
 			break
@@ -920,7 +928,7 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			frei = _neue_streife()
 			_streifen.append(frei)
 		_entsende(frei, wo if _gesehen else _letzter_ort)
-		_naechster_einsatz = jetzt + maxf(1.6,5.4-0.8*sterne)
+		_naechster_einsatz = jetzt + maxf(1.35,5.4-0.95*sterne)
 	for s in _streifen:
 		if not s["im_einsatz"]:
 			continue
@@ -932,7 +940,10 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			continue
 		if jetzt < s["naechste_planung"]:
 			continue
-		s["naechste_planung"] = jetzt + (0.7 if _gesehen and _landfahrt(a.route_ort()) else 1.5)
+		var takt := 1.5
+		if _gesehen:
+			takt = 0.7 if _landfahrt(a.route_ort()) else 1.5 - 0.18 * (sterne - 1)
+		s["naechste_planung"] = jetzt + takt
 		if _gesehen:
 			s["sucht"] = false
 			_plane(s, wo)

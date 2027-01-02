@@ -413,6 +413,11 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex in [Vector2i(-4,1),Vector2i.ZERO]:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		# Beim getrennten Laden von Modell und fertiger Kollision ergänzt der
+		# Bahneinschnitt nur das Netz. Seine einzelnen Ersatzdreiecke sind
+		# kein vollständiger Rohboden für die Indizes des Uferwegs.
+		if bodenpaket != null:
+			flaechen.clear()
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
 		flaechen=Brueckenplan.anpassen(e,abschnitte,flaechen)
 		if e.id == "S_N4_P3":

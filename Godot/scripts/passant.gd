@@ -1,9 +1,8 @@
 class_name Passant
 extends AnimatableBody3D
-## Ein Fussgaenger auf einer festen Route, hin und zurueck. Nahe der Kamera
-## läuft eine animierte Figur, in der Ferne eine einfachere Darstellung. Treffer lassen ihn
-## stolpern, zehn Paintballs oder ein Anprall legen ihn um, nach einer Weile
-## steht er wieder auf. Gemeldet wird jede Tat an die Polizei.
+## Ein Fußgänger auf einer festen Route. Nach einem Anprall kann er sich erholen.
+## Tödliche Treffer beenden den Weg. Die Stadt besetzt frei gewordene Routen neu.
+signal weg_frei(alt: Passant)
 
 const KLEIDER := [
 	Color("#a45049"), Color("#465c7b"), Color("#3f664e"), Color("#bd9a53"),
@@ -35,6 +34,7 @@ var modellwunsch := -1  ## Optionaler Index in Figur.MENSCHEN für feste Rollen.
 ## Grundmodelle (Figur.GRUNDMODELLE) nach Haeufigkeit: Mann, Frau, Kind ... Arbeiter selten.
 const MISCHUNG := [0, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 2, 0, 9, 8, 1, 2, 4, 6, 5]
 var leben := 100.0
+var tot := false
 
 var _gier := 0.0
 var _panik_bis := 0.0       ## bis dahin rennt die Figur vor Schuessen davon
@@ -714,6 +714,10 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	_stolpert_bis = jetzt + (4.0 if anprall else 0.6)
 	if leben <= 0.0:
 		leben = 0.0
+		tot = art in [Schaden.Art.BESCHUSS, Schaden.Art.SPRENGUNG]
+		if tot:
+			wecke_sofort()
+			set_deferred("collision_mask", 0)
 		_liegt_bis = jetzt + 14.0
 		set_deferred("collision_layer",0)
 	if _reaktion != null:
@@ -770,7 +774,7 @@ func _flug(t: float, versatz: Vector3, hub: float) -> void:
 
 
 func _wieder_aufstehen() -> void:
-	if _figur == null:
+	if _figur == null or ist_ausgeschaltet():
 		return
 	var ort := _figur.global_position
 	_figur.position = Vector3.ZERO
@@ -816,7 +820,38 @@ func _jetzt() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
+## Auch ein ausgestreckter Körper am Bildrand soll sichtbar bleiben.
+static func ausser_sicht(kamera: Camera3D, ort: Vector3) -> bool:
+	if kamera == null or kamera.global_position.distance_squared_to(ort) < 28.0 * 28.0:
+		return false
+	for ebene: Plane in kamera.get_frustum():
+		if ebene.distance_to(ort) > 2.5:
+			return true
+	return false
+
+
+func _weg_freigeben() -> void:
+	var jetzt := _jetzt()
+	if jetzt < _liegt_bis:
+		return
+	_liegt_bis = jetzt + 0.6
+	var ort := _figur.global_position if _figur != null else global_position
+	if not ausser_sicht(get_viewport().get_camera_3d(), ort):
+		return
+	if weg_frei.has_connections():
+		weg_frei.emit(self)
+		return
+	# Szenenfiguren bleiben für ihre Besitzer gültig, auch ohne sichtbares Modell.
+	hide()
+	if _figur != null:
+		_lege_figur_ab()
+	set_physics_process(false)
+
+
 func _physics_process(delta_ein: float) -> void:
+	if tot:
+		_weg_freigeben()
+		return
 	# Die Silhouette endet bei 250 m. Außerhalb davon läuft die Route mit
 	# derselben zurückgelegten Zeit weiter. Nah bleiben Gestik und Schritte flüssig.
 	_fern_rest += delta_ein
