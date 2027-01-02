@@ -112,6 +112,9 @@ func _process(delta: float) -> void:
 			_regen_ziel = _zufall.randf_range(0.5, 1.0)
 			_regen_uhr = _zufall.randf_range(1.0, 2.5)
 	regen = move_toward(regen, _regen_ziel, delta * 0.06)
+	# Regenstaerke und Uhr fuer die Tropfenringe in Pfuetzen (naesse.gdshaderinc), jedes Bild.
+	RenderingServer.global_shader_parameter_set("regenring",
+			Vector2(regen, fmod(Time.get_ticks_msec() * 0.001, 1000.0)))
 	# Nass wird es schnell (eine knappe Minute), trocken langsam (gut vier Minuten).
 	if regen > 0.05:
 		naesse = minf(1.0, naesse + delta * 0.02 * regen)

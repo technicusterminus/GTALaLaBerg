@@ -3,6 +3,7 @@
 // angelegt in project.godot).
 global uniform float naesse;   // 0 trocken .. 1 klatschnass
 global uniform float nacht;    // 0 Tag .. 1 Nacht: Fenster und Schaufenster leuchten
+global uniform vec2 regenring; // x Regenstaerke jetzt 0..1, y Uhr in Sekunden (wetter.gd)
 
 float _n_hash(vec2 p) {
 	return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743);
@@ -20,6 +21,24 @@ float _n_wert(vec2 p) {
 // (Strasse, Platz, Dach), wird ganz nass, Waende nur zum Teil und in Laufspuren. In Mulden
 // stehen Pfuetzen - fast schwarz und spiegelglatt, sie zeigen Himmel und Fassaden. Je nasser,
 // desto groesser die Pfuetzen; beim Abtrocknen schrumpfen sie zuerst.
+// Tropfenringe: auf jedem Feld von 0,6 m faellt zu einem eigenen Zeitpunkt ein Tropfen, sein
+// Ring laeuft auseinander und verblasst. Zwei versetzte Lagen, damit kein Raster zu sehen ist.
+float _n_ringe(vec2 p, float uhr) {
+	float summe = 0.0;
+	for (int lage = 0; lage < 2; lage++) {
+		vec2 q = p / 0.6 + float(lage) * vec2(0.37, 0.71);
+		vec2 feld = floor(q);
+		float zufall = _n_hash(feld + float(lage) * 17.0);
+		vec2 mitte = feld + 0.25 + 0.5 * vec2(zufall, _n_hash(feld.yx + 3.1));
+		float alter = fract(uhr * 0.9 + zufall * 7.0);
+		float radius = alter * 0.42;
+		float d = length(q - mitte);
+		float band = 1.0 - smoothstep(0.0, 0.045, abs(d - radius));
+		summe += band * (1.0 - alter) * (1.0 - alter);
+	}
+	return clamp(summe, 0.0, 1.0);
+}
+
 void nass(inout vec3 c, inout float rau, inout float spek, vec3 wp, vec3 wn) {
 	if (naesse <= 0.002) {
 		return;
@@ -47,4 +66,11 @@ void nass(inout vec3 c, inout float rau, inout float spek, vec3 wp, vec3 wn) {
 	c = mix(c, c * 0.22, pf);
 	rau = mix(rau, 0.02, pf);
 	spek = mix(spek, 0.6, pf);
+	// Regnet es, zeichnen die Tropfen Ringe in die Pfuetzen; nur nah am Betrachter (sonst
+	// flimmert es), in der Ferne bleibt die Pfuetze glatt.
+	if (regenring.x > 0.02 && pf > 0.01 && nah > 0.01) {
+		float ring = _n_ringe(wp.xz, regenring.y) * regenring.x * pf * nah;
+		rau = mix(rau, 0.32, ring);
+		c += vec3(0.05) * ring;
+	}
 }

@@ -932,8 +932,21 @@ func _foto_ablauf() -> void:
 		kam.global_position = auge
 		kam.look_at(ziel, Vector3.UP)
 		kam.make_current()
+		# --polizeiheli: ein Polizeihubschrauber kreist ueber dem Ziel und leuchtet es an.
+		var heli: Polizeihubschrauber = null
+		if "--polizeiheli" in OS.get_cmdline_user_args():
+			var gesucht := Node3D.new()
+			add_child(gesucht)
+			gesucht.global_position = _boden(ziel)
+			heli = Polizeihubschrauber.new()
+			heli.ziel = gesucht
+			add_child(heli)
+			heli.global_position = gesucht.global_position + Vector3(38, Polizeihubschrauber.HOEHE, 14)
 		await get_tree().create_timer(1.5).timeout
 		_bild(name)
+		if heli != null:
+			heli.ziel.queue_free()
+			heli.queue_free()
 		if "--wasist" in OS.get_cmdline_user_args():
 			_nenne_bauteile(name, ziel)
 		if "--sichtpruefung" in OS.get_cmdline_user_args():

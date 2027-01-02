@@ -18,6 +18,8 @@ var _rumpf := Node3D.new()
 var _rotor := Node3D.new()
 var _heck := Node3D.new()
 var _licht := SpotLight3D.new()
+var _kegel := MeshInstance3D.new()   ## sichtbarer Lichtstrahl (shader/lichtkegel.gdshader)
+var _kegel_stoff := ShaderMaterial.new()
 var _ton: AudioStreamPlayer3D
 var _winkel := 0.0
 var _geschw := Vector3.ZERO
@@ -38,6 +40,20 @@ func _ready() -> void:
 	_licht.shadow_enabled = false
 	_licht.position = Vector3(1.6, -0.6, 0)
 	add_child(_licht)
+	var form := CylinderMesh.new()
+	form.top_radius = 0.02   # am Scheinwerfer fast ein Punkt (wird mit dem Radius skaliert)
+	form.bottom_radius = 1.0
+	form.height = 1.0
+	form.cap_top = false
+	form.cap_bottom = false
+	form.radial_segments = 24
+	form.rings = 1
+	_kegel.mesh = form
+	_kegel_stoff.shader = preload("res://shader/lichtkegel.gdshader")
+	_kegel.material_override = _kegel_stoff
+	_kegel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_kegel.visible = false
+	add_child(_kegel)
 	_ton = Ton.schleife(self, "SFX_Rotor", 6.0)
 	if _ton != null:
 		_ton.unit_size = 40.0
@@ -131,6 +147,7 @@ func _scheinwerfer(delta: float) -> void:
 	if _licht.visible:
 		_licht.look_at(p, Vector3.UP)
 		_licht.light_energy = 1.5 + 14.0 * Wetter.nachtwert
+	_strahl(p)
 	_sicht_frage -= delta
 	if _sicht_frage > 0.0:
 		return
@@ -142,3 +159,25 @@ func _scheinwerfer(delta: float) -> void:
 	frage.collision_mask = 1
 	var treffer := get_world_3d().direct_space_state.intersect_ray(frage)
 	_sieht = treffer.is_empty() or (treffer["position"] as Vector3).distance_to(p) < 3.0
+
+
+## Der Lichtstrahl vom Scheinwerfer bis zum Boden beim Gesuchten; nur im Dunkeln zu sehen.
+func _strahl(ziel_ort: Vector3) -> void:
+	var sichtbar := _licht.visible and Wetter.nachtwert > 0.05
+	_kegel.visible = sichtbar
+	if not sichtbar:
+		return
+	var von := _licht.global_position
+	var weg := ziel_ort - von
+	var laenge := weg.length()
+	if laenge < 1.0:
+		_kegel.visible = false
+		return
+	# Der Zylinder steht auf Y: Y zeigt vom Boden zum Scheinwerfer (oben = UV.y 0).
+	var hoch := -weg / laenge
+	var quer := hoch.cross(Vector3.FORWARD if absf(hoch.y) > 0.99 else Vector3.UP).normalized()
+	var tief := quer.cross(hoch)
+	var radius := laenge * tan(deg_to_rad(_licht.spot_angle)) * 0.8
+	_kegel.global_transform = Transform3D(Basis(quer * radius, hoch * laenge, tief * radius),
+			von + weg * 0.5)
+	_kegel_stoff.set_shader_parameter("staerke", 0.18 * Wetter.nachtwert)
