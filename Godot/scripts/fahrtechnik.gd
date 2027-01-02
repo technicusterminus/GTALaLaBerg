@@ -142,6 +142,10 @@ static func tuer(teil:MeshInstance3D,angel:Vector3,seite:float) -> Node3D:
 			ziel.surface_set_material(ziel.get_surface_count()-1,netz.surface_get_material(i))
 	teil.mesh=rest
 	blatt.mesh=tuerblatt
+	var glas = teil.get_instance_shader_parameter("glasbruch")
+	if glas != null:
+		blatt.set_instance_shader_parameter("glasbruch",glas)
+		blatt.set_meta("tuerblatt",true)
 	return pivot
 
 static func beschuss(wagen:Node3D,ort:Vector3,kraft:float,dir:Vector3) -> void:

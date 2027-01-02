@@ -458,16 +458,16 @@ func _ziele_und_feuere() -> void:
 	var r: Vector3 = strahl["richtung"]
 	var abfrage := PhysicsRayQueryParameters3D.create(von + r * 1.0, von + r * 520.0,17)
 	abfrage.exclude = [get_rid()]
-	var treffer := get_world_3d().direct_space_state.intersect_ray(abfrage)
-	var ziel: Vector3 = treffer["position"] if not treffer.is_empty() else von + r * 520.0
+	var abzug := Input.is_action_pressed("feuer") and not gesperrt and not Waffenrad.offen \
+			and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Gamepad.aktiv and Gamepad.zu_fuss()))
+	var ziel := waffe.zielpunkt(get_world_3d().direct_space_state,abfrage,abzug)
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()
 	# In Ruhe gibt das Handgelenk die Richtung vor. Beim Zielen dreht die
 	# Waffe um die Handfläche, auch während die Schulter noch in Bewegung ist.
 	if _figur==null or not _figur.halte_waffe(waffe,dir if _zielt() else Vector3.ZERO):
 		waffe.global_basis = Basis.looking_at(dir)
-	if Input.is_action_pressed("feuer") and not gesperrt and not Waffenrad.offen \
-			and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (Gamepad.aktiv and Gamepad.zu_fuss())):
+	if abzug:
 		_koerper.rotation.y = atan2(-dir.x, -dir.z)
 		feuere_auf(ziel)
 

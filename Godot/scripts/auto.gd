@@ -216,6 +216,58 @@ func _process(_delta: float) -> void:
 		bremse.transform.basis = rad.transform.basis.inverse() * soll
 
 
+## Die Federung darf eine Wand nicht als Fahrbahn benutzen. Ohne Karosseriekontakt
+## und bei normaler Straßenneigung gibt es nichts zu prüfen.
+var _wand_vorn := false
+var _wand_hinten := false
+
+
+func _integrate_forces(zustand: PhysicsDirectBodyState3D) -> void:
+	_wand_vorn = false
+	_wand_hinten = false
+	if fahrer == null or freeze:
+		return
+	for i in zustand.get_contact_count():
+		var normale := zustand.get_contact_local_normal(i)
+		if absf(normale.y) < 0.5 and zustand.get_contact_collider_object(i) is StaticBody3D:
+			_wanddruck(zustand,normale)
+	# Bei stark aufgestellter Karosserie können bereits die Federstrahlen
+	# selbst gegen die Wand zeigen, auch wenn der Stoßfänger gerade frei ist.
+	if zustand.transform.basis.y.y < 0.82:
+		for rad in _raeder:
+			if rad.is_in_contact() and absf(rad.get_contact_normal().y) < 0.5 and rad.get_contact_body() is StaticBody3D:
+				_wanddruck(zustand,rad.get_contact_normal())
+
+
+func _wanddruck(zustand: PhysicsDirectBodyState3D, normale: Vector3) -> void:
+	var weg := normale.slide(Vector3.UP).normalized()
+	var lage := zustand.transform.basis
+	var winkel := lage.z.dot(weg)
+	# Liegen die Reifen schon an der senkrechten Fläche, zeigt der Wagen
+	# nahezu parallel zur Wand. Dann zählt die Fahrt nach oben als Druck.
+	if lage.y.dot(weg) > 0.82:
+		winkel = -lage.z.y
+	if absf(winkel) < 0.10:
+		return # Entlang der Wand kann der Wagen weiterfahren.
+	_wand_vorn = _wand_vorn or winkel > 0.0
+	_wand_hinten = _wand_hinten or winkel < 0.0
+	# Nur neu entstandenen Auftrieb und die aufrichtende Drehung wegnehmen.
+	# Einen mitgebrachten Sprung lässt die Schwerkraft normal auslaufen.
+	var v := zustand.linear_velocity
+	var aufwaerts := maxf(0.0,_vorher.y + zustand.total_gravity.y*zustand.step)
+	if v.y > aufwaerts:
+		v.y = aufwaerts
+		zustand.linear_velocity = v
+	var achse := Vector3.UP.cross(weg)
+	var kippen := zustand.angular_velocity.dot(achse)
+	if kippen > 0.0:
+		zustand.angular_velocity -= achse*kippen
+
+
+func _fahrwunsch() -> Vector2:
+	return Vector2(Input.get_axis("rueckwaerts","vorwaerts"),Input.get_axis("rechts","links"))
+
+
 func _physics_process(delta: float) -> void:
 	_pruefe_wand()
 	if not freeze and (fahrer != null or not sleeping):
@@ -244,8 +296,9 @@ func _physics_process(delta: float) -> void:
 	if fahrer == null:
 		_ausrollen(delta)
 		return
-	var gas := 0.0 if gesperrt else Input.get_axis("rueckwaerts", "vorwaerts")
-	var lenk := 0.0 if gesperrt else Input.get_axis("rechts", "links")
+	var wunsch := Vector2.ZERO if gesperrt else _fahrwunsch()
+	var gas := wunsch.x
+	var lenk := wunsch.y
 	var bremse := 0.0
 	var kraft := 0.0
 	if gas > 0.0:
@@ -255,7 +308,8 @@ func _physics_process(delta: float) -> void:
 			bremse = BREMSE * -gas
 		else:
 			kraft = gas * minf(RUECKWAERTS,_antrieb[0]*0.64)
-	if tempo_ms > _antrieb[1]:
+	# Nur den Antrieb gegen die Wand auskuppeln. Rückzug und Lenkung bleiben frei.
+	if tempo_ms > _antrieb[1] or (kraft > 0.0 and _wand_vorn) or (kraft < 0.0 and _wand_hinten):
 		kraft = 0.0
 	var hand := Input.is_action_pressed("handbremse") and not gesperrt
 	# Haltebremse wie die Berganfahrhilfe im echten Wagen: ohne Gas und fast im Stand haelt der

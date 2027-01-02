@@ -512,6 +512,7 @@ func _uebernimm(ki: Verkehrsauto) -> Auto:
 	neu.reifen=ki.reifen.duplicate()
 	neu.leben=ki.leben
 	neu.motorzustand=ki.motorzustand
+	preload("res://scripts/autoglas.gd").uebertrage(ki,neu)
 	neu.global_position = ki.position_jetzt() + Vector3(0, 0.4, 0)
 	# Das Netz der KI schaut nach +X, der fahrbare Wagen nach -Z.
 	neu.rotation.y = ki.gier() - PI / 2.0

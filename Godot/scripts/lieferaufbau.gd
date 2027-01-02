@@ -165,9 +165,11 @@ func _geglaettet() -> Array:
 	st.index()
 	return st.commit_to_arrays()
 
-func _blech(a: Vector3, e: Vector3, c: Vector3, d: Vector3, farbe: Color) -> void:
+func _blech(a: Vector3, e: Vector3, c: Vector3, d: Vector3, farbe: Color, nummer := 0) -> void:
 	var n := (e-a).cross(c-a).normalized()
 	if farbe==SCHEIBE:
+		# Dieselbe Kennung für Trefferprüfung und Shader. Klarglas der Leuchten bleibt 0.
+		_glas.set_uv(Vector2(nummer,0))
 		_glas.set_normal(n)
 		for p in [a,c,e,a,d,c]:
 			_glas.add_vertex(p)
@@ -328,9 +330,13 @@ func _band(unten: Vector4, oben: Vector4, farbe: Color, front: Color, heck: Colo
 		if i%2==1:
 			_ecke(a[i],a[j],e[i],e[j],f)
 		elif i==2 and front==GLAS:
-			_blech(a[i],a[j],e[j],e[i],SCHEIBE)
+			_blech(a[i],a[j],e[j],e[i],SCHEIBE,1)
+		elif i==6 and front==GLAS and heck==GLAS:
+			_blech(a[i],a[j],e[j],e[i],SCHEIBE,2)
+		elif i==6 and front==GLAS and _typ in ["stadtbus","transporter"]:
+			_heckfenster(unten,oben,heck)
 		elif i%4==0 and front==GLAS and _typ=="stadtbus":
-			_blech(a[i],a[j],e[j],e[i],SCHEIBE)
+			_busseite(unten,oben,1 if i==0 else -1)
 		elif i%4==0 and front==GLAS:
 			# Seitliche Öffnung und hintere Blechwand teilen sich eine Ebene.
 			var grenze: float = {"city":-1.54,"transporter":0.405,"lkw":1.37}[_typ]
@@ -340,12 +346,17 @@ func _band(unten: Vector4, oben: Vector4, farbe: Color, front: Color, heck: Colo
 			var vorn: Vector3 = e[1] if i==0 else e[4]
 			var lo := Vector3(grenze,links.y,links.z)
 			var hi := Vector3(maxf(grenze,hoch.x+0.065),hoch.y,hoch.z)
-			if i==0:
-				_blech(links,lo,hi,hoch,farbe)
-				_blech(lo,rechts,vorn,hi,SCHEIBE)
-			else:
-				_blech(lo,links,hoch,hi,farbe)
-				_blech(rechts,lo,hi,vorn,SCHEIBE)
+			var nummer := 4 if i==0 else 5
+			_fl(links,lo,hi,hoch,Vector3.BACK*signf(lo.z),farbe)
+			if _typ=="city":
+				# Die B-Säule läuft oben leicht nach hinten.
+				var mitte := Vector3(-0.525,lo.y,lo.z)
+				var mitte_oben := Vector3(-0.54,hi.y,hi.z)
+				_seitenscheibe(lo,mitte,mitte_oben,hi,nummer+2)
+				lo = mitte+Vector3.RIGHT*0.091
+				hi = mitte_oben+Vector3.RIGHT*0.091
+				_fl(mitte,lo,hi,mitte_oben,Vector3.BACK*signf(lo.z),GUMMI)
+			_seitenscheibe(lo,rechts,vorn,hi,nummer)
 		else:
 			_blech(a[i],a[j],e[j],e[i],f)
 	if deckel:
@@ -356,6 +367,65 @@ func _band(unten: Vector4, oben: Vector4, farbe: Color, front: Color, heck: Colo
 				_blech(e[i],e[j],m,m,farbe)
 			else:
 				_ecke(e[i],e[j],m,m,farbe)
+
+func _seitenscheibe(a: Vector3, e: Vector3, c: Vector3, d: Vector3, nummer: int) -> void:
+	if a.z>0: _blech(a,e,c,d,SCHEIBE,nummer)
+	else: _blech(e,a,d,c,SCHEIBE,nummer)
+
+# Heckscheiben anstelle der geschlossenen Rückwand. Die Türfuge und die
+# seitlichen Streifen bleiben auch nach dem Bruch Teil der Karosserie.
+func _heckfenster(unten: Vector4, oben: Vector4, blech: Color) -> void:
+	var bus := _typ=="stadtbus"
+	var aussen := unten.w-ECKE
+	var glas := 1.019 if bus else 0.794
+	var fuss := 1.385 if bus else 1.161
+	var kopf := 2.665 if bus else 1.969
+	_heckfeld(-aussen,aussen,unten.z,fuss,blech)
+	_heckfeld(-aussen,aussen,kopf,oben.z,blech)
+	_heckfeld(-aussen,-glas,fuss,kopf,blech)
+	_heckfeld(glas,aussen,fuss,kopf,blech)
+	if bus:
+		_heckfeld(-glas,glas,fuss,kopf,SCHEIBE,2)
+	else:
+		_heckfeld(-glas,-0.036,fuss,kopf,SCHEIBE,2)
+		_heckfeld(-0.036,0.036,fuss,kopf,blech)
+		_heckfeld(0.036,glas,fuss,kopf,SCHEIBE,3)
+
+func _heckfeld(z0: float, z1: float, y0: float, y1: float, ton: Color, nummer := 0) -> void:
+	_blech(Vector3(-l,y0,z0),Vector3(-l,y0,z1),Vector3(-l,y1,z1),Vector3(-l,y1,z0),ton,nummer)
+
+# Sieben Felder je Seite, jedes mit zwei getrennten Scheiben. An den beiden
+# Einstiegen teilen sich die Türflügel das Feld statt Haupt- und Klappfenster.
+func _busseite(unten: Vector4, oben: Vector4, seite: int) -> void:
+	var z := unten.w*seite
+	for i in 7:
+		var nummer := (17 if seite>0 else 3)+2*i
+		var x := -3.84+1.26*i
+		var x0 := unten.x+ECKE if i==0 else x-0.63
+		var x1 := unten.y-ECKE if i==6 else x+0.63
+		var oben_x := oben.y-ECKE if i==6 else x1
+		if seite>0 and i in [3,6]:
+			var tuer := -0.06 if i==3 else 3.81
+			# Die vordere Tür läuft oben schräg unter den Dachholm.
+			var unten_rechts := lerpf(x1,oben_x,inverse_lerp(unten.z,oben.z,1.24))
+			var oben_rechts := lerpf(x1,oben_x,inverse_lerp(unten.z,oben.z,2.573))
+			var fuss := [x0,tuer-0.56,tuer-0.04,tuer+0.04,minf(tuer+0.56,unten_rechts-0.03),unten_rechts]
+			var kopf := [x0,tuer-0.56,tuer-0.04,tuer+0.04,minf(tuer+0.56,oben_rechts-0.03),oben_rechts]
+			_blech(Vector3(x0,unten.z,z),Vector3(x1,unten.z,z),
+				Vector3(unten_rechts,1.24,z),Vector3(x0,1.24,z),GUMMI)
+			for k in 5:
+				var fenster := k==1 or k==3
+				_blech(Vector3(fuss[k],1.24,z),Vector3(fuss[k+1],1.24,z),
+					Vector3(kopf[k+1],2.573,z),Vector3(kopf[k],2.573,z),
+					SCHEIBE if fenster else GUMMI,nummer if k==1 else nummer+1)
+			_blech(Vector3(x0,2.573,z),Vector3(oben_rechts,2.573,z),
+				Vector3(oben_x,oben.z,z),Vector3(x0,oben.z,z),GUMMI)
+			continue
+		var mitte := lerpf(x1,oben_x,inverse_lerp(unten.z,oben.z,2.37))
+		_seitenscheibe(Vector3(x0,unten.z,z),Vector3(x1,unten.z,z),
+			Vector3(mitte,2.37,z),Vector3(x0,2.37,z),nummer)
+		_seitenscheibe(Vector3(x0,2.37,z),Vector3(mitte,2.37,z),
+			Vector3(oben_x,oben.z,z),Vector3(x0,oben.z,z),nummer+1)
 
 func _rand(x: float, y: float, ende: float, h: float, s: int, f: Color) -> void:
 	var a := Vector3(x,y,s*b)
@@ -490,7 +560,6 @@ func _kasten() -> void:
 			_leiste(x,1.26,s*b,0.014,1.69,0.009,GUMMI)
 			_griff(x+0.19,0.98,s)
 		_leiste(-1.94,0.94,s*b,1.06,0.034,0.024,ALU)
-		_leiste(-l-0.012,1.566,s*0.415,0.03,0.82,0.764,GLAS)
 	_leiste(-l,1.24,0,0.02,1.87,0.022,GUMMI)
 	for s in [-1,1]:
 		for y in [0.603,1.954]:
@@ -536,7 +605,6 @@ func _linienbus() -> void:
 	_band(a,e,GUMMI,GLAS,GUMMI)
 	_dach(e,Vector4(-4.49,4.36,2.98,1.1),lack)
 	_leiste(-0.55,3.06,0,3.17,0.16,1.75,ALU)
-	_leiste(-l,2.025,0,0.02,1.28,2.038,GLAS)
 	for s in [-1,1]:
 		_leiste(0,1.105,s*b,8.96,0.194,0.018,BLAU)
 		_leiste(0,0.949,s*b,8.96,0.054,0.018,Color("15aaba"))
@@ -552,9 +620,12 @@ func _linienbus() -> void:
 		_leiste(-l-0.025,2.748,0.854*s,0.04,0.059,0.203,ROT)
 	_leiste(-l,1.1,0,0.035,0.183,2.14,BLAU)
 	for x in [-0.06,3.81]:
-		_leiste(x,1.466,b+0.018,1.24,2.347,0.034,GUMMI)
+		_leiste(x,0.756,b+0.018,1.24,0.927,0.034,GUMMI)
+		_leiste(x,2.606,b+0.018,1.24,0.067,0.034,GUMMI)
+		_leiste(x,1.90,b+0.018,0.080,1.36,0.034,GUMMI)
 		for s in [-1,1]:
-			_leiste(x+s*0.3,1.493,b+0.04,0.521,2.16,0.021,GLAS)
+			_leiste(x+s*0.59,1.90,b+0.018,0.060,1.36,0.034,GUMMI)
+			_leiste(x+s*0.3,0.8165,b+0.04,0.521,0.807,0.021,GLAS)
 			_leiste(x+s*0.3,1.22,b+0.056,0.521,0.041,0.018,ALU)
 	_leiste(4.5,2.624,0,0.082,0.351,2.172,GUMMI)
 	_spiegel(4.31,2.12,0.37)

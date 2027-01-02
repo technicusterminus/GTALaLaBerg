@@ -1,5 +1,6 @@
 class_name Waffe
 extends Node3D
+const Autoglas := preload("res://scripts/autoglas.gd")
 enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE, FAUST, MESSER }
 
 const NAMEN := ["Pistole","Maschinenpistole","Schrotflinte","Raketenwerfer","Präzisionsgewehr","Karabiner","Revolver","Schnellfeuerpistole"]
@@ -73,6 +74,18 @@ func setze_art(neu: int) -> void:
 	ladeende=0.0
 	art = neu as Art
 	_baue_modell()
+
+
+## Nur beim Auslösen den Zielpunkt im Glas oder dahinter suchen. Bei
+## gehaltenem Abzug zwischen zwei Schüssen reicht der normale Blickstrahl.
+func zielpunkt(raum: PhysicsDirectSpaceState3D, q: PhysicsRayQueryParameters3D, abzug: bool) -> Vector3:
+	var bereit: bool = abzug and not nahkampf() and art != Art.RAKETENWERFER and ladeende <= 0.0 and magazin[art] > 0
+	var treffer: Dictionary
+	if bereit and Time.get_ticks_msec()*0.001-_letzter_schuss >= KENNZAHLEN[art].feuerrate:
+		treffer = Autoglas.strahl(raum,q)
+	else:
+		treffer = raum.intersect_ray(q)
+	return treffer.get("position",q.to)
 
 
 ## Loest einen Schuss aus, wenn die Feuerrate es zulaesst; true bei Schuss.
@@ -235,11 +248,12 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 	var brust := halter.global_position + Vector3.UP * hoehe
 	var q := PhysicsRayQueryParameters3D.create(brust,ort,17,[halter.get_rid()])
 	var raum := get_world_3d().direct_space_state
-	var hit := raum.intersect_ray(q)
+	# Auf Armlänge kann die Mündung schon hinter der sichtbaren Scheibe liegen.
+	var hit := Autoglas.strahl(raum,q) if brust.distance_squared_to(ort)>0.00001 else {}
 	if hit.is_empty():
 		q.from=ort
 		q.to=ort+dir*(520.0 if art==Art.PRAEZISION else 165.0)
-		hit=raum.intersect_ray(q)
+		hit=Autoglas.strahl(raum,q)
 	if hit.is_empty(): return
 	var ziel: Node3D=hit.collider
 	if ziel.has_meta("parkplatz"):
@@ -254,6 +268,16 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 	if ziel is Auto or ziel is Verkehrsauto:
 		if ziel is Verkehrsauto and ziel.polizei: Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
 		else: get_tree().call_group("polizei","schussmeldung",halter.global_position)
+	var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0,22.0][art]
+	if hit.get("scheibe",0) > 0 or hit.has("insasse"):
+		if hit.has("insasse"):
+			ziel.insassentreffer(hit.insasse,schaden)
+			if not ziel.polizei: Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
+		else:
+			Autoglas.zerbrich(ziel,hit,dir)
+		get_tree().call_group("hud","trefferzeichen")
+		Konto.uebe(Konto.Wert.ZIELSICHERHEIT,1.0)
+		return
 	if (ziel is Auto or ziel is Verkehrsauto) and ziel.reifentreffer(hit.position,dir):
 		get_tree().call_group("hud","trefferzeichen")
 		return
@@ -264,7 +288,6 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 	elif not (ziel is Passant or ziel is Polizist):
 		Einschuss._funken(ziel,hit.position,hit.normal)
 	if ziel.has_method("verletze") and (not ziel.has_method("ist_ausgeschaltet") or not ziel.ist_ausgeschaltet()):
-		var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0,22.0][art]
 		if ziel is Auto or ziel is Verkehrsauto:
 			Auto.Technik.beschuss(ziel,hit.position,schaden,dir)
 		else:

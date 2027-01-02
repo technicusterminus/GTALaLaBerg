@@ -263,7 +263,9 @@ func repariere(auto) -> String:
 	if auto.fahrer!=null or auto.linear_velocity.length()>0.35:
 		return "Der Wagen muss leer sein und stillstehen."
 	if auto.ist_ausgeschaltet():return "Für dieses Fahrzeug reicht ein Reifenwechsel nicht."
-	if not auto.loch.has(true):return "Alle Reifen sind in Ordnung."
+	var glas := preload("res://scripts/autoglas.gd").ersetze(auto)
+	if not auto.loch.has(true):
+		return "Scheiben ersetzt · freie Sicht." if glas else "Alle Reifen sind in Ordnung."
 	auto.loch.fill(false)
 	auto.reifen.fill(1.0)
 	auto._widerstand=0.0
@@ -273,4 +275,4 @@ func repariere(auto) -> String:
 		rad.wheel_radius=auto._radius
 		rad.wheel_friction_slip=auto.HAFTUNG*(auto.HANDBREMSE_HAFTUNG if auto._hand_an and i>=2 else 1.0)
 		if rad.get_child_count()>0:rad.get_child(0).scale=Vector3.ONE
-	return "Reifen gewechselt · der Druck stimmt wieder."
+	return "Reifen gewechselt · Scheiben ersetzt." if glas else "Reifen gewechselt · der Druck stimmt wieder."

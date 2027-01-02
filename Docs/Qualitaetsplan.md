@@ -3,6 +3,24 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Autoscheiben und Wandkontakt · 02.01.2027
+
+Stand 6e0d7d8. Bei einem normalen Pkw endet die Karosseriebox in auto.gd 0,90 m über der Radmitte. Der bisherige Schuss prüft nur diese Box, Reifen und Blech. Die Fahrzeugphysik muss steile Hindernisse von fahrbaren Anstiegen unterscheiden. Vorbild ist ein sichtbarer Schaden je Fenster und ein Aufprall, der den Wagen am Boden hält.
+
+1. Ein Treffer oberhalb der Box entfernt genau eine zuvor vorhandene Scheibe.
+2. Gegenüberliegendes Glas bleibt beim ersten Treffer intakt und ist durch die Öffnung erreichbar.
+3. Identisches Nachbarfahrzeug und dessen Material bleiben unverändert.
+4. Wand vor dem Fenster blockiert den Schuss, Reifen und Blech behalten eigene Treffer.
+5. Getroffene geparkte Wagen wechseln nur einmal in die Einzelphysik, auch bei Folgetreffern.
+6. Fahrerwechsel und Umlackieren behalten den Glasschaden. Die Werkstatt kann ihn beheben.
+7. Glasbruch verschwindet nach kurzer Zeit aus der Szene. Keine dauernden Zusatzabfragen ohne Schuss.
+8. Pkw frontal und schräg unter Gas an einer senkrechten Testwand bleiben unter einer Radlänge zusätzlicher Höhe.
+9. Freies Lenken und Rückwärtsfahren weg vom Hindernis bleiben möglich.
+10. Ein Anstieg und ein niedriger Bordstein bleiben befahrbar. Rauchtest ohne Fehlerzeile.
+11. Nur ein Folgetreffer auf eine tatsächlich besetzte Stelle hinter einer offenen Scheibe verletzt den Insassen. Ein fahrerloser Wagen kommt zum Stehen.
+
+Geprüft in der klassischen Stadt. 19 von 19 Glasproben einschließlich Zielpunkt, einzelner Scheiben, Tür, Fahrerwechsel, Folgetreffer und Ausrollen (0,81 m). Einzelprüfung mit elf Modellvarianten. Nach einer Sekunde keine Splitter mehr. Im Bildtest blieb der Fahrer beim Glasbruch bei 100, nach einem gezielten Folgeschuss bei 0. Zehn Fahrproben bestanden. Höhengewinn frontal und rückwärts höchstens 0 mm, schräg 2 mm. Rückzug mindestens 2,44 m. Anstieg 2,13 m, Bordstein 14 cm, Sprung 1,23 m. Der zweite Gesamtlauf meldete Fehler bei der Erzeugung von Meshes im fensterlosen Testbetrieb. Unveränderter dritter Lauf mit 639 positiven Logzeilen, exit=0, ok=true, ohne ERROR. Ursache des sporadischen Rendererfehlers offen. Die Bildrate im fensterlosen Test ist kein Nachweis der Fahrleistung.
+
 ## Nachladeruckler am Markt und auf dem Platz · 01.01.2027
 
 Ausgangspunkt 3814335. Der bisherige Fahrtest erreicht am Markt 22 und am Platz 16 Bilder in der langsamsten Sekunde. Eine leere Sektorliste beim längsten Bild belegt noch keine Ursache. Für die Abnahme zählt die Zeit zwischen zwei ausgegebenen Bildern. Ziel wie bei einer flüssigen Stadtfahrt in GTA V ist ein gleichmäßiger Bildaufbau bei voller Umgebung.
