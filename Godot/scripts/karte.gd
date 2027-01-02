@@ -10,6 +10,7 @@ const ORTE := {
 	"Landsberg": Vector3(-400, 0, 140),
 	"Erpfting": Vector3(-3591, 0, 3018),
 	"Ellighofen": Vector3(-3371, 0, 5362),
+	"Westhof": preload("res://scripts/westhof.gd").ORT+Vector3(24,0,2),
 	"Flugplatz Geratshof": FLUGPLATZ,
 	"Unterdießen": Vector3(-3593, 0, 7720),
 	"Bahnhof Landsberg": Vector3(-434, 0, 219),
@@ -128,11 +129,31 @@ func _lade_atlas() -> void:
 	var bild := Image.new()
 	if bild.load_png_from_buffer(FileAccess.get_file_as_bytes(ATLAS)) != OK:
 		return
-	_bild = ImageTexture.create_from_image(bild)
 	_ursprung = Vector2(-5355, -1160)
 	_m_je_px = 3.0
+	_westhof(bild)
+	_bild = ImageTexture.create_from_image(bild)
 	_letzte_groesse = Vector2.ZERO
 	_atlas_aktiv = true
+
+
+## Dieselbe Vorlage versorgt Minikarte und Landkarte. Die alten Feldwege
+## unter dem Rollfeld sollen bei der Orientierung nicht mehr sichtbar sein.
+func _westhof(bild: Image) -> void:
+	const Hof := preload("res://scripts/westhof.gd")
+	var anker := Vector2(Hof.ORT.x,Hof.ORT.z)
+	var boden := Color("928e83")
+	for r: Rect2 in Hof.FELDER+[Hof.EINFAHRT]:
+		bild.fill_rect(Rect2i(((anker+r.position-_ursprung)/_m_je_px).round(),(r.size/_m_je_px).ceil()),boden)
+	for r: Rect2 in [Rect2(-66,49,48,180),Rect2(-156,12,10,205),Rect2(-147,54,51,10)]:
+		bild.fill_rect(Rect2i(((anker+r.position-_ursprung)/_m_je_px).round(),(r.size/_m_je_px).ceil()),Color("4e5151"))
+	for z in range(60,225,18):
+		bild.fill_rect(Rect2i(((anker+Vector2(-42,z)-_ursprung)/_m_je_px).round(),Vector2i(1,3)),Color.WHITE)
+	for r: Rect2 in [Rect2(-134,-13,29,40),Rect2(-47,-12,21,28),Rect2(-77,-13,22,15),Rect2(-236,110,75,104),
+			Rect2(-124,103,34,26),Rect2(-120,140,34,24),Rect2(-108,177,21,27),Rect2(-235,43,17,32),
+			Rect2(-210,27,40,16),Rect2(-210,79,40,16)]:
+		var farbe := Color("608055") if r.size.y>80 else Color("423f38")
+		bild.fill_rect(Rect2i(((anker+r.position-_ursprung)/_m_je_px).round(),(r.size/_m_je_px).ceil()),farbe)
 
 
 func hat_karte() -> bool:
@@ -466,6 +487,9 @@ func _setze_marke(punkt: Vector2) -> void:
 	if punkt.distance_squared_to(_auf_vollkarte(BASKETBALL)) <= 13.0*13.0:
 		markierung = Vector3(BASKETBALL.x,0,BASKETBALL.z)
 		return
+	if _atlas_aktiv and punkt.distance_squared_to(_auf_vollkarte(ORTE.Westhof)) <= 10.0*10.0:
+		markierung = Vector3(ORTE.Westhof.x,0,ORTE.Westhof.z)
+		return
 	var zeichen := _unter_zeiger(kartenzeichen(true),punkt)
 	if not zeichen.is_empty():
 		markierung = Vector3(zeichen.ort.x,0,zeichen.ort.z)
@@ -740,7 +764,7 @@ func _zeichne_gross() -> void:
 			var punkt := _auf_vollkarte(ORTE[ort])
 			var links := ort in ["Erpfting","Ellighofen","Unterdießen","Flugplatz Geratshof"]
 			var versatz := -24.0 if ort=="Landsberg" else (24.0 if ort=="Bahnhof Landsberg" else 0.0)
-			_ortstext(rahmen,punkt,ort,ZIEL if ORTE[ort]==FLUGPLATZ else Color.WHITE,links,versatz)
+			_ortstext(rahmen,punkt,ort,ZIEL if ORTE[ort]==FLUGPLATZ else (Color("ffb762") if ort=="Westhof" else Color.WHITE),links,versatz)
 	_ballzeichen(_gross,zugang,11.0)
 	if besitz != null:
 		for o: Dictionary in besitz.objekte:

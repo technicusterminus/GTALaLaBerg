@@ -23,6 +23,7 @@ static var _profil_daten = null
 ## Holme des Kleinbusses zwischen den Seitenfenstern (Meter ab Bug, wie in auto_gemein).
 const BUS_HOLME := [Vector2(2.09,2.32),Vector2(3.53,3.76),Vector2(4.79,4.96),Vector2(5.45,5.9)]
 const MODELLE := ["klein", "limousine", "kombi", "bus", "sport", "renn", "super"]
+const Motorraeder := preload("res://scripts/motorradbau.gd")
 const Flotte := preload("res://scripts/lieferaufbau.gd")
 const RAD_BREITE := 0.24
 
@@ -99,6 +100,8 @@ static func netz(lack: Color, instanziert := false, modell := "klein",
 static func _profil(modell := "klein") -> Dictionary:
 	if _profil_daten == null:
 		_profil_daten = {}
+	if Motorraeder.TYPEN.has(modell) and not _profil_daten.has(modell):
+		_profil_daten[modell] = Motorraeder.profil(modell)
 	if Flotte.TYPEN.has(modell) and not _profil_daten.has(modell):
 		_profil_daten[modell] = Flotte.profil(modell)
 	if not _profil_daten.has(modell):
@@ -161,7 +164,7 @@ static func _glaette(werte: Array, mal: int) -> Array:
 
 ## Gibt es dieses Modell (Profil vorhanden)?
 static func hat_modell(modell: String) -> bool:
-	return Flotte.TYPEN.has(modell) or modell == "klein" or FileAccess.file_exists("res://daten/auto_profil_%s.json" % modell)
+	return Motorraeder.TYPEN.has(modell) or Flotte.TYPEN.has(modell) or modell == "klein" or FileAccess.file_exists("res://daten/auto_profil_%s.json" % modell)
 
 
 ## Laenge und Breite des Modells in Metern (fuer Kollision und Abstaende).
@@ -427,7 +430,7 @@ static func bremse_netz(modell := "klein", nr := 0, links := false) -> ArrayMesh
 ## 28 duenne Drahtspeichen; durchsichtig (keine Rueckwand). Achse entlang Z.
 static func _zweirad_rad(modell: String, r: float) -> ArrayMesh:
 	var rad := modell == "fahrrad"
-	var h := (0.019 if rad else 0.085)
+	var h := 0.019 if rad else (0.062 if modell == "roller" else 0.085)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -459,8 +462,9 @@ static func _zweirad_rad(modell: String, r: float) -> ArrayMesh:
 			_viereck(st, a - seit, b - seit, b + seit, a + seit, Vector3(0, 0, -1), TEIL_FELGE)
 			_viereck(st, a - quer, b - quer, b + quer, a + quer, seit, TEIL_FELGE)
 	else:
-		for k in 5:
-			var w := TAU * float(k) / 5.0
+		var anzahl := 8 if modell=="tourer" else (4 if modell=="roller" else 5)
+		for k in anzahl:
+			var w := TAU * float(k) / anzahl
 			for s in [1.0, -1.0]:
 				var e := [_polar(nabe, w - 0.22, 0.5 * h * s), _polar(nabe, w + 0.22, 0.5 * h * s),
 						_polar(ring * r, w + 0.07, 0.3 * h * s), _polar(ring * r, w - 0.07, 0.3 * h * s)]
@@ -597,6 +601,8 @@ static func _radmaterial(modell: String) -> ShaderMaterial:
 
 
 static func _felgenfarbe(modell: String) -> Vector3:
+	if Motorraeder.TYPEN.has(modell):
+		return Vector3(0.135,0.144,0.16) if modell=="motorrad" else Vector3(0.48,0.49,0.48)
 	if Flotte.TYPEN.has(modell):
 		return Vector3(0.47,0.49,0.51)
 	var tex := _textur(modell, "seite")
@@ -688,6 +694,11 @@ static func parkferne(modell: String) -> ArrayMesh:
 	var key := "parkferne/" + modell
 	if not _cache.has(key):
 		var profil := _profil(modell)
+		if Motorraeder.TYPEN.has(modell):
+			var fern := Motorraeder.new().baue(modell,Color.WHITE,true,true)
+			_zweiradraeder(fern,modell,radlagen(modell))
+			_cache[key] = fern
+			return fern
 		if Flotte.TYPEN.has(modell) or profil.is_empty() or ist_einspurig(modell):
 			return netz(Color.WHITE, true, modell)
 		_cache[key] = _karosserie(Color.WHITE, true, profil, modell, true, true)
@@ -911,6 +922,11 @@ static func _fernraeder(netz: ArrayMesh, modell: String) -> void:
 ## Rohre, vorn und hinten die Raeder (bei geparkten fest eingebaut).
 static func _zweirad(lack: Color, instanziert: bool, p: Dictionary, modell: String,
 		mit_raedern: bool) -> ArrayMesh:
+	if Motorraeder.TYPEN.has(modell):
+		var motor := Motorraeder.new().baue(modell,lack,instanziert)
+		if mit_raedern:
+			_zweiradraeder(motor,modell,radlagen(modell))
+		return motor
 	var laenge: float = p["laenge"]
 	var dach: Array = p["dach"]
 	var unten: Array = p["unten"]
@@ -984,15 +1000,19 @@ static func _zweirad(lack: Color, instanziert: bool, p: Dictionary, modell: Stri
 				TEIL_INNEN)
 	_anfuegen(netz, rohre, _radmaterial(modell))
 	if mit_raedern:
-		var alle := SurfaceTool.new()
-		for k in lagen.size():
-			var l: Vector4 = lagen[k]
-			var t := Transform3D(Basis(), Vector3(l.x, l.y, l.z))
-			alle.append_from(rad_netz(modell, k), 0, t)
-			alle.append_from(bremse_netz(modell, k), 0, t)
-		alle.commit(netz)
-		netz.surface_set_material(netz.get_surface_count() - 1, _radmaterial(modell))
+		_zweiradraeder(netz,modell,lagen)
 	return netz
+
+
+static func _zweiradraeder(netz: ArrayMesh,modell: String,lagen: Array) -> void:
+	var alle := SurfaceTool.new()
+	for k in lagen.size():
+		var l: Vector4 = lagen[k]
+		var t := Transform3D(Basis(), Vector3(l.x, l.y, l.z))
+		alle.append_from(rad_netz(modell, k), 0, t)
+		alle.append_from(bremse_netz(modell, k), 0, t)
+	alle.commit(netz)
+	netz.surface_set_material(netz.get_surface_count() - 1, _radmaterial(modell))
 
 
 ## Ein Rohr (sechseckig) von a nach b.
@@ -1322,6 +1342,8 @@ static func _innenraum(netz: ArrayMesh, p: Dictionary, modell: String, halbringe
 ## Hat die Linienzeichnung (Texturen aus Tools/baue_auto_profil.py), liegt sie auf dem Lack.
 # Abstand zur Laengsachse und Hoehe der Projektoren in der Frontaufnahme.
 static func linsenort(modell: String) -> Vector2:
+	if Motorraeder.TYPEN.has(modell):
+		return Vector2(0,1.057 if modell=="roller" else (0.93 if modell=="tourer" else 0.88))
 	if Flotte.TYPEN.has(modell):
 		var d: Array = Flotte.TYPEN[modell]
 		return Vector2(d[1]-0.299,d[8])

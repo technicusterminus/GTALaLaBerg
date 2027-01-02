@@ -157,6 +157,8 @@ static func _fenster(ziel: Node3D, von: Vector3, bis: Vector3) -> Dictionary:
 		else:
 			if Wagenmesh.ist_einspurig(platz.modell): return {}
 			_schnitte(platz.nah.mesh,platz.lage,von,bis,schnitte)
+	if wagen is Verkehrsauto and wagen._einspurig and not wagen.gestuerzt and wagen.is_visible_in_tree():
+		return preload("res://scripts/zweiradtreffer.gd").strahl(wagen,von,bis)
 	if wagen is Auto or wagen is Verkehrsauto:
 		if Wagenmesh.ist_einspurig(wagen.modell) or not wagen.is_visible_in_tree(): return {}
 		var teil := _teil(wagen)

@@ -7,7 +7,8 @@ const BADMUETZE := [Color("#cf803b"),Color("#e6e8dc"),Color("#38709e"),Color("#a
 const KASSENTAKT := 15.0
 var kundschaft: Array[Figur]=[]
 var schalter: Figur
-var schwimmer: Array[Node3D]=[]
+const Badegast := preload("res://scripts/badegast.gd")
+var schwimmer: Array[Badegast]=[]
 var ruhende: Array[Node3D]=[]
 var _plaetze := PackedVector3Array()
 var _rundweg := Curve3D.new()
@@ -48,8 +49,9 @@ func oeffne(d: Dictionary) -> void:
 	stapel.material_override=_stoff
 	add_child(stapel)
 	for i in 5:
-		var kopf := Node3D.new()
+		var kopf := Badegast.new()
 		kopf.name="Bahn%d"%(i+1)
+		kopf.variante=i
 		add_child(kopf)
 		schwimmer.append(kopf)
 	for i: int in [0,1,3,4,5,7]:
@@ -98,6 +100,9 @@ func _person(modell: int,titel: String) -> Figur:
 
 func _process(delta: float) -> void:
 	_zeit+=delta
+	for gast in schwimmer:
+		if gast.ist_ausgeschaltet():
+			gast.seit += delta
 	_rest+=delta
 	if _rest<0.041:
 		return
@@ -180,25 +185,53 @@ func _schwimmen(i: int) -> void:
 	var phase := _zeit*(2.7+i*0.16)+i*1.85
 	var ort: Vector3=a+quer*(([0,2,3,5,7][i]+0.5)/8.0)+hin*(1.3+weg)
 	var lage := Transform3D(Basis.looking_at(blick,Vector3.UP),ort)
-	schwimmer[i].transform=lage
-	var haut: Color=HAUT[i]
-	var bad: Color=STOFF[i]
-	_oval(lage,Vector3(0,-0.035,0.01),Vector3(0.39,0.23,0.67),bad if i%2==0 else haut)
+	var gast := schwimmer[i]
+	if gast.ist_ausgeschaltet():
+		var kamera := get_viewport().get_camera_3d()
+		if gast.seit >= 18.0 and Passant.ausser_sicht(kamera,gast.global_position) and Passant.ausser_sicht(kamera,to_global(ort)):
+			var neu := Badegast.new()
+			neu.variante = (gast.variante+2)%HAUT.size()
+			gast.queue_free()
+			add_child(neu)
+			schwimmer[i] = neu
+			gast = neu
+		else:
+			# Der letzte Schwimmzug läuft aus. Die Wasseroberfläche bewegt
+			# die Figur noch leicht, die Bahn bleibt an dieser Stelle frei.
+			lage = gast.transform
+			lage.origin.y -= 0.06*smoothstep(0.0,1.3,gast.seit) + 0.012*sin(_zeit*1.6)
+	var tot := gast.ist_ausgeschaltet()
+	if not tot:
+		gast.transform=lage
+		if gast.is_inside_tree(): gast.force_update_transform()
+	var haut: Color=HAUT[gast.variante]
+	var bad: Color=STOFF[gast.variante]
+	_oval(lage,Vector3(0,-0.035,0.01),Vector3(0.39,0.23,0.67),bad if gast.variante%2==0 else haut)
 	_oval(lage,Vector3(0,-0.09,0.35),Vector3(0.32,0.22,0.30),bad)
 	var kopf := Vector3(0,0.066+0.035*sin(phase),-0.39)
+	if tot:
+		kopf.y = 0.045
+	else:
+		gast.kopf.position = kopf
+		if gast.kopf.is_inside_tree(): gast.kopf.force_update_transform()
 	_oval(lage,kopf,Vector3(0.205,0.24,0.23),haut)
-	_oval(lage,kopf+Vector3(0,0.065,0.016),Vector3(0.211,0.16,0.235),BADMUETZE[i%4])
+	_oval(lage,kopf+Vector3(0,0.065,0.016),Vector3(0.211,0.16,0.235),BADMUETZE[gast.variante%4])
 	_oval(lage,kopf+Vector3(0,0.012,-0.093),Vector3(0.18,0.048,0.051),Color("#324551"))
 	for seite: int in [-1,1]:
 		var p := phase+(PI if seite>0 and i%2==0 else 0.0)
 		var schulter := Vector3(seite*0.16,0.005,-0.18)
 		var ellen := Vector3(seite*(0.24+0.085*cos(p)),0.04+0.16*sin(p),-0.24+0.29*cos(p))
 		var hand := Vector3(seite*(0.27+0.14*cos(p)),0.015+0.09*sin(p),-0.31+0.48*cos(p))
+		if tot:
+			var ruhe := smoothstep(0.0,0.8,gast.seit)
+			ellen = ellen.lerp(Vector3(seite*0.30,-0.03,0.06),ruhe)
+			hand = hand.lerp(Vector3(seite*0.35,-0.06,0.33),ruhe)
 		_glied(lage,schulter,ellen,0.104,haut)
 		_glied(lage,ellen,hand,0.079,haut)
 		_oval(lage,hand,Vector3(0.071,0.06,0.137),haut)
 		_glied(lage,Vector3(seite*0.09,-0.10,0.36),Vector3(seite*0.115,-0.055,0.84),0.125,haut)
-		_glied(lage,Vector3(seite*0.115,-0.055,0.84),Vector3(seite*0.12,-0.035+0.085*sin(phase+seite*1.57),1.24),0.086,haut)
+		_glied(lage,Vector3(seite*0.115,-0.055,0.84),Vector3(seite*0.12,-0.035 if tot else -0.035+0.085*sin(phase+seite*1.57),1.24),0.086,haut)
+		if tot: continue
 		for j in 2:
 			_oval(lage,Vector3(seite*(0.16+j*0.1),0.012,0.64+j*0.35+0.068*sin(p)),Vector3(0.06,0.018,0.13+j*0.05),Color("#b6d9d3"))
 

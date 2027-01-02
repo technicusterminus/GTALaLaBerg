@@ -3,7 +3,7 @@ extends Node
 ## Fahndung und Streifenwagen. Taten sammeln Punkte, die Punkte ergeben 0 bis 5
 ## Sterne (1, 4, 9, 16, 25 Punkte; jeder weitere Stern verlangt mehr). Je Stern
 ## ein Streifenwagen, der ueber den Strassengraphen (netz.json) faehrt; die Route
-## wird alle 1,5 s neu geplant. Sieht eine Streife den Spieler, fahren alle zu
+## wird bei Sichtkontakt je nach Fahndung öfter neu geplant. Sieht eine Streife den Spieler, fahren alle zu
 ## ihm; sonst zu dem Ort, an dem er zuletzt gesehen wurde, und suchen dort die
 ## Strassen ab. Wer ungesehen bleibt, ist die Fahndung nach einer Weile los,
 ## ausserhalb des Suchgebiets dreimal so schnell wie mittendrin. Am Auto muss
@@ -15,7 +15,6 @@ const B17 := preload("res://scripts/b17.gd")
 const LAND := 2360.0        ## südlich davon Landstraße: Z-Wert, Ende des Stadtnetzes
 const FUNK_LAND := 6.0      ## so lange melden andere Fahrer dort noch, wohin die Flucht geht
 const SICHT_LAND := 480.0   ## auf freier Strecke sieht eine Streife weiter
-const SICHT_NAH := 40.0     ## so nah sieht eine Streife auch ohne freie Sichtlinie
 const SICHT_WEIT := 150.0   ## weiter weg sieht sie den Spieler gar nicht
 const DIREKT := 35.0        ## ab hier geradewegs auf den Spieler zu, nicht ueber Knoten
 const VERLOREN := 900.0     ## weiter weg: die Streife hat verloren und wird abgezogen
@@ -24,6 +23,10 @@ const FESTNAHME_DAUER := 2.5
 const HAENGT_S := 5.0         ## so lange steht eine Streife fest, dann steigt die Besatzung aus
 ## Polizeiinspektion (orte.json "marken"): dort kommt man nach einer Festnahme frei.
 const INSPEKTION := Vector3(-425.9, 0.0, 461.5)
+## Östlicher Gehweg, rund 15 m vom Revier. Der nördliche Routenpunkt
+## schneidet die Dachkante und würde beim Aufsetzen den First treffen.
+const GEHWEG := Vector3(-411.91, 0.0, 456.90)
+const Festnahme := preload("res://scripts/festnahme.gd")
 ## Gewicht der Taten, in der Reihenfolge von Schaden.Tat.
 const GEWICHT := [1.0, 2.0, 2.0, 4.0, 1.0]
 const TAT_NAMEN := ["passant_beschossen", "passant_angefahren", "auto_gestohlen",
@@ -50,12 +53,16 @@ var _gesehen := false
 var _ungesehen := 0.0
 var _letzter_ort := Vector3.ZERO
 var _festnahme_uhr := 0.0
+var _uebergabe: Festnahme
+var _fall := 0
+var _letzte_festnahme := -1
 var fahrerzugriff := preload("res://scripts/fahrerzugriff.gd").new()
 var _naechster_einsatz := 0.0
 var _streifen: Array = []   # je Streife ein Dictionary (siehe _neue_streife)
 var _sperrwagen: Array[Verkehrsauto] = []
 var _baken: Array[MeshInstance3D] = []
 var _sperre_seit := 0.0
+var _naechste_sperrsuche := 0.0
 var _fuss_bis := 0.0
 var _letzte_tat := [-10.0, -10.0, -10.0, -10.0, -10.0]
 var _takt := 0.0
@@ -189,6 +196,8 @@ func such_anteil() -> float:
 
 ## 0 bis 1: wie weit eine Festnahme schon ist.
 func festnahme_anteil() -> float:
+	if _uebergabe != null:
+		return 1.0
 	if fokus is Auto:
 		return fahrerzugriff.zeit / fahrerzugriff.DAUER
 	return _festnahme_uhr / FESTNAHME_DAUER
@@ -275,6 +284,8 @@ func melde(tat: int) -> void:
 
 
 func _erhoehe(gewicht: float) -> void:
+	if _uebergabe != null:
+		return
 	var vorher := sterne
 	_punkte += gewicht
 	# Stern n ab n*n Punkten: der erste kommt sofort, der fuenfte erst nach einer
@@ -294,6 +305,7 @@ func _erhoehe(gewicht: float) -> void:
 ## Neu lackiert und dabei ungesehen (Lackiererei) oder zusammengebrochen: die
 ## Fahndung endet, die Streifen fahren ab.
 func verwische() -> void:
+	_fall += 1
 	if sterne > 0:
 		_einstellen("lackiert")
 
@@ -306,6 +318,10 @@ func ladenalarm(eingang: Vector3) -> void:
 
 
 func setze_sterne(anzahl: int) -> void:
+	if anzahl <= 0:
+		_fall += 1
+		if _uebergabe != null:
+			_raeume_fuss()
 	_punkte = float(anzahl * anzahl)
 	var vorher := sterne
 	sterne = clampi(anzahl, 0, 5)
@@ -633,7 +649,10 @@ func _fahre_land(auto: Verkehrsauto, wo: Vector3, dt: float) -> void:
 
 func _einstellen(grund: String) -> void:
 	print("LALABERG_FAHNDUNG sterne=0 grund=%s" % grund)
+	_fall += 1
 	_raeume_fuss()
+	if sperre_steht:
+		_raeume_sperre()
 	sterne = 0
 	_punkte = 0.0
 	_festnahme_uhr = 0.0
@@ -662,16 +681,23 @@ func _einstellen(grund: String) -> void:
 
 
 func _festnahme() -> void:
+	if _letzte_festnahme == Engine.get_physics_frames() or (fokus is Spieler and fokus.ist_ausgeschaltet()):
+		return
+	_letzte_festnahme = Engine.get_physics_frames()
+	if _uebergabe != null:
+		_uebergabe.beende()
+		_uebergabe = null
+	_fall += 1
 	festnahmen += 1
 	_raeume_fuss()
+	if sperre_steht:
+		_raeume_sperre()
 	# Laufender Auftrag ist hinfaellig, dazu eine Strafe.
 	get_tree().call_group("auftraege", "abbrechen")
 	var strafe := Konto.strafe(100 + Konto.geld() / 10)
 	# Aus dem Wagen und zur Polizeiinspektion: dort geht es weiter.
 	get_tree().call_group("welt", "aussteigen_erzwingen")
-	var k := _naechster_knoten(INSPEKTION)
-	if k >= 0:
-		get_tree().call_group("welt", "versetze_spieler", _knoten[k])
+	get_tree().call_group("welt", "versetze_spieler", GEHWEG)
 	for s in _streifen:
 		s["im_einsatz"] = false
 		if is_instance_valid(s["auto"]):
@@ -682,7 +708,7 @@ func _festnahme() -> void:
 	_gesehen = false
 	Schaden.rueckmeldung(get_tree(),
 			"Festgenommen – %d € Strafe. Wieder frei an der Polizeiinspektion" % strafe)
-	print("LALABERG_FESTNAHME strafe=%d ort=%s" % [strafe, _knoten[k] if k >= 0 else Vector3.ZERO])
+	print("LALABERG_FESTNAHME strafe=%d ort=%s" % [strafe, GEHWEG])
 
 
 # --- Strassensperre ---------------------------------------------------------
@@ -724,7 +750,7 @@ func _raeume_sperre() -> void:
 ## eine Sperre, keine Wand.
 func _stelle_sperre(wo: Vector3, fahrt: Vector3) -> void:
 	var treffer := _knoten_voraus(wo, fahrt, 700.0 if _auf_land(wo) else 280.0)
-	if treffer.is_empty():
+	if treffer.is_empty() or _abstand2(wo,_knoten[treffer.knoten]) > VERLOREN:
 		return
 	_raeume_sperre()
 	var ort: Vector3 = _knoten[treffer["knoten"]]
@@ -760,11 +786,22 @@ func _stelle_sperre(wo: Vector3, fahrt: Vector3) -> void:
 # --- Takt -------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if _uebergabe != null:
+		if _uebergabe.weiter(delta):
+			_festnahme()
+		return
+	var begleiter := fahrerzugriff.beamter
 	if pausiert or sterne == 0:
 		if fahrerzugriff.beamter != null or fahrerzugriff.zeit > 0.0:
 			fahrerzugriff.abbrechen()
 	elif fahrerzugriff.weiter(delta, fokus):
-		_festnahme()
+		# Beim Abmelden aus dem Auto bleibt die bereits animierte Position
+		# neben der Fahrertür erhalten, auch beim Wechsel der Kamera.
+		var fahrer := (fokus as Auto).fahrer as Spieler
+		var stand := fahrer.global_position
+		get_tree().call_group("welt", "aussteigen_erzwingen")
+		fahrer.global_position = stand
+		_uebernehmen(fahrer, begleiter)
 		return
 	if pausiert:
 		return
@@ -788,8 +825,16 @@ func _physics_process(delta: float) -> void:
 			if not a.ist_geparkt() and (a.am_ziel() or _abstand2(a.position_jetzt(), wo) > 250.0):
 				a.parke()
 		return
+	# Die Fußstreife kann den Flüchtenden auch hinter der nächsten Ecke
+	# noch sehen. Jeder Beamte mit Sichtkontakt bleibt im Einsatz.
 	_gesehen = false
+	if fokus is Spieler:
+		for p: Polizist in get_tree().get_nodes_in_group("fusspolizei"):
+			if p.polizei == self and p.meldet_sicht(fokus):
+				_gesehen = true
 	for s in _streifen:
+		if _gesehen:
+			break
 		if s["im_einsatz"] and _sieht(s["auto"]):
 			_gesehen = true
 			break
@@ -817,7 +862,10 @@ func _physics_process(delta: float) -> void:
 ## Ab drei Sternen wird der Weg gesperrt. Eine neue Sperre erst, wenn die alte
 ## passiert ist (naeher als 60 m) oder eine Minute ungenutzt stand.
 func _pflege_sperre(wo: Vector3, jetzt: float) -> void:
-	if sterne < 3:
+	# Ein weit entfernter Abschnitt der B 17 liegt weder vor dem Flugzeug
+	# noch auf dem Fluchtweg durch die Felder.
+	var flug := fokus is Sonderfahrzeug and (fokus as Sonderfahrzeug).art != Sonderfahrzeug.Art.PANZER
+	if sterne < 3 or flug:
 		if sperre_steht:
 			_raeume_sperre()
 		return
@@ -833,7 +881,9 @@ func _pflege_sperre(wo: Vector3, jetzt: float) -> void:
 		# Hier sieht man die Sperre von weitem. Sie bleibt, bis man vorbei ist.
 		var hin := sperr_ort - wo
 		verbraucht = hin.length() > 900.0 or (hin.dot(fahrt) < 0.0 and hin.length() > 150.0)
-	if not sperre_steht or verbraucht:
+	if (not sperre_steht or verbraucht) and jetzt>=_naechste_sperrsuche:
+		_naechste_sperrsuche = jetzt + 1.5
+		if verbraucht: _raeume_sperre()
 		_stelle_sperre(wo, fahrt)
 
 
@@ -841,8 +891,12 @@ func _pflege_sperre(wo: Vector3, jetzt: float) -> void:
 ## Sekunden fest, übernimmt auch bei niedriger Fahndung ein Beamter den Zugriff.
 func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 	var sitzt_fest := false
+	var vor_ort_gehalten := false
 	for s in _streifen:
 		var wagen: Verkehrsauto = s["auto"]
+		if s["im_einsatz"] and is_instance_valid(wagen) and fokus is Spieler and _gesehen \
+				and wagen.geschwindigkeit_ms().length_squared() < 1.0 and _abstand2(wagen.position_jetzt(), wo) <= FESTNAHME_ABSTAND:
+			vor_ort_gehalten = true
 		var fest: bool = s["im_einsatz"] and is_instance_valid(wagen) and _gesehen and fokus is Spieler \
 				and wagen.geschwindigkeit_ms().length() < 0.6 and _abstand2(wagen.position_jetzt(), wo) > FESTNAHME_ABSTAND
 		s["haengt"] = float(s.get("haengt", 0.0)) + dt if fest else 0.0
@@ -854,16 +908,19 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 	if _auf_land(wo) and fokus.geschwindigkeit_ms().length() > 6.0:
 		# In voller Fahrt steigt niemand aus. Wer noch von einem Halt übrig ist, bleibt zurück.
 		for p: Node3D in get_tree().get_nodes_in_group("fusspolizei"):
-			if p.global_position.distance_to(wo) > 60.0:
+			if not p.is_in_group("militaer") and p.global_position.distance_to(wo) > 60.0:
 				p.queue_free()
 		return
 	var halt: bool = fokus is Auto and fokus.geschwindigkeit_ms().length_squared() <= 0.81
-	if jetzt < _fuss_bis and not halt and not (sterne<=2 and sitzt_fest and get_tree().get_nodes_in_group("fusspolizei").size()==1):
+	# Der erste Beamte sichert die Annäherung. Hält der Wagen direkt am
+	# Verdächtigen, kann der zweite aussteigen, auch während der Funkpause.
+	var zugriff_vor_ort := sterne == 2 and vor_ort_gehalten
+	if jetzt < _fuss_bis and not halt and not zugriff_vor_ort and not (sterne<=2 and sitzt_fest and get_tree().get_nodes_in_group("fusspolizei").size()==1):
 		return
 	var vor_ort := get_tree().get_nodes_in_group("fusspolizei")
-	if sterne == 1 and not sitzt_fest and not halt:
+	if sterne == 1 and not sitzt_fest and not halt and not vor_ort_gehalten:
 		return
-	var bedarf := 2*maxi(1,sterne-2) if sterne>=3 or sitzt_fest else 1
+	var bedarf := 2*maxi(1,sterne-2) if sterne>=3 or sitzt_fest or zugriff_vor_ort else 1
 	var anzahl := mini(2,bedarf-vor_ort.size())
 	if anzahl <= 0:
 		return
@@ -873,7 +930,9 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 		var a: Verkehrsauto = s["auto"]
 		if not s["im_einsatz"] or not is_instance_valid(a) or a.ist_geparkt():
 			continue
-		if sterne<3 and sitzt_fest and s["haengt"]<HAENGT_S and not halt:
+		if zugriff_vor_ort and _abstand2(a.position_jetzt(), wo) > FESTNAHME_ABSTAND:
+			continue
+		if sterne<3 and sitzt_fest and not zugriff_vor_ort and s["haengt"]<HAENGT_S and not halt:
 			continue
 		if _abstand2(a.position_jetzt(), wo) > 60.0 or a.geschwindigkeit_ms().length() > 4.0:
 			continue
@@ -892,13 +951,40 @@ func _pflege_fussstreife(wo: Vector3, jetzt: float, dt: float = 0.0) -> void:
 
 
 ## Ein Beamter hat den Gesuchten erreicht: Das ist die Festnahme.
-func kontakt() -> void:
-	if sterne >= 1 and not pausiert and not fokus is Auto:
-		print("LALABERG_KONTAKT festnahme")
+func kontakt(beamter: Polizist = null) -> void:
+	if sterne < 1 or pausiert or _uebergabe != null or fokus is Auto or fokus is Sonderfahrzeug:
+		return
+	if not fokus is Spieler:
 		_festnahme()
+		return
+	var s := fokus as Spieler
+	if not s.kann_interagieren() or not is_instance_valid(beamter) or beamter.ist_ausgeschaltet() \
+			or beamter.global_position.distance_squared_to(s.global_position) > 2.1 * 2.1 \
+			or not Polizist.freier_zugriff(s, beamter):
+		return
+	_uebernehmen(s, beamter)
+
+
+func _uebernehmen(s: Spieler, beamter: Polizist) -> void:
+	for p: Polizist in get_tree().get_nodes_in_group("fusspolizei"):
+		if p.polizei != self:
+			continue
+		p.set_physics_process(false)
+		p._anschlag = 0.0
+		p._fuehre_waffe()
+		if p._figur != null:
+			p._figur.spiele("Idle")
+	_uebergabe = Festnahme.new()
+	add_child(_uebergabe)
+	_uebergabe.beginne(s, beamter)
+	print("LALABERG_KONTAKT festnahme")
 
 
 func _raeume_fuss() -> void:
+	_fuss_bis = 0.0
+	if _uebergabe != null:
+		_uebergabe.beende(true)
+		_uebergabe = null
 	fahrerzugriff.abbrechen()
 	for p in get_tree().get_nodes_in_group("fusspolizei"):
 		p.queue_free()
@@ -920,7 +1006,7 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			frei = _neue_streife()
 			_streifen.append(frei)
 		_entsende(frei, wo if _gesehen else _letzter_ort)
-		_naechster_einsatz = jetzt + maxf(1.6,5.4-0.8*sterne)
+		_naechster_einsatz = jetzt + maxf(1.35,5.4-0.95*sterne)
 	for s in _streifen:
 		if not s["im_einsatz"]:
 			continue
@@ -932,7 +1018,10 @@ func _pflege_streifen(wo: Vector3, jetzt: float) -> void:
 			continue
 		if jetzt < s["naechste_planung"]:
 			continue
-		s["naechste_planung"] = jetzt + (0.7 if _gesehen and _landfahrt(a.route_ort()) else 1.5)
+		var takt := 1.5
+		if _gesehen:
+			takt = 0.7 if _landfahrt(a.route_ort()) else 1.5 - 0.18 * (sterne - 1)
+		s["naechste_planung"] = jetzt + takt
 		if _gesehen:
 			s["sucht"] = false
 			_plane(s, wo)
@@ -962,21 +1051,25 @@ func _suche(s: Dictionary, a: Verkehrsauto) -> void:
 	_plane(s, s["suchziel"])
 
 
-## Im Pkw und auf Zweirädern entscheidet ausschließlich der Zugriff der
-## Fußstreife. Die Nähe des Streifenwagens allein genügt dort nicht.
+## Auch zu Fuß reicht die Nähe eines Streifenwagens nicht zur Festnahme.
 func _pruefe_festnahme(wo: Vector3, dt: float) -> void:
-	if fokus is Auto:
+	if fokus is Spieler:
+		_festnahme_uhr = 0.0
+		for p: Polizist in get_tree().get_nodes_in_group("fusspolizei"):
+			if p.polizei == self:
+				_festnahme_uhr = maxf(_festnahme_uhr, p._griff / Polizist.GRIFF_DAUER * FESTNAHME_DAUER)
+		return
+	if fokus is Auto or fokus is Sonderfahrzeug:
 		_festnahme_uhr = 0.0
 		return
 	var naechste := INF
 	for s in _streifen:
 		if s["im_einsatz"] and _sieht(s["auto"]):
 			naechste = minf(naechste, _abstand2(s["auto"].position_jetzt(), wo))
-	var grenze := 2.5 if fokus is Spieler else 3.0
 	# Auf der Landstraße hält die Streife in der Spur dahinter: Stoßstange an Stoßstange sind
 	# es von Wagenmitte zu Wagenmitte schon mehr als fünf Meter.
-	var griff := 7.5 if _auf_land(wo) and not fokus is Spieler else FESTNAHME_ABSTAND
-	if naechste < griff and fokus.geschwindigkeit_ms().length() < grenze:
+	var griff := 7.5 if _auf_land(wo) else FESTNAHME_ABSTAND
+	if naechste < griff and fokus.geschwindigkeit_ms().length() < 3.0:
 		_festnahme_uhr += dt
 		if _festnahme_uhr >= FESTNAHME_DAUER:
 			_festnahme()
@@ -994,11 +1087,11 @@ func schussmeldung(ort:Vector3) -> void:
 		if p.ist_ausgeschaltet() or p.global_position.distance_squared_to(ort)>52*52: continue
 		_funk=_jetzt()
 		var meldung := get_tree().create_timer(2.2)
-		meldung.timeout.connect(_funkruf.bind(ort))
+		meldung.timeout.connect(_funkruf.bind(ort, _fall))
 		break
 
-func _funkruf(ort:Vector3) -> void:
-	if pausiert or _gesehen: return
+func _funkruf(ort:Vector3, fall: int) -> void:
+	if pausiert or _gesehen or fall != _fall or _uebergabe != null: return
 	_erhoehe(0.8)
 	_letzter_ort=ort
 	_gesehen=false

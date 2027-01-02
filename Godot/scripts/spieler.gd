@@ -23,6 +23,8 @@ var _standhoehe := 1.8
 var waffe := Waffe.new()
 var _gang := preload("res://scripts/gangart.gd").new()   ## Gewicht, Schrittclips, Sprungpose (gangart.gd)
 var gesperrt := false   ## im Film: keine Eingabe
+var in_gewahrsam := false
+var _behandlung := -1
 var leben := 100.0
 var krankenhausbesuche := 0
 
@@ -43,7 +45,7 @@ var _warte_ziel := Vector3.ZERO
 
 
 func kann_interagieren() -> bool:
-	return _aktiv and not schwimmt and not gesperrt and not ist_ausgeschaltet() and _liegt_noch <= 0.0
+	return _aktiv and not _warte_boden and not schwimmt and not gesperrt and not ist_ausgeschaltet() and _liegt_noch <= 0.0
 
 
 func _ready() -> void:
@@ -173,10 +175,10 @@ func aktiv(an: bool) -> void:
 # --- Schaden ----------------------------------------------------------------
 
 func verletze(schaden: float, richtung: Vector3, art: Schaden.Art, aufprall := 0.0) -> void:
-	if leben <= 0.0:
+	if leben <= 0.0 or in_gewahrsam or _behandlung == Engine.get_physics_frames():
 		return
 	leben = maxf(0.0,leben-schaden)
-	if art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG:
+	if _aktiv and (art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG):
 		Klaenge.spiele(get_tree(),"Koerper",global_position,-3.0,6.0,60.0)
 		var r := Vector3(richtung.x, 0.0, richtung.z).normalized()
 		var tempo := remap(clampf(schaden,8.0,95.0),8.0,95.0,3.0,10.0)
@@ -230,12 +232,18 @@ func lebensanteil() -> float:
 ## Aufwachen im Klinikum: Leben voll, ein Viertel des Geldes weg (hoechstens
 ## 500), die Fahndung ist vorbei.
 func ins_krankenhaus() -> void:
+	if in_gewahrsam or _behandlung == Engine.get_physics_frames():
+		return
+	_behandlung = Engine.get_physics_frames()
 	leben = 100.0
 	krankenhausbesuche += 1
 	var kosten := mini(500, maxi(0, Konto.geld() / 4))
 	if kosten > 0:
 		Konto.bezahle(kosten)
 	get_tree().call_group("polizei", "verwische")
+	if not _aktiv:
+		get_tree().call_group("welt", "aussteigen_erzwingen")
+	_zielt_bis = 0.0
 	setze_auf_boden(KLINIKUM)
 	Schaden.rueckmeldung(get_tree(), "Klinikum – wieder auf den Beinen, Behandlung %d €" % kosten
 			if kosten > 0 else "Klinikum – wieder auf den Beinen")
@@ -310,6 +318,9 @@ func waehle_waffe(art: int) -> void:
 # --- Bewegung ---------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	if in_gewahrsam:
+		waffe.hide()
+		return
 	if _warte_boden:
 		var boden := _boden_unter(_warte_ziel)
 		if boden.is_empty():
@@ -475,7 +486,7 @@ func _ziele_und_feuere() -> void:
 
 ## Ein Schuss auf einen Punkt; true, wenn die Feuerrate ihn zugelassen hat.
 func feuere_auf(ziel: Vector3) -> bool:
-	if waffe.nahkampf() or _liegt_noch>0.0 or schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
+	if in_gewahrsam or waffe.nahkampf() or _liegt_noch>0.0 or schwimmt or _weggesteckt or Nahkampf.schlag >= 0:
 		return false
 	var brust := global_position + Vector3.UP * (augenhoehe * 0.9)
 	var dir := (ziel - brust).normalized()

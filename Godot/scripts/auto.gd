@@ -69,6 +69,7 @@ var _bremsen: Array = []   ## [VehicleWheel3D, Bremse]: die Bremse dreht nicht m
 var _huelle: Node3D
 var _zweirad_fahrer: RadfahrerModell   ## nur bei Zweiraedern: sichtbar, solange jemand faehrt
 var _schraeg := 0.0
+var _motorrad := false
 var _scheinwerfer: Array[SpotLight3D] = []   ## nachts mit Fahrer: zwei echte Lichtkegel
 
 
@@ -81,11 +82,14 @@ func _ready() -> void:
 	collision_mask |= 24
 	max_contacts_reported=6
 	contact_monitor=true
-	_antrieb=Technik.profil(modell)
+	_motorrad = Wagenmesh.Motorraeder.TYPEN.has(modell)
+	_antrieb = Technik.profil(modell)
+	if _motorrad:
+		mass = 192.0 if modell=="roller" else (348.0 if modell=="tourer" else 275.0)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	# Schwerpunkt gut einen halben Meter ueber der Strasse wie beim echten Wagen: erst so nickt
 	# der Aufbau beim Bremsen und neigt sich in der Kurve (vorher 15 cm, fast starr).
-	center_of_mass = Vector3(0, SCHWERPUNKT, 0)
+	center_of_mass = Vector3(0, -0.055 if _motorrad else SCHWERPUNKT, 0)
 	# Keine pauschale Daempfung (sie addierte sich zur Projektvorgabe und hielt den Kleinwagen
 	# bei 72 km/h fest): Luft- und Rollwiderstand rechnet _widerstaende() wie beim echten Auto.
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -140,7 +144,7 @@ func _ready() -> void:
 				ort.x = -0.14 if links else 0.14
 		var rad := VehicleWheel3D.new()
 		rad.position = ort
-		var fw: Array = FAHRWERK.get(modell, FAHRWERK["klein"])
+		var fw: Array = FAHRWERK.get("motorrad" if _motorrad else modell, FAHRWERK["klein"])
 		rad.wheel_radius = radius
 		rad.suspension_travel = fw[3]
 		rad.suspension_stiffness = fw[0]
@@ -226,6 +230,15 @@ var _wand_hinten := false
 func _integrate_forces(zustand: PhysicsDirectBodyState3D) -> void:
 	_wand_vorn = false
 	_wand_hinten = false
+	# Der Fahrer gleicht Wanken um die eigene Längsachse aus. Weltachsen
+	# zu sperren würde in der Kurve auch die Neigung am Hang blockieren.
+	if _motorrad and not freeze and zustand.transform.basis.y.y>0.15:
+		var b := zustand.transform.basis
+		var rollen := atan2(b.x.y,b.y.y)
+		var rate := zustand.angular_velocity.dot(b.z)
+		var ziel := clampf(-rollen*12.0,-3.0,3.0)
+		var ausgleich := 1.0-exp(-38.0*zustand.step)
+		zustand.angular_velocity += b.z*(ziel-rate)*ausgleich
 	if fahrer == null or freeze:
 		return
 	for i in zustand.get_contact_count():
@@ -282,7 +295,7 @@ func _physics_process(delta: float) -> void:
 		var ort := global_position
 		var baum := get_tree()
 		for rad in baum.get_nodes_in_group(&"verkehrsauto"):
-			if rad is Verkehrsauto and rad.modell == "fahrrad" and rad.global_position.distance_squared_to(ort) < 64.0:
+			if rad is Verkehrsauto and rad._einspurig and rad.global_position.distance_squared_to(ort) < 64.0:
 				rad.radsturz(self)
 		# Für den Anprall zählt nur das waagerechte Tempo (Passant.pruefe_anprall).
 		# Die aktuelle Gruppe erfasst auch ruhende oder gerade versetzte Personen.
@@ -328,12 +341,18 @@ func _physics_process(delta: float) -> void:
 	# Godot schiebt einen VehicleBody3D bei positiver Motorkraft nach +Z; die Nase dieses Wagens
 	# (und die gelenkten Vorderraeder) zeigt nach -Z. Ohne Vorzeichenwechsel fuhr "vorwaerts"
 	# rueckwaerts, und damit wirkte auch die Lenkung verkehrt herum.
+	if _motorrad:
+		kraft *= mass/1300.0
+		bremse *= mass/1300.0
 	engine_force = -kraft * clampf(leben/48.0,0.0,1.0)*(1.0-_widerstand*0.14)*(0.66+0.0034*leben)*(0.18+0.0082*motorzustand)
 	brake = bremse+_widerstand*0.65
 	_handbremse(hand)
 	_rutschen(delta)
 	_bremslicht(1.0 if bremse > 0.0 or _randbremse else 0.0)
 	var maximal := lerpf(0.6, 0.1, clampf(tempo_ms / 30.0, 0.0, 1.0))
+	if _motorrad:
+		# Kurzer Radstand. Mit wachsendem Tempo sinkt der nötige Lenkwinkel.
+		maximal = clampf(atan2(12.0,tempo_ms*tempo_ms),0.018,0.52)
 	_lenkung = move_toward(_lenkung, lenk * maximal, 2.5 * delta)
 	steering = _lenkung+(_zug+_spur)*smoothstep(0.0,5.0,tempo_ms)
 
@@ -461,7 +480,7 @@ func _rutschen(delta: float) -> void:
 
 ## Luftwiderstand 1/2 rho cw A v² und Rollwiderstand, nur waagerecht und mit Bodenkontakt.
 const CW_A := {"klein": 0.62, "limousine": 0.66, "kombi": 0.70, "bus": 1.6, "sport": 0.58, "super": 0.55,
-		"renn": 0.5, "motorrad": 0.35, "fahrrad": 0.45}
+		"renn": 0.5, "motorrad": 0.35, "tourer": 0.53, "roller": 0.49, "fahrrad": 0.45}
 func _widerstaende() -> void:
 	var v := linear_velocity
 	v.y = 0.0
@@ -478,12 +497,14 @@ func _widerstaende() -> void:
 
 
 func _zweirad(delta: float, vorwaerts_ms: float) -> void:
-	if _zweirad_fahrer == null:
+	if _zweirad_fahrer != null:
+		_zweirad_fahrer.visible = fahrer != null and not (fahrer is Spieler and fahrer.visible)
+		_zweirad_fahrer.bewege(delta, vorwaerts_ms)
+	elif not _motorrad:
 		return
-	_zweirad_fahrer.visible = fahrer != null and not (fahrer is Spieler and fahrer.visible)
-	_zweirad_fahrer.bewege(delta, vorwaerts_ms)
-	var soll := clampf(atan(vorwaerts_ms * angular_velocity.y / 9.81), -0.45, 0.45)
-	_schraeg = lerpf(_schraeg, soll, minf(4.0 * delta, 1.0))
+	var neigung := 0.32 if modell=="roller" else (0.54 if modell=="motorrad" else 0.45)
+	var soll := clampf(atan(vorwaerts_ms * angular_velocity.y / 9.81), -neigung, neigung)
+	_schraeg = lerpf(_schraeg, soll if fahrer!=null else 0.0, 1.0-exp(-6.0*delta))
 	_huelle.transform.basis = Basis(Vector3.BACK, _schraeg) * Basis(Vector3.UP, PI / 2.0)
 
 

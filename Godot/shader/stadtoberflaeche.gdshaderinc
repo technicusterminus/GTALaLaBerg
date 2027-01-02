@@ -1031,13 +1031,14 @@ void fragment() {
 		float nah = 1.0 - smoothstep(70.0, 170.0, abs(abstand));
 		vec3 granit = vec3(0.17, 0.165, 0.155);
 		if (am_hauptplatz(welt.xz)) {
+#ifdef STADTBODEN
+			flechtpflaster(welt.xz,abstand,c,rau,feinrelief);
+			platzdetails(welt.xz,abstand,c,rau,feinrelief);
+#else
 			vec2 e1 = vec2(0.97,0.24), e2 = vec2(-0.24,0.97);
-			// Betonwerkstein im Format 38 x 24 cm, warmgrau und nur leicht gescheckt.
 			vec4 karte = texture(reihenkarte,vec2(dot(welt.xz,e1),dot(welt.xz,e2))/5.6);
 			karte.b = mix(0.460,karte.b,mix(0.55,1.0,1.0-karte.a));
 			c = pflasterkarte(karte,vec3(0.248,0.242,0.229),0.460,welt.xz,e1,e2,abstand,feinrelief,rau);
-#ifdef STADTBODEN
-			platzdetails(welt.xz,abstand,c,rau,feinrelief);
 #endif
 		} else if (altstadt > 0.5) {
 			// Bei flachem Blick über die Brücke deckt ein Pixel mehrere
@@ -1308,13 +1309,16 @@ void fragment() {
 		}
 	}
 #ifndef HAUSBLOCK
-	if (!waagerecht && welt.x>43.0 && welt.x<57.0 && welt.z>-25.0 && welt.z< -12.0) {
+	if (welt.x>43.0 && welt.x<57.0 && welt.z>-25.0 && welt.z< -12.0) {
 		vec2 p=welt.xz-vec2(49.74,-18.59);
 		float lauf=dot(p,vec2(0.9265,0.3763));
 		float quer=abs(dot(p,vec2(-0.3763,0.9265)))/0.86;
 		float h=(welt.y-12.73-0.035*lauf)/0.90;
 		float bogen=min(min(4.82-0.6163*quer,5.0168-0.8451*quer),min(6.065-1.5128*quer,10.133-3.5882*quer));
-		if (abs(lauf)<=5.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
+		// Auch die waagerechten Gesimse und Scheiben des alten Ladenbands
+		// gehören nicht in die Laibung. Der Straßenbelag bleibt erhalten.
+		if ((art==8 || art==9 || art==7) && abs(lauf)<4.2 && quer<4.7) { discard; }
+		if (!waagerecht && abs(lauf)<=5.0 && quer<2.13 && h<bogen && abs(wn.y)<0.52) { discard; }
 	}
 	if (art>=3 && art!=5 && art!=6 && welt.x>370.0 && welt.x<401.0 && welt.z>100.0 && welt.z<118.0) {
 		vec2 p=welt.xz-vec2(376.35,111.04);
@@ -1367,7 +1371,9 @@ void fragment() {
 		c *= 1.0+nah*(freier_stein-0.46)*0.28;
 	}
 #ifdef STADTBODEN
-	if (altstadt>0.5 && (art==5 || art==6)) { gassenbelag(welt.xz,abstand,c,rau,feinrelief); }
+	if (altstadt>0.5 && (art==5 || art==6)) {
+		if (!gassenbelag(welt.xz,abstand,c,rau,feinrelief)) { torweg(welt.xz,abstand,c,rau,feinrelief); }
+	}
 #endif
 	// Am Vorplatz treffen sich mehrere schmale Wege, die der Import als Asphalt
 	// über einen weißen Platz gelegt hat. Unter den Baumkronen bleibt die

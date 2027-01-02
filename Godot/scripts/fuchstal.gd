@@ -284,6 +284,7 @@ func _lade(e:Vector2i) -> void:
 	if a.size()<2601:return
 	preload("res://scripts/erpftinger_strasse.gd").anschliessen(e,a)
 	preload("res://scripts/b17.gd").anschliessen(e,a)
+	preload("res://scripts/kasernenring.gd").anschliessen(e,a)
 	var gruppe:=Node3D.new()
 	add_child(gruppe)
 	aktiv[e]=[gruppe,a]

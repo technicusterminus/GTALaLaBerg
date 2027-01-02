@@ -113,7 +113,61 @@ bool gassenbelag(vec2 p, float abstand, inout vec3 c, inout float rau, inout vec
 	return true;
 }
 
-// Hauptplatz: Kante der Durchfahrt aus hellen und dunklen Blocksteinen im Wechsel.
+// Hauptplatz: zwei helle Granitsteine je Quadrat mit um 90 Grad
+// gedrehter Nachbargruppe. Fugen laufen nur bis zur nächsten Gruppe.
+void flechtpflaster(vec2 p, float abstand, inout vec3 c, inout float rau, inout vec3 relief) {
+	vec2 x = vec2(0.97,0.24), y = vec2(-0.24,0.97);
+	vec2 uv = vec2(dot(p,x),dot(p,y));
+	vec2 feld = floor(uv/0.36);
+	bool quer = mod(feld.x+feld.y,2.0)>0.5;
+	vec2 f = (fract(uv/0.36)-0.5)*0.36;
+	vec2 k = quer ? f.yx : f;
+	float px = max(length(fwidth(uv))*0.46,0.0007);
+	vec2 rand = vec2(0.18-abs(k.x),min(0.18-abs(k.y),abs(k.y)));
+	float nah = (1.0-smoothstep(0.025,0.105,px))*(1.0-smoothstep(23.0,66.0,abstand));
+	float stein = hash21(feld*2.0+vec2(step(0.0,k.y),0.0));
+	float fuge = (1.0-smoothstep(0.0025-px,0.0055+px,min(rand.x,rand.y)))*nah;
+	vec2 bevel = (1.0-smoothstep(vec2(0.002),vec2(0.009),rand))*sign(vec2(k.x,k.y-0.09*sign(k.y)));
+	vec2 g = quer ? bevel.yx : bevel;
+	float korn = (wert(p*118.0)-0.5)*(1.0-smoothstep(0.002,0.014,px));
+	c = vec3(0.306,0.298,0.278)*(0.91+0.16*rauschen(p*0.26)+0.21*(stein-0.5)*nah+0.29*korn-0.49*fuge);
+	c += vec3(0.011,0.002,-0.009)*nah*(hash21(feld+19.0)-0.5);
+	rau = 0.80+0.10*fuge-0.07*nah*(stein-0.5);
+	relief = vec3(x.x*g.x+y.x*g.y,0.0,x.y*g.x+y.y*g.y)*0.28*nah;
+}
+
+// Die steile Gasse läuft bis an den Platz. Messpunkte in Weltmetern
+// verbinden die Turmachse mit der bestehenden Gassenkarte ab Haus 1.
+void torweg(vec2 p, float abstand, inout vec3 c, inout float rau, inout vec3 relief) {
+	if (p.x<14.0 || p.x>84.0 || p.y< -31.0 || p.y>4.0) { return; }
+	vec2 x = vec2(0.9265,0.3763), y = vec2(-0.3763,0.9265);
+	vec2 q = p-vec2(49.74,-18.59);
+	float s = dot(q,x);
+	float bogen = 1.0-smoothstep(-32.8,-6.8,s);
+	float d = dot(q,y)-8.06*bogen-0.31*max(0.0,s-21.1);
+	// Ab der Abzweigung begleiten die Muldensteine den sanften Knick.
+	float abzweig = smoothstep(13.0,26.0,s);
+	float breit = smoothstep(4.0,20.0,abs(s));
+	float halbe = 1.57+breit*0.85-0.26*abzweig;
+	float rand = abs(d)-halbe;
+	float px = max(0.002,0.5*length(fwidth(p)));
+	float innen = smoothstep(-34.0,-29.0,s)*(1.0-smoothstep(31.5,35.0,s))*(1.0-smoothstep(0.21-px,0.21+px,rand));
+	if (innen<=0.0) { return; }
+	float spur = 1.0-smoothstep(0.11,0.54,abs(abs(d)-0.79));
+	float wolke = rauschen(p*0.63);
+	vec4 reihe = texture(reihenkarte,vec2(d,s)/3.35);
+	vec3 grund = vec3(0.203,0.200,0.183)*(0.87+0.26*wolke)*(0.44+0.56*reihe.b/0.46);
+	grund *= 0.95+0.11*spur+0.32*smoothstep(7.0,24.0,s);
+	vec4 mulde = verband(vec2(s,rand),vec2(0.42,0.21),0.008,0.0);
+	float rinne = smoothstep(-px,px,rand);
+	vec3 r = vec3(0.074,0.075,0.073)*(0.85+0.30*mulde.y)*(0.6+0.4*mulde.x);
+	c = mix(c,mix(grund,r,rinne),innen);
+	rau = mix(rau,mix(0.88-0.22*reihe.a*spur,0.73,rinne),innen);
+	vec2 g = mix((reihe.rg*2.0-1.0)*KARTENGEFAELLE,mulde.wz*0.28,rinne);
+	relief = mix(relief,-vec3(y.x*g.x+x.x*g.y,0.0,y.y*g.x+x.y*g.y)*(1.0-smoothstep(22.0,72.0,abstand)),innen);
+}
+
+// Die Fahrbahn hebt sich durch Muldensteine aus Anthrazit ab.
 const vec2 WECHSELKANTE[19] = vec2[19](vec2(35.00,-17.50),vec2(33.94,-19.41),vec2(32.60,-21.40),vec2(30.90,-23.31),vec2(28.80,-25.00),vec2(26.14,-26.34),
 		vec2(23.20,-27.20),vec2(20.20,-27.34),vec2(17.20,-26.90),vec2(14.41,-25.84),vec2(11.60,-24.40),vec2(8.61,-22.69),
 		vec2(5.40,-21.00),vec2(1.88,-19.63),vec2(-2.00,-18.60),vec2(-6.28,-18.05),vec2(-11.00,-18.00),vec2(-16.81,-18.71),
@@ -161,11 +215,11 @@ void platzdetails(vec2 p, float abstand, inout vec3 c, inout float rau, inout ve
 			if (d<nah) { nah = d; ort = lauf+t*l; }
 			lauf += l;
 		}
-		float kante = 1.0-smoothstep(0.11-px*0.5,0.11+px*0.5,nah);
+		float kante = (1.0-smoothstep(0.11-px*0.5,0.11+px*0.5,nah))*(1.0-smoothstep(15.0,18.3,p.x));
 		if (kante>0.0) {
 			float w = ort/1.0;
-			float hell = clamp((abs(fract(w)-0.5)-0.25)/max(px,0.008)+0.5,0.0,1.0);
-			vec3 stein = mix(vec3(0.045,0.046,0.050),vec3(0.56,0.545,0.51),hell)*(0.80+0.30*fleck);
+			float stoss = smoothstep(0.46,0.50,abs(fract(w*2.0)-0.5))*(1.0-smoothstep(0.01,0.08,px));
+			vec3 stein = vec3(0.079,0.082,0.085)*(0.81+0.30*fleck-0.33*stoss);
 			c = mix(c,stein,kante);
 			rau = mix(rau,0.72,kante);
 			feinrelief *= 1.0-kante;

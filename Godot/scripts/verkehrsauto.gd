@@ -195,10 +195,11 @@ func _ready() -> void:
 		_schraeg = Node3D.new()
 		add_child(_schraeg)
 		_traeger = _schraeg
-		_setze_fahrer()
 	elif not Wagenmesh._profil(modell).is_empty():
 		_besetze_kabine()
 	_traeger.add_child(_aufbau)
+	# Die Körpergröße und der Helm benötigen die gültige Weltlage des Aufbaus.
+	if _einspurig: _setze_fahrer()
 	_baue_raeder()
 	if weg.gueltig():
 		_setze_position(weg.ort)
@@ -326,23 +327,27 @@ func _halte_an() -> void:
 
 ## Zweirad: ein Fahrer in Fahrhaltung auf dem Sitz (Kleidung nach der Instanz).
 func _setze_fahrer() -> void:
-	var f := Figur.neu(get_instance_id() % 2)
+	var f := Figur.neu((get_instance_id()+_ersatz) % 2)
 	if f == null:
 		return
 	var p := Wagenmesh._profil(modell)
 	var sitz: Dictionary = p.get("sitz", {"u": 0.6, "hoehe": 0.8})
 	_aufbau.add_child(f)
 	f.passe_an()
-	f.einkleiden(get_instance_id() % 100003)
+	f.einkleiden((get_instance_id()+_ersatz*137) % 100003)
 	# Die Figur schaut nach -Z, das Fahrzeug nach +X.
 	f.rotation.y = -PI / 2.0
 	f.position = Vector3((0.5 - float(sitz["u"])) * float(p["laenge"]) - 0.05,
 			float(sitz["hoehe"]) - 0.92, 0.0)
-	f.fahrhaltung(modell)
+	f.fahrhaltung(modell if Figur.HALTUNG.has(modell) else "motorrad")
+	if modell!="fahrrad":
+		if modell=="motorrad": f.position.y -= 0.02
+		f.rotation.z = 0.21 if modell=="roller" else (0.085 if modell=="tourer" else -0.10)
+		Zweiradfahrer.setze_helm(f,_aufbau)
 	for m: MeshInstance3D in f.find_children("*", "MeshInstance3D", true, false):
 		m.visibility_range_end = 140.0
 	_fahrer = f
-	if modell == "fahrrad":
+	if modell == "fahrrad" and _kurbel==null:
 		_baue_kurbel()
 
 
@@ -659,9 +664,9 @@ func _pruefe_gasse() -> void:
 		for w: Verkehrsauto in get_tree().get_nodes_in_group("streifenwagen"):
 			if w.polizei and w.blaulicht_an():
 				_blau.append(w)
-	for s: Verkehrsauto in _blau:
-		if s == self or not is_instance_valid(s):
-			continue
+	for eintrag in _blau:
+		if not is_instance_valid(eintrag) or eintrag==self: continue
+		var s := eintrag as Verkehrsauto
 		var hinter := _lage - s.position_jetzt()
 		if hinter.length() < 45.0 and hinter.dot(_blick) > 0.0 and s.vorwaerts().dot(_blick) > 0.3:
 			_gasse = 1.0
@@ -928,6 +933,13 @@ func _verlasse_zelle() -> void:
 
 func _exit_tree() -> void:
 	_verlasse_zelle()
+	_blau.erase(self)
+	if fokus==self: fokus=null
+	for k in kreuzungen:
+		if kreuzung_autos.has(k):
+			var teilnehmer: Array = kreuzung_autos[k]
+			while teilnehmer.has(self):
+				teilnehmer.erase(self)
 
 
 ## Alle Einzugsbereiche der eigenen Route, die diese Zelle berühren.
@@ -961,7 +973,7 @@ func geschwindigkeit_ms() -> Vector3:
 
 
 func ist_ausgeschaltet() -> bool:
-	return leben <= 0.0
+	return gestuerzt or leben <= 0.0
 
 
 func lebensanteil() -> float:
@@ -995,6 +1007,11 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	if art==Schaden.Art.ANPRALL and schaden>=3:
 		Technik.delle(_netz,_richtung,clampf(schaden*0.008,0.04,0.55))
 	leben -= schaden
+	if _einspurig:
+		if leben<=0:
+			leben = 0.0
+			_stuerze(_richtung.normalized()*1.25)
+		return
 	if leben>0 and leben<=55:
 		Einschuss.rauch(self,Vector3.RIGHT)
 	if leben > 0.0:
@@ -1012,8 +1029,10 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 
 
 func _physics_process(delta_ein: float) -> void:
+	if gestuerzt:
+		_ersatz_fuer_zweirad(delta_ein)
+		return
 	_luft(delta_ein)
-	if gestuerzt: return
 	if polizei:
 		_blinke()
 	if geparkt:
@@ -1116,43 +1135,145 @@ func _physics_process(delta_ein: float) -> void:
 	_bewege_teile(delta, distanz < 165.0*165.0)
 
 
+const Zweiradtreffer := preload("res://scripts/zweiradtreffer.gd")
 var gestuerzt := false
+var fahrerleben := 100.0
+var _sturz: Zweiradtreffer.Sturz
+var _neubesetzung := 0.0
+var _rueckweg := PackedVector3Array()
+var _ersatz := 0
+var _stosswagen: Auto
+
+
+func fahrertreffer(schaden: float, richtung: Vector3) -> bool:
+	if not _einspurig or gestuerzt or geparkt or am_strassenrand or _fahrer==null or schaden<=0.0:
+		return false
+	fahrerleben = maxf(0.0,fahrerleben-schaden)
+	if fahrerleben>0.0:
+		_stoerung_bis = Time.get_ticks_msec()*0.001+0.72
+		_feder_v.y -= 0.62
+	else:
+		_stuerze(richtung.slide(Vector3.UP).normalized()*0.95)
+	return true
+
+
+func _radkontakt(wagen: Auto, v: Vector3) -> bool:
+	if not _einspurig or geparkt or am_strassenrand or ist_ausgeschaltet() or v.length_squared()<9.0: return false
+	var halb := wagen.halbe_huelle
+	var schritt := wagen.global_basis.inverse()*v*get_physics_process_delta_time()
+	# Beide Räder und die Mitte einzeln prüfen. Eine lange Querachse
+	# darf nicht als ganze rechteckige Fläche um die Ecke treffen.
+	for i in [-1,0,1]:
+		var punkt := global_position
+		var radius := 0.31
+		if i>=0:
+			punkt = _raeder[i].global_position
+			radius = _lagen[i].w
+		var ort := wagen.to_local(punkt)-Vector3.UP*halb.y
+		if i>=0: ort.y -= radius
+		if Spieler.stosskontakt(ort,halb,schritt,radius,1.55 if i<0 else radius*2.0):
+			return true
+	return false
+
 
 func radsturz(wagen: Auto) -> void:
-	if gestuerzt or not _einspurig or geparkt or ist_ausgeschaltet(): return
 	var v := (wagen.linear_velocity-_geschwindigkeit).slide(Vector3.UP)
-	var lokal := wagen.to_local(global_position)
-	var h := wagen.halbe_huelle
-	if absf(lokal.y)>1.65 or v.length()<3.0 or v.dot(global_position-wagen.global_position)<=0.0: return
-	var winkel := absf(global_basis.x.dot(wagen.global_basis.z))
-	if absf(lokal.x)>h.x+0.38+0.55*(1.0-winkel) or absf(lokal.z)>h.z+0.42+0.55*winkel+v.length()/60.0: return
-	gestuerzt=true
-	leben=0
-	weg.route=PackedVector3Array()
-	_geschwindigkeit=Vector3.ZERO
-	set_deferred("collision_layer",0)
+	if not _radkontakt(wagen,v): return
+	_stosswagen = wagen
 	add_collision_exception_with(wagen)
+	var tempo := v.length()
+	var wurf := Spieler.wurftempo(tempo)
+	var seite := wagen.global_basis.x*(1.0 if wagen.to_local(global_position).x>=0.0 else -1.0)
+	fahrerleben = maxf(0.0,fahrerleben-tempo*tempo*0.40)
+	leben = maxf(0.0,leben-tempo*tempo*0.24)
+	_stuerze(v.normalized()*wurf.x+Vector3.UP*wurf.y+seite*minf(tempo*0.22,3.8))
 	Schaden.melde(get_tree(),Schaden.Tat.PASSANT_ANGEFAHREN)
-	var seite := 1.0 if lokal.x>=0 else -1.0
+
+
+func _stuerze(stoss: Vector3) -> void:
+	if gestuerzt: return
+	gestuerzt = true
+	fahrer_ausgefallen = true
+	_rueckweg = weg.route
+	weg.route = PackedVector3Array()
+	_neubesetzung = 14.0
+	var v := _geschwindigkeit.slide(Vector3.UP)+stoss
+	_geschwindigkeit = Vector3.ZERO
+	set_deferred("collision_layer",0)
+	set_deferred("collision_mask",0)
+	var seite := 1.0 if stoss.dot(_rechts)>=0.0 else -1.0
 	if _fahrer!=null:
-		var person := _fahrer
-		_fahrer=null
-		person.reparent(get_parent(),true)
-		person._anim.active=true
-		person.spiele("Death",1.3)
-		var start := person.global_position
-		var ziel := global_position+v.normalized()*clampf(v.length()*0.22,0.65,3.8)+wagen.global_basis.x*seite*1.6
-		var q := PhysicsRayQueryParameters3D.create(ziel+Vector3.UP*1.2,ziel-Vector3.UP*2,1,[get_rid(),wagen.get_rid()])
-		var boden := get_world_3d().direct_space_state.intersect_ray(q)
-		if not boden.is_empty(): ziel.y=boden.position.y
-		var flug := person.create_tween()
-		flug.tween_property(person,"global_position",start.lerp(ziel,0.55)+Vector3.UP*0.68,0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		flug.tween_property(person,"global_position",ziel,0.50).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		flug.tween_interval(14.0)
-		flug.tween_callback(person.queue_free)
-	var kippen := create_tween().set_parallel()
-	kippen.tween_property(_schraeg,"rotation:x",seite*1.48,0.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	kippen.tween_property(_schraeg,"position",global_basis.inverse()*(v.normalized()*1.25-wagen.global_basis.x*seite*0.58)+Vector3.UP*0.15,0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_sturz = Zweiradtreffer.Sturz.new()
+		var schwung := v.limit_length(22.0)+_rechts*seite*1.05
+		_sturz.beginne(self,_fahrer,schwung,_stosswagen)
+		_fahrer = null
+	var gleiten := v.slide(Vector3.UP).limit_length(10.0)
+	var ziel := global_position+gleiten*gleiten.length()/17.0-_rechts*seite*0.38
+	var q := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.38,ziel+Vector3.UP*0.38,17,[get_rid()])
+	if is_instance_valid(_stosswagen): q.exclude = [get_rid(),_stosswagen.get_rid()]
+	var raum := get_world_3d().direct_space_state
+	var wand := raum.intersect_ray(q)
+	if not wand.is_empty(): ziel = global_position.lerp(wand.position,0.72)
+	q.from = ziel+Vector3.UP*0.8
+	q.to = ziel-Vector3.UP*2.0
+	var boden := raum.intersect_ray(q)
+	if not boden.is_empty(): ziel.y=boden.position.y
+	var kippen := create_tween().set_parallel().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	kippen.tween_property(_schraeg,"rotation:x",-seite*1.48,0.44).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	kippen.tween_property(_schraeg,"position",to_local(ziel)+Vector3.UP*(0.1 if modell=="fahrrad" else 0.23),
+			maxf(0.46,gleiten.length()/8.5)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## Erst wenn Fahrer, Rahmen und freie Stelle auf dem alten Kurs außer
+## Sicht sind, übernimmt eine neue Person denselben Verkehrseintrag.
+func _ersatz_fuer_zweirad(dt: float, k: Camera3D = null) -> void:
+	_neubesetzung -= dt
+	if _neubesetzung>0.0: return
+	_neubesetzung = 1.0
+	if k==null: k = get_viewport().get_camera_3d()
+	if k==null or not Passant.ausser_sicht(k,_schraeg.global_position): return
+	if is_instance_valid(_sturz) and not Passant.ausser_sicht(k,_sturz.global_position): return
+	if _rueckweg.size()<2:
+		hide()
+		set_physics_process(false)
+		return
+	for i in [0,_rueckweg.size()/2,_rueckweg.size()-1]:
+		var ort := _rueckweg[i]
+		if not Passant.ausser_sicht(k,ort) or ort.distance_squared_to(global_position)<100: continue
+		var q := PhysicsShapeQueryParameters3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(3.2,1.5,3.2)
+		q.shape = box
+		q.transform = Transform3D(Basis.IDENTITY,ort+Vector3.UP*1.02)
+		q.collision_mask = 17
+		if not get_world_3d().direct_space_state.intersect_shape(q,1).is_empty(): continue
+		if is_instance_valid(_sturz): _sturz.queue_free()
+		_sturz = null
+		if is_instance_valid(_stosswagen): remove_collision_exception_with(_stosswagen)
+		_stosswagen = null
+		gestuerzt = false
+		fahrer_ausgefallen = false
+		_ersatz += 1
+		leben = 100.0
+		fahrerleben = 100.0
+		motorzustand = 100.0
+		loch.fill(false)
+		reifen.fill(1.0)
+		_rollfaktor = 1.0
+		for reifenmodell in _raeder: reifenmodell.scale = Vector3.ONE
+		_schraeg.transform = Transform3D.IDENTITY
+		_schraeglage = 0.0
+		_feder = Vector3.ZERO
+		_feder_v = Vector3.ZERO
+		_setze_fahrer()
+		weg.setze(_rueckweg,weg.rund)
+		_rueckweg = PackedVector3Array()
+		weg.index = i
+		weg.richtung = -1 if i==weg.route.size()-1 else 1
+		setze_lage(ort,weg.route[i+weg.richtung]-ort)
+		set_deferred("collision_layer",1)
+		set_deferred("collision_mask",1)
+		return
 
 const Technik := preload("res://scripts/fahrtechnik.gd")
 var motorzustand := 100.0

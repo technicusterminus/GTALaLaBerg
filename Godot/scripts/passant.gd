@@ -1,9 +1,8 @@
 class_name Passant
 extends AnimatableBody3D
-## Ein Fussgaenger auf einer festen Route, hin und zurueck. Nahe der Kamera
-## läuft eine animierte Figur, in der Ferne eine einfachere Darstellung. Treffer lassen ihn
-## stolpern, zehn Paintballs oder ein Anprall legen ihn um, nach einer Weile
-## steht er wieder auf. Gemeldet wird jede Tat an die Polizei.
+## Ein Fußgänger auf einer festen Route. Nach einem Anprall kann er sich erholen.
+## Tödliche Treffer beenden den Weg. Die Stadt besetzt frei gewordene Routen neu.
+signal weg_frei(alt: Passant)
 
 const KLEIDER := [
 	Color("#a45049"), Color("#465c7b"), Color("#3f664e"), Color("#bd9a53"),
@@ -35,6 +34,7 @@ var modellwunsch := -1  ## Optionaler Index in Figur.MENSCHEN für feste Rollen.
 ## Grundmodelle (Figur.GRUNDMODELLE) nach Haeufigkeit: Mann, Frau, Kind ... Arbeiter selten.
 const MISCHUNG := [0, 2, 0, 2, 3, 4, 5, 6, 7, 8, 9, 2, 0, 9, 8, 1, 2, 4, 6, 5]
 var leben := 100.0
+var tot := false
 
 var _gier := 0.0
 var _panik_bis := 0.0       ## bis dahin rennt die Figur vor Schuessen davon
@@ -53,8 +53,6 @@ static var _uhr := 0
 var _faellig := -1      ## Uhrstand, zu dem sie geweckt wird; ältere Einträge im Fach gelten nicht mehr
 var _wartet_seit := -1  ## Uhrstand, seit dem die eigene Schleife ruht; -1 = sie läuft
 const AUSWEICHRADIUS := 9.0
-static var _fahrbare_wagen: Array = []
-static var _autos_schritt := -1
 var _versatz_ziel := Vector3.ZERO
 var _reaktion: Tween
 var _sturz := false
@@ -643,19 +641,16 @@ func in_panik() -> bool:
 	return _jetzt() < _panik_bis
 
 
-## Naht ein Auto schnell, tritt die Figur zur Seite (weg von seiner Fahrlinie).
+## Nur gegenüber dem geregelten Verkehr auf die Seite treten. Beim Spielwagen
+## bestimmt der Kontakt mit der Karosserie den Ausgang.
 func _weiche_aus() -> void:
 	if (_uhr + _takt_versatz) % 4 != 0:
 		return
-	if Engine.get_physics_frames() != _autos_schritt:
-		_autos_schritt = Engine.get_physics_frames()
-		_fahrbare_wagen = get_tree().get_nodes_in_group("auto")
 	_versatz_ziel = Vector3.ZERO
 	var hier := global_position
 	# Die zusätzliche Wagenlänge deckt die Differenz zwischen Routenstand
 	# und der vom Physikserver zuletzt übernommenen Lage ab.
 	var wagen := Verkehrsauto.umgebung(hier, AUSWEICHRADIUS + 6.0)
-	wagen.append_array(_fahrbare_wagen)
 	for a: Node3D in wagen:
 		if not is_instance_valid(a):
 			continue
@@ -692,7 +687,7 @@ func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
 	verletze(50.0, richtung, Schaden.Art.BESCHUSS)
 
 
-func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
+func verletze(schaden: float, richtung: Vector3, art: Schaden.Art, aufprall := 0.0) -> void:
 	if ist_ausgeschaltet():
 		return
 	gespraech_beenden()
@@ -715,10 +710,16 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	_stolpert_bis = jetzt + (4.0 if anprall else 0.6)
 	if leben <= 0.0:
 		leben = 0.0
+		tot = aufprall > 0.0 or art in [Schaden.Art.BESCHUSS, Schaden.Art.SPRENGUNG]
+		if tot:
+			wecke_sofort()
+			set_deferred("collision_mask", 0)
 		_liegt_bis = jetzt + 14.0
 		set_deferred("collision_layer",0)
 	if _reaktion != null:
 		_reaktion.kill()
+	if aufprall > 0.0 and _wagensturz(stoss,aufprall):
+		return
 	if _figur == null:
 		_reaktion = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 		_silhouettensturz(stoss,anprall)
@@ -771,7 +772,7 @@ func _flug(t: float, versatz: Vector3, hub: float) -> void:
 
 
 func _wieder_aufstehen() -> void:
-	if _figur == null:
+	if _figur == null or ist_ausgeschaltet():
 		return
 	var ort := _figur.global_position
 	_figur.position = Vector3.ZERO
@@ -817,7 +818,45 @@ func _jetzt() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
 
+## Auch ein ausgestreckter Körper am Bildrand soll sichtbar bleiben.
+static func ausser_sicht(kamera: Camera3D, ort: Vector3) -> bool:
+	if kamera == null or kamera.global_position.distance_squared_to(ort) < 28.0 * 28.0:
+		return false
+	for ebene: Plane in kamera.get_frustum():
+		if ebene.distance_to(ort) > 2.5:
+			return true
+	return false
+
+
+func _weg_freigeben() -> void:
+	var jetzt := _jetzt()
+	if jetzt < _liegt_bis:
+		return
+	_liegt_bis = jetzt + 0.6
+	var ort := _figur.global_position if _figur != null else global_position
+	if _figur != null and is_instance_valid(_figur._becken):
+		ort = _figur._becken.global_position
+	if not ausser_sicht(get_viewport().get_camera_3d(), ort):
+		return
+	if weg_frei.has_connections():
+		weg_frei.emit(self)
+		return
+	# Szenenfiguren bleiben für ihre Besitzer gültig, auch ohne sichtbares Modell.
+	hide()
+	if _figur != null:
+		_lege_figur_ab()
+	set_physics_process(false)
+
+
 func _physics_process(delta_ein: float) -> void:
+	if _wurfrest > 0.0:
+		_wurfrest = maxf(0.0, _wurfrest - delta_ein)
+		if _wurfrest == 0.0 and not ist_ausgeschaltet():
+			_nach_wurf()
+		return
+	if tot:
+		_weg_freigeben()
+		return
 	# Die Silhouette endet bei 250 m. Außerhalb davon läuft die Route mit
 	# derselben zurückgelegten Zeit weiter. Nah bleiben Gestik und Schritte flüssig.
 	_fern_rest += delta_ein
@@ -1020,27 +1059,81 @@ func _loese_kontakt() -> void:
 		_kontaktwagen = null
 
 
+## Bei einem Wurf übernimmt das Gelenkskelett die Bewegung. Die aufrechte
+## Kapsel wird vorübergehend aus der Welt genommen, damit sie niemanden blockiert.
+var _wurfrest := 0.0
+var _alte_schicht := 1
+var _alte_maske := 1
+
+
+func _wagensturz(stoss: Vector3, tempo: float) -> bool:
+	if _figur == null or _figur._rollstuhl != null or not _figur.echt or _figur.liegt():
+		return false
+	var wurf := Spieler.wurftempo(tempo)
+	var quer := stoss.cross(Vector3.UP)
+	var seite := quer.dot(global_position-_kontaktwagen.global_position)
+	var impuls := stoss*wurf.x + Vector3.UP*wurf.y
+	impuls += quer * clampf(seite, -1.0, 1.0) * minf(tempo*0.32, 4.8)
+	_figur.augen_zu(ist_ausgeschaltet())
+	_figur.ragdoll(impuls)
+	if not _figur.liegt():
+		return false
+	wecke_sofort()
+	_alte_schicht = collision_layer
+	_alte_maske = collision_mask
+	collision_layer = 0
+	collision_mask = 0
+	_wurfrest = clampf(1.3+tempo*0.095,1.65,3.8)
+	return true
+
+
+func _nach_wurf() -> void:
+	var ort := _figur.aufstehen()
+	if ort.is_finite():
+		var probe := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*0.35,ort-Vector3.UP*2.6,1,[get_rid()])
+		var grund := get_world_3d().direct_space_state.intersect_ray(probe)
+		if not grund.is_empty() and grund.normal.y > 0.58:
+			weg.ort = grund.position
+			_versatz = Vector3.ZERO
+			_versatz_ziel = Vector3.ZERO
+			_setze_lage(weg.ort)
+	collision_layer = _alte_schicht
+	collision_mask = _alte_maske
+	_sturz = false
+	_figur.augen_zu(false)
+
+
 func pruefe_anprall(a: VehicleBody3D) -> void:
-	if ist_ausgeschaltet() or is_instance_valid(_kontaktwagen):
+	if ist_ausgeschaltet() or is_instance_valid(_kontaktwagen) or _wurfrest>0.0 or not is_visible_in_tree():
 		return
+	var impuls := stoss(a,global_position)
+	if impuls.is_zero_approx():
+		return
+	Schaden.melde(get_tree(), Schaden.Tat.PASSANT_ANGEFAHREN)
+	_angefahren(a,impuls)
+
+
+static func stoss(a: VehicleBody3D, ort: Vector3) -> Vector3:
 	var v := a.linear_velocity.slide(Vector3.UP)
-	if v.length_squared() < 9.0:
-		return
-	var lokal := a.to_local(global_position)
+	if v.length_squared()<9.0: return Vector3.ZERO
 	var h: Vector3 = a.halbe_huelle
-	if lokal.y > h.y*2 or lokal.y < -1.65:
-		return
-	# Kapselradius plus der Weg bis zum nächsten Physiktakt.
+	var lokal := a.to_local(ort)-Vector3.UP*h.y
 	var schritt := a.global_basis.inverse()*v/Engine.physics_ticks_per_second
-	var rand := Vector2(h.x,h.z) + Vector2.ONE*0.34
-	var pos := Vector2(lokal.x,lokal.z)
-	var d := Vector2(schritt.x,schritt.z)
-	if pos.dot(d) <= 0.0 or not Rect2(-rand,2.0*rand).has_point(pos-d):
-		return
+	if not Spieler.stosskontakt(lokal,h,schritt,0.34,1.75): return Vector3.ZERO
+	var rand := lokal-lokal.clamp(-h,h)
+	var normal := (a.global_basis*rand.slide(Vector3.UP)).slide(Vector3.UP).normalized()
+	var tempo := v.dot(normal)
+	return normal*tempo if tempo>=0.8 else Vector3.ZERO
+
+
+func _angefahren(a: VehicleBody3D, impuls: Vector3) -> void:
 	_kontaktwagen = a
 	add_collision_exception_with(a)
-	Schaden.melde(get_tree(), Schaden.Tat.PASSANT_ANGEFAHREN)
-	verletze(clampf(v.length_squared()*1.35,15.0,110.0),v.normalized(),Schaden.Art.ANPRALL)
+	var tempo := impuls.length()
+	var normal := impuls.normalized()
+	# Die senkrechte Komponente am Kontakt entscheidet. Ein Streifen an
+	# der Seite wirkt schwächer als ein frontaler Treffer bei gleichem Tacho.
+	verletze(clampf(0.62*tempo*tempo,4.0,130.0),normal,Schaden.Art.ANPRALL,tempo)
 
 
 func tempo_jetzt() -> float:

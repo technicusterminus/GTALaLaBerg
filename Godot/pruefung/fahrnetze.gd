@@ -156,6 +156,16 @@ static func nachladen(eltern: Node) -> Dictionary:
 	plan.merge(await preload("res://pruefung/autoglas.gd").pruefe(eltern))
 	plan.merge(await preload("res://pruefung/wandkontakt.gd").pruefe(eltern))
 	plan.merge(await preload("res://pruefung/einsatzhof.gd").pruefe(eltern))
+	plan.merge(await preload("res://pruefung/duese.gd").pruefe(eltern))
+	plan.merge(preload("res://pruefung/sperrgebiet.gd").pruefe(eltern))
+	plan.merge(await preload("res://pruefung/badewasser.gd").pruefe(eltern))
+	plan.merge(await preload("res://pruefung/passantenwechsel.gd").pruefe(eltern))
+	plan.merge(preload("res://pruefung/fernpanorama.gd").pruefe(eltern))
+	plan.merge(preload("res://pruefung/baumabstand.gd").pruefe(eltern))
+	plan.merge(preload("res://pruefung/tordurchfahrt.gd").pruefe())
+	plan.merge(await preload("res://pruefung/passantensturz.gd").pruefe(eltern))
+	plan.merge(await preload("res://pruefung/zweiradtreffer.gd").pruefe(eltern))
+	plan.merge(await preload("res://pruefung/motorraeder.gd").pruefe(eltern))
 	plan.merge({"bildbudget":verteilt,"sichtbar_und_fest":voll,"sektor_entladen":beendet,
 		"tuer_ueber_feldgrenze":tuer,"abstand":frei,"saum":vergleich[0].size()==6 and vergleich[0]==vergleich[1]})
 	return plan

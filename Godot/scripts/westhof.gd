@@ -1,8 +1,16 @@
 extends Node3D
-## Fiktiver Betriebshof. Lokal liegt die Landemitte im Ursprung, die Straße in +X.
+## Fiktiver Fliegerhorst nördlich von Ellighofen. +X führt zur Dorfstraße.
 ## Nur Hindernisse in Fußhöhe gehen als lokale Kisten in die Wegplanung ein.
-const ORT := Vector3(-1683,28.5,230)
+const ORT := Vector3(-3136,47.448,4780)
 const HOF := Rect2(-50.0,-15.0,66.0,34.0)
+const HALLEN := Rect2(-136,-15,86,46)
+const SUED := Rect2(-50,19,66,12)
+const STAFFEL := Rect2(-158,-51,108,36)
+const PISTE := Rect2(-76,31,68,198)
+const LUFTSCHIFF := Rect2(-240,-51,82,36)
+const WOHNHOF := Rect2(-240,-15,104,46)
+const KASERNE := Rect2(-240,31,164,194)
+const FELDER := [HOF,HALLEN,SUED,STAFFEL,PISTE,LUFTSCHIFF,WOHNHOF,KASERNE]
 const EINFAHRT := Rect2(16.0,-2.0,12.0,8.0)
 const RASENRAND := 0.26
 const STAHL := Color("364348")
@@ -24,7 +32,9 @@ var _fest := StaticBody3D.new()
 
 static func befestigt(p: Vector3) -> bool:
 	var ort := Vector2(p.x-ORT.x,p.z-ORT.z)
-	return HOF.grow(RASENRAND).has_point(ort) or EINFAHRT.grow(RASENRAND).has_point(ort)
+	for feld: Rect2 in FELDER:
+		if feld.grow(RASENRAND).has_point(ort): return true
+	return EINFAHRT.grow(RASENRAND).has_point(ort)
 
 
 func baue() -> void:
@@ -40,15 +50,17 @@ func baue() -> void:
 	_halle()
 	_wache()
 	_tor()
-	_zaun(Vector3(-49.82,0,-14.82),Vector3(-49.82,0,18.82))
-	for z: float in [-14.82,18.82]:
-		_zaun(Vector3(-49.82,0,z),Vector3(15.82,0,z))
+	preload("res://scripts/vorfeld.gd").baue(self)
+	preload("res://scripts/fliegerhorst.gd").baue(self)
+	preload("res://scripts/waffenlager.gd").baue(self)
+	preload("res://scripts/kasernenring.gd").baue(self)
+	_zaun(Vector3(-49.82,0,-14.82),Vector3(15.82,0,-14.82))
 	_zaun(Vector3(15.82,0,-14.82),Vector3(15.82,0,-2.46))
-	_zaun(Vector3(15.82,0,6.46),Vector3(15.82,0,18.82))
+	_zaun(Vector3(15.82,0,6.46),Vector3(15.82,0,30.82))
 	_zeige(BAU,"HalleUndPforte",_stoff(0.66,0.12),440.0)
 	_zeige(NAH,"RahmenUndBeschlaege",_stoff(0.46,0.28),115.0)
 	_zeige(BODEN,"Rollfeld",_belag(),600.0,false)
-	_zeige(GLASFELD,"Fenster",_stoff(0.15,0.38),275.0,false)
+	_zeige(GLASFELD,"Fenster",_stoff(0.15,0.38),440.0,false)
 	_zeige(LICHTER,"Positionslichter",_shader(LEUCHTEN),210.0,false)
 	_zeige(DRAHT,"Maschendraht",_shader(GEFLECHT),100.0,false)
 	_teile.clear()
@@ -135,9 +147,8 @@ func _schrift(wort: String,p: Vector3,groesse: float) -> void:
 	add_child(text)
 
 
-## Neun Anschlusshöhen des Terrain3D-Profils im 1-m-Raster. Der Querneigung
-## der Straße folgen, statt den oberen Abschluss waagerecht abzuschneiden.
-const RAND := [0.5114,0.5101,0.48,0.47,0.46,0.45,0.44,0.43,0.42]
+## Gemessene Höhen der Fuchstal-Dreiecke an der Straße im 1-m-Raster.
+const RAND := [0.4433,0.4498,0.4563,0.4584,0.4601,0.4618,0.4634,0.4651,0.4668]
 
 
 func _rampe() -> void:
@@ -292,7 +303,7 @@ func _zaun(a: Vector3,b: Vector3) -> void:
 	var n := ceili(laenge/2.95)
 	var u := (b-a).normalized()
 	var dreh := Basis(u,Vector3.UP,u.cross(Vector3.UP))
-	_box(m+Vector3.UP*1.03,u*laenge+Vector3.UP*2.06+dreh.z.abs()*0.16)
+	_box(m+Vector3.UP*1.03,u.abs()*laenge+Vector3.UP*2.06+dreh.z.abs()*0.16)
 	_teil(m+Vector3.UP*0.09,Vector3(laenge,0.23,0.26),STEIN,BAU,dreh)
 	_teil(m+Vector3.UP*2.03,Vector3(laenge,0.07,0.07),GRUEN,BAU,dreh)
 	_flaeche(DRAHT,m+Vector3.UP*1.11,(b-a)*0.5,Vector3.UP*0.92,GRUEN)
@@ -361,7 +372,10 @@ void fragment(){
 	vec2 zelle = (p+vec2(2.0,3.0))/vec2(5.5,4.25);
 	vec2 rand = abs(fract(zelle+0.5)-0.5)*vec2(5.5,4.25);
 	float fuge = (1.0-smoothstep(0.006,0.011+px,min(rand.x,rand.y)))*min(1.0,0.018/px);
-	vec3 c = zement*(0.78+0.23*fleck+0.14*_n_hash(floor(zelle)));
+	// Lange Felder und individuelle Plattenfarben brechen das kleine Korn auf.
+	vec3 grob = texture(korn,vec2(p.x*0.063+p.y*0.038,p.y*0.063-p.x*0.038)).rgb;
+	float platte = _n_hash(floor(zelle));
+	vec3 c = mix(zement,grob,0.42)*(0.72+0.21*fleck+0.18*platte);
 	if(n.y > 0.9){
 		float radius = length(p);
 		float ring = abs(radius-9.2)-0.22;
@@ -373,6 +387,27 @@ void fragment(){
 		float abrieb = clamp(0.61+0.53*k+fleck*0.16,0.55,1.0);
 		float reifen = (1.0-smoothstep(0.06,0.30,abs(abs(p.y-2.0)-0.81)))*smoothstep(8.0,19.0,p.x);
 		c *= 1.0-0.19*reifen;
+		if(p.y>=49.0){
+			// Reparierte Asphaltdecke mit versetzten Bahnen und ausgefransten Bremsspuren.
+			float x = abs(p.x+42.0);
+			float asphalt = 1.0-smoothstep(23.95,24.06,x+0.14*fleck);
+			float naht = abs(fract(x/6.0+0.5)-0.5)*6.0;
+			float bahn = _n_hash(vec2(floor((p.x+42.0)/6.0),5.0));
+			vec3 schwarz = vec3(0.076,0.086,0.095)*(0.8+0.20*bahn+0.19*fleck)+vec3(0.21,0.215,0.22)*grob.r+vec3(0.12*k);
+			schwarz *= 1.0-0.18*(1.0-smoothstep(0.02,0.05+px,naht));
+			float spuren = abs(x-2.85-0.17*sin(p.y*0.09)-0.12*fleck);
+			float belag = smoothstep(56.0,86.0,p.y)*(1.0-smoothstep(190.0,224.0,p.y));
+			float gummi = (1.0-smoothstep(0.06,0.62+px,abs(spuren-0.42)))*belag;
+			schwarz *= 1.0-(0.22+0.31*fleck)*gummi;
+			c = mix(c,schwarz,asphalt);
+			fuge *= 1.0-asphalt;
+		}
+		if(p.y < -15.0 && p.x < -50.0){
+			// Gebrauchsspuren an den Abstellplätzen.
+			float x = min(abs(p.x+62.0),min(abs(p.x+78.0),min(abs(p.x+92.0),abs(mod(p.x+117.5,17.0)-8.5))));
+			float oel = 1.0-smoothstep(0.18,1.35,length(vec2(x,p.y+31.0))+(fleck-0.5)*0.86);
+			c *= 1.0-0.59*oel;
+		}
 		c = mix(c,vec3(0.88,0.52,0.07),gelb*abrieb);
 		c = mix(c,vec3(0.96,0.95,0.89),linie*abrieb);
 		c *= 1.0-0.60*fuge;
@@ -386,7 +421,10 @@ void fragment(){
 		NORMAL = normalize(NORMAL + struktur * 0.57);
 	}
 	float spek = 0.32;
-	if(ort.x > -26.0 || abs(ort.z-2.0)>14.0) nass(c,rau,spek,welt,n);
+	bool dach = (abs(p.x+36.5)<10.3 && abs(p.y-2.0)<14.0)
+		|| (abs(p.x+119.5)<14.5 && abs(p.y-7.0)<20.0)
+		|| (abs(p.x+66.0)<11.1 && abs(p.y+6.0)<7.0);
+	if(!dach) nass(c,rau,spek,welt,n);
 	ALBEDO = c;
 	ROUGHNESS = rau;
 	SPECULAR = spek;

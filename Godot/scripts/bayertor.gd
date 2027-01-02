@@ -56,7 +56,20 @@ static func durchfahrt(flaechen: PackedVector3Array, am_platz := false) -> Packe
 			continue
 		var min_ecke := a.min(b).min(c)
 		var max_ecke := a.max(b).max(c)
-		if not grenze.intersects(AABB(min_ecke,max_ecke-min_ecke)) or absf((b-a).cross(c-a).normalized().y)>0.52:
+		if not grenze.intersects(AABB(min_ecke,max_ecke-min_ecke)):
+			ergebnis.append(a)
+			ergebnis.append(b)
+			ergebnis.append(c)
+			continue
+		# Die geschlossene Sockelwand hat einen schmalen waagerechten
+		# Deckel. Nach dem Öffnen der Wand blieb der wie eine unsichtbare
+		# Schranke quer zum Fahrweg stehen. Nur diese Streifen mitschneiden.
+		var normal := (b-a).cross(c-a)
+		var mitte := (a+b+c)/3.0-ort
+		var h := mitte.y-0.035*mitte.dot(achse)
+		var deckel := max_ecke.y-min_ecke.y < 0.001 and h>0.12 and h<2.0 \
+				and normal.length_squared()<2.25 and maxf(absf((a-b).dot(quer)),absf((a-c).dot(quer)))>1.8
+		if not deckel and absf(normal.normalized().y)>0.52:
 			ergebnis.append(a)
 			ergebnis.append(b)
 			ergebnis.append(c)

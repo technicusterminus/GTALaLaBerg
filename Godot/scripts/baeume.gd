@@ -34,10 +34,20 @@ static func stelle(wurzel: Node3D, zeilen: PackedFloat32Array, mit_stamm := true
 	_vorbereiten()
 	var laub: Array[int] = []
 	var nadel: Array[int] = []
+	var steht: Array[int] = []
+	const Abstand := preload("res://scripts/baumabstand.gd")
+	var hart := Abstand.raster(wurzel)
 	for i in n:
 		var radius := zeilen[i * SPALTEN + 4]
 		var hoehe := zeilen[i * SPALTEN + 5]
+		if mit_stamm and not hart.is_empty():
+			var o := i*SPALTEN
+			var fuss := Vector3(zeilen[o],zeilen[o+1],zeilen[o+2])
+			if Abstand.schneidet(hart,fuss,0.17*clampf(radius*0.22,0.7,1.8)): continue
+		steht.append(i)
 		(nadel if hoehe > radius * NADEL_VERHAELTNIS else laub).append(i)
+	if steht.is_empty():
+		return 0
 	# Ein Teil der Laubbaeume traegt das hellere Lindenlaub, damit nicht alle gleich gruen sind.
 	var laub_hell: Array[int] = []
 	var laub_dunkel: Array[int] = []
@@ -48,8 +58,8 @@ static func stelle(wurzel: Node3D, zeilen: PackedFloat32Array, mit_stamm := true
 	_krone(wurzel, zeilen, laub_hell, _laub, _laub_fern, _mat_laub2)
 	_krone(wurzel, zeilen, nadel, _nadel, _nadel_fern, _mat_nadel)
 	if mit_stamm:
-		_staemme(wurzel, zeilen, range(n))
-	return n
+		_staemme(wurzel, zeilen, steht)
+	return steht.size()
 
 
 static func _krone(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array[int], netz: Mesh,

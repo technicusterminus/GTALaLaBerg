@@ -45,10 +45,64 @@ func _ready() -> void:
 				_zellen[z] = []
 			_zellen[z].append(Vector2i(nr, i / 2))
 	for p in verkehr.passanten:
+		if p.weg.gueltig():
+			p.weg_frei.connect(_besetze_weg)
 		# Nur gewöhnliche Fußgänger: keine Paare, Tagespläne, Nachbarn oder Szenenfiguren.
 		if p.get_script() == Passant and p.begleitung == null and p.tagesplan == null and p.weg.gueltig() \
 				and p.halt_am_ziel == Vector2.ZERO and not PLATZ.has_point(Vector2(p.weg.ort.x, p.weg.ort.z)):
 			_pool.append(p)
+
+
+## Nur der Straßenverkehr gibt seine Plätze ab. Eine neue Person bekommt den
+## Gehweg, aber weder Namen, Erledigungen noch Gesprächspartner der alten.
+func _besetze_weg(alt: Passant) -> void:
+	if not alt.tot or alt.is_queued_for_deletion() or not alt.weg.gueltig() or spieler == null:
+		return
+	var platz := verkehr.passanten.find(alt)
+	if platz < 0:
+		return
+	var kamera := get_viewport().get_camera_3d()
+	var route := alt.weg.route
+	var raum := verkehr.get_world_3d().direct_space_state
+	var frei := PhysicsShapeQueryParameters3D.new()
+	var kapsel := CapsuleShape3D.new()
+	kapsel.height = 1.75
+	kapsel.radius = 0.32
+	frei.shape = kapsel
+	frei.collision_mask = 1 | Verkehr.PARK_EBENE
+	for i: int in [0, route.size() - 1, route.size() / 2, alt.weg.index]:
+		var ort := route[i]
+		if not Passant.ausser_sicht(kamera, ort) or spieler.global_position.distance_squared_to(ort) < 28.0 * 28.0:
+			continue
+		frei.transform = Transform3D(Basis.IDENTITY, ort + Vector3.UP * 0.96)
+		if not raum.intersect_shape(frei, 1).is_empty():
+			continue
+		var neu := Passant.new()
+		neu.farbe = alt.farbe + 5
+		if (neu.farbe * 7 + 3) % Figur.MENSCHEN.size() == alt.modellwunsch:
+			neu.farbe += 1
+		neu.tempo_ms = randf_range(4.2, 5.6) / 3.6
+		neu.halt_am_ziel = alt.halt_am_ziel
+		neu.weg.setze(route, alt.weg.rund)
+		neu.weg.ort = ort
+		neu.weg.index = i
+		if alt.tagesplan != null:
+			neu.tagesplan = Tagesplan.new(neu.weg, neu.farbe, wetter)
+		neu.add_to_group("stadtspaziergang")
+		neu.weg_frei.connect(_besetze_weg)
+		verkehr.passanten[platz] = neu
+		var poolplatz := _pool.find(alt)
+		if poolplatz >= 0:
+			_pool[poolplatz] = neu
+		if _belegt.has(alt):
+			_belegt[neu] = _belegt[alt]
+			_belegt.erase(alt)
+		# Der erste Physiktakt darf die Figur nicht kurz am Kartenursprung zeigen.
+		neu.position = verkehr.to_local(ort)
+		verkehr.add_child(neu)
+		neu.reset_physics_interpolation()
+		alt.queue_free()
+		return
 
 
 ## Wunschzahl im Umkreis: nach Gehweglänge, Tageszeit und Wetter.
@@ -106,7 +160,7 @@ func _stellen(hier: Vector3) -> Array:
 func _zahl(hier: Vector3) -> int:
 	var zahl := 0
 	for p in verkehr.passanten:
-		if is_instance_valid(p) and p.global_position.distance_squared_to(hier) < UMKREIS * UMKREIS:
+		if is_instance_valid(p) and not p.tot and p.global_position.distance_squared_to(hier) < UMKREIS * UMKREIS:
 			zahl += 1
 	return zahl
 

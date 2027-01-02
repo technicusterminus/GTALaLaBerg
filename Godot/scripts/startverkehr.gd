@@ -136,7 +136,7 @@ static func pruefe(verkehr) -> Dictionary:
 			var a = verkehr.autos[e.nr]
 			if a.visible and not a.geparkt and a.global_position.distance_to(e.ort) > 1.0 and a.weg.ort.distance_to(e.mitte) > 1.0:
 				bewegt += 1
-				if not a.modell in ["fahrrad", "motorrad"]:
+				if not Wagenmesh.ist_einspurig(a.modell):
 					autos += 1
 		var passt: bool = gruppe.size() == ANFAHRTEN[name].size() and bewegt >= 2 and autos >= 1
 		if passt and name in ["Klinikum", "Karolinenbrücke"]:

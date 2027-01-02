@@ -20,15 +20,33 @@ func _init() -> void:
 					for j in 3:
 						var k := idx[i+j]*3
 						punkte.append(Vector3(v[k],v[k+1],v[k+2]))
-					var rect := Rect2(Vector2(punkte[0].x,punkte[0].z),Vector2.ZERO)
-					for p in punkte:
-						rect=rect.expand(Vector2(p.x,p.z))
-					for x in range(floori(rect.position.x/16),floori(rect.end.x/16)+1):
-						for z in range(floori(rect.position.y/16),floori(rect.end.y/16)+1):
-							var feld := Vector2i(x,z)
-							if not raster.has(feld): raster[feld]=[]
-							raster[feld].append(punkte)
+					_eintragen(punkte)
 			offset+=int(a.v)*(20 if a.get("uv",false) else 12)+int(a.i)*4
+
+	# Dieselben Ecken und dieselbe Wasserlinie wie im Inselbad. Im
+	# flachen Planschbecken bleibt die Figur auf den Füßen.
+	for d: Dictionary in preload("res://strecke/inselbad.json").data.becken.values():
+		var umriss := PackedVector2Array()
+		for p: Array in d.ecken:
+			umriss.append(Vector2(p[0],p[1]))
+		var indizes := Geometry2D.triangulate_polygon(umriss)
+		for i in range(0,indizes.size(),3):
+			var tri := PackedVector3Array()
+			for j in 3:
+				var p := umriss[indizes[i+j]]
+				tri.append(Vector3(p.x,d.pegel-0.085,p.y))
+			_eintragen(tri)
+
+
+func _eintragen(punkte: PackedVector3Array) -> void:
+	var rect := Rect2(Vector2(punkte[0].x,punkte[0].z),Vector2.ZERO)
+	for p in punkte:
+		rect=rect.expand(Vector2(p.x,p.z))
+	for x in range(floori(rect.position.x/16),floori(rect.end.x/16)+1):
+		for z in range(floori(rect.position.y/16),floori(rect.end.y/16)+1):
+			var feld := Vector2i(x,z)
+			if not raster.has(feld): raster[feld]=[]
+			raster[feld].append(punkte)
 
 func pegel(pos: Vector3) -> float:
 	var p := Vector2(pos.x,pos.z)

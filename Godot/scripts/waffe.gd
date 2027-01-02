@@ -1,5 +1,6 @@
 class_name Waffe
 extends Node3D
+const Badegast := preload("res://scripts/badegast.gd")
 const Autoglas := preload("res://scripts/autoglas.gd")
 enum Art { PISTOLE, MASCHINE, SCHROTFLINTE, RAKETENWERFER, PRAEZISION, KARABINER, REVOLVER, SCHNELLPISTOLE, FAUST, MESSER }
 
@@ -270,10 +271,16 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 	get_tree().call_group("welt","zaehle_farbtreffer")
 	get_tree().call_group("revier","markiere",ziel,Color.ORANGE)
 	get_tree().call_group("schiessbude","treffer",ziel)
+	var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0,22.0][art]
+	if hit.has("fahrerzone") and ziel is Verkehrsauto:
+		if ziel.fahrertreffer(schaden*(2.0 if hit.fahrerzone=="Kopf" else 1.0),dir):
+			Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
+			get_tree().call_group("hud","trefferzeichen")
+			Konto.uebe(Konto.Wert.ZIELSICHERHEIT,1.0)
+		return
 	if ziel is Auto or ziel is Verkehrsauto:
 		if ziel is Verkehrsauto and ziel.polizei: Schaden.melde(get_tree(),Schaden.Tat.POLIZEI_BESCHOSSEN)
 		else: get_tree().call_group("polizei","schussmeldung",halter.global_position)
-	var schaden: float=[52.0,26.0,20.0,0.0,125.0,39.0,80.0,22.0][art]
 	if hit.get("scheibe",0) > 0 or hit.has("insasse"):
 		if hit.has("insasse"):
 			ziel.insassentreffer(hit.insasse,schaden)
@@ -283,14 +290,20 @@ func _direkt(ort: Vector3, dir: Vector3, halter: Node3D) -> void:
 		get_tree().call_group("hud","trefferzeichen")
 		Konto.uebe(Konto.Wert.ZIELSICHERHEIT,1.0)
 		return
-	if (ziel is Auto or ziel is Verkehrsauto) and ziel.reifentreffer(hit.position,dir):
+	if hit.has("reifen") and ziel is Verkehrsauto:
+		ziel.loch[hit.reifen] = true
 		get_tree().call_group("hud","trefferzeichen")
 		return
-	if ziel is Passant:
+	if not hit.has("rahmen") and (ziel is Auto or ziel is Verkehrsauto) and ziel.reifentreffer(hit.position,dir):
+		get_tree().call_group("hud","trefferzeichen")
+		return
+	var gast := ziel is Passant or ziel is Badegast
+	if gast:
+		if ziel.ist_ausgeschaltet(): return
 		Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
 	if ziel is Auto or ziel is Verkehrsauto or ziel is Sonderfahrzeug:
 		Einschuss.setze(ziel,hit.position,hit.normal)
-	elif not (ziel is Passant or ziel is Polizist):
+	elif not (gast or ziel is Polizist):
 		Einschuss._funken(ziel,hit.position,hit.normal)
 	if ziel.has_method("verletze") and (not ziel.has_method("ist_ausgeschaltet") or not ziel.ist_ausgeschaltet()):
 		if ziel is Auto or ziel is Verkehrsauto:

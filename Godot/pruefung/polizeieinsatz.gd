@@ -141,6 +141,8 @@ static func pruefe(welt, bild := "", voll := false, vorher := false) -> Dictiona
 			werte.schuss = await _foto(k, p, bild + "Schuss")
 	p.queue_free()
 	await baum.physics_frame
+	if not vorher:
+		await _nahprobe(welt, ort, werte, k, bild)
 	if voll and not vorher:
 		await _schutz(welt, ort, werte)
 		await baum.physics_frame
@@ -153,6 +155,98 @@ static func pruefe(welt, bild := "", voll := false, vorher := false) -> Dictiona
 	await baum.physics_frame
 	werte.stand = s.global_position.distance_to(start) < 0.5
 	return werte
+
+
+## Erst die normale Annäherung, danach die drei möglichen Ausgänge
+## desselben Schlags. Der Spieler bleibt am ursprünglichen Prüfort.
+static func _nahprobe(welt, ort: Vector3, werte: Dictionary, k: Camera3D, bild: String) -> void:
+	var baum: SceneTree = welt.get_tree()
+	var s = welt.spieler
+	var l = welt.polizei
+	var start: Vector3 = s.global_position
+	var leben: float = s.leben
+	var richtung := (ort - start).slide(Vector3.UP).normalized()
+	l.setze_sterne(3)
+	var p = _beamter(welt, start + richtung * 1.55 + Vector3.UP * 0.025)
+	for i in 16:
+		await baum.physics_frame
+		if p._schlag > 0.0:
+			break
+	p.set_physics_process(false)
+	werte.ausholen = p._schlag > 0.0 and p._figur != null and p._figur.clip() == "Punch_Right" and s.leben == leben
+	var nah: Vector3 = p.global_position
+	p._bis = p._jetzt() + 1.0
+	werte.sichtkontakt = p.meldet_sicht(s) and p._bis > p._jetzt() + 28.0
+	p.global_position += richtung * 1.3
+	p._zuschlagen(0.28, start - p.global_position)
+	werte.ausweichen = s.leben == leben
+	p._zuschlagen(0.32, start - p.global_position)
+	p.global_position = nah
+	var begonnen: bool = p._zuschlagen(0.08, start - nah)
+	var wand := StaticBody3D.new()
+	var form := CollisionShape3D.new()
+	var kasten := BoxShape3D.new()
+	kasten.size = Vector3(1.5, 2.2, 0.04)
+	form.shape = kasten
+	wand.add_child(form)
+	welt.add_child(wand)
+	wand.global_transform = Transform3D(Basis.looking_at(richtung), start.lerp(nah, 0.5) + Vector3.UP)
+	await baum.physics_frame
+	p._zuschlagen(0.21, start - nah)
+	werte.schlagschutz = begonnen and not p.meldet_sicht(s) and s.leben == leben
+	l.kontakt(p)
+	werte.griffschutz = l._uebergabe == null and not s.in_gewahrsam
+	p._zuschlagen(0.31, start - nah)
+	wand.queue_free()
+	p._figur.spiele("Idle")
+	p.set_physics_process(true)
+	for i in 24:
+		await baum.physics_frame
+		if s.leben < leben:
+			break
+	werte.faust = s.leben == leben - 10.0 and p.pistole.schuesse == 0 and p.kontakte == 0
+	if k:
+		werte.schlagbild = await _foto(k, p, bild + "Faust")
+	var fall: int = l._fall
+	var besuche: int = s.krankenhausbesuche
+	var vorher_fest: int = l.festnahmen
+	l.kontakt(p)
+	if l._uebergabe != null:
+		var u = l._uebergabe
+		l.kontakt(p)
+		s.verletze(200.0, richtung, load("res://scripts/schaden.gd").Art.BESCHUSS)
+		werte.ein_zugriff = l._uebergabe == u and s.krankenhausbesuche == besuche and l.festnahmen == vorher_fest
+		u.weiter(0.65)
+		werte.haende = s.in_gewahrsam and s.gesperrt and not s.waffe.visible and is_instance_valid(u._haende) \
+				and u._haende.haende == 1.0 and p._greifarm.active and p._greifarm.influence > 0.9
+		if k:
+			for i in 20:
+				await baum.physics_frame
+			werte.griffbild = await _foto(k, p, bild + "Festnahme")
+		werte.blende = u.weiter(0.60) and u._blende.modulate.a > 0.99
+	else:
+		werte.haende = false
+	l.setze_sterne(0)
+	l._funkruf(start, fall)
+	werte.freigabe = not s.gesperrt and not s.in_gewahrsam and l.sterne == 0 and l._uebergabe == null
+	p.queue_free()
+	s.leben = leben
+	await baum.physics_frame
+	l.setze_sterne(5)
+	var deckung = _beamter(welt, ort)
+	for i in 18:
+		await baum.physics_frame
+		if deckung._anschlag > 0.0:
+			break
+	werte.eskalation = deckung._anschlag > 0.0 and deckung._warnzeit < 0.6 and deckung._reichweite() > 33.0
+	var vorher: float = deckung.global_position.distance_to(start)
+	deckung._pause = 1.0
+	for i in 5:
+		await baum.physics_frame
+	werte.nachsetzen = deckung.global_position.distance_to(start) < vorher - 0.2 and deckung.pistole.schuesse == 0
+	deckung.queue_free()
+	l.setze_sterne(2)
+	await baum.physics_frame
 
 
 static func _schutz(welt, ort: Vector3, werte: Dictionary) -> void:

@@ -62,8 +62,10 @@ func regle(dt: float, kamera: Camera3D) -> void:
 	if _uhr<=0.0:
 		_uhr = 0.2
 		_plane()
-	for a: Verkehrsauto in _soll:
-		if is_instance_valid(a):
+	# Zwischen zwei Planungen kann ein Wagen übernommen oder entfernt werden.
+	for eintrag in _soll:
+		if is_instance_valid(eintrag):
+			var a := eintrag as Verkehrsauto
 			a.tempo_ms = move_toward(a.tempo_ms,_soll[a],(1.9 if _soll[a]>a.tempo_ms else 5.0)*dt)
 	_zug_uhr -= dt
 	if _zug_uhr<=0.0:

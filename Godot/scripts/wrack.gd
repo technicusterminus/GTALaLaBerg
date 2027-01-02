@@ -141,6 +141,11 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 	t.tween_property(blitz,"light_energy",0,0.61)
 	t.tween_callback(blitz.queue_free)
 	if wagen is Auto: wagen.apply_central_impulse(Vector3.UP*wagen.mass*2.7)
+	# Die ausgeblendete Figur steht noch am Einsteigeort. Nur wer beim
+	# Explodieren tatsächlich im Wrack sitzt, kommt ins Klinikum.
+	var insasse := (wagen as Auto).fahrer as Spieler if wagen is Auto else null
+	if insasse != null:
+		insasse.verletze(150.0, Vector3.UP, Schaden.Art.SPRENGUNG)
 	Druckwelle.zuende(wagen.get_tree(),wagen.global_position+Vector3.UP*0.6,115.0,7.0,[wagen])
 	var metall := StandardMaterial3D.new()
 	metall.albedo_color=Color("#413d37")

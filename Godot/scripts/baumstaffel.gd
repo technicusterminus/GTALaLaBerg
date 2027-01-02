@@ -3,11 +3,17 @@ extends RefCounted
 ## Die räumliche Bündelung verhindert, dass ein naher Baum einen ganzen Stadtsektor
 ## mit allen Blättern in die höchste Detailstufe holt.
 const ARTEN := ["Baum_Linde","Baum_Ahorn","Baum_Birke","Baum_Fichte","Strauch"]
+const Abstand := preload("res://scripts/baumabstand.gd")
 static var _ferne := {}
 
 
-static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reichweite: float) -> void:
+static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reichweite: float, fest := false) -> int:
 	var box := modell.get_aabb()
+	var hart := Abstand.raster(eltern) if art!="Strauch" else {}
+	var stammradius := 0.16 if art=="Baum_Birke" else 0.235
+	var anzahl := 0
+	var gruppe: StaticBody3D
+	var form: CylinderShape3D
 	var nah := 34.0 if art == "Strauch" else 78.0
 	var raster := 26.0 if art == "Strauch" else 56.0
 	var zellen := {}
@@ -20,6 +26,23 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 		# Dieselbe Wuchsform für Modell und Fernansicht. Den Stammfuß
 		# beibehalten, auch wenn dieselbe Art in einer Allee oft vorkommt.
 		if art != "Strauch":
+			# Erst die endgültige Stammposition prüfen, dann genau diesen
+			# Standort an Kollision, Gras, Nahmodell und Fernkrone weitergeben.
+			t.origin = stammort(t.origin)
+			if not hart.is_empty() and Abstand.schneidet(hart,t.origin,stammradius):
+				continue
+			if fest:
+				if gruppe==null:
+					gruppe = StaticBody3D.new()
+					gruppe.name = "Staemme"
+					gruppe.collision_layer = 8
+					gruppe.collision_mask = 0
+					form = CylinderShape3D.new()
+					form.height = 3.6
+					form.radius = stammradius
+				var eig := gruppe.create_shape_owner(gruppe)
+				gruppe.shape_owner_set_transform(eig,Transform3D(Basis.IDENTITY,t.origin+Vector3.UP*1.65))
+				gruppe.shape_owner_add_shape(eig,form)
 			var ort := Vector2(t.origin.x,t.origin.z)
 			var breit := fposmod(sin(ort.dot(Vector2(12.9898,78.233)))*43758.545,1.0)
 			var hoehe := fposmod(sin(ort.dot(Vector2(39.61,17.83)))*17321.09,1.0)
@@ -35,9 +58,9 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			if art == "Baum_Fichte":
 				faktor = faktor.lerp(Vector3.ONE,0.42)
 			t.basis = t.basis * Basis.from_scale(faktor)
-			t.origin = stammort(t.origin)
 			if ort.x > -1050 and ort.x < -966 and ort.y > 750 and ort.y < 838:
 				staemme.append(t.origin)
+		anzahl += 1
 		if registrieren:
 			var feld := Vector2i(floori(t.origin.x/Gras.ZELLE),floori(t.origin.z/Gras.ZELLE))
 			if not standorte.has(feld):
@@ -48,6 +71,8 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 		if not zellen.has(k):
 			zellen[k] = []
 		zellen[k].append(t)
+	if gruppe!=null:
+		eltern.add_child(gruppe)
 	if registrieren:
 		eltern.set_meta(&"baumstandorte",standorte)
 	if not staemme.is_empty() and eltern.is_inside_tree():
@@ -70,6 +95,7 @@ static func stelle(eltern: Node3D, art: String, modell: Mesh, lagen: Array, reic
 			fern[block].append([umfang,liste])
 	for paket: Array in fern.values():
 		_fernblock(eltern,art,_fernbild(art,box),paket,reichweite)
+	return anzahl
 
 
 static func _fernblock(eltern: Node3D, art: String, bild: QuadMesh, paket: Array, sicht: float) -> void:

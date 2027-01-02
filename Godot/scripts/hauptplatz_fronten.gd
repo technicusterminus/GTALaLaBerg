@@ -346,22 +346,28 @@ func _haus151(eltern: Node3D, bodenhoehe: Callable) -> void:
 
 
 func _torturm(eltern: Node3D, bodenhoehe: Callable) -> void:
-	_front(eltern, "Schmalzturm Torlaibung", Vector2(46.822, -21.907), Vector2(45.482, -17.756), bodenhoehe)
-	var mauer := "#a48369"
-	var sandstein := "#c3aa8a"
-	_portal(0.0, 4.83, 3.18, 1.55, "#363938", mauer, false)
-	_polygon(_bogenform(0, 2.67, 4.55, 1.29, -0.14), 0.583, _ton("#272d2a"))
-	for i in 15:
-		var a := PI * (float(i) + 0.5) / 15.0
-		var punkt := Vector3(cos(a) * 1.56, 3.26 + sin(a) * 1.52, 0.599)
-		var keil := _modell._quader(_haus, punkt, Vector3(0.21, 0.31, 0.19),
-				_ton(sandstein if i % 3 == 0 else "#ac8e73"))
-		keil.rotation.z = a - PI * 0.5
-	for seite: float in [-1.0, 1.0]:
-		for i in 5:
-			_kasten(Vector3(seite * 1.51, 0.32 + i * 0.65, 0.587),
-					Vector3(0.18, 0.62, 0.16), sandstein if i % 3 == 0 else "#ad9176")
-	_laterne(Vector3(-1.80, 2.74, 0.63), true)
+	# Die nahe Platzfront darf das befahrbare Gewölbe beim Nachladen nicht
+	# wieder mit einem Türblatt verschließen. Gleiche Achse und lichte Weite
+	# wie beim Gewölbe, die Werksteine liegen außen am Profil.
+	const Tor := preload("res://scripts/bayertor.gd")
+	var vorn := Tor.SCHMALZTURM-Tor.PLATZACHSE*3.48
+	var punkt := Vector2(vorn.x,vorn.z)
+	var quer := Vector2(Tor.PLATZQUER.x,Tor.PLATZQUER.z)
+	_front(eltern, "Schmalzturm Torlaibung", punkt-quer*2.35, punkt+quer*2.35, bodenhoehe)
+	_haus.position.y = Tor.SCHMALZTURM.y-4.55*0.035*0.90
+	for i in Tor.PROFIL.size()-1:
+		var a: Vector2 = Tor.PROFIL[i]*Vector2(0.86,0.90)
+		var b: Vector2 = Tor.PROFIL[i+1]*Vector2(0.86,0.90)
+		var entlang := (b-a).normalized()
+		var aussen := Vector2(-entlang.y,entlang.x)
+		var anzahl := maxi(1,roundi(a.distance_to(b)/0.38))
+		for j in anzahl:
+			var mitte := a.lerp(b,(j+0.5)/anzahl)+aussen*0.17
+			var farbe := "#c3aa8a" if (i+j)%3==0 else "#b29678"
+			var keil := _modell._quader(_haus,Vector3(mitte.x,mitte.y,0.21),
+					Vector3(a.distance_to(b)/anzahl-0.012,0.32,0.36),_ton(farbe))
+			keil.rotation.z = entlang.angle()
+	_laterne(Vector3(-2.27,2.67,0.41),true)
 	_abschliessen()
 
 

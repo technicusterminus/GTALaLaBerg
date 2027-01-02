@@ -833,6 +833,11 @@ func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 		var basis := Basis(rechts,Vector3.UP,rechts.cross(Vector3.UP))
 		var mitte := a.lerp(b,0.5)
 		var punkt := Vector2(mitte.x,mitte.z)
+		# Der geschlossene LoD2-Sockel liefert auch Schaufenster in der Toröffnung.
+		# Beide Stirnseiten und die Gewölbewangen bleiben über die volle Höhe frei.
+		var turm := punkt-Vector2(49.74,-18.59)
+		if absf(turm.dot(Vector2(0.9265,0.3763)))<4.2 and absf(turm.dot(Vector2(-0.3763,0.9265)))<4.1:
+			continue
 		if HauptplatzDaten.hat_eigene_front(punkt,Vector2(rechts.x,rechts.z)):
 			continue
 		# Direkt hinter der Stadtmauer sieht niemand einen Laden, nur sein Rahmen ragte durch die Steine.

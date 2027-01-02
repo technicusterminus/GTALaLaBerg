@@ -109,7 +109,7 @@ func _aufprall(treffer: Dictionary) -> void:
 func _wirkung_im_umkreis(ort: Vector3) -> void:
 	var getroffen := 0
 	for n: Node in get_tree().get_nodes_in_group("verletzbar"):
-		if n == halter or not (n is Node3D):
+		if n == halter or not (n is Node3D) or (n is Spieler and not n._aktiv):
 			continue
 		var weg: Vector3 = (n as Node3D).global_position - ort
 		var abstand := weg.length()

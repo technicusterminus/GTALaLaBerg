@@ -460,7 +460,7 @@ static func _hauszugang(p: Vector2) -> bool:
 
 static func _lege(lagen: Dictionary, sorte: String, t: Transform3D, c: Color) -> void:
 	# Erst die fertige Lage prüfen, damit sich der Zufallsstrom im Garten nicht ändert.
-	if t.origin.x > -1734 and t.origin.x < -1654 and t.origin.z > 214 and t.origin.z < 250:
+	if t.origin.x > -3377 and t.origin.x < -3107 and t.origin.z > 4728 and t.origin.z < 5010:
 		if preload("res://scripts/westhof.gd").befestigt(t.origin):
 			return
 	if t.origin.x > -1744 and t.origin.x < -1613 and t.origin.z > -44 and t.origin.z < -4:

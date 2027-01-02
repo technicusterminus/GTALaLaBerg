@@ -779,21 +779,7 @@ static func stelle_modelle(wurzel: Node3D, lagen: Dictionary, sicht := 600.0) ->
 			continue
 		const Staffel := preload("res://scripts/baumstaffel.gd")
 		if name in Staffel.ARTEN:
-			if name!="Strauch":
-				var gruppe := StaticBody3D.new()
-				gruppe.name="Staemme"
-				gruppe.collision_layer=8
-				gruppe.collision_mask=0
-				var form := CylinderShape3D.new()
-				form.height=3.6
-				form.radius=0.16 if name=="Baum_Birke" else 0.235
-				for lage:Transform3D in liste:
-					var eig := gruppe.create_shape_owner(gruppe)
-					gruppe.shape_owner_set_transform(eig,Transform3D(Basis.IDENTITY,Staffel.stammort(lage.origin)+Vector3.UP*1.65))
-					gruppe.shape_owner_add_shape(eig,form)
-				wurzel.add_child(gruppe)
-			Staffel.stelle(wurzel,name,netz,liste,sicht)
-			n += liste.size()
+			n += Staffel.stelle(wurzel,name,netz,liste,sicht,true)
 			continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

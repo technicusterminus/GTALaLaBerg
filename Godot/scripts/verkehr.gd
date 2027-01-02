@@ -8,6 +8,7 @@ const PARKRASTER := 48.0
 ## Parker am Bordstein außerhalb der Katharinenvorstadt, dazu die Fahrspuren neben ihnen
 ## (Tools/baue_strassenparker.py).
 const STRASSENPARKER := preload("res://strecke/strassenparker.json")
+const PARKORDNUNG := preload("res://strecke/parkordnung.json")
 const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 ## Fahrzeuge und Geschosse nutzen dieselbe Ebene. Bodenstrahlen bleiben auf 1,
 ## damit das Ausrichten weder das eigene Dach noch einen Nachbarn trifft.
@@ -51,7 +52,7 @@ const LACKE := [
 ## Supercars, ganz selten ein Rennwagen. Geparkt stehen keine Rennwagen.
 const MISCHUNG := {
 	"klein": 24, "limousine": 22, "kombi": 22, "bus": 9, "sport": 12, "super": 7, "renn": 4,
-	"motorrad": 7, "fahrrad": 8,
+	"motorrad": 3, "tourer": 2, "roller": 2, "fahrrad": 8,
 }
 ## Nicht unter den geparkten Wagen (die stehen auf Autoparkplaetzen).
 const NICHT_GEPARKT := ["renn", "fahrrad"]
@@ -119,6 +120,8 @@ func _ready() -> void:
 		if auto.modell in ["sport", "super", "renn", "motorrad"]:
 			auto.lack = SPORTLACKE[autos.size() % SPORTLACKE.size()]
 			auto.tempo_ms *= 1.12
+		elif auto.modell == "roller":
+			auto.tempo_ms = minf(13.5,auto.tempo_ms*0.86)
 		elif auto.modell == "fahrrad":
 			auto.tempo_ms = randf_range(15.0, 23.0) / 3.6
 		auto.breiten = PackedFloat32Array(a.get("bp", []))
@@ -397,8 +400,17 @@ const WERKSTATT_PARKER := {
 
 ## Je Sektor und Modell ein MultiMesh.
 func _stelle_geparkte(liste: Array) -> void:
+	# Tools/pruefe_parkordnung.py prüft die wirklichen Fahrspuren, Tore und
+	# Stellflächen. Die Auswahl gilt vor Aufbau beider Sichtstufen und Hüllen.
+	var klassen := {}
+	for art: String in PARKORDNUNG.data:
+		for p: Array in PARKORDNUNG.data[art]:
+			klassen[Vector2i(int(p[0]),int(p[1]))] = art
 	var gruppen := {}  # [Vector2i, modell] -> Array
 	for g: Dictionary in liste:
+		var bucht: String = klassen.get(Vector2i(int(g.x),int(g.y)),"")
+		if bucht=="frei":
+			continue
 		# Westlicher Zufahrtsweg: die alte Parkreihe liegt quer auf dem Weg.
 		# Nur diese Reihe aus beiden Sichtstufen nehmen, die Hofseite bleibt.
 		var weg := Vector2(g["x"],g["y"])/100.0 - Vector2(-1801.13,34.51)
@@ -411,6 +423,10 @@ func _stelle_geparkte(liste: Array) -> void:
 			# Höchstens zwei Modelle je Feld: gleiche Wagen zeichnet die Grafikkarte in einem Zug.
 			samen = hash(k) + posmod(hash(samen), 2)
 		var modell := waehle_modell(samen, false)
+		if bucht=="kurz" and modell=="bus":
+			modell = "kombi"
+		elif bucht=="zweirad":
+			modell = ["motorrad","tourer","roller"][posmod(samen,3)]
 		var schluessel := [k, modell]
 		if not gruppen.has(schluessel):
 			gruppen[schluessel] = []
@@ -523,7 +539,8 @@ func uebernehme_parker(p: Dictionary,diebstahl := true) -> Auto:
 	a.lack=p.lack
 	a.uebernommen=true
 	add_child(a)
-	a.global_transform=Transform3D(p.lage.basis*Basis(Vector3.UP,-PI/2),p.lage.origin+Vector3.UP*0.28)
+	var abstand := a._radius+0.07 if Wagenmesh.ist_einspurig(a.modell) else 0.28
+	a.global_transform=Transform3D(p.lage.basis*Basis(Vector3.UP,-PI/2),p.lage.origin+Vector3.UP*abstand)
 	p.frei=true
 	p.wagen=a
 	if p.has("ziel"):

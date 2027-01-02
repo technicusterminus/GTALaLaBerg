@@ -19,8 +19,10 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 	var ort := auto.position_jetzt()
 	var beste := ABSTAND_AUTO
 	auto.freier_rand = INF
-	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, ABSTAND_AUTO+auto.mehrlaenge+2.5):
-		if a == auto or a.geparkt or a == ausser:
+	for eintrag in Verkehrsauto.umgebung(ort, ABSTAND_AUTO+auto.mehrlaenge+2.5):
+		if not is_instance_valid(eintrag): continue
+		var a := eintrag as Verkehrsauto
+		if a == auto or a.geparkt or a.gestuerzt or a == ausser:
 			continue
 		var diff := a.position_jetzt() - ort
 		var dist := diff.length()
@@ -166,8 +168,12 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 		# Wer die Haltelinie schon hinter sich hat, räumt die Kreuzung.
 		if eigener > relevanz or eigener < puffer - 1.0:
 			continue
-		for andere: Verkehrsauto in Verkehrsauto.kreuzung_autos.get(k, []):
-			if andere == auto or not is_instance_valid(andere) or andere.geparkt \
+		# Erst die Gültigkeit prüfen, dann typisieren. Bei bereits gelöschten
+		# Einträgen würde sonst schon der Schleifenkopf scheitern.
+		for eintrag in Verkehrsauto.kreuzung_autos.get(k, []):
+			if not is_instance_valid(eintrag): continue
+			var andere := eintrag as Verkehrsauto
+			if andere == auto or andere.geparkt \
 					or not andere.weg.gueltig():
 				continue
 			var ao := andere.position_jetzt()
@@ -206,10 +212,12 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 	# Auf der eigenen Fahrbahn reichen 14 m längs, 2 m quer und 3 m Höhe.
 	var normal := rechts.cross(vor).normalized()
 	var kandidaten := Verkehrsauto.umgebung(ort, 15.0)
-	if Verkehrsauto.fokus != null:
+	if is_instance_valid(Verkehrsauto.fokus):
 		kandidaten.append(Verkehrsauto.fokus)
-	for k: Node3D in kandidaten:
-		if k == auto or (k is Verkehrsauto and k.geparkt):
+	for eintrag in kandidaten:
+		if not is_instance_valid(eintrag): continue
+		var k := eintrag as Node3D
+		if k == auto or (k is Verkehrsauto and (k.geparkt or k.gestuerzt)):
 			continue
 		var p: Vector3 = k.position_jetzt() if k is Verkehrsauto else k.global_position
 		var diff := p - ort
@@ -231,14 +239,16 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 static func gegenverkehr(auto: Verkehrsauto, weite: float) -> bool:
 	var vor := auto.vorwaerts()
 	var ort := auto.position_jetzt()
-	for a: Verkehrsauto in Verkehrsauto.umgebung(ort, weite):
-		if a == auto or a.geparkt:
+	for eintrag in Verkehrsauto.umgebung(ort, weite):
+		if not is_instance_valid(eintrag): continue
+		var a := eintrag as Verkehrsauto
+		if a == auto or a.geparkt or a.gestuerzt:
 			continue
 		var diff := a.position_jetzt() - ort
 		if diff.dot(vor) > 0.0 and diff.length() < weite and a.vorwaerts().dot(vor) < -0.3:
 			return true
 	var fokus := Verkehrsauto.fokus
-	if fokus != null and fokus.has_method("geschwindigkeit_ms"):
+	if is_instance_valid(fokus) and fokus.has_method("geschwindigkeit_ms"):
 		var v: Vector3 = fokus.geschwindigkeit_ms()
 		var diff := fokus.global_position - ort
 		if diff.dot(vor) > 0.0 and diff.length() < weite and v.length() > 2.0 \

@@ -57,7 +57,7 @@ static func pruefe(welt: Node3D) -> Dictionary:
 	plan.westhof_gruen = gruen.size()==5
 	for sorte: String in gruen:
 		var stellen: Array = gruen[sorte][0]
-		plan.westhof_gruen = plan.westhof_gruen and stellen.size()==2 and stellen[0].origin.z==227 and stellen[1].origin.z==237
+		plan.westhof_gruen = plan.westhof_gruen and stellen.size()==2 and stellen[0].origin.z==Hof.ORT.z-3 and stellen[1].origin.z==Hof.ORT.z+7
 	var baum := welt.get_tree()
 	var blick := welt.get_viewport().get_camera_3d()
 	var pruefstand := Node3D.new()

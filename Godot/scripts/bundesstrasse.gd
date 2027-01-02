@@ -97,8 +97,8 @@ func raeume_bewuchs(id: String, stadt: Stadt) -> void:
 			var s := Brueckenbau._schnitt(zug,k)
 			var hier := [Brueckenbau._ort(s,-s[2]-rand,0.0),Brueckenbau._ort(s,s[2]+rand,0.0)]
 			if not vorher.is_empty() and id in [_sektor(stadt,hier[0]),_sektor(stadt,hier[1]),_sektor(stadt,vorher[0]),_sektor(stadt,vorher[1])]:
-				Gras._eintragen(hart,vorher[0],vorher[1],hier[1],Vector3.ZERO)
-				Gras._eintragen(hart,vorher[0],hier[1],hier[0],Vector3.ZERO)
+				Gras._eintragen(hart,vorher[0],vorher[1],hier[1],Vector3.ZERO,true)
+				Gras._eintragen(hart,vorher[0],hier[1],hier[0],Vector3.ZERO,true)
 			vorher = hier
 
 

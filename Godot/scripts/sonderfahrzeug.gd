@@ -38,6 +38,7 @@ var _heli_glb := false
 var _rotorprobe: PhysicsShapeQueryParameters3D
 
 var art := Art.PANZER
+var dienstwagen := false
 var flugschule: Flugschule
 var fahrer: Node3D
 var kamera: Kamera
@@ -249,7 +250,7 @@ func setze_fahrer(figur: Node3D) -> void:
 
 func gesperrt_fuer_spieler() -> bool:
 	if art == Art.PANZER:
-		return not Konto.hat_fund(Konto.Fund.ZUENDUNG)
+		return not dienstwagen and not Konto.hat_fund(Konto.Fund.ZUENDUNG)
 	return flugschule != null and not flugschule.bestanden()
 
 

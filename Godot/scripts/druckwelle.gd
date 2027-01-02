@@ -16,6 +16,8 @@ static var _netz: SphereMesh
 var wucht := 100.0
 var radius := 8.0
 var getroffen := 0
+var _vom_spieler := false
+var _fahrer_gemeldet := false
 var _ausgenommen: Array[int] = []
 var _ziele: Array = []           ## [Abstand, Instanznummer], nach Abstand
 var _pfosten: Array = []         ## [Abstand, Eintrag]: Schilder, die die Welle umknickt
@@ -40,7 +42,9 @@ static func zuende(baum: SceneTree, ort: Vector3, kraft: float, weit: float, ohn
 	d.wucht = kraft
 	d.radius = weit
 	for n in ohne:
-		if is_instance_valid(n): d._ausgenommen.append(n.get_instance_id())
+		if not is_instance_valid(n): continue
+		d._ausgenommen.append(n.get_instance_id())
+		if n is Spieler or n is Sonderfahrzeug: d._vom_spieler = true
 	d.position = ort
 	baum.current_scene.add_child(d)
 	Klaenge.explosion(baum,ort,weit/7.5)
@@ -128,6 +132,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _triff(n: Node3D, d: float) -> void:
+	# Beim Fahren steht der ausgeblendete Körper noch am Einsteigeort.
+	if n is Spieler and not n._aktiv: return
 	var weg := n.global_position+Vector3.UP*0.6-global_position
 	var richtung := weg.normalized() if weg.length_squared() > 0.01 else Vector3.UP
 	var schutz := DECKUNG if _gedeckt(n) else 1.0
@@ -136,6 +142,18 @@ func _triff(n: Node3D, d: float) -> void:
 		if d < radius*GLAS_BIS and schutz == 1.0: _scheiben(n)
 		_stosse(n,richtung,maxf(a,0.10*schutz*(1.0-d/(radius*TAUMEL_BIS))))
 	var schaden := wucht*a
+	if n is Verkehrsauto and n._einspurig and n._fahrer!=null and not n.gestuerzt:
+		var delta_fahrer: Vector3 = n._fahrer.global_position+Vector3.UP*1.14-global_position
+		var druck := wucht*anteil(delta_fahrer.length(),radius)*schutz
+		if druck >= 1.0 and n.fahrertreffer(druck,delta_fahrer.normalized()):
+			if _vom_spieler and not _fahrer_gemeldet:
+				_fahrer_gemeldet = true
+				Schaden.melde(get_tree(),Schaden.Tat.PASSANT_BESCHOSSEN)
+			if n.gestuerzt:
+				# Nach dem Fahreraufprall löst der Rahmen keinen zweiten Sturz aus.
+				n.leben = maxf(0.0,n.leben-schaden)
+				getroffen += 1
+				return
 	if schaden >= 1.0 and n.has_method("verletze"):
 		getroffen += 1
 		n.verletze(schaden,richtung,Schaden.Art.SPRENGUNG)

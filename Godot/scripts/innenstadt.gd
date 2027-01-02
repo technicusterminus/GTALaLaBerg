@@ -10,7 +10,7 @@ const BERGSTRASSE := preload("res://scripts/bergstrasse.gd")
 
 ## Poller auf der Fußgängerseite der gestreiften Kante, dahinter die Durchfahrt.
 const POLLER := [
-	Vector2(34.3,-22.4), Vector2(31.4,-25.0), Vector2(27.2,-27.5), Vector2(24.3,-28.6),
+	Vector2(35.4,-26.1), Vector2(31.4,-25.0), Vector2(27.2,-27.5), Vector2(24.3,-28.6),
 	Vector2(21.2,-28.9), Vector2(18.1,-28.5), Vector2(15.1,-27.3), Vector2(1.6,-20.6),
 	Vector2(-1.6,-19.8), Vector2(-7.4,-19.4), Vector2(-11.4,-19.3),
 ]
@@ -18,8 +18,8 @@ const KUGELN := [   # Winkel auf der Granitstufe des Marienbrunnens in Grad, Dur
 	[18.0,0.62], [62.0,0.92], [150.0,0.62], [172.0,0.92], [232.0,0.62], [268.0,0.92], [335.0,0.62],
 ]
 const KUEBEL := [   # Ort und Drehung
-	[Vector2(33.2,-24.9),0.75], [Vector2(12.6,-26.8),-0.55], [Vector2(-14.6,-19.9),0.1],
-	[Vector2(-18.0,-20.6),0.2], [Vector2(39.2,-23.6),1.2],
+	[Vector2(33.2,-26.4),0.75], [Vector2(12.6,-26.8),-0.55], [Vector2(-14.6,-19.9),0.1],
+	[Vector2(-18.0,-20.6),0.2], [Vector2(39.2,-26.4),1.2],
 	[Vector2(-40.7,-24.8),1.57], [Vector2(-40.6,-33.8),1.57],
 ]
 const STELEN := [[Vector2(29.0,-27.4),-0.75], [Vector2(-5.0,-20.1),-0.1]]

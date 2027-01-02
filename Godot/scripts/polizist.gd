@@ -1,25 +1,33 @@
 class_name Polizist
 extends CharacterBody3D
 ## Die Fußstreife sichert auf Distanz. Für die Festnahme muss sie kurz ungestört
-## zugreifen können. Treffer unterbrechen den Griff. Nach einer halben Minute geben sie auf.
+## zugreifen können. Treffer unterbrechen Griff und Schlag. Sichtkontakt verlängert den Einsatz.
 
 const ABSTAND := 2.4
 const DISTANZ := 27.0
 const VORWARNUNG := 0.84
 const TEMPO := 5.5
+const SCHLAG_DAUER := 0.56
+const SCHLAG_TREFFER := 0.26
 const KONTAKT_M := 1.7
 const GRIFF_DAUER := 0.65
 const LEBENSDAUER := 30.0
 const UNIFORM := Color(0.10, 0.18, 0.42)
+const FELDGRUEN := Color("454e36")
 
 var polizei: Polizei
+var militaer := false
 var kontakte := 0
 var zugriff := false
 var pistole := Waffe.new()
 var _anschlag := 0.0
+var _warnzeit := VORWARNUNG
+var _schlag := 0.0
+var _faust := Vector3.ZERO
 var _pause := 0.0
 var _rueckstoss := 0.0
 var _ziel := Vector3.ZERO
+var _zielkoerper: PhysicsBody3D
 
 var _figur: Figur
 var _schwerkraft: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -79,8 +87,10 @@ func _ready() -> void:
 	kapsel.shape = form
 	kapsel.position.y = 0.9
 	add_child(kapsel)
+	if militaer:
+		pistole.art = Waffe.Art.MASCHINE
 	add_child(pistole)
-	pistole.name = "Dienstpistole"
+	pistole.name = "Wachwaffe" if militaer else "Dienstpistole"
 	_bruenierung()
 	_fuehre_waffe()
 	if Figur.verfuegbar():
@@ -97,7 +107,7 @@ func _ready() -> void:
 		m.mesh = k
 		m.position.y = 0.875
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = UNIFORM
+		mat.albedo_color = FELDGRUEN if militaer else UNIFORM
 		m.material_override = mat
 		add_child(m)
 
@@ -122,6 +132,7 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	_fuehre_waffe()
 	pistole.visible = leben > 0.0
 	_griff = 0.0
+	_schlag = 0.0
 	if polizei != null and polizei.fahrerzugriff.beamter == self:
 		polizei.fahrerzugriff.abbrechen()
 	if leben > 0.0:
@@ -134,7 +145,12 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 			_figur.spiele(reaktion, 1.25)
 		return
 	velocity = Vector3.ZERO
-	remove_from_group("fusspolizei")
+	if is_in_group("fusspolizei"):
+		remove_from_group("fusspolizei")
+	if militaer:
+		for gruppe: String in ["torwache","militaer"]:
+			if is_in_group(gruppe):
+				remove_from_group(gruppe)
 	remove_from_group("verletzbar")
 	set_deferred("collision_layer", 0)
 	set_deferred("collision_mask", 0)
@@ -192,8 +208,9 @@ static func _saum(bau: SurfaceTool, mitte: Vector3, profil: Array, farbe: Color)
 
 
 static func _schnitt(schwer: bool, farbe: Color) -> ArrayMesh:
-	if _westen.has(schwer):
-		return _westen[schwer]
+	# Schwere Polizeiweste und Wachdienst tragen verschiedene Stoffe.
+	if _westen.has(farbe):
+		return _westen[farbe]
 	var bau := SurfaceTool.new()
 	bau.begin(Mesh.PRIMITIVE_TRIANGLES)
 	bau.set_smooth_group(-1)
@@ -209,7 +226,7 @@ static func _schnitt(schwer: bool, farbe: Color) -> ArrayMesh:
 	], Color("131821"))
 	_saum(bau, Vector3.ZERO, [
 		Vector3(0.198,0.073,0.149),Vector3(0.19,0.092,0.144)
-	], Color("acbfc8") if schwer else Color("dfef97"))
+	], Color("938960") if farbe == FELDGRUEN else (Color("acbfc8") if schwer else Color("dfef97")))
 	for seite: float in [-1.0,1.0]:
 		var seitentasche := Vector3(0.186 * seite,-0.239,0)
 		_saum(bau, seitentasche, [
@@ -227,16 +244,21 @@ static func _schnitt(schwer: bool, farbe: Color) -> ArrayMesh:
 	stoff.vertex_color_is_srgb = true
 	stoff.roughness = 0.89
 	netz.surface_set_material(0, stoff)
-	_westen[schwer] = netz
+	_westen[farbe] = netz
 	return netz
 
 
 func _uniform() -> void:
-	var schwer := polizei != null and polizei.sterne >= 4
+	var schwer := militaer or (polizei != null and polizei.sterne >= 4)
 	if schwer:
 		leben = 140
 	var dunkel := Color("242b31") if schwer else Color("24374e")
-	_figur.faerbe({"Worker_Vest":dunkel, "Worker_Yellow":Color("274267"), "Brown2":Color("151f30")})
+	if militaer:
+		dunkel = FELDGRUEN
+		_figur.faerbe({"Worker_Vest":dunkel, "Worker_Yellow":Color("596449"), "Brown":Color("343e2c"),
+				"Brown2":Color("303927"), "LightBrown":Color("868260"), "Grey":Color("272b22")})
+	else:
+		_figur.faerbe({"Worker_Vest":dunkel, "Worker_Yellow":Color("274267"), "Brown2":Color("151f30")})
 	var skelette := _figur.find_children("*","Skeleton3D",true,false)
 	if skelette.is_empty():
 		return
@@ -258,7 +280,9 @@ func _uniform() -> void:
 	weste.transform = lokal * Transform3D(Basis.IDENTITY, Vector3(0,1.27,-0.015))
 	for seite: float in [-1.0,1.0]:
 		var schrift := Label3D.new()
-		schrift.text = "POLIZEI"
+		schrift.text = "WACHE" if militaer else "POLIZEI"
+		if militaer:
+			schrift.modulate = Color("efe7c5")
 		schrift.font_size = 42
 		schrift.pixel_size = 0.00133
 		schrift.position = Vector3(0,0.012,0.156 * seite)
@@ -267,7 +291,13 @@ func _uniform() -> void:
 	const B = preload("res://scripts/besorgungen.gd")
 	B._box(weste,Vector3(-0.109,-0.093,-0.155),Vector3(0.068,0.115,0.04),Color("111821"))
 	B._box(weste,Vector3(-0.131,0.003,-0.167),Vector3(0.009,0.098,0.009),Color.BLACK)
-	B._box(weste,Vector3(0.105,-0.064,-0.154),Vector3(0.043,0.054,0.012),Color("dfbd6c"))
+	if militaer:
+		for i in 3:
+			var fach := Vector3(-0.02+i*0.058,-0.132,-0.138)
+			B._box(weste, fach, Vector3(0.052,0.104,0.041), Color("323826"))
+			B._box(weste, fach+Vector3(0,0.03,-0.023), Vector3(0.055,0.032,0.013), Color("686d4b"))
+	else:
+		B._box(weste,Vector3(0.105,-0.064,-0.154),Vector3(0.043,0.054,0.012),Color("dfbd6c"))
 
 
 ## Das Modell sitzt in Ruhe am Gürtel. Beim Ziehen und Zielen folgt der
@@ -281,7 +311,8 @@ func _fuehre_waffe() -> void:
 	if not hand.is_finite():
 		hand = to_global(Vector3(0.16, 1.32, -0.51))
 	var blick := (_ziel - hand).normalized()
-	pistole.global_basis = Basis.looking_at(blick) * Basis(Vector3.RIGHT, _rueckstoss * 0.6)
+	var oben := global_basis.x if absf(blick.y) > 0.998 else Vector3.UP
+	pistole.global_basis = Basis.looking_at(blick, oben) * Basis(Vector3.RIGHT, _rueckstoss * 0.6)
 	pistole.global_position = hand + pistole.global_basis * Vector3(0, 0.045, -0.028)
 
 
@@ -292,22 +323,27 @@ func _process(_delta: float) -> void:
 
 ## Die Streife verwendet das gemeinsame Waffenmodell und die Effekte. Sie
 ## löst weder Fahndung, Trefferstatistik noch einen Auftrag aus.
-func _feuere(spieler: Spieler) -> void:
+func _feuere(ziel: PhysicsBody3D) -> bool:
 	_fuehre_waffe()
 	var von := pistole.global_position
 	var richtung := (_ziel - von).normalized()
-	var ort := von + richtung * 0.17
+	var ort := pistole.muendung() if militaer else von + richtung * 0.17
 	var raum := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.34,
-			ort, 1 | Verkehr.PARK_EBENE, [get_rid()])
+			ort, 1 | 8 | Verkehr.PARK_EBENE, [get_rid()])
 	if not raum.intersect_ray(q).is_empty():
-		return
+		return false
 	q.from = ort
-	q.to = von + richtung * (DISTANZ + 1.0)
+	q.to = von + richtung * (_reichweite() + 1.0)
 	var treffer := raum.intersect_ray(q)
+	# Die Mündung liegt seitlich neben der Blickachse. Auch dort muss der
+	# Weg bis zum Ziel frei sein, besonders wenn der Partner vorbeiläuft.
+	if not treffer.is_empty() and treffer.collider != ziel and (
+			treffer.collider.is_in_group("verletzbar") or ort.distance_squared_to(treffer.position) <= ort.distance_squared_to(_ziel)):
+		return false
 	_rueckstoss = 0.23
 	pistole.schuesse += 1
-	Ton.einmal(get_tree(), Waffe.SCHUSSKLANG[Waffe.Art.PISTOLE], ort, -5.0, randf_range(0.94, 1.04))
+	Ton.einmal(get_tree(), Waffe.SCHUSSKLANG[pistole.art], ort, -5.0, randf_range(0.94, 1.04))
 	pistole._blitz(ort, richtung)
 	if not is_instance_valid(pistole.huelsen):
 		pistole.huelsen = preload("res://scripts/huelsen.gd").new()
@@ -315,33 +351,115 @@ func _feuere(spieler: Spieler) -> void:
 	pistole._auswerfen(self, richtung)
 	get_tree().call_group("passanten", "hoere_schuss", ort)
 	get_tree().call_group("verkehrsauto", "hoere_schuss", ort)
-	if treffer.get("collider") == spieler:
-		spieler.verletze(6.0 + polizei.sterne, richtung, Schaden.Art.BESCHUSS)
+	if treffer.get("collider") == ziel:
+		if ziel is Spieler:
+			ziel.verletze(6.0 + polizei.sterne, richtung, Schaden.Art.BESCHUSS)
+		elif militaer and ziel is Auto:
+			ziel.verletze(2.4, richtung, Schaden.Art.BESCHUSS)
+		elif militaer and ziel is Sonderfahrzeug:
+			ziel.verletze(4.5, richtung, Schaden.Art.BESCHUSS)
+	return true
+
+
+func _reichweite() -> float:
+	if militaer:
+		return 65.0
+	return DISTANZ + 2.5 * maxi(polizei.sterne - 2, 0)
 
 
 func _sichern(delta: float, weg: Vector3, strauchelt: bool, aufgreifen: bool) -> bool:
 	_pause = maxf(0.0, _pause - delta)
 	_rueckstoss = maxf(0.0, _rueckstoss - delta)
-	var spieler := polizei.fokus as Spieler
-	var nah := ABSTAND if polizei.sterne == 2 else 6.0
-	if (zugriff or aufgreifen or strauchelt or polizei.pausiert or polizei.sterne < 2 or spieler == null
-			or not spieler.kann_interagieren() or not is_on_floor() or _pause > 0.0
-			or weg.length_squared() > DISTANZ * DISTANZ or Vector2(weg.x, weg.z).length_squared() < nah * nah):
+	if (aufgreifen or strauchelt or polizei.pausiert or polizei.sterne < 2
+			or not is_on_floor() or _pause > 0.0 or _schlag > 0.0 or weg.length_squared() > _reichweite() * _reichweite()):
 		return false
-	var brust := spieler.global_position + Vector3.UP * spieler.augenhoehe * 0.75
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.34, brust,
-			1 | Verkehr.PARK_EBENE, [get_rid()])
-	if get_world_3d().direct_space_state.intersect_ray(q).get("collider") != spieler:
+	var ziel := polizei.fokus as PhysicsBody3D
+	var punkt: Vector3
+	if ziel is Spieler:
+		var nah := ABSTAND if polizei.sterne == 2 else 3.5
+		if zugriff or not ziel.kann_interagieren() or Vector2(weg.x, weg.z).length_squared() < nah * nah:
+			return false
+		punkt = ziel.global_position + Vector3.UP * ziel.augenhoehe * 0.75
+	elif militaer and ziel is Auto:
+		# Bei stehendem Auto bleibt der Weg an die Fahrertür frei.
+		if ziel.geschwindigkeit_ms().length_squared() <= 0.81 or ziel.ist_ausgeschaltet():
+			return false
+		punkt = ziel.to_global(Vector3.UP * ziel.halbe_huelle.y)
+	elif militaer and ziel is Sonderfahrzeug:
+		if ziel.ist_ausgeschaltet():
+			return false
+		punkt = ziel.to_global(Vector3.UP * 1.35)
+	else:
 		return false
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.34, punkt,
+			1 | 8 | Verkehr.PARK_EBENE, [get_rid()])
+	if get_world_3d().direct_space_state.intersect_ray(q).get("collider") != ziel:
+		return false
+	if militaer:
+		_bis = _jetzt() + LEBENSDAUER
+	if ziel != _zielkoerper:
+		_zielkoerper = ziel
+		_anschlag = 0.0
+	# Nach jeder Unterbrechung erst wieder sichtbar anlegen.
+	if _anschlag == 0.0:
+		_warnzeit = VORWARNUNG - 0.10 * (polizei.sterne - 2)
 	# In den letzten 0,16 Sekunden vor dem Schuss kann die Figur ausweichen.
-	if _anschlag <= VORWARNUNG - 0.16:
-		_ziel = brust
+	if not ziel is Spieler or _anschlag <= _warnzeit - 0.16:
+		_ziel = punkt
 	_anschlag += delta
-	if _anschlag >= VORWARNUNG:
-		_feuere(spieler)
+	if _anschlag >= _warnzeit:
+		if not _feuere(ziel):
+			return false
 		_anschlag = 0.01
-		if pistole.schuesse > 0 and pistole.schuesse % 3 == 0:
-			_pause = 1.5
+		_warnzeit = 0.25 if militaer else 0.56 - 0.05 * (polizei.sterne - 2)
+		if pistole.schuesse % 3 == 0:
+			_pause = 1.3 - 0.1 * (polizei.sterne - 2)
+	return true
+
+
+## Ein Schritt vor dem Zugriff. Nach dem Ausholen folgt die Faust keiner
+## Ausweichbewegung mehr. Die kurze Erholung gilt auch für Fehlschläge.
+func _zuschlagen(delta: float, weg: Vector3) -> bool:
+	var spieler := polizei.fokus as Spieler
+	if spieler == null or polizei.pausiert or polizei.sterne < 3 or not spieler.kann_interagieren():
+		_schlag = 0.0
+		return false
+	var flach := weg.slide(Vector3.UP)
+	if _schlag == 0.0:
+		if _griff > 0.25 or not is_on_floor() or absf(weg.y) > 0.65 or flach.length_squared() > 1.05 * 1.05 \
+				or flach.normalized().dot(-global_basis.z) < 0.80 or not freier_zugriff(spieler, self):
+			return false
+		_faust = flach.normalized()
+		if _figur != null:
+			_figur.spiele("Punch_Right")
+			if _figur._anim != null and _figur.clip() == "Punch_Right":
+				_figur._anim.speed_scale = _figur._anim.current_animation_length / SCHLAG_DAUER
+	var vorher := _schlag
+	_schlag += delta
+	if vorher < SCHLAG_TREFFER and _schlag >= SCHLAG_TREFFER and absf(weg.y) <= 0.65 \
+			and flach.length_squared() <= 1.26 * 1.26 and flach.normalized().dot(_faust) >= 0.84 \
+			and freier_zugriff(spieler, self):
+		var klang := AudioStreamPlayer3D.new()
+		klang.stream = Nahkampf._ton
+		klang.volume_db = -5.0
+		add_child(klang)
+		klang.global_position = spieler.global_position + Vector3.UP * 1.2
+		klang.finished.connect(klang.queue_free)
+		# Dieselbe kurze Trefferreaktion wie bei der Geraden des Spielers.
+		spieler.verletze(7.0 + polizei.sterne, _faust, Schaden.Art.BESCHUSS)
+		klang.play()
+	if _schlag >= SCHLAG_DAUER:
+		_schlag = 0.0
+		return false
+	return true
+
+
+func meldet_sicht(spieler: Spieler) -> bool:
+	if is_queued_for_deletion() or ist_ausgeschaltet() or global_position.distance_squared_to(spieler.global_position) > 42.0 * 42.0:
+		return false
+	if not freier_zugriff(spieler, self):
+		return false
+	_bis = _jetzt() + LEBENSDAUER
 	return true
 
 
@@ -376,13 +494,18 @@ func _physics_process(delta: float) -> void:
 	# Salve ergeben, auch wenn der Streifenwagen im Verkehr festhängt.
 	var aufgreifen: bool = polizei.sterne==2 and pistole.schuesse>=3 and polizei.fokus is Spieler \
 			and polizei.fokus.geschwindigkeit_ms().length_squared()<1.0 and polizei.fokus.kann_interagieren()
+	var schlaegt := not strauchelt and _zuschlagen(delta, weg)
 	var sichert := _sichern(delta, weg, strauchelt, aufgreifen)
 	if not sichert and _anschlag > 0.0:
 		_anschlag = 0.0
 		_fuehre_waffe()
-	if not sichert and _pause <= 0.0:
+	# In der Feuerpause schließt die Streife zum Flüchtenden auf.
+	if not sichert and not schlaegt:
 		richtung = _umgehung.lenke(self, richtung, flach.length(), delta)
-	var schritt := Vector3.ZERO if sichert or _pause > 0.0 else richtung * TEMPO
+	var tempo := TEMPO + 0.32 * maxi(0, polizei.sterne - 1)
+	var schritt := Vector3.ZERO if sichert or schlaegt else richtung * tempo
+	if schlaegt:
+		richtung = _faust
 	var greift := polizei.fahrerzugriff.beamter == self
 	if an_tuer and (greift or flach.length_squared() <= 0.22*0.22):
 		schritt = Vector3.ZERO
@@ -411,7 +534,7 @@ func _physics_process(delta: float) -> void:
 			var t := polizei.fahrerzugriff.zeit
 			_greifarm.ziel = polizei.fahrerzugriff.handziel()
 			_greifarm.influence = smoothstep(0.0,0.17,t)-smoothstep(1.59,1.89,t)
-	if _figur != null and not strauchelt:
+	if _figur != null and not strauchelt and not schlaegt:
 		if greift:
 			_figur.spiele("Idle")
 		elif sichert:
@@ -419,10 +542,13 @@ func _physics_process(delta: float) -> void:
 		elif weicht and schritt != Vector3.ZERO:
 			_figur.spiele("Run_Back", 0.65)
 		else:
-			_figur.spiele("Run" if schritt != Vector3.ZERO else "Idle")
+			if schritt != Vector3.ZERO:
+				_figur.spiele("Run", tempo / TEMPO)
+			else:
+				_figur.spiele("Idle")
 	# Zuvor löste schon die erste Berührung in 1,70 m Entfernung die Festnahme
 	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
-	if wagen != null:
+	if wagen != null or polizei.fokus is Sonderfahrzeug:
 		_griff = 0.0
 		return
 	var abstand := ziel - global_position
@@ -432,7 +558,7 @@ func _physics_process(delta: float) -> void:
 		_griff = 0.0
 		return
 	if zu_fuss:
-		if not freier_zugriff(polizei.fokus as Spieler, self):
+		if not (polizei.fokus as Spieler).kann_interagieren() or not freier_zugriff(polizei.fokus as Spieler, self):
 			_griff = 0.0
 			return
 		_griff += delta
@@ -440,13 +566,13 @@ func _physics_process(delta: float) -> void:
 			return
 	_griff = 0.0
 	kontakte += 1
-	polizei.kontakt()
+	polizei.kontakt(self)
 
 
 ## Ein Hindernis unterbricht einen Griff ebenso wie einen Faustschlag.
 static func freier_zugriff(spieler: Spieler, ziel: PhysicsBody3D) -> bool:
 	var auge := spieler.global_position + Vector3.UP * spieler.augenhoehe
 	var brust := ziel.global_position + Vector3.UP * 1.12
-	var strahl := PhysicsRayQueryParameters3D.create(auge, brust, 1 | Verkehr.PARK_EBENE,
+	var strahl := PhysicsRayQueryParameters3D.create(auge, brust, 1 | 8 | Verkehr.PARK_EBENE,
 			[spieler.get_rid(), ziel.get_rid()])
 	return spieler.get_world_3d().direct_space_state.intersect_ray(strahl).is_empty()

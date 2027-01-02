@@ -1226,9 +1226,13 @@ func ragdoll(impuls: Vector3) -> void:
 			if a != b:
 				a.add_collision_exception_with(b)
 	_sim.physical_bones_start_simulation()
+	# Der Stoß unterhalb des Schwerpunkts dreht den Körper als Ganzes.
+	# Gegeneinander verdrehte Gelenke würden am Boden neue Energie eintragen.
+	var drall := impuls.cross(Vector3.UP).limit_length(10.0)*0.20
+	var schwerpunkt := _becken.global_position if _becken != null else global_position
 	for pb in teile:
-		pb.linear_velocity = impuls
-		pb.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
+		pb.linear_velocity = impuls + drall.cross(pb.global_position-schwerpunkt)
+		pb.angular_velocity = drall
 
 
 ## Steht wieder auf: Physik aus, Animation an. Liefert die Weltlage des Beckens auf dem

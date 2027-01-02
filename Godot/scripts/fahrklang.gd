@@ -8,7 +8,8 @@ const BEREICHE := {
 	"city":Vector2(.39,2.50), "klein":Vector2(.35,2.58), "limousine":Vector2(.31,2.64),
 	"kombi":Vector2(.35,2.20), "bus":Vector2(.47,1.63), "stadtbus":Vector2(.46,1.65),
 	"transporter":Vector2(.44,2.33), "lkw":Vector2(.50,1.68), "sport":Vector2(.31,2.46),
-	"super":Vector2(.29,2.52), "renn":Vector2(.36,2.72), "motorrad":Vector2(.32,2.78)
+	"super":Vector2(.29,2.52), "renn":Vector2(.36,2.72), "motorrad":Vector2(.32,2.78),
+	"tourer":Vector2(.26,2.05), "roller":Vector2(.44,1.90)
 }
 static var _spuren := {}
 var grund: AudioStreamPlayer3D
@@ -50,6 +51,7 @@ static func motor(modell: String, unter_last := false) -> AudioStreamWAV:
 	if modell == "fahrrad": return null
 	if _spuren.is_empty(): _laden()
 	var typ := modell if BEREICHE.has(modell) else "klein"
+	if typ in ["tourer","roller"]: typ = "motorrad"
 	return _spuren.get(typ+("_last" if unter_last else ""))
 
 
@@ -59,6 +61,11 @@ static func pegel(modell: String) -> float:
 
 static func _drehzahl(modell: String, v: float, lastwert: float, stufe: int) -> float:
 	var band: Vector2 = BEREICHE.get(modell,BEREICHE.klein)
+	if modell=="roller":
+		# Fliehkraftkupplung und Variomatik halten unter Last die Drehzahl.
+		var gebunden := smoothstep(0.0,4.0,absf(v))
+		var lauf := maxf(lastwert*0.81,smoothstep(1.0,25.0,absf(v))*0.88)
+		return lerpf(band.x,band.y,lauf*lerpf(0.64,1.0,gebunden))
 	var grenze: float = Technik.profil(modell)[3]*(0.85 if stufe < 0 else GRENZEN[stufe-1])
 	var kupplung := (0.25+0.20*lastwert)*lastwert
 	var welle := maxf(band.x+kupplung,absf(v)/grenze*band.y)
@@ -110,6 +117,9 @@ func stoppen() -> void:
 func _schalten(v: float, gas: float, dt: float) -> void:
 	_wechsel = maxf(0.0,_wechsel-dt)
 	if _wechsel > 0.0: return
+	if _typ=="roller":
+		gang = -1 if v< -0.75 else 1
+		return
 	var bisher := gang
 	if v < -0.75 or (gas < 0.0 and v < .5):
 		gang = -1

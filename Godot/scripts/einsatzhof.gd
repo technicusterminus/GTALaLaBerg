@@ -1,6 +1,5 @@
 extends RefCounted
-## Fiktive Kaserne Westhof am südlichen Klinikrand. Der Eingang ist eine
-## offene Zufahrt im selben Sektor wie der Spielstart.
+## Westhof an der nördlichen Zufahrt nach Ellighofen.
 const HOF := preload("res://scripts/westhof.gd")
 const ORT := HOF.ORT
 const POSTEN := Vector3(12,0,2)
@@ -18,8 +17,36 @@ static func stelle(welt: Node3D) -> Sonderfahrzeug:
 	heli.art = Sonderfahrzeug.Art.KAMPFHELI
 	welt.add_child(heli)
 	heli.setze_lage(ORT + Vector3.UP*0.02, -0.55)
+	_rollfeld(welt)
 	_dienstweg(platz)
 	return heli
+
+
+static func _rollfeld(welt: Node3D) -> void:
+	const Feld := preload("res://scripts/vorfeld.gd")
+	for i in Feld.STAND.size()+1:
+		var flieger := preload("res://scripts/staffel.gd").new()
+		flieger.typ = i
+		flieger.name = "Staffel%d" % i
+		welt.add_child(flieger)
+		var gross := i==flieger.GROSS
+		var p: Vector3 = Feld.START if gross else Feld.STAND[i if i<6 else i-1]
+		flieger.setze_lage(ORT+p+Vector3.UP*0.03,-PI/2 if gross else PI/2)
+	var schiff := preload("res://scripts/luftschiff.gd").new()
+	schiff.name = "Zeppelin"
+	welt.add_child(schiff)
+	schiff.setze_lage(ORT+schiff.LIEGEPLATZ,PI/2)
+	var jet := preload("res://scripts/duese.gd").new()
+	jet.name = "Weihe"
+	welt.add_child(jet)
+	jet.setze_lage(ORT+Feld.JET+Vector3.UP*0.03,0.0)
+	for i in Feld.PANZER.size():
+		var wagen := Sonderfahrzeug.new()
+		wagen.art = Sonderfahrzeug.Art.PANZER
+		wagen.dienstwagen = true
+		wagen.name = "Kette%d" % (i+1)
+		welt.add_child(wagen)
+		wagen.setze_lage(ORT+Feld.PANZER[i]+Vector3.UP*0.03,0.0)
 
 
 static func _ecken(feld: Rect2) -> PackedVector3Array:
@@ -36,6 +63,7 @@ static func _dienstweg(platz: Node3D) -> void:
 	daten.add_faces(PackedVector3Array([p[0],p[1],p[2],p[0],p[2],p[3]]),Transform3D.IDENTITY)
 	for sperre: AABB in platz.sperren:
 		var r := Rect2(sperre.position.x,sperre.position.z,sperre.size.x,sperre.size.z)
+		if not r.intersects(HOF.HOF): continue
 		daten.add_projected_obstruction(_ecken(r),-1.0,4.0,false)
 	var kreis := PackedVector3Array()
 	for i in 32:

@@ -51,6 +51,16 @@ func _pruefe() -> void:
 		if stationen[i][0] > 165.0:
 			break
 		linien.append([Vector2(stationen[i][1],stationen[i][2]), Vector2(stationen[i+1][1],stationen[i+1][2]), stationen[i][6]-0.05])
+	# Die Verbindung über die Platzfläche ist im Verkehrsnetz nicht enthalten.
+	# Auch über den sanften Bogen bis in die Torlaibung fahren.
+	const Tor := preload("res://scripts/bayertor.gd")
+	var vorher := Vector2.ZERO
+	for s in range(-31,12):
+		var ort := Tor.SCHMALZTURM+Tor.PLATZACHSE*s+Tor.PLATZQUER*8.06*(1.0-smoothstep(-32.8,-6.8,s))
+		var punkt := Vector2(ort.x,ort.z)
+		if s> -31:
+			linien.append([vorher,punkt,1.52+0.85*smoothstep(4.0,20.0,absf(s))])
+		vorher = punkt
 	var kasten := BoxShape3D.new()
 	var treffer := {}
 	var stellen := 0

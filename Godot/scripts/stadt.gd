@@ -413,6 +413,11 @@ func _lese(e: Dictionary, mit_bodenpaket := true) -> void:
 		if sektorindex in [Vector2i(-4,1),Vector2i.ZERO]:
 			_altdachreste(e,abschnitte)
 		flaechen=preload("res://scripts/rueckweg.gd").schnitt(e,abschnitte,flaechen)
+		# Beim getrennten Laden von Modell und fertiger Kollision ergänzt der
+		# Bahneinschnitt nur das Netz. Seine einzelnen Ersatzdreiecke sind
+		# kein vollständiger Rohboden für die Indizes des Uferwegs.
+		if bodenpaket != null:
+			flaechen.clear()
 		flaechen=preload("res://scripts/weganschluss.gd").anpassen(e,abschnitte,flaechen)
 		flaechen=Brueckenplan.anpassen(e,abschnitte,flaechen)
 		if e.id == "S_N4_P3":
@@ -993,10 +998,8 @@ func _baue_sektor(d: Dictionary) -> void:
 		if not _aufbau.has(id):
 			return
 
-	await _ladepause()
-	if not _aufbau.has(id):
-		return
-	baeume += Baeume.stelle(wurzel, d["baeume"])
+	if not d["baeume"].is_empty():
+		wurzel.set_meta(&"baumreihen", d["baeume"])
 	await _ladepause()
 	if not _aufbau.has(id):
 		return
@@ -1011,10 +1014,6 @@ func _baue_sektor(d: Dictionary) -> void:
 	elif k == Vector2i(-1,-1):
 		preload("res://scripts/mutterturm.gd").baue(wurzel)
 
-	await _ladepause()
-	if not _aufbau.has(id):
-		return
-	_bepflanzung.baue(wurzel, k, sektorgroesse, e.get("wiese", []), e.get("kronen", []))
 	if k == Klinikum.SEKTOR and DisplayServer.get_name() != "headless":
 		await _ladepause()
 		if not _aufbau.has(id):
@@ -1234,6 +1233,17 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 			var cs := CollisionShape3D.new()
 			cs.shape = form
 			koerper.add_child(cs)
+	# Erst jetzt steht das Straßenraster auch beim Laden ohne Bodenpaket
+	# bereit. Reihen und Einzelkronen nutzen denselben Stand wie die Modelle.
+	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
+	if wurzel.has_meta(&"baumreihen"):
+		await _ladepause()
+		if not _aufbau.has(id): return
+		baeume += Baeume.stelle(wurzel, wurzel.get_meta(&"baumreihen"))
+		wurzel.remove_meta(&"baumreihen")
+	await _ladepause()
+	if not _aufbau.has(id): return
+	_bepflanzung.baue(wurzel, wurzel.get_meta("index"), sektorgroesse, d.eintrag.get("wiese", []), d.eintrag.get("kronen", []))
 	_aufbau.erase(id)
 	_in_arbeit.erase(id)
 	var k: Vector2i = wurzel.get_meta("index")
@@ -1242,7 +1252,6 @@ func _veroeffentliche_sektor(d: Dictionary) -> void:
 		wurzel.free()
 		return
 	wurzel.set_meta(&"wiesenraster", d.boden.wiese)
-	wurzel.set_meta(&"harte_bodenflaechen", d.boden.hart)
 	# Fernpakete gleich verdeckt einsetzen. Andernfalls sieht der
 	# Renderer beim Einhängen kurz alle Teile bis zur nächsten Prüfung.
 	if _kern.has(k) and _entfernung_zum_sektor(k,Vector2(standort.x,standort.z)) >= SICHTWEITE+200.0:

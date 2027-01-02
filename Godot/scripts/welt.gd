@@ -60,6 +60,7 @@ var aktuelles_sonder: Sonderfahrzeug
 var panzer: Sonderfahrzeug
 var hubschrauber: Sonderfahrzeug
 var kampfheli: Sonderfahrzeug
+var sperrgebiet := preload("res://scripts/sperrgebiet.gd").new()
 var flugplatztaxi
 var farbtreffer := 0
 
@@ -212,7 +213,8 @@ func _ready() -> void:
 	var start := Vector3(s["x"], s["y"], s["z"])
 	spieler.global_position = start + Vector3(0, 3, 0)
 	kamera.yaw = deg_to_rad(float(s["blick"]))
-	stadt.startaufbau = not sued.direkt and not _direktkurs and not _fotomodus and DisplayServer.get_name() != "headless"
+	var westprobe := "--testkonto" in OS.get_cmdline_user_args() and "--westhof" in OS.get_cmdline_user_args()
+	stadt.startaufbau = not westprobe and not sued.direkt and not _direktkurs and not _fotomodus and DisplayServer.get_name() != "headless"
 	stadt.sektor_bereit.connect(innen.sektor_bereit)
 	stadt.sektor_bereit.connect(_sektor_bereit.bind(start), CONNECT_ONE_SHOT)
 	if _rauchtest:
@@ -372,6 +374,10 @@ func _stelle_sonderfahrzeuge() -> void:
 	# noerdlich (y = 43,6), dort steht der Hubschrauber.
 	hubschrauber = _setze_sonder(Sonderfahrzeug.Art.HUBSCHRAUBER, Vector2(-1590.0, 156.0), PI)
 	kampfheli = preload("res://scripts/einsatzhof.gd").stelle(self)
+	sperrgebiet.leitstelle = polizei
+	add_child(sperrgebiet)
+	if "--testkonto" in OS.get_cmdline_user_args() and "--westhof" in OS.get_cmdline_user_args():
+		sperrgebiet.teststart.call_deferred(self)
 
 
 func _setze_sonder(art: Sonderfahrzeug.Art, xz: Vector2, gier: float) -> Sonderfahrzeug:
@@ -431,6 +437,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if ziel.is_finite():
 					_zug_verlassen(ziel)
 		elif aktuelles_auto == null and aktuelles_sonder == null:
+			if not spieler.kann_interagieren(): return
 			var tuer := _zug_in_reichweite()
 			if tuer.is_empty():
 				_einsteigen()
@@ -450,7 +457,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _einsteigen() -> void:
-	if _tuer_fahrt: return
+	if _tuer_fahrt or not spieler.kann_interagieren(): return
+	if sperrgebiet.ausgeben(spieler): return
 	if flugplatztaxi and flugplatztaxi.nah():
 		flugplatztaxi.fahren()
 		return
@@ -459,9 +467,11 @@ func _einsteigen() -> void:
 	var sonder: Sonderfahrzeug = null
 	var bestes_sonder := SONDER_M
 	for s: Sonderfahrzeug in get_tree().get_nodes_in_group("sonderfahrzeug"):
-		if s.hat_fahrer():
+		if s.hat_fahrer() or s.kaputt:
 			continue
 		var abstand := s.position_jetzt().distance_to(spieler.global_position)
+		if s.is_in_group("staffel"):
+			abstand = s.call("einstiegsabstand",spieler.global_position)
 		if abstand < bestes_sonder:
 			bestes_sonder = abstand
 			sonder = s
@@ -516,7 +526,7 @@ func _uebernimm(ki: Verkehrsauto) -> Auto:
 	neu.leben=ki.leben
 	neu.motorzustand=ki.motorzustand
 	preload("res://scripts/autoglas.gd").uebertrage(ki,neu)
-	neu.global_position = ki.position_jetzt() + Vector3(0, 0.4, 0)
+	neu.global_position = ki.position_jetzt() + Vector3.UP*(neu._radius+0.07 if Wagenmesh.ist_einspurig(neu.modell) else 0.4)
 	# Das Netz der KI schaut nach +X, der fahrbare Wagen nach -Z.
 	neu.rotation.y = ki.gier() - PI / 2.0
 	ki.remove_from_group("verkehrsauto")
@@ -643,9 +653,12 @@ func _aussteigen() -> void:
 	if aktuelles_sonder != null:
 		var s := aktuelles_sonder
 		aktuelles_sonder = null
-		s.fahrer = null
+		s.setze_fahrer(null)
 		var seite := s.rechts() * (5.8 if s.art == Sonderfahrzeug.Art.FLUGZEUG else 4.5)
-		spieler.global_position = s.position_jetzt() + seite + Vector3(0, 0.8, 0)
+		if s.is_in_group("staffel"):
+			spieler.global_position = s.call("ausstiegspunkt")
+		else:
+			spieler.global_position = s.position_jetzt() + seite + Vector3(0, 0.8, 0)
 		spieler.aktiv(true)
 		kamera.ziel = spieler
 		kamera.hoehe = spieler.augenhoehe
@@ -708,6 +721,8 @@ func _process(delta: float) -> void:
 	if not fahrt and spieler.kann_interagieren():
 		var angebot := innen.angebot(spieler.global_position)
 		if angebot!="": hud.hinweis=angebot
+		var wache := sperrgebiet.hinweis(spieler)
+		if wache!="": hud.hinweis=wache
 	if flugplatztaxi:
 		if flugplatztaxi.unterwegs:
 			hud.hinweis = "Taxi zum Flugplatz Geratshof"

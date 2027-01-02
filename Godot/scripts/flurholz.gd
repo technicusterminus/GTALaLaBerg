@@ -34,6 +34,13 @@ static func baue(gruppe: Node3D, e: Vector2i, bahn = null, dorf = null) -> int:
 				daten = bahn.lichte_flur(e,daten)
 			if dorf != null:
 				daten = dorf.lichte_gehoelz(daten)
+			const Ring := preload("res://scripts/kasernenring.gd")
+			if Ring.RAND.intersects(Rect2(Vector2(e),Vector2(400,400))):
+				var uebrig := PackedFloat32Array()
+				for i in range(0,daten.size(),16):
+					if not Ring.RAND.has_point(Vector2(daten[i+3],daten[i+11])):
+						uebrig.append_array(daten.slice(i,i+16))
+				daten = uebrig
 			n = daten.size() >> 4
 			if n == 0: continue
 			mm.instance_count = n

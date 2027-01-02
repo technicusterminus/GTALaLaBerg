@@ -3,6 +3,7 @@ extends RefCounted
 ## den Originalpunkten, auch an den Anschlüssen von Fluss und Bahndamm.
 const RAND := preload("res://scripts/kartenkante.gd").AUSSEN
 const STAFFEL := preload("res://scripts/baumstaffel.gd")
+const PANORAMA := preload("res://scripts/fernpanorama.gd")
 const REIHEN := [0.0, 3.0, 9.0, 16.0, 27.0, 42.0, 62.0, 90.0, 130.0, 185.0,
 	260.0, 360.0, 480.0, 630.0, 820.0, 1050.0, 1310.0, 1620.0, 1990.0, 2410.0, 2870.0, 3300.0]
 ## Hinter der Kante stehen im Norden, Osten und Süden weitere amtliche Hausmodelle. Dort folgt
@@ -26,6 +27,7 @@ var _raster_groesse := Vector2i.ZERO
 var _karte: Image
 var _auftrag := -1
 var _netz := []
+var _panorama := []
 var _wald := {}
 var _grund := {}
 var _wiese := {}
@@ -98,6 +100,8 @@ func anzeigen(eltern: Node3D, stadt: Stadt) -> void:
 		if modell != null:
 			STAFFEL.stelle(eltern,art,modell,_wald[art],690.0)
 	_pfeiler(eltern)
+	PANORAMA.anzeigen(eltern,_panorama)
+	_panorama.clear()
 	_netz.clear()
 	_wald.clear()
 	_raster.clear()
@@ -205,6 +209,7 @@ func _belag(p: Vector2) -> Color:
 
 
 func _bauen(quellen: Array) -> void:
+	_panorama = PANORAMA.baue()
 	_stadt(quellen)
 	for i in RAND.size():
 		var a: Vector2 = RAND[i]

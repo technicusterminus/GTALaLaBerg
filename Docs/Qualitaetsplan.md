@@ -358,6 +358,72 @@ Auf 989a5d5 erneut mit der unveränderten 250-s-Frist in 1600 × 900 geprüft. 3
 
 Abschlussfahrt auf derselben Strecke mit 989a5d5 und diesem Paket. 29,7 FPS, P95 53,9 ms, schlechteste Sekunde 15 FPS, 2.302 von 5.804 Bildern über 33,33 ms. Skala 1,00, keine Bodenfehler. Westrand 32,0, Klinik 33,0, REWE 25,1, Breslauer Straße 31,8, Katharinenstraße 27,0, Karolinenbrücke 32,8, Hubert-von-Herkomer-Straße 30,0, Hauptplatz 24,5 und Alte Bergstraße 30,8 FPS. In 44 von 50 Stichproben lief nur diese Spielinstanz. Auch bei nur einer Godot-Instanz treten Ruckler auf. Die Last und die zwischenzeitlichen Änderungen an main erlauben keine eindeutige Zuordnung des Unterschieds zur ersten Fahrt. Kriterium 9 bleibt offen, Fahrtest exit=1, stabil=false.
 
+## Inselbad, Passanten und Fahndung
+
+Vorher liefen die Schwimmer als fünf animierte Knoten ohne Trefferkörper. Passanten bekamen nach 14 Sekunden automatisch wieder 100 Lebenspunkte. Im Einsatz konnte der Schütze im Nahbereich zurückweichen, ohne zuzuschlagen. Ziel sind durchgängige Reaktionen vom Beckenrand bis zur Verfolgung.
+
+Abnahme vor der Umsetzung
+1. Die Wasserfläche folgt den echten Beckenpolygonen. Der Weg daneben bleibt trocken.
+2. Die Spielfigur kann im Sportbecken mindestens fünf Meter schwimmen.
+3. Der Ausstieg auf den Rand gelingt. Der Lech behält seinen Pegel.
+4. Eine Schusslinie durch den sichtbaren Kopf eines Schwimmers trifft die richtige Bahn.
+5. Tödlich getroffene Schwimmer beenden ihre Bahn. Weitere Treffer zählen nicht erneut.
+6. Ein getöteter Passant bleibt über die bisherige 14-Sekunden-Grenze hinaus tot.
+7. Ersatz entsteht als andere Person außerhalb des Blickfelds, ohne die Zahl der Gäste laufend zu erhöhen.
+8. Polizisten verfolgen das sichtbare Ziel. Bei kleiner Fahndung bleibt eine friedliche Festnahme möglich.
+9. Ein Schlag hat Vorlauf und verfehlt nach Ausweichen oder bei einer Wand.
+10. Schüsse erfordern freie Sicht. Bei höherer Fahndung steigt der Druck.
+11. Verdeckter Rauchtest mit Testkonto, ohne Ton und Mausfang, ohne Fehler.
+
+### Ergebnis am Inselbad
+
+Im gerenderten Spiel schwamm die Figur 19,34 m und stieg selbstständig aus. Ein Schuss traf den Schwimmer auf Bahn 3, die Lebenspunkte fielen auf 0 und die Fahndung stieg auf einen Stern. Die Prüfungen in `badewasser.gd` und `passantenwechsel.gd` kontrollieren die trockenen Wege, das Bahnende und den Austausch außerhalb des Blickfelds. Die getrennte Bodenprüfung ergab 30 Pakete ohne Fehler mit 1.447 Kollisionsformen und 2.342 Netzflächen. Der erste vollständige Rauchtest für diese Änderungen endete mit ok=true.
+
+## Westhof als Sperrgebiet
+
+Erweiterung nach Vorgabe. Verlegung vor den nördlichen Ortsrand Ellighofens, alte Stelle am Klinikum freigeben. Direkter Teststart im klassischen Projekt. Wachposten am Tor vor dem ersten Alarm, Flugfeld mit historischen Mehrdeckern und Luftschiff, Wohn- und Sportbereich, Magazine und Fahrzeughof mit durchgehender Verbindung.
+
+Bisher gab es im offenen 66 × 34 m großen Hof einen Hangar, eine zivile Figur und den Milan. Es fehlten Alarm, Lager und weitere Maschinen. Der Tod versetzte den Fußgänger schon ins Klinikum, eine Festnahme führte direkt zum Straßenknoten ohne Übergang. Die Anlage bleibt erfunden. Die frühere Landsberger Artilleriekaserne und die bayerische Flugwerft Schleißheim liefern Gestaltungsmerkmale.
+
+Abnahme
+1. Zusammenhängende, gegenüber dem Ausgangshof mindestens doppelte Fläche, freies Haupttor und zwei zugängliche Hangars.
+2. Warnung vor Eintritt, kein Alarm an Klinikstart oder öffentlicher Straße.
+3. Bei Überschreiten der Grenze zu Fuß oder im Wagen sofort fünf Sterne und Verfolgung durch eigene Militärfiguren.
+4. Einsatz endet nach gelungener Flucht, Tod oder Festnahme. Keine ständig nachwachsenden Wachen im Blickfeld.
+5. Milan bleibt frei, zwei Panzer im Hof sind benutzbar. Zündschlüssel des alten Waldpanzers bleibt nötig.
+6. Eigenes fliegbares Düsenflugzeug mit Start, Flug und Landung.
+7. Begehbare Waffenausgabe mit benutzbarem Vorrat.
+8. Sichtbare Festnahme mit gesicherter Figur. Tod führt ins Klinikum, Festnahme zur Inspektion.
+9. Kein Einbruch in die bestehenden Klinik-, Auto-, Flug- und Zugriffsprüfungen.
+10. B-52H mit 56,4 m Spannweite, 48,5 m Länge und acht Triebwerken auf eigener Bahn. Ausreichend Raum für den Start und nachweisbarer Höhengewinn.
+11. Mindestens fünf unterscheidbare historische Jägertypen mit beweglichen Propellern, unterschiedlichen Motoren und eigenem Flugverhalten.
+
+### Messungen in Ellighofen
+
+* Westhof mit 63.896 m². Die Einzelprüfung bestand 26 Prüfungen für Hof, Flugzeuge und Alarm sowie 19 für Einsatzhof und Milan. Das Wegenetz umfasst 65 Polygone. Der geprüfte Weg umfasst 22 Punkte. Am Rotorkreis blieben 10,35 m Abstand.
+* Bei der Fahrt durch das Tor wechselte die Fahndung zwischen den lokalen Positionen x = 18,88 m und x = 15,72 m von 0 auf 5 Sterne. Die zwei Torwachen wurden Teil des vierköpfigen Wachtrupps.
+* Die erste Rückkehr zur Inspektion endete auf dem Dach. Nach der Korrektur stand die Figur bei (−411,91 / 10,63 / 456,90) auf dem Bürgersteig mit 0 Sternen. Nach dem Tod stand sie am Klinikum bei (−1672,10 / 28,58 / 145,30) mit 100 Leben. Beide Bilder wurden nach Abschluss des Bodenladens geprüft.
+* Im Flugtest erreichten die Sopwith Camel 30,13 m, die Fokker Dr.I 30,09 m, die B-52H 26,89 m und das Luftschiff 24,86 m Höhengewinn. Schuss bzw. Abwurf wurden bei allen drei Flugzeugen ausgelöst. Die neun Startpositionen sind einzeln geprüft.
+* Die Sperren am Boden wurden auch weit unter dem Flugzeug angefordert. Das ist korrigiert. Der B-52H-Test zeigte 14 bis 32 FPS in den Stichproben. Kein belastbarer Vorher-Nachher-Vergleich, keine Freigabe für stabile 30 FPS. Die Wache verfolgt am Boden. Offen bleiben eine längere Verfolgungsfahrt, eine Vergleichsmessung bei gleicher Last und die Sichtprüfung bei allen Wetterlagen. Bedienung und Referenzen stehen in [Westhof](Westhof.md).
+
+## Abnahme vor dem Ausbau von Verkehr und Fernsicht
+
+* **Anprall**. Kein pauschales Ausweichen vor dem Spielwagen. Die Kapsel wird nur bei Annäherung getroffen. Vorbeifahrt, Gegenrichtung und Höhenversatz bleiben frei. Ein Kontakt wird einmal gewertet. Ein leichter Treffer ist überlebbar. Ein harter Treffer löst einen echten Flug mit Schwerkraft und Bodenkontakt aus. Der Körper bleibt nach einem tödlichen Treffer liegen. Ein neuer Passant kommt erst außerhalb des Sichtfelds. Die Nahkampf- und Rollstuhlprüfungen bleiben gültig.
+* **Zweiräder**. Sportmaschine, Tourer und Roller haben je zwei Räder, unterscheidbare Aufbauten, eigene Abmessungen sowie eigene Fahrprofile. Die drei Typen sind im Verkehr und zum Fahren verfügbar. Der Helm gehört zur Figur. Auf ebenem Boden bleibt die Maschine im Stand und beim Anfahren stabil. Eine Kurve führt zu sichtbarer Neigung mit Rückstellung. Eine Übernahme ändert den Fahrzeugtyp nicht.
+* **Fahrer**. Eigene Trefferzone auf Rad, Motorrad, Tourer und Roller. Getrennte Wirkung an Körper, Rahmen und Einzelreifen. Wand und Fehlschuss schützen. Ein tödlicher Treffer trennt Fahrer und Fahrzeug ohne Explosion. Ein eigener Schuss löst höchstens eine Tat aus. Anprall ist richtungs- und tempoabhängig. Nachbesetzung frühestens nach 14 Sekunden außer Sicht. Autokabinen bleiben funktionsfähig.
+* **Fernlandschaft**. Aus dem Cockpit und von der Straße unterbrechungsfreier Horizont. Gestaffelte Hänge, Feldfluren, Baumgruppen und Siedlungen. Entfernungsabhängige Farbe. Kein Mitwandern des Vordergrunds. Keine zusätzliche Kollision. Prüfung des Übergangs zum vorhandenen Gelände und der Sicht in der Dämmerung. 360° geschlossen, drei Relieflagen, höher im Süden, tiefe Unterkante, Dunst und Tageslicht, ein Zeichenaufruf unter 50.000 Dreiecken, keine Zusatzschatten.
+* **Stadtkern und Parken**. Die Fahrt vom Hauptplatz durch den Schmalzturm zur Alten Bergstraße muss zusammenhängend sein, mit freier Durchfahrt und plausiblen Materialwechseln. Die Fahrfläche bleibt frei von Stämmen, kollidierenden Parkern und sichtbaren Doppelbelegungen. Die Prüfung umfasst auch die Zweiradplätze und den Westhof.
+
+### Ergebnisse in der klassischen Stadt
+
+* **Einstieg**. Das Testkonto mit `--westhof` startet 8 m vor dem Tor. In der Aufnahme bei 1600 × 900 nach 37,9 bzw. 40,9 s aktiv bei (−3113, 47,72, 4782) mit zwei Torwachen. Das Menü zum Auswählen einer Maschine ist dafür nicht nötig. Das Spiel muss beim ersten Aufruf bereits importiert sein.
+* **Aufprall**. Bei 5 m/s blieb die Testfigur am Leben. Beim Frontalaufprall mit 16 m/s brachten zufällige Einzelrotationen in 2 von 12 Läufen die Hüfte nach der Landung wieder über zwei Meter hoch. Der gemeinsame Drehimpuls ergab bei gleicher Kontaktlage 12 von 12 Landungen. Die Hüfte erreichte 1,86 m Höhe, 10,63 m Weite und lag nach 1,7 s 8 cm über der Prüffläche. Das ist ein ebener Prüfstand. Bordstein und Hang können den Flug ändern.
+* **Fahrzeuge**. 22 Prüfungen an Rolleigenschaften, Neigung, Aufbau und Ausrüstung von Roller, Tourer und Sportmotorrad. Hinzu kommen 14 Prüfungen an Rad und Fahrer sowie fünf getrennte Schuss- und Druckwellenprüfungen im isolierten Versuch. Die beiden direkten Treffer am Rahmen und Fahrer verändern unterschiedliche Lebenswerte.
+* **Parken**. Die Prüfung in `Tools/pruefe_parkordnung.py` vergleicht 3.390 Plätze mit 325 Fahrtwegen. 422 Plätze bleiben frei, 16 sind nur für Zweiräder und 468 nur für Pkw zugelassen. 2.968 Plätze vor den Liefertouren, beim Spielstart 2.967 geparkte Fahrzeuge. Bei geänderten Streckendaten die Prüfung wiederholen.
+* **Fernsicht**. Ein gemeinsames Netz mit 46.080 Dreiecken, 1.536 von 1.536 Richtungen gestaffelt und ohne Lücke. Die fernen Hügel sind Kulisse. Bei Tageslicht vom Westhof geprüft, keine Messreihe für alle Wetterlagen.
+* **Altstadt**. Beide Tore hatten eine alte waagerechte Mauerfläche im Straßenraum. Vorher endete die Fahrt am Schmalzturm rund 4,5 m vor dem Mittelpunkt. Mit neuen Bodenpaketen fuhr der Kleinwagen bei 85 % Gas von 10 m davor bis 11 m dahinter, am Bayertor bis 26 m dahinter. Erst mit nachgeladenen Fronten waren eine geschlossene Schmucktür und Hindernisse vor dem Tor zu erkennen. Jetzt folgt die Steinfassung dem offenen Gewölbe. Ein Poller und zwei Pflanzkübel stehen seitlich. Die letzte gerenderte Fahrt mit 37 geladenen Fronten endete bei (59,97 / 14,30 / −14,27). Während der Einfahrt meldete die Wandprüfung kurz Kontakt. Anfahren aus dem Stillstand direkt im Tor ist noch separat zu prüfen. Bei dieser Fahrt lagen von 3.492 geprüften Stämmen null auf der Straße. Im Rauchtest waren es null von 6.966. Im Betrieb ohne Grafiktreiber wird die Lage aus der Sichtbox zurückgerechnet, mit Grafiktreiber zusätzlich direkt am Modell geprüft. Ein vollständiger Sichttest über alle Sektoren steht aus.
+* **Vorlagen**. Heller Granit im Flechtverband und dunkle Muldenrinnen nach der [Dokumentation zum Hauptplatz](https://www.regierung.oberbayern.bayern.de/mam/dokumente/service/2017-12-08_staedtebauliche_erneuerung_projektbeispiele_2014.pdf#page=4). Die [Ansichten der Altstadt](https://www.landsberg.de/tourismus/erlebnisse/sehenswuerdigkeiten/landsbergs-altstadtviertel/) dienen als Anhalt für das Reihenpflaster der Alten Bergstraße. Steinfarben, Fugenbreiten und Abnutzung sind im Shader angenähert. Es wurden keine fremden Bilddateien ins Spiel übernommen.
+
 ## Wer arbeitet woran
 
 Codex hat Gelände und Gleise in 5e3fb19 abgeschlossen. Die visuelle Vollabnahme der Stadt bleibt offen.
