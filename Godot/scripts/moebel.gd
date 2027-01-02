@@ -9,6 +9,7 @@ extends Node
 ## und nicht ein Dach oder eine Hauswand. Die Laternen haengen am Knoten des
 ## Sektors und verschwinden mit ihm, wenn er entladen wird.
 
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 const ABSTAND_M := 30.0        ## Laternenabstand entlang einer Strasse
 ## Die Altstadt als Kreis um den Hauptplatz: vom Lechufer bis zum Bayertor.
 const ALTSTADT_MITTE := Vector2(110.0, -40.0)
@@ -142,6 +143,8 @@ func _stelle_licht_ausfuehren(wurzel: Node3D, k: Vector2i, saum: Node) -> void:
 		var punkt: Vector2 = c[0]
 		var seite: Vector2 = c[1]
 		var klasse: int = c[2]
+		if Brueckenplan.im_einschnitt(wurzel.name,punkt):
+			continue
 		# Am Marienbrunnen steht keine Laterne (sonst mitten im Becken).
 		if punkt.distance_to(Vector2(BRUNNEN.x, BRUNNEN.z)) < 6.0:
 			continue
@@ -476,14 +479,16 @@ func _baumgruppen(wurzel: Node3D, k: Vector2i) -> void:
 	var nadel: Array[Transform3D] = []
 	var ahorne: Array[Transform3D] = []
 	var birken: Array[Transform3D] = []
-	for b: Array in stadt.baeume_von(k):
+	for b: Array in stadt.baeume_von(k)+Brueckenplan.bewuchs("hangbaeume",k):
 		if teilen and Time.get_ticks_usec()-beginn >= 800:
 			await get_tree().process_frame
 			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
 				return
 			beginn = Time.get_ticks_usec()
 		var t: float = b[4]
-		var stammfuss := Vector3(b[0], b[1] - 0.15, b[2])
+		var stammfuss := Brueckenplan.fuss(Vector3(b[0], b[1], b[2])) - Vector3.UP*0.15
+		if is_nan(stammfuss.y):
+			continue
 		if k == Klinikum.SEKTOR:
 			# Baum auf der Insel zentrieren und die Fichte aus dem Glasfoyer ins Seitenbeet rücken.
 			if stammfuss.distance_to(Klinikum.VORPLATZ) < 1.0:

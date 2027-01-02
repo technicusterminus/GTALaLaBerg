@@ -50,10 +50,13 @@ static func _ecken(id: String) -> Dictionary:
 
 ## Weg, Fahrbahn und Bordstein innerhalb eines Vierecks (Ecken x, z im Umlauf) entfernen, die
 ## Reste angeschnittener Dreiecke bleiben. fort nimmt die alten Dreiecke für die Kollision auf.
-static func _schneide_aus(ecken: Array, pos: PackedVector3Array, idx: PackedInt32Array, fort: Dictionary) -> PackedInt32Array:
+static func _schneide_aus(ecken: Array, pos: PackedVector3Array, idx: PackedInt32Array, fort: Dictionary, anfang: int) -> PackedInt32Array:
 	var mitte := Vector3.ZERO
 	for i in range(0, 8, 2):
 		mitte += Vector3(ecken[i], 0, ecken[i + 1]) * 0.25
+	var kasten := Rect2(ecken[0],ecken[1],0,0)
+	for i in range(2, 8, 2):
+		kasten = kasten.expand(Vector2(ecken[i], ecken[i + 1]))
 	var seiten: Array[Plane] = []
 	for i in range(0, 8, 2):
 		var a := Vector3(ecken[i], 0, ecken[i + 1])
@@ -66,7 +69,15 @@ static func _schneide_aus(ecken: Array, pos: PackedVector3Array, idx: PackedInt3
 	# Reste ans Ende: gehwegwangen.gd findet seine Dreiecke nur bei gleicher Reihenfolge.
 	var dazu := PackedInt32Array()
 	for j in range(0, idx.size(), 3):
-		var innen := PackedVector3Array([pos[idx[j]], pos[idx[j + 1]], pos[idx[j + 2]]])
+		# Die meisten Dreiecke eines Sektors liegen weit neben dem Viereck.
+		var p := pos[idx[j]]
+		var q := pos[idx[j + 1]]
+		var r := pos[idx[j + 2]]
+		if maxf(p.x, maxf(q.x, r.x)) < kasten.position.x or minf(p.x, minf(q.x, r.x)) > kasten.end.x \
+				or maxf(p.z, maxf(q.z, r.z)) < kasten.position.y or minf(p.z, minf(q.z, r.z)) > kasten.end.y:
+			bleibt.append_array(idx.slice(j, j + 3))
+			continue
+		var innen := PackedVector3Array([p, q, r])
 		var alt := innen
 		var reste: Array[PackedVector3Array] = []
 		for e in seiten:
@@ -87,10 +98,12 @@ static func _schneide_aus(ecken: Array, pos: PackedVector3Array, idx: PackedInt3
 			for k in range(1, rest.size() - 1):
 				if (rest[k] - rest[0]).cross(rest[k + 1] - rest[0]).length() > 0.0005:
 					neu.append_array([rest[0], rest[k], rest[k + 1]])
-		fort[_dreieck(alt[0], alt[1], alt[2])] = neu
-		for p in neu:
+		# Reste haben im Netz und in der Kollision dieselben Zahlen. Auf Zentimeter gerundet fielen zwei Schnitte
+		# am selben Rest zusammen, und ein Stück der Kollision ginge verloren.
+		fort[_dreieck(p, q, r) if idx[j] < anfang else [p, q, r]] = neu
+		for e in neu:
 			dazu.append(pos.size())
-			pos.append(p)
+			pos.append(e)
 	bleibt.append_array(dazu)
 	return bleibt
 
@@ -100,8 +113,8 @@ static func _reste(fort: Dictionary, alt: Array) -> PackedVector3Array:
 	var boden := PackedVector3Array()
 	var teile: PackedVector3Array = fort[alt]
 	for j in range(0, teile.size(), 3):
-		var teil := _dreieck(teile[j], teile[j + 1], teile[j + 2])
-		if fort.has(teil) and teil != alt:
+		var teil := [teile[j], teile[j + 1], teile[j + 2]]
+		if fort.has(teil):
 			boden.append_array(_reste(fort, teil))
 		else:
 			boden.append_array(teile.slice(j, j + 3))
@@ -123,10 +136,11 @@ static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Ar
 	var fort := {}
 	for i in abschnitte.size():
 		var meta: Dictionary = e.abschnitte[i]
+		var anzahl: int = abschnitte[i].pos.size()
 		for viereck: Dictionary in plan.get("ausschnitt", []):
 			if meta.a in viereck.arten:
 				var punkte: PackedVector3Array = abschnitte[i].pos
-				abschnitte[i].idx = _schneide_aus(viereck.ecken, punkte, abschnitte[i].idx, fort)
+				abschnitte[i].idx = _schneide_aus(viereck.ecken, punkte, abschnitte[i].idx, fort, anzahl)
 				abschnitte[i].pos = punkte
 		var pos: PackedVector3Array = abschnitte[i].pos
 		var idx: PackedInt32Array = abschnitte[i].idx
@@ -147,6 +161,9 @@ static func anpassen(e: Dictionary, abschnitte: Array, flaechen: PackedVector3Ar
 			# Je sechs Ecken ein Stein. Zusammenziehen hält die Nummern der übrigen stabil.
 			for nr: float in plan.steine:
 				var s := int(nr) * 6
+				# Je vier Dreiecke. Sie gehen auch aus der Kollision, über die Ecken allein träfe es den Weg daneben.
+				for j in range(int(nr) * 12, mini(int(nr) * 12 + 12, idx.size()), 3):
+					fort[_dreieck(pos[idx[j]], pos[idx[j + 1]], pos[idx[j + 2]])] = PackedVector3Array()
 				for j in range(1, 6):
 					if s + j < pos.size():
 						pos[s + j] = pos[s]
@@ -214,6 +231,35 @@ static func deck(sektor: Node3D, bruecke: Dictionary, material: Callable) -> voi
 	koerper.name = "%s_Deck" % bruecke.name
 	koerper.add_child(koll)
 	sektor.add_child(koerper)
+
+
+static var _fuesse := {}
+
+
+## Bäume und Wiesenbüschel, die im Einschnitt der B 17 standen, rücken auf die Böschung (Tools/baue_b17einschnitt.py).
+## Wo jetzt Fahrbahn liegt, ist die Höhe NAN.
+static func fuss(p: Vector3) -> Vector3:
+	if _fuesse.is_empty():
+		_fuesse[Vector2i.MAX] = NAN
+		for f: Array in PLAN.data.get("fuesse",[]):
+			_fuesse[Vector2i(roundi(f[0]*10.0),roundi(f[1]*10.0))] = NAN if f[2]==null else float(f[2])
+	var ort := Vector2i(roundi(p.x*10.0),roundi(p.z*10.0))
+	return Vector3(p.x,_fuesse[ort],p.z) if _fuesse.has(ort) else p
+
+
+## Über dem Einschnitt führt die Straße auf einer Brücke weiter. Dort stehen weder Laternen noch Büsche am Rand.
+static func im_einschnitt(id: String, p: Vector2) -> bool:
+	for v: Dictionary in PLAN.data.sektoren.get(id,{}).get("ausschnitt",[]):
+		if "Ground" in v.arten:
+			var e: Array = v.ecken
+			if Geometry2D.is_point_in_polygon(p,PackedVector2Array([Vector2(e[0],e[1]),Vector2(e[2],e[3]),Vector2(e[4],e[5]),Vector2(e[6],e[7])])):
+				return true
+	return false
+
+
+## Neuer Bewuchs der Böschungen in diesem Sektor: "hangbaeume" wie in sektoren.json, "hangbuesche" als x, y, z, Größe.
+static func bewuchs(art: String, k: Vector2i, groesse := 500.0) -> Array:
+	return PLAN.data.get(art,[]).filter(func(o: Array) -> bool: return floori(o[0]/groesse)==k.x and floori(o[2]/groesse)==k.y)
 
 
 ## Das Straßennetz und die alten Rundkurse liegen durchweg 12 cm über dem Asphalt. Ohne

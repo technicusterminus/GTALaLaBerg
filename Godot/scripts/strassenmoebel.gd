@@ -18,6 +18,7 @@ var gestellt := {"lampen": 0, "baeume": 0, "buesche": 0, "baenke": 0, "zaeune": 
 		"huetten": 0}
 
 const Sichtfeld := preload("res://scripts/sichtfeld.gd")
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 var _saum := preload("res://scripts/strassensaum.gd").new()
 
 # Platzbedarf ab dem Stamm bzw. der Mitte des Möbels bis zur Außenkante.
@@ -203,6 +204,8 @@ func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 					p["boden"] = hit.position.y
 					gueltig.saum.append(p)
 				continue
+			if Brueckenplan.im_einschnitt(wurzel.name,Vector2(ort.x,ort.z)):
+				continue
 			var vorplatz: Rect2 = wurzel.get_meta("kapellenvorplatz", Rect2())
 			if art == "zaeune" and vorplatz.has_point(Vector2(ort.x, ort.z)):
 				continue
@@ -221,6 +224,10 @@ func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 					or treffer["normal"].y < 0.85:
 				continue
 			if Gras.auf_fahrbahn(wurzel, treffer["position"]):
+				continue
+			# Ein Strauch braucht ringsum Platz, sonst wächst er über den schmalen Weg daneben.
+			if art == "buesche" and [Vector3(0.9,0,0),Vector3(-0.9,0,0),Vector3(0,0,0.9),Vector3(0,0,-0.9)].any(
+					func(v: Vector3) -> bool: return Gras.auf_fahrbahn(wurzel, treffer["position"]+v)):
 				continue
 			p["boden"] = treffer["position"].y
 			if art in ["zaeune", "huetten"] and not _haus_dahinter(raum, p):

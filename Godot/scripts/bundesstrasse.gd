@@ -85,18 +85,21 @@ func raeume_bewuchs(id: String, stadt: Stadt) -> void:
 	if wurzel==null or not wurzel.has_meta(&"harte_bodenflaechen"):
 		return
 	var hart: Dictionary = wurzel.get_meta(&"harte_bodenflaechen")
-	var zuege: Array = B17.plan().zuege
-	var zug: Dictionary = zuege[-1]
-	if zug.name!="B 17 Stadt":
-		return
-	var vorher := []
-	for k in zug.h.size():
-		var s := Brueckenbau._schnitt(zug,k)
-		var hier := [Brueckenbau._ort(s,-s[2]-0.1,0.0),Brueckenbau._ort(s,s[2]+0.1,0.0)]
-		if not vorher.is_empty() and id in [_sektor(stadt,hier[0]),_sektor(stadt,hier[1]),_sektor(stadt,vorher[0]),_sektor(stadt,vorher[1])]:
-			Gras._eintragen(hart,vorher[0],vorher[1],hier[1],Vector3.ZERO)
-			Gras._eintragen(hart,vorher[0],hier[1],hier[0],Vector3.ZERO)
-		vorher = hier
+	# Auf den Überbauten ebenso: Dort stehen weder Laternen noch Büsche.
+	var plan := B17.plan()
+	for nr in plan.zuege.size():
+		var zug: Dictionary = plan.zuege[nr]
+		if zug.name!="B 17 Stadt" and not zug.name.ends_with("Erpftinger Straße"):
+			continue
+		var rand := 0.1+Brueckenbau.kappe_an(plan,nr,0)
+		var vorher := []
+		for k in zug.h.size():
+			var s := Brueckenbau._schnitt(zug,k)
+			var hier := [Brueckenbau._ort(s,-s[2]-rand,0.0),Brueckenbau._ort(s,s[2]+rand,0.0)]
+			if not vorher.is_empty() and id in [_sektor(stadt,hier[0]),_sektor(stadt,hier[1]),_sektor(stadt,vorher[0]),_sektor(stadt,vorher[1])]:
+				Gras._eintragen(hart,vorher[0],vorher[1],hier[1],Vector3.ZERO)
+				Gras._eintragen(hart,vorher[0],hier[1],hier[0],Vector3.ZERO)
+			vorher = hier
 
 
 static func _sektor(stadt: Stadt, p: Vector3) -> String:
@@ -129,9 +132,9 @@ func _baue(i: int) -> void:
 	for k in range(a,b+1):
 		# In engen Kurven liegen die Punkte zu weit auseinander. Dort runden Zwischenpunkte die Kanten und Linien.
 		var teile := 1 if k==b else _feinheit(zug,k)
-		var frei := nord and Brueckenbau.auf_bruecke(B17.plan(),_stuecke[i][1],k)
+		var kappe := Brueckenbau.kappe_an(B17.plan(),_stuecke[i][1],k) if nord else 0.0
 		for teil in teile:
-			_querschnitt(zug,k,float(teil)/teile,nord,frei,orte,normalen,uv,uv2)
+			_querschnitt(zug,k,float(teil)/teile,nord,kappe,orte,normalen,uv,uv2)
 			if k==a and teil==0:
 				continue
 			var hier := orte.size()-spalten
@@ -141,7 +144,7 @@ func _baue(i: int) -> void:
 					ecken.append(ecke)
 		# Leitpfosten alle 48 m, nicht in Einmündungen.
 		var art := int(zug.m[k])
-		if k%12==6 and k<b and not art&192 and not frei:
+		if k%12==6 and k<b and not art&192 and kappe==0.0:
 			var p := Vector2(zug.p[k*2],zug.p[k*2+1])*0.01
 			var vor := _richtung(zug,k)
 			var quer := Vector2(-vor.y,vor.x)
@@ -221,7 +224,7 @@ static func _feinheit(zug: Dictionary, k: int) -> int:
 
 
 ## Eine Reihe quer über Fahrbahn, Bankett und Schürze am Punkt k+t.
-static func _querschnitt(zug: Dictionary, k: int, t: float, nord: bool, frei: bool, orte: PackedVector3Array, normalen: PackedVector3Array,
+static func _querschnitt(zug: Dictionary, k: int, t: float, nord: bool, kappe: float, orte: PackedVector3Array, normalen: PackedVector3Array,
 		uv: PackedVector2Array, uv2: PackedVector2Array) -> void:
 	var n: int = zug.h.size()
 	var l := mini(k+1,n-1)
@@ -244,8 +247,10 @@ static func _querschnitt(zug: Dictionary, k: int, t: float, nord: bool, frei: bo
 	var reihe := [-halb-BANKETT,-halb,halb,halb+BANKETT]
 	if nord:
 		# Böschungsschürze: Das 8-m-Gelände trifft die Dammkante nicht genau. Auf Brücken fehlt sie.
-		var schuerze := halb+BANKETT+(0.01 if frei else 3.4)
-		reihe = [-schuerze,-halb-BANKETT,-halb,halb,halb+BANKETT,schuerze]
+		# Unter einer schmalen Kappe ist auch für das Bankett kein Platz.
+		var rand := halb+(BANKETT if kappe==0.0 or kappe>BANKETT else 0.1)
+		var schuerze := rand+(0.01 if kappe>0.0 else 3.4)
+		reihe = [-schuerze,-rand,-halb,halb,rand,schuerze]
 	for q: float in reihe:
 		var ort := p+quer*q
 		var y := (yl+yr)*0.5+quergefaelle*q
@@ -493,6 +498,8 @@ void fragment() {
 	if (autobahn) {
 		farbe = max(strich(u,-halb+4.25,0.075)*lang,strich(u,-halb+8.0,0.15)*((art & 2)>0 ? kurz : 1.0));
 		farbe = max(farbe,strich(u,-halb+0.45,0.15));
+	} else if ((art & 1024)>0) {
+		farbe = 0.0;            // Stadtstraße ohne Markierung auf der Brücke
 	} else if ((art & 64)==0) {
 		farbe = max(farbe,strich(u,-halb+0.27,0.07)*((art & 1)>0 ? kurz : 1.0));
 		farbe = max(farbe,strich(u,halb-0.27,0.07)*((art & 2)>0 ? kurz : 1.0));

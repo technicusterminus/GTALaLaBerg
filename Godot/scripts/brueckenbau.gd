@@ -1,10 +1,12 @@
 extends RefCounted
-## Brücken und Schutzplanken der Straßenzüge aus strecke/nordwest/plan.json: Überbau mit Kappen,
-## Geländer, Widerlager und W-Profil-Planken. Querschnitte entlang der Punkte des Zuges.
+## Brücken und Schutzplanken der Straßenzüge aus strecke/nordwest/plan.json und b17_stadt.json: Überbau mit
+## Kappen, Geländer, Widerlager und W-Profil-Planken. Querschnitte entlang der Punkte des Zuges.
+## Eine Brücke ist [Zug, von, bis], dazu auf Wunsch die Breite der Kappe in cm und 1 für ein blaues Füllstabgeländer.
 const KAPPE := 1.5              ## so weit ragt der Überbau über die Fahrbahn hinaus
 const DICKE := 1.1
 static var _beton: StandardMaterial3D
 static var _stahl: StandardMaterial3D
+static var _blau: StandardMaterial3D
 static var _zink: StandardMaterial3D
 
 
@@ -13,7 +15,7 @@ static func ausstatten(g: Node3D, plan: Dictionary, nr: int, a: int, b: int) -> 
 	var zug: Dictionary = plan.zuege[nr]
 	for br: Array in plan.get("bruecken",[]):
 		if int(br[0])==nr and int(br[1])<b and int(br[2])>a:
-			_bruecke(g,zug,int(br[1]),int(br[2]),a,b,plan.get("ohnekappe",[]).filter(func(o: Array) -> bool: return int(o[0])==nr))
+			_bruecke(g,zug,br,a,b,plan.get("ohnekappe",[]).filter(func(o: Array) -> bool: return int(o[0])==nr))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wand := PackedVector3Array()
@@ -26,12 +28,16 @@ static func ausstatten(g: Node3D, plan: Dictionary, nr: int, a: int, b: int) -> 
 	_fest(g,wand,"Schutzplanken")
 
 
-## true, wenn die Fahrbahn an diesem Punkt frei über dem Gelände liegt.
-static func auf_bruecke(plan: Dictionary, nr: int, k: int) -> bool:
+## So weit ragt der Überbau an diesem Punkt über die Fahrbahn hinaus, 0 neben den Brücken.
+static func kappe_an(plan: Dictionary, nr: int, k: int) -> float:
 	for br: Array in plan.get("bruecken",[]):
 		if int(br[0])==nr and k>=int(br[1]) and k<=int(br[2]):
-			return true
-	return false
+			return _kappe(br)
+	return 0.0
+
+
+static func _kappe(br: Array) -> float:
+	return float(br[3])*0.01 if br.size()>3 else KAPPE
 
 
 static func _stoffe() -> void:
@@ -48,6 +54,8 @@ static func _stoffe() -> void:
 	_stahl.albedo_color = Color(0.20,0.27,0.27)
 	_stahl.metallic = 0.25
 	_stahl.roughness = 0.55
+	_blau = _stahl.duplicate()
+	_blau.albedo_color = Color(0.10,0.24,0.47)
 	_zink = StandardMaterial3D.new()
 	_zink.albedo_color = Color(0.60,0.62,0.63)
 	_zink.metallic = 0.55
@@ -72,7 +80,11 @@ static func _ort(s: Array, q: float, dy: float) -> Vector3:
 	return Vector3(o.x,float(s[3])+float(s[4])*q+dy,o.y)
 
 
-static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: int, ohne: Array) -> void:
+static func _bruecke(g: Node3D, zug: Dictionary, br: Array, a: int, b: int, ohne: Array) -> void:
+	var von := int(br[1])
+	var bis := int(br[2])
+	var kappe := _kappe(br)
+	var fuellstab: bool = br.size()>4 and int(br[4])==1
 	var beton := SurfaceTool.new()
 	beton.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var stahl := SurfaceTool.new()
@@ -85,8 +97,8 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 		var t := _schnitt(zug,k+1)
 		var ohne_links := ohne.any(func(o: Array) -> bool: return int(o[1])==0 and k>=int(o[2]) and k<int(o[3]))
 		var ohne_rechts := ohne.any(func(o: Array) -> bool: return int(o[1])==1 and k>=int(o[2]) and k<int(o[3]))
-		var ps := _profil(s[2],ohne_links,ohne_rechts)
-		var pt := _profil(t[2],ohne_links,ohne_rechts)
+		var ps := _profil(s[2],kappe,ohne_links,ohne_rechts)
+		var pt := _profil(t[2],kappe,ohne_links,ohne_rechts)
 		for i in ps.size()-1:
 			if i==3:
 				continue            # zwischen den Kappen liegt die Fahrbahn
@@ -105,12 +117,17 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 		for seite: float in [-1.0,1.0]:
 			if ohne_links if seite<0.0 else ohne_rechts:
 				continue
-			var q := seite*(float(s[2])+KAPPE-0.22)
-			var r := seite*(float(t[2])+KAPPE-0.22)
-			for hoch: float in [0.45,0.78,1.14]:
+			var q := seite*(float(s[2])+kappe-(0.22 if kappe>1.0 else 0.12))
+			var r := seite*(float(t[2])+kappe-(0.22 if kappe>1.0 else 0.12))
+			for hoch: float in ([0.14,1.14] if fuellstab else [0.45,0.78,1.14]):
 				_stab(stahl,_ort(s,q,hoch+0.16),_ort(t,r,hoch+0.16),0.055 if hoch>1.0 else 0.032)
 			for u: float in [0.0,0.5]:
 				_stab(stahl,_ort(s,q,0.1).lerp(_ort(t,r,0.1),u),_ort(s,q,1.28).lerp(_ort(t,r,1.28),u),0.045)
+			if fuellstab:
+				# Stäbe alle 14 cm: niemand rutscht zwischen Holm und Kappe hindurch.
+				var zahl := maxi(roundi((_ort(t,r,0.0)-_ort(s,q,0.0)).length()/0.14),1)
+				for u in zahl:
+					_stab(stahl,_ort(s,q,0.3).lerp(_ort(t,r,0.3),float(u)/zahl),_ort(s,q,1.3).lerp(_ort(t,r,1.3),float(u)/zahl),0.016)
 			var unten := [_ort(s,q,0.1),_ort(t,r,0.1),_ort(t,r,1.3),_ort(s,q,1.3)]
 			for j: int in [0,1,2,0,2,3]:
 				koerper.append(unten[j])
@@ -121,7 +138,7 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 		var s := _schnitt(zug,k)
 		var nach := (_schnitt(zug,clampi(k+(1 if k==von else -1),0,zug.h.size()-1))[0]-s[0]) as Vector2
 		var tief := Vector3(nach.x,0,nach.y).normalized()*0.7
-		var w: float = float(s[2])+KAPPE-0.15
+		var w: float = float(s[2])+kappe-minf(0.15,kappe*0.3)
 		var kasten := []
 		for dy: float in [-DICKE+0.25,-8.0]:
 			for e: Vector2 in [Vector2(-w,-1),Vector2(w,-1),Vector2(w,1),Vector2(-w,1)]:
@@ -134,20 +151,21 @@ static func _bruecke(g: Node3D, zug: Dictionary, von: int, bis: int, a: int, b: 
 				ecken.reverse()
 			_viereck(beton,koerper,ecken)
 	_zeige(g,beton,"Brücke",_beton,1400.0,true)
-	_zeige(g,stahl,"Geländer",_stahl,520.0)
+	_zeige(g,stahl,"Geländer",_blau if fuellstab else _stahl,520.0)
 	_fest(g,koerper,"Brücke")
 
 
 ## Querschnitt gegen den Uhrzeigersinn (rechts, oben), ohne die Oberseite der Fahrbahn.
 ## Ohne Kappe bleibt die Platte auf dieser Seite flach unter der Nachbarfahrbahn.
-static func _profil(halb: float, ohne_links := false, ohne_rechts := false) -> PackedVector2Array:
-	var w := halb+KAPPE
+static func _profil(halb: float, kappe := KAPPE, ohne_links := false, ohne_rechts := false) -> PackedVector2Array:
+	var w := halb+kappe
 	var i := halb+0.05
+	var voute := minf(0.9,w*0.45)
 	var r := -0.30 if ohne_rechts else 0.16
 	var l := -0.30 if ohne_links else 0.16
 	return PackedVector2Array([Vector2(w,-0.55),Vector2(w,r),Vector2(i,r),Vector2(i,-0.30),
 			Vector2(-i,-0.30),Vector2(-i,l),Vector2(-w,l),Vector2(-w,-0.55),
-			Vector2(-w+0.9,-DICKE),Vector2(w-0.9,-DICKE),Vector2(w,-0.55)])
+			Vector2(-w+voute,-DICKE),Vector2(w-voute,-DICKE),Vector2(w,-0.55)])
 
 
 ## Ecken von außen gesehen im Uhrzeigersinn: hier, nächste Profilecke, drüben.

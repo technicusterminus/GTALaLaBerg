@@ -536,24 +536,7 @@ def nordkurs():
     frei = [[g["x"], g["y"]] for g, w in zip(parker, ab) if w < 6]
     print("Parker von der Bundesstraße genommen:", len(frei))
     einfahrt = len(r) // 2 + int(np.hypot(*(r[:, :2] - ein[-1, :2]).T)[len(r) // 2:].argmin())
-    # Ebenerdige Kreuzungen mit Kursen der Stadt: Ort, Stelle auf der Hin- und der Rückfahrt.
-    queren = []
-    for k in json.loads((STRECKE / "fahrkurse.json").read_text("utf8"))["kurse"]:
-        q = np.array(k["p"], float).reshape(-1, 3)[:, :2] / 100
-        for a, b in zip(q, q[1:]):
-            for c, d in zip(stadt[:, :2], stadt[1:, :2]):
-                n = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0])
-                if abs(n) < 1e-6 or np.hypot(*(a - c)) > 60:
-                    continue
-                s = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / n
-                t = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / n
-                o = a + (b - a) * s
-                if 0 <= s <= 1 and 0 <= t <= 1 and not any(np.hypot(o[0] - e[0], o[1] - e[1]) < 15 for e in queren):
-                    w = np.hypot(*(r[:, :2] - o).T)
-                    h = len(r) // 2
-                    queren.append([round(float(o[0]), 2), round(float(o[1]), 2), int(w[:h].argmin()), h + int(w[h:].argmin())])
-    print("Kreuzungen mit Stadtkursen:", queren)
-    schreibe("b17_nordkurs.json", {"frei": frei, **aus, "queren": queren, "kreuzungen": [], "einfahrt": einfahrt, "ring": [round(float(w), 2) for w in (*m, halb.mean())], "zubringer": int(np.hypot(*(r[:, :2] - mitte).T)[:len(r) // 2].argmin())})
+    schreibe("b17_nordkurs.json", {"frei": frei, **aus, "kreuzungen": [], "einfahrt": einfahrt, "ring": [round(float(w), 2) for w in (*m, halb.mean())], "zubringer": int(np.hypot(*(r[:, :2] - mitte).T)[:len(r) // 2].argmin())})
 
 
 def schreibe(datei, aus):

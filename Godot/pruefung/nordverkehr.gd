@@ -4,7 +4,7 @@ extends "res://pruefung/b17.gd"
 ##   --teil=linie [--von=0.0 --bis=1.0]   Fahrlinie liegt auf Asphalt und ist frei
 ##   --teil=begegnung --ort=x,z           beide Kurse halten an einer Stelle Abstand
 ##   --teil=ring                          Vorfahrt im Kreisel
-##   --teil=queren                        Wagen der Stadt lassen die Bundesstraße vor
+##   --teil=bruecke                       Erpftinger Straße: lichte Höhe, Böschung, Fugen, Verkehr oben und unten
 ##   --teil=fahrbahn [--zug=Name --von --bis]   volle Breite: nichts ragt durch den Asphalt, nichts steht darauf
 
 
@@ -25,8 +25,8 @@ func _statik() -> void:
 			await _begegnung()
 		"ring":
 			await _ring()
-		"queren":
-			await _quere()
+		"bruecke":
+			await _bruecke()
 		"fahrbahn":
 			await _fahrbahn()
 
@@ -211,6 +211,9 @@ func _fahrbahn() -> void:
 		await warte(60)
 		while Time.get_ticks_msec()<frist and not w.stadt.umgebung_geladen():
 			await warte(20)
+		# Zwischen X −3355 und −2165 liegt kein Stadtsektor, dort trägt das Gelände des Nordwestens.
+		if hier[0].x>-2165.0 and hier[0].y<2180.0 and not await _sektor_da(Vector3(hier[0].x,hier[3],hier[0].y)):
+			return
 		for a: Array in achse:
 			for laengs: float in [0.0,2.0]:
 				for j in range(-8,9):
@@ -219,6 +222,12 @@ func _fahrbahn() -> void:
 					var t := strahl(Vector3(o.x,a[3]+a[4]*q,o.y),3.6)      # unter der Waldwegbrücke bleiben gut 4 m
 					zahl += 1
 					if not t.is_empty() and "Bundesstrasse17" in str(t.collider.get_path()):
+						continue
+					# Genau auf der Kante zweier Dreiecke rechnet der Strahl manchmal vorbei. Ein Loch ist es nur,
+					# wenn auch einen Zentimeter daneben nichts trägt.
+					if not t.is_empty() and t.position.y<a[3]+a[4]*q and [a[2],-a[2],a[1],-a[1]].all(func(v: Vector2) -> bool:
+							var u := strahl(Vector3(o.x+v.x*0.01,a[3]+a[4]*q,o.y+v.y*0.01),3.6)
+							return not u.is_empty() and "Bundesstrasse17" in str(u.collider.get_path())):
 						continue
 					var pfad := "nichts" if t.is_empty() else str(t.collider.get_path()).right(60)
 					if not durch.has(pfad):
@@ -283,49 +292,159 @@ func _setze_vor(a, i: int, vor: float) -> void:
 	a.weg.blick = blick
 
 
-## Zwei Wagen der Stadt fahren auf die Bundesstraße zu, während dort aus beiden Richtungen jemand kommt.
-func _quere() -> void:
+## Wartet, bis der Stadtsektor an diesem Ort samt Kollision steht.
+func _sektor_da(ort_: Vector3) -> bool:
+	var id: String = s._sektor(w.stadt,ort_)
+	var frist := Time.get_ticks_msec()+40000
+	while Time.get_ticks_msec()<frist and w.stadt.wurzel_von(id)==null:
+		await warte(20)
+	if w.stadt.wurzel_von(id)==null:
+		pruefe("Sektor geladen",false,id)
+		return false
+	return true
+
+
+## Strahl senkrecht von einer Höhe zur anderen, Fahrzeuge zählen nicht.
+func _lot(x: float, z: float, von: float, bis: float) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x,von,z),Vector3(x,bis,z),1)
+	var ohne: Array[RID] = [w.auto.get_rid()]
+	for a in w.verkehr.autos:
+		if is_instance_valid(a):
+			ohne.append(a.get_rid())
+	q.exclude = ohne
+	return raum.intersect_ray(q)
+
+
+## Die Erpftinger Straße und der Radweg führen über die B 17, beide Ebenen fahren ungebremst.
+func _bruecke() -> void:
 	var r: RefCounted = s._nordregelung
-	for q: Array in s.B17.nordkurs().queren:
-		var mitte := Vector3(q[0],r.route[int(q[2])].y,q[1])
-		hin(mitte+Vector3(14,6,10),mitte)
-		await warte(240)
-		var querer := []
-		for a in w.verkehr.autos:
-			if not is_instance_valid(a) or a.geparkt or a.polizei or a.has_meta("b17") or a.has_meta("b17nord") or a.weg.route.size()<20:
-				continue
-			var i := -1
-			for k in a.weg.route.size():
-				if Vector2(a.weg.route[k].x-mitte.x,a.weg.route[k].z-mitte.z).length()<7.0:
-					i = k
-			if i>4 and querer.size()<2:
-				_setze_vor(a,i,42.0+querer.size()*14.0)
-				querer.append([a,i,0.0,false,INF])
-		pruefe("Querende Wagen gefunden",querer.size()>=1,querer.size())
-		var eigene := []
-		for a in w.verkehr.autos:
-			if is_instance_valid(a) and a.has_meta("b17nord"):
-				eigene.append(a)
-		for k in 2:
-			_setze_vor(eigene[k],int(q[2+k]),150.0+k*70.0)
-			eigene[k].tempo_ms = r._v[int(q[2+k])]*0.95
-		var langsam := INF
-		for t in 60*10:
-			await warte(6)
-			for e: Array in querer:
-				var p: Vector3 = e[0].position_jetzt()
+	var unten: Dictionary = {}
+	var decks := []
+	for z: Dictionary in s.B17.plan().zuege:
+		if z.name=="B 17 Stadt":
+			unten = z
+		elif z.name.ends_with("Erpftinger Straße"):
+			decks.append(z)
+	pruefe("Zwei Überbauten im Plan",decks.size()==2,decks.size())
+	if decks.size()!=2:
+		return
+	var Bau := preload("res://scripts/brueckenbau.gd")
+	var mitte := Vector3(-1773.0,33.5,1739.3)
+	hin(mitte+Vector3(14,6,10),mitte)
+	if not await _sektor_da(mitte):
+		return
+	await warte(120)
+	# Lichte Höhe: von der Fahrbahn der B 17 senkrecht nach oben.
+	var niedrig := INF
+	var gedeckt := 0
+	for k in range(120,175):
+		var q := Bau._schnitt(unten,k)
+		for u in range(-16,17):
+			var o: Vector3 = Bau._ort(q,u*0.265,0.25)
+			var treffer := _lot(o.x,o.z,o.y,o.y+12.0)
+			if not treffer.is_empty():
+				gedeckt += 1
+				niedrig = minf(niedrig,treffer.position.y-o.y+0.25)
+	pruefe("Lichte Höhe mindestens 4,5 m",gedeckt>80 and niedrig>=4.5,[gedeckt,niedrig])
+	# Oben: über beide Fugen hinweg ohne Stufe, auf Straße und Radweg.
+	for z: Dictionary in decks:
+		var n: int = z.h.size()
+		var stufe := 0.0
+		var ort_ := Vector3.ZERO
+		var loecher := 0
+		for spur: float in ([-2.8,-1.6,0.0,1.6,2.8] if z.h[0]>200 else [-0.8,-0.4,0.4,0.8]):
+			var letzte := NAN
+			var a := Bau._schnitt(z,0)
+			var b := Bau._schnitt(z,n-1)
+			var vor := ((Bau._schnitt(z,1)[0]-a[0]) as Vector2).normalized()
+			var ende := ((b[0]-Bau._schnitt(z,n-2)[0]) as Vector2).normalized()
+			var punkte := []
+			for t in range(-24,0):
+				punkte.append(a[0]+vor*t*0.25+a[1]*spur)
+			for k in n-1:
+				for t in 12:
+					var c := Bau._schnitt(z,k)
+					var d := Bau._schnitt(z,k+1)
+					punkte.append((c[0]+c[1]*spur as Vector2).lerp(d[0]+d[1]*spur,t/12.0))
+			for t in range(0,25):
+				punkte.append(b[0]+ende*t*0.25+b[1]*spur)
+			for p: Vector2 in punkte:
+				var treffer := _lot(p.x,p.y,36.5,28.0)
+				if treffer.is_empty() or treffer.position.y<30.5:
+					loecher += 1
+					continue
+				if not is_nan(letzte) and absf(treffer.position.y-letzte)>stufe:
+					stufe = absf(treffer.position.y-letzte)
+					ort_ = treffer.position
+				letzte = treffer.position.y
+		pruefe(z.name+": Fugen eben",loecher==0 and stufe<0.07,[loecher,snappedf(stufe,0.001),ort_.snappedf(0.1)])
+	# Zwei Wagen der Stadt fahren hinüber, zwei der Bundesstraße darunter durch.
+	var oben := []
+	for a in w.verkehr.autos:
+		if not is_instance_valid(a) or a.geparkt or a.polizei or a.has_meta("b17") or a.has_meta("b17nord") or a.weg.route.size()<20:
+			continue
+		var i := -1
+		for k in a.weg.route.size():
+			if Vector2(a.weg.route[k].x-mitte.x,a.weg.route[k].z-mitte.z).length()<7.0:
+				i = k
+		if i>4 and oben.size()<2:
+			_setze_vor(a,i,42.0+oben.size()*16.0)
+			oben.append([a,i,0.0,false,INF])
+	pruefe("Wagen der Stadt auf dem Weg zur Brücke",oben.size()>=1,oben.size())
+	var eigene := []
+	for a in w.verkehr.autos:
+		if is_instance_valid(a) and a.has_meta("b17nord"):
+			eigene.append(a)
+	var halb: int = r.route.size()/2
+	var stellen := [0,halb]
+	for k in r.route.size():
+		var j := 0 if k<halb else 1
+		if r.route[k].distance_squared_to(mitte)<r.route[stellen[j]].distance_squared_to(mitte):
+			stellen[j] = k
+	for k in 2:
+		_setze_vor(eigene[k],stellen[k],90.0+k*50.0)
+		eigene[k].tempo_ms = r._v[stellen[k]]*0.95
+	var langsam := INF
+	var tiefer := 0.0
+	for t in 60*5:
+		await warte(6)
+		for e: Array in oben:
+			var p: Vector3 = e[0].position_jetzt()
+			var weit := Vector2(p.x-mitte.x,p.z-mitte.z).length()
+			if weit<30.0:
+				e[4] = minf(e[4],p.y)
 				if e[0].geschwindigkeit_ms().length()<0.4:
 					e[2] += 0.1
-				for b in eigene:
-					var ab: float = b.position_jetzt().distance_to(p)
-					e[4] = minf(e[4],ab)
-				if Vector2(p.x-mitte.x,p.z-mitte.z).length()>25.0 and e[0].weg.index>e[1]:
-					e[3] = true
-			for b in [eigene[0],eigene[1]]:
-				if b.position_jetzt().distance_to(mitte)<60.0:
-					langsam = minf(langsam,b.geschwindigkeit_ms().length())
-			if querer.all(func(e: Array) -> bool: return e[3]):
-				break
-		var werte := querer.map(func(e: Array) -> Array: return [e[0].modell,snappedf(e[2],0.1),e[3],snappedf(e[4],0.1)])
-		pruefe("Querende warten und kommen hinüber",querer.all(func(e: Array) -> bool: return e[3] and e[4]>4.0),werte)
-		pruefe("Bundesstraße fährt ungebremst",langsam>17.0,langsam)
+			if weit>25.0 and e[0].weg.index>e[1]:
+				e[3] = true
+		for b in [eigene[0],eigene[1]]:
+			if b.position_jetzt().distance_to(mitte)<40.0:
+				langsam = minf(langsam,b.geschwindigkeit_ms().length())
+				tiefer = maxf(tiefer,mitte.y-b.position_jetzt().y)
+		if langsam<INF and oben.all(func(e: Array) -> bool: return e[3]):
+			break
+	var werte := oben.map(func(e: Array) -> Array: return [e[0].modell,snappedf(e[2],0.1),e[3],snappedf(e[4],0.1)])
+	pruefe("Oben fährt der Stadtverkehr ohne Halt hinüber",oben.all(func(e: Array) -> bool: return e[3] and e[2]<0.5 and e[4]>31.5),werte)
+	pruefe("Unten bremst die Bundesstraße nicht",langsam>17.0 and tiefer>4.5,[snappedf(langsam,0.1),snappedf(tiefer,0.1)])
+	# Böschung: von der Sohle bis über die Kante hinaus trägt überall Boden, ohne Spalt und ohne Wand.
+	var fehlt := []
+	for k in range(52,230,4):
+		var q := Bau._schnitt(unten,k)
+		hin(Bau._ort(q,0.0,1.0),Bau._ort(q,1.0,1.0))
+		if not await _sektor_da(Bau._ort(q,-22.0,0.0)) or not await _sektor_da(Bau._ort(q,22.0,0.0)):
+			return
+		await warte(6)
+		for seite: float in [-1.0,1.0]:
+			var letzte := NAN
+			for u in range(0,68):
+				var o: Vector3 = Bau._ort(q,seite*(5.6+u*0.25),0.0)
+				var treffer := _lot(o.x,o.z,48.0,23.0)
+				if treffer.is_empty():
+					fehlt.append([k,seite,u,o.snappedf(0.01)])
+				elif not "Bundesstrasse17" in str(treffer.collider.get_path()):
+					if not is_nan(letzte) and absf(treffer.position.y-letzte)>0.45:
+						fehlt.append([k,seite,o.snappedf(0.1),snappedf(treffer.position.y-letzte,0.01),treffer.collider.name])
+					letzte = treffer.position.y
+				else:
+					letzte = NAN
+	pruefe("Böschung geschlossen",fehlt.is_empty(),[fehlt.size(),fehlt.slice(0,6)])

@@ -415,14 +415,25 @@ def unterfuehrung():
 def klotz_b17(plan):
     """Was in der Stadt auf der Fahrbahn der B 17 liegt: Die Bruecke ueber die B 17 bei (-2070, 1386) fuehren die LoD2-Daten als
     Flachdachhaus, das einen Meter hoch auf der Strasse steht. Dazu alle Bordsteine unter der Bundesstrasse aus
-    b17_stadt.json: die Kanten der alten Wohnstrasse und die Steine, die an Sektorgrenzen quer lagen."""
+    b17_stadt.json: die Kanten der alten Wohnstrasse und die Steine, die an Sektorgrenzen quer lagen. Im Einschnitt unter
+    der Erpftinger Strasse kommen Ausschnitte und Boeschungen dazu (baue_b17einschnitt.py)."""
+    import baue_b17einschnitt as einschnitt
     from baue_b17 import naechste
     from baue_bahneinschnitt import lese_netz
-    zug = json.loads((WURZEL / "Godot/strecke/b17_stadt.json").read_text("utf8"))["zuege"][0]
+    stadt = json.loads((WURZEL / "Godot/strecke/b17_stadt.json").read_text("utf8"))
+    zug = stadt["zuege"][0]
     achse, breit = np.array(zug["p"]).reshape(-1, 2) / 100, zug["h"][0] / 100 + 1.1
-    for s in json.loads((DATEN / "sektoren.json").read_text("utf8"))["sektoren"]:
-        if s["id"] not in ("S_N5_P2", "S_N4_P2", "S_N4_P3", "S_N4_P4"):
-            continue
+    hang = einschnitt.Hang(zug, stadt["einschnitt"])
+    grund = einschnitt.Flaeche(("Ground",))
+    sektoren = [s for s in json.loads((DATEN / "sektoren.json").read_text("utf8"))["sektoren"] if s["id"] in einschnitt.SEKTOREN]
+    boden, plan["fuesse"] = einschnitt.sektorplan(hang, grund, [b for s in sektoren for b in s["baeume"]], [w for s in sektoren for w in s["wiese"]])
+    strasse = einschnitt.Flaeche(("Road",))
+    for sektor, teile in einschnitt.flicken(strasse, einschnitt.radweg(strasse)[:, :2], hang).items():
+        boden[sektor]["belag"].setdefault("Road_111", []).extend(teile["belag"])
+        boden[sektor]["ausschnitt"] += teile["ausschnitt"]
+    achsen = [np.array(z["p"]).reshape(-1, 2) / 100 for z in stadt["zuege"][1:]]
+    plan["hangbuesche"], plan["hangbaeume"] = einschnitt.bewuchs(hang, achsen)
+    for s in sektoren:
         ecken, steine = set(), []
         for a, t in lese_netz(DATEN / "sektoren", s):
             if not len(t):
@@ -431,11 +442,19 @@ def klotz_b17(plan):
                 drin = ((t[:, :, 0] > -2093) & (t[:, :, 0] < -2047) & (t[:, :, 2] > 1370) & (t[:, :, 2] < 1401)).all(1)
                 ecken |= {tuple(np.round(e.astype(float), 2)) for d in t[drin] for e in d}
             elif a["n"] == "Bordstein_0":
-                d = naechste(t.reshape(-1, 3)[:, [0, 2]], achse)[0].reshape(-1, 12).min(1)   # vier Dreiecke je Stein
-                steine = np.flatnonzero(d < breit).tolist()
-                ecken |= {tuple(np.round(e.astype(float), 2)) for n in steine for d in t[n * 4:n * 4 + 4] for e in d}
-        plan["sektoren"][s["id"]] = {"bruecken": [], "belag": {}, "huelle": raster(sorted(ecken)), "steine": steine}
-        print("B 17,", s["id"], "Ecken", len(ecken), "Steine", len(steine))
+                punkte = t.reshape(-1, 3)[:, [0, 2]]
+                d, lage = naechste(punkte, achse)
+                i = np.clip(np.rint(lage).astype(int), 0, len(achse) - 1)
+                v = ((punkte - achse[i]) * hang.q[i]).sum(1) > 0
+                drin = (i >= hang.a) & (i <= hang.b)
+                weit = np.where(drin, hang.weite[np.clip(i - hang.a, 0, hang.b - hang.a), v.astype(int)], breit)
+                steine = np.flatnonzero((d < weit).reshape(-1, 12).any(1)).tolist()         # vier Dreiecke je Stein
+        plan["sektoren"][s["id"]] = {"bruecken": [], "belag": boden[s["id"]]["belag"], "huelle": raster(sorted(ecken)), "steine": steine}
+        if boden[s["id"]]["ausschnitt"]:
+            plan["sektoren"][s["id"]]["ausschnitt"] = boden[s["id"]]["ausschnitt"]
+        print("B 17,", s["id"], "Ecken", len(ecken), "Steine", len(steine), "Ausschnitte", len(boden[s["id"]]["ausschnitt"]),
+              "Bodendreiecke", {n: len(w) // 9 for n, w in boden[s["id"]]["belag"].items()})
+    print("Füße versetzt", len(plan["fuesse"]), "Büsche", len(plan["hangbuesche"]), "Bäume", len(plan["hangbaeume"]))
 
 
 def main():

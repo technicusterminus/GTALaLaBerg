@@ -4,6 +4,7 @@ extends RefCounted
 ## Die Teile einer Pflanzung werden je Sektor nach Form zusammengefasst.
 
 enum Form { BLATT, HALM, KUEBEL, AST, LAUB_BREIT, LAUB_SCHLANK, LAUB_IRREGULAER, FICHTE }
+const Brueckenplan := preload("res://scripts/brueckenplan.gd")
 const SHADER := preload("res://shader/pflanzen.gdshader")
 
 const HAUPTPLATZ := [
@@ -106,9 +107,16 @@ func baue(wurzel: Node3D, k: Vector2i, groesse: float, wiese: Array, kronen: Arr
 	for punkt: Array in wiese:
 		var ort := Vector3(punkt[0], punkt[1], punkt[2])
 		_zufall.seed = hash(ort)
+		ort = Brueckenplan.fuss(ort)
+		if is_nan(ort.y):
+			continue
 		_gras(ort, _zufall.randf_range(0.25, 0.58))
 		if _zufall.randf() < 0.11:
 			_strauch(ort, _zufall.randf_range(0.40, 0.88))
+	for busch: Array in Brueckenplan.bewuchs("hangbuesche",k,groesse):
+		var ort := Vector3(busch[0], busch[1], busch[2])
+		_zufall.seed = hash(ort)
+		_modellstrauch(ort, busch[3])
 	for krone: Array in kronen:
 		_baumkrone(Vector3(krone[0], krone[1], krone[2]),
 				Vector3(krone[3], krone[4], krone[5]), bool(krone[6]))
@@ -178,18 +186,23 @@ func _beet(ort: Vector3) -> void:
 		_bluete(punkt, _zufall.randf_range(0.35, 0.73), palette)
 
 
+func _modellstrauch(ort: Vector3, groesse: float) -> bool:
+	var busch := Moebel.modell("Strauch")
+	if busch == null:
+		return false
+	var box := busch.get_aabb()
+	var fuss := box.get_center()-Vector3.UP*box.size.y*0.5
+	var d := groesse*1.56
+	var basis := Basis(Vector3.UP,_zufall.randf()*TAU).scaled_local(Vector3(d,groesse,d*0.87)/box.size)
+	_straeucher.Strauch.append(Transform3D(basis,ort-basis*fuss-Vector3.UP*0.04))
+	return true
+
+
 func _strauch(ort: Vector3, groesse: float) -> void:
 	# Auf den schmalen Grüninseln die Blattkarten am Boden verankern.
 	# Die alten acht überlappenden Körper ragten bis auf die Fahrbahn.
-	if ort.x < -185 and ort.x > -1800 and ort.z > -480 and ort.z < 870:
-		var busch := Moebel.modell("Strauch")
-		if busch != null:
-			var box := busch.get_aabb()
-			var fuss := box.get_center()-Vector3.UP*box.size.y*0.5
-			var d := groesse*1.56
-			var basis := Basis(Vector3.UP,_zufall.randf()*TAU).scaled_local(Vector3(d,groesse,d*0.87)/box.size)
-			_straeucher.Strauch.append(Transform3D(basis,ort-basis*fuss-Vector3.UP*0.04))
-			return
+	if ort.x < -185 and ort.x > -1800 and ort.z > -480 and ort.z < 870 and _modellstrauch(ort,groesse):
+		return
 	for i in 8:
 		var breite := (1.0 - i / 12.0) * groesse
 		var punkt := ort + _versatz(breite * 0.58) + Vector3.UP * groesse * (0.12 + i * 0.067)

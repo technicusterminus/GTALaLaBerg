@@ -34,30 +34,42 @@ Auf dem Stadtabschnitt der B 17 sind 87 geparkte Wagen entfallen.
 ## B 17 an der Stadtkante
 
 Zwischen (−2165, 1326) und (−1623, 2180) führte der Stadtexport die Bundesstraße als 6 m breite Wohnstraße mit Bordsteinen. Darüber liegt
-jetzt ein eigener Zug, `B 17 Stadt`: 1.049 m lang, 8,5 m Asphalt, Rand- und Leitlinien, Bankett, Leitpfosten. Er liegt 4 bis 30 cm über dem
-alten Belag und folgt dessen Querneigung. Die Verengungen auf 6 m an beiden Enden sind entfallen.
+jetzt ein eigener Zug, `B 17 Stadt`: 1.049 m lang, 8,5 m Asphalt, Rand- und Leitlinien, Bankett, Leitpfosten. Außerhalb des
+Einschnitts liegt er 4 bis 30 cm über dem alten Belag und folgt dessen Querneigung. Die Verengungen auf 6 m an beiden Enden sind entfallen.
 
 - `Tools/baue_b17stadt.py` schreibt `strecke/b17_stadt.json`. `b17.gd` hängt den Zug hinten an den Plan.
-- `Tools/baue_bruecken.py --nur-b17` nimmt 653 Bordsteine und den alten Brückenklotz aus den vier Sektoren.
+- `Tools/baue_bruecken.py --nur-b17` nimmt 688 Bordsteine und den alten Brückenklotz aus den vier Sektoren.
 - `bundesstrasse.gd` meldet die Fahrbahn als harte Fläche an, sonst wächst Gras hindurch.
-- Auf der Erpftinger Straße warten Stadtwagen, bis auf der B 17 acht Sekunden lang niemand kommt (`_querverkehr` in `b17_verkehr.gd`).
 
 Reihenfolge beim Neurechnen: `baue_bahnflur.py` (ruft `baue_b17.py`), `baue_nordwest.py`, `baue_b17stadt.py`, `baue_b17.py` für die Kurse,
 `baue_bruecken.py --nur-b17`.
+
+### Einschnitt und Brücken der Erpftinger Straße
+
+In echt liegt die B 17 hier tief zwischen Grasböschungen, darüber führen eine Straßenbrücke und daneben eine schmale Brücke für den
+Radweg. Im Stadtexport ist das Gelände flach. `Tools/baue_b17einschnitt.py` senkt die Bundesstraße auf 732 m ab, an der tiefsten Stelle
+7,6 m unter das Gelände, mit höchstens 4,5 % Steigung. Erpftinger Straße und Radweg behalten ihre Höhe.
+
+- Das Gelände schneidet `brueckenplan.gd` beim Laden aus dem Sektor (`ausschnitt`) und setzt Sohle und Böschungen ein (`belag`). Bild und
+  Kollision kommen aus denselben Dreiecken. Neben den schmalen Parallelwegen endet die Böschung vor dem Bordstein.
+- Die Überbauten sind eigene Züge in `b17_stadt.json`, 35,8 und 36,3 m lang. Eine Brücke nennt jetzt auch die Breite ihrer Kappe und ein blaues
+  Füllstabgeländer. Bit 1024 steht für eine Fahrbahn ohne Markierung.
+- `fuesse` stellt alte Bäume und Wiesenbüschel auf die Böschung, `hangbaeume` und `hangbuesche` bepflanzen sie neu.
+- `Brueckenplan.im_einschnitt()` hält Laternen, Beete und Straßenbäume von den Brücken fern.
+- An zwei Sektorgrenzen klaffte ein Keil im Asphalt. `flicken()` schließt ihn.
 
 | Prüfung (`nordverkehr.gd`) | Ergebnis |
 | --- | --- |
 | `--teil=fahrbahn`, volle Breite, rund 9.000 Strahlen | nichts ragt durch, nichts steht darauf |
 | `--teil=fahrbahn "--zug=B 17" --bis=0.05` | ebenso, auch unter der Waldwegbrücke |
 | `--teil=linie`, 17,5 km | keine Stufe über 6 cm, vorher drei |
-| `--teil=queren`, vier Läufe | Abstand mindestens 8,1 m, die B 17 bremst nicht |
+| `--teil=bruecke` | lichte Höhe 4,71 m, Fugen höchstens 4 cm, Böschung geschlossen, oben und unten fährt niemand langsamer |
 
 ## Vereinfacht
 
 - Die A 96 endet im Norden bei Z −220 an der Kartenkante. Das Stück bis zur Lechbrücke (rund 1 km) ist nur am Horizont gemalt und nicht befahrbar.
 - Wegweiser, Sperrflächen und Pfeile fehlen noch, ebenso Verkehr auf der A 96.
-- In echt liegt die B 17 an der Stadtkante in einem Einschnitt. Die Erpftinger Straße (−1773, 1739) und ein Weg bei (−2070, 1386)
-  queren sie auf Brücken. Im Spiel ist das Gelände dort flach: Die Erpftinger Straße kreuzt ebenerdig, der Weg endet am Straßenrand.
+- Bei (−2070, 1386) quert in echt ein Weg die B 17 auf einer zweiten Brücke. Im Spiel ist das Gelände dort flach, der Weg endet am Straßenrand.
 - Karte und Navi zeigen die neuen Straßen noch nicht.
 - Die Umbauten, die 2023 am Kreisel liefen, sind nicht berücksichtigt. Der Verlauf folgt OpenStreetMap.
 

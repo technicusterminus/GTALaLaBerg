@@ -24,14 +24,14 @@ static func plan() -> Dictionary:
 		_plan = _lies("b17.json")
 		_sued = _plan.get("zuege",[]).size()
 		# Kreisel, A 96 und Anschlüsse im Nordwesten (Tools/baue_nordwest.py) hinten anhängen.
-		var nord := _lies("nordwest/plan.json")
-		_plan.zuege.append_array(nord.get("zuege",[]))
-		for art: String in ["bruecken","planken","ohnekappe"]:
-			for teil: Array in nord.get(art,[]):
-				teil[0] = int(teil[0])+_sued
-			_plan[art] = _plan.get(art,[])+nord.get(art,[])
 		# Das Stück an der westlichen Stadtkante zuletzt, damit die Nummern davor gelten (Tools/baue_b17stadt.py).
-		_plan.zuege.append_array(_lies("b17_stadt.json").get("zuege",[]))
+		for d: Dictionary in [_lies("nordwest/plan.json"),_lies("b17_stadt.json")]:
+			var ab: int = _plan.zuege.size()
+			_plan.zuege.append_array(d.get("zuege",[]))
+			for art: String in ["bruecken","planken","ohnekappe"]:
+				for teil: Array in d.get(art,[]):
+					teil[0] = int(teil[0])+ab
+				_plan[art] = _plan.get(art,[])+d.get(art,[])
 	return _plan
 
 
