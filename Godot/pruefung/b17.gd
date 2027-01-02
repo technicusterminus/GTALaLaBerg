@@ -174,6 +174,7 @@ func _verkehr() -> void:
 	await warte(60*28)
 	var hier := [0,0]
 	var luecke := INF
+	var gegen := INF
 	var tempo := 0.0
 	var gefahren := 0
 	var hoehe := 0.0
@@ -185,7 +186,10 @@ func _verkehr() -> void:
 			hier[0 if a.weg.index<r._west else 1] += 1
 		for b in eigene:
 			if a!=b:
-				luecke = minf(luecke,a.position_jetzt().distance_to(b.position_jetzt()))
+				# Begegnung und Kolonne getrennt: aneinander vorbei liegen die Mitten nur eine Spurbreite auseinander.
+				var ab: float = a.position_jetzt().distance_to(b.position_jetzt())
+				if (-a.global_basis.z).dot(-b.global_basis.z)>0.0: luecke = minf(luecke,ab)
+				else: gegen = minf(gegen,ab)
 		var t := strahl(a.position_jetzt(),1.0)
 		if not t.is_empty() and a.position_jetzt().distance_to(k.global_position)<300.0:
 			hoehe = maxf(hoehe,absf(t.position.y-a.position_jetzt().y))
@@ -196,6 +200,7 @@ func _verkehr() -> void:
 	pruefe("Alle Wagen fahren",gefahren==eigene.size(),gefahren)
 	pruefe("Landstraßentempo",tempo>20.0 and tempo<29.0,tempo)
 	pruefe("Kein Auffahren",luecke>4.5,luecke)
+	pruefe("Gegenverkehr bleibt auf seiner Spur",gegen>3.0,gegen)
 	pruefe("Räder auf der Fahrbahn",hoehe<0.2,hoehe)
 	# Vorfahrt: ein Wagen auf der LL 18, einer auf der Bundesstraße.
 	hin(Vector3(-1700,60,7500),Vector3(-1750,50,7575))
