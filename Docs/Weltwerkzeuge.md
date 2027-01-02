@@ -20,14 +20,15 @@ Explosion, Motorbrand, Brandrauch, Qualm, Funken auf Blech, Staub auf Stein, Mü
 - `Godot/scripts/druckwelle.gd` rechnet jede Explosion: Die Front läuft sichtbar nach außen und trifft Nahes zuerst. Der Schaden fällt mit `(1/(1+9x²)−0,1)/0,9` bis zum Rand auf null. Hinter Mauern kommen 28 % an. Wagen werden gestoßen, Scheiben platzen, Schilder knicken, Menschen fliegen oder laufen weg, die Kamera bebt nach Abstand.
 - Prüfungen: `pruefung/effekte.gd` (`--teil=treffer|brand|rakete|messen`, `--stunde=23.5`, `--ersatz` für die Godot-Partikel) und `pruefung/druckwelle.gd` (Abnahme, Reihenfolge, Deckung, Stoß, Menschen).
 
-## Wege der Streife mit Recast
+## Wege zu Fuß mit Recast
 
 Beamte zu Fuß finden seit Januar 2027 um einen Häuserblock herum. Vorher tasteten sie sich an der nächsten Wand entlang: Von sechs Strecken mit Umweg am Hauptplatz kamen sie auf keiner an, mit dem Netz auf allen, in der Zeit eines geraden Laufs.
 
 - `Godot/scripts/fusswege.gd` backt rund um den Verfolgten 144 × 144 m aus der echten Kollision. Der Hauptfaden sammelt nur die Formen (rund 2 ms), das Backen läuft 0,2 bis 0,3 s im Nebenfaden. Erneuert wird nach 24 m oder 10 s und nur während einer Fahndung, sonst kostet das Netz nichts.
 - Im Netz bleibt allein die Fläche, auf der der Verfolgte steht. Dächer, Mauerkronen und abgeschlossene Höfe fallen weg. Auf einem Dach zählt das Gelände darunter, die Streife sammelt sich dann am Haus.
-- Fahrende Wagen und Leute stehen nicht im Netz. Kommt ein Beamter 0,6 s lang nicht voran, tastet er sich wie früher mit `umgehung.gd` vorbei. Der Verkehr hält vor ihm (`Verkehrsbremse.vor_beamten`).
-- Prüfungen: `pruefung/fusswege.gd` (`--ort=12,-16` für den Hauptplatz, `--nur=netz` ohne den Vergleich) und `pruefung/streife_klinik.gd`.
+- Fahrende Wagen und Leute stehen nicht im Netz. Kommt ein Beamter 0,6 s lang nicht voran, tastet er sich wie früher mit `umgehung.gd` vorbei. Der Verkehr hält vor ihm und vor Fliehenden (`Verkehrsbremse.vor_laeufern`).
+- Nach einem Schuss fliehen Passanten über dasselbe Netz fort von der Gefahr, möglichst um eine Ecke, warten dort geduckt und gehen danach auf ihre Route zurück. Vorher duckten sich alle, deren Route zurück zum Schützen führte: 0 von 12 kamen weg, jetzt alle. Je Physikbild sucht höchstens einer (rund 2 ms).
+- Prüfungen: `pruefung/panik.gd` (`--alt` ohne Netz, `--bild=ANFANG` mit Aufnahmen), `pruefung/fusswege.gd` (`--ort=12,-16` für den Hauptplatz, `--nur=netz` ohne den Vergleich) und `pruefung/streife_klinik.gd`.
 
 ## Wiederholbare Prüfungen außerhalb der Stadt
 

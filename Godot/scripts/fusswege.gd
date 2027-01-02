@@ -25,6 +25,7 @@ var _bezirk: RID
 var _auftrag := -1
 var _ergebnis := []
 var _neu := Vector3.INF
+var _flucht_bild := -1
 var _stand := -1           ## Kartenstand, nach dem das neue Netz gilt
 var _gebraucht := -100.0
 var _takt := 0.0
@@ -70,6 +71,44 @@ func weg(a: Vector3, b: Vector3) -> PackedVector3Array:
 	# Ohne Verbindung endet der Weg irgendwo. Nur wenn er spürbar näher heranführt, lohnt er sich.
 	if p[-1].distance_to(ziel) > 3.0 and p[-1].distance_to(ziel) > a.distance_to(ziel)*0.5: return PackedVector3Array()
 	return p
+
+
+## Weg fort von einer Gefahr, möglichst um eine Ecke: sieben Richtungen im Fächer, gewertet nach Abstand am
+## Ende. Näher an die Gefahr heran läuft nur, wer sonst keinen Ausweg hat. Je Physikbild sucht nur einer, wer
+## nicht dran ist, bekommt null und fragt im nächsten wieder.
+func fluchtweg(ort: Vector3, gefahr: Vector3) -> Variant:
+	bestelle()
+	var bild := Engine.get_physics_frames()
+	if aus or _flucht_bild == bild: return null
+	if not deckt(ort): return PackedVector3Array() if mitte.is_finite() else null
+	_flucht_bild = bild
+	var fort := (ort-gefahr).slide(Vector3.UP)
+	var abstand := fort.length()
+	fort = fort.normalized() if abstand > 0.5 else Vector3.RIGHT.rotated(Vector3.UP,randf()*TAU)
+	var raum := fokus.get_world_3d().direct_space_state if is_instance_valid(fokus) else null
+	var bester := PackedVector3Array()
+	var wert := -INF
+	for grad: float in [0.0,28.0,-28.0,58.0,-58.0,95.0,-95.0]:
+		var ziel := ort+fort.rotated(Vector3.UP,deg_to_rad(grad+randf_range(-9.0,9.0)))*randf_range(30.0,40.0)
+		ziel.x = clampf(ziel.x,mitte.x-RADIUS+4.0,mitte.x+RADIUS-4.0)
+		ziel.z = clampf(ziel.z,mitte.z-RADIUS+4.0,mitte.z+RADIUS-4.0)
+		var p := NavigationServer3D.map_get_path(_karte,ort,ziel,true)
+		if p.size() < 2 or p[0].distance_to(ort) > 2.5: continue
+		var laenge := 0.0
+		var nah := INF
+		for i in range(1,p.size()):
+			laenge += p[i-1].distance_to(p[i])
+			nah = minf(nah,Geometry3D.get_closest_point_to_segment(gefahr,p[i-1],p[i]).distance_to(gefahr))
+		if nah < abstand*0.35 or laenge < 4.0: continue
+		var gut := p[-1].distance_to(gefahr)-0.35*laenge-(0.0 if nah >= minf(abstand*0.8,12.0) else 25.0)
+		if raum != null:
+			var q := PhysicsRayQueryParameters3D.create(gefahr+Vector3.UP*1.5,p[-1]+Vector3.UP*1.2,1)
+			var t := raum.intersect_ray(q)
+			if not t.is_empty() and t.position.distance_to(p[-1]) > 2.0: gut += 14.0
+		if gut > wert:
+			wert = gut
+			bester = p
+	return bester
 
 
 func _process(delta: float) -> void:

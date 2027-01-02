@@ -107,16 +107,19 @@ static func in_kurve(weg: Wegfolger) -> float:
 	return clampf(1.0 - summe / 164.0, 0.45, 1.0)
 
 
-## Beamte zu Fuß laufen quer über die Fahrbahn. Ohne Halt schob ein Wagen sie 100 m weit vor sich her.
-static func vor_beamten(auto: Verkehrsauto) -> float:
+## Beamte und Fliehende laufen quer über die Fahrbahn. Ohne Halt schob ein Wagen sie 100 m weit vor sich her.
+static var laeufer: Array[Node3D] = []
+
+
+static func vor_laeufern(auto: Verkehrsauto) -> float:
 	var ort := auto.position_jetzt()
 	var vor := auto.vorwaerts().slide(Vector3.UP).normalized()
 	var rechts := Vector3(-vor.z,0,vor.x)
 	var masse := Wagenmesh.masse(auto.modell)
 	var frei := INF
-	for beamter in Polizist.im_einsatz:
-		if not is_instance_valid(beamter): continue
-		var diff: Vector3 = beamter.global_position-ort
+	for mensch in laeufer:
+		if not is_instance_valid(mensch): continue
+		var diff: Vector3 = mensch.global_position-ort
 		var abstand := diff.dot(vor)
 		if abstand <= 0.0 or abstand > 25.0 or absf(diff.y) > 2.4 or absf(diff.dot(rechts)) > masse.y*0.5+0.5: continue
 		frei = minf(frei,abstand-masse.x*0.5-1.1)

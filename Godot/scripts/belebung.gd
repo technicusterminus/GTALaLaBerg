@@ -203,6 +203,7 @@ func _setze(p: Passant, stelle: Vector2i, hier: Vector3) -> bool:
 	for i in route.size():
 		if Vector2(route[i].x, route[i].z).distance_squared_to(flach) < Vector2(route[index].x, route[index].z).distance_squared_to(flach):
 			index = i
+	p._flucht_ende()
 	p.weg.setze(route, false)
 	p.weg.ort = route[index]
 	p.weg.index = index

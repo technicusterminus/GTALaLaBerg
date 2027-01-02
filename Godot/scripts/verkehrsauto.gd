@@ -846,7 +846,7 @@ func _berechne_bremse() -> float:
 			eng_zeit = Verkehrsbremse.ENGE_S + 6.0
 	else:
 		eng_zeit = maxf(0.0, eng_zeit - 0.12)
-	if not Polizist.im_einsatz.is_empty(): voraus = minf(voraus, Verkehrsbremse.vor_beamten(self))
+	if not Verkehrsbremse.laeufer.is_empty(): voraus = minf(voraus, Verkehrsbremse.vor_laeufern(self))
 	# Dieselbe Spielerposition gilt bis zur Bewegung in diesem Physikschritt.
 	var spielerbremse := Verkehrsbremse.vor_spieler(self)
 	_bremse_objekt = minf(voraus, spielerbremse if _ueberholt == null else Verkehrsbremse.vor_spieler(self, _ueberholt))

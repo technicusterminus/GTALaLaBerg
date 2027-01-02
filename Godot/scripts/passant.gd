@@ -37,6 +37,11 @@ var leben := 100.0
 var tot := false
 
 var _gier := 0.0
+## Wegenetz aus fusswege.gd. Ist keins da, läuft die Flucht wie früher auf der eigenen Route.
+static var wegenetz: Node
+var _fluchtweg: Wegfolger
+var _flucht_sucht := false
+var _flucht_heim := false
 var _panik_bis := 0.0       ## bis dahin rennt die Figur vor Schuessen davon
 var _pause_bis := 0.0       ## bis dahin bleibt sie stehen (schaut, telefoniert ...)
 var _naechste_pause := randf_range(15.0, 50.0)
@@ -507,6 +512,7 @@ static func _loese_ferne_figur(auge: Vector3, abstand: float) -> bool:
 
 
 func _exit_tree() -> void:
+	_flucht_ende()
 	if _figur != null:
 		_figuren_zahl -= 1
 		_mit_figur.erase(self)
@@ -628,6 +634,8 @@ func hoere_schuss(ort: Vector3) -> void:
 		return
 	_panik_bis = _jetzt() + randf_range(6.0, 10.0)
 	_flucht_von = ort
+	_flucht_heim = false
+	_flucht_sucht = true
 	gespraech_beenden()
 	_platz_abbrechen()
 	_pause_bis = 0.0
@@ -635,6 +643,89 @@ func hoere_schuss(ort: Vector3) -> void:
 	if weg.blick != Vector3.ZERO and weg.blick.dot(weg_vom_knall) < 0.0:
 		weg.index = clampi(weg.index - weg.richtung, 0, weg.route.size()-1)
 		weg.richtung = -weg.richtung
+
+
+## Flucht quer durch die Stadt statt auf der eigenen Route: um die nächste Ecke, dort geduckt warten und danach
+## zurück zu der Stelle, an der die Route verlassen wurde. Liefert true, solange sie den Schritt selbst macht.
+func _flucht(delta: float) -> bool:
+	if _flucht_sucht and in_panik() and is_instance_valid(wegenetz):
+		var p: Variant = wegenetz.fluchtweg(global_position, _flucht_von)
+		if p != null:
+			_flucht_sucht = false
+			if not p.is_empty() and (not _rollt() or _rollbar(p)):
+				if _fluchtweg == null:
+					_fluchtweg = Wegfolger.new()
+					_fluchtweg.halten = true
+					Verkehrsbremse.laeufer.append(self)
+				var hier := global_position
+				_fluchtweg.setze(p, false)
+				_fluchtweg.ort = hier
+				_fluchtweg.index = 1
+	if _fluchtweg == null:
+		return false
+	if not in_panik() and not _flucht_heim:
+		# Nach Hause auf die Route, im Gehen.
+		var p: PackedVector3Array = wegenetz.weg(global_position, weg.ort) if is_instance_valid(wegenetz) else PackedVector3Array()
+		if p.is_empty() or p[-1].distance_to(weg.ort) > 3.0:
+			p = PackedVector3Array([global_position, weg.ort])
+		p.append(weg.ort)
+		var hier := global_position
+		_fluchtweg.setze(p, false)
+		_fluchtweg.ort = hier
+		_fluchtweg.index = 1
+		_flucht_heim = true
+	_versatz = Vector3.ZERO
+	var tempo := tempo_ms*(1.1 if _flucht_heim else (2.0 if _rollt() else 3.2))*(0.15 if _jetzt() < _stolpert_bis else 1.0)
+	var hoehe := global_position.y
+	_fluchtweg.bewege(tempo*delta)
+	_tempo_jetzt = 0.0 if _fluchtweg.am_ende or _rollt() else tempo
+	if _rollt() and not _fluchtweg.am_ende: _figur.rolle(tempo*delta)
+	var ort := _fluchtweg.ort
+	# Das Netz liegt bis zu 20 cm über dem Pflaster.
+	if _fern_takt == 1:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(ort.x,maxf(hoehe,ort.y)+0.9,ort.z),Vector3(ort.x,minf(hoehe,ort.y)-1.2,ort.z),1,[get_rid()])
+		var boden := get_world_3d().direct_space_state.intersect_ray(q)
+		if not boden.is_empty() and boden.collider is StaticBody3D and not boden.collider is AnimatableBody3D:
+			ort.y = lerpf(hoehe,boden.position.y,1.0-exp(-14.0*delta))
+	if _fluchtweg.blick != Vector3.ZERO:
+		_gier = lerp_angle(_gier, atan2(-_fluchtweg.blick.x, -_fluchtweg.blick.z), 1.0-exp(-9.0*delta))
+	if _fluchtweg.am_ende:
+		if _flucht_heim:
+			_flucht_ende()
+			return false
+		_kauert = not _rollt()
+		var zu := _flucht_von-global_position
+		_gier = lerp_angle(_gier, atan2(-zu.x, -zu.z), 1.0-exp(-6.0*delta))
+	_setze_lage(ort)
+	return true
+
+
+## Nach einem Sturz. Auf der Flucht geht es von dort weiter, die eigene Route wartet unverändert.
+func _stehe_bei(ort: Vector3) -> void:
+	if _fluchtweg == null:
+		weg.ort = ort
+		return
+	_fluchtweg.ort = ort
+	_flucht_sucht = not _flucht_heim
+	_flucht_heim = false
+
+
+func _rollt() -> bool:
+	return _figur != null and _figur.mensch_name == "Rollstuhlfahrer"
+
+
+## Mit dem Rollstuhl nur, wo es keine Treppe und keine steile Rampe gibt.
+func _rollbar(p: PackedVector3Array) -> bool:
+	for i in range(1,p.size()):
+		var d := p[i]-p[i-1]
+		if absf(d.y) > 0.16+0.14*Vector2(d.x,d.z).length(): return false
+	return true
+
+
+func _flucht_ende() -> void:
+	_flucht_heim = false
+	_fluchtweg = null
+	Verkehrsbremse.laeufer.erase(self)
 
 
 func in_panik() -> bool:
@@ -776,7 +867,7 @@ func _wieder_aufstehen() -> void:
 		return
 	var ort := _figur.global_position
 	_figur.position = Vector3.ZERO
-	weg.ort = ort
+	_stehe_bei(ort)
 	_versatz = Vector3.ZERO
 	_setze_lage(ort)
 	_figur.spiele("Idle")
@@ -884,7 +975,8 @@ func _physics_process(delta_ein: float) -> void:
 	if _figur != null and _figur.liegt() and jetzt >= _stolpert_bis and (not ist_ausgeschaltet() or jetzt >= _liegt_bis):
 		var wo := _figur.aufstehen()
 		if not is_nan(wo.x):
-			weg.ort = Vector3(wo.x, weg.ort.y, wo.z) if Vector2(wo.x - weg.ort.x, wo.z - weg.ort.z).length() < 12.0 else weg.ort
+			var stand := weg.ort if _fluchtweg == null else _fluchtweg.ort
+			if Vector2(wo.x - stand.x, wo.z - stand.z).length() < 12.0: _stehe_bei(Vector3(wo.x, stand.y, wo.z))
 	if ist_ausgeschaltet():
 		if jetzt < _liegt_bis:
 			return
@@ -915,6 +1007,8 @@ func _physics_process(delta_ein: float) -> void:
 	# Fuehrt der Weg in der Flucht zurueck zur Gefahr (Ende der Route, Sackgasse), rennt niemand
 	# dem Taeter in die Arme: die Figur duckt sich und wartet, bis die Panik vorbei ist.
 	_kauert = false
+	if _flucht(delta):
+		return
 	if in_panik() and _flucht_von.is_finite():
 		var hin := weg.route[clampi(weg.index, 0, weg.route.size() - 1)] - weg.ort
 		var zu := _flucht_von - weg.ort
@@ -1093,10 +1187,10 @@ func _nach_wurf() -> void:
 		var probe := PhysicsRayQueryParameters3D.create(ort+Vector3.UP*0.35,ort-Vector3.UP*2.6,1,[get_rid()])
 		var grund := get_world_3d().direct_space_state.intersect_ray(probe)
 		if not grund.is_empty() and grund.normal.y > 0.58:
-			weg.ort = grund.position
+			_stehe_bei(grund.position)
 			_versatz = Vector3.ZERO
 			_versatz_ziel = Vector3.ZERO
-			_setze_lage(weg.ort)
+			_setze_lage(grund.position)
 	collision_layer = _alte_schicht
 	collision_mask = _alte_maske
 	_sturz = false

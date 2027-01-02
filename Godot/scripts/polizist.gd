@@ -15,8 +15,6 @@ const LEBENSDAUER := 30.0
 const UNIFORM := Color(0.10, 0.18, 0.42)
 const FELDGRUEN := Color("454e36")
 
-## Alle Beamten zu Fuß, damit der Verkehr vor ihnen hält (Verkehrsbremse.vor_beamten).
-static var im_einsatz: Array[Polizist] = []
 var polizei: Polizei
 var militaer := false
 var kontakte := 0
@@ -86,7 +84,7 @@ class Greifarm extends SkeletonModifier3D:
 
 
 func _exit_tree() -> void:
-	im_einsatz.erase(self)
+	Verkehrsbremse.laeufer.erase(self)
 
 
 func _ready() -> void:
@@ -94,7 +92,7 @@ func _ready() -> void:
 	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING  # siehe Spieler.mitnahme()
 	add_to_group("verletzbar")
 	add_to_group("fusspolizei")
-	im_einsatz.append(self)
+	Verkehrsbremse.laeufer.append(self)
 	_bis = _jetzt() + LEBENSDAUER
 	var kapsel := CollisionShape3D.new()
 	var form := CapsuleShape3D.new()

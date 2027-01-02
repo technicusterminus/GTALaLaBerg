@@ -72,6 +72,7 @@ var _takt := 0.0
 func _ready() -> void:
 	add_to_group("polizei")
 	add_child(fusswege)
+	Passant.wegenetz = fusswege
 	_lade_netz()
 
 
