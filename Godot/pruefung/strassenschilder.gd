@@ -32,6 +32,7 @@ static func pruefe(welt) -> Dictionary:
 			strahl.exclude = [halt.get_rid()]
 			var grund := raum.intersect_ray(strahl)
 			if grund.is_empty() or absf(grund.position.y-e.fuss.y) > 0.05:
+				print("SCHILDPFOSTEN Fuß=",e.fuss," Boden=",grund.get("position")," Körper=",grund.get("collider"))
 				ohne_boden += 1
 			# Verkehrszeichen müssen aus 6 m vor dem Schild zu sehen sein.
 			if e.teile[0][0] == "zeichen":

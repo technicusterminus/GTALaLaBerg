@@ -340,10 +340,16 @@ func _am_rand(wurzel: Node3D, raum: PhysicsDirectSpaceState3D, p: Vector3, aus: 
 		if not auf:
 			continue
 		var fuss := q+aus*0.45
-		t = _strahl(raum,fuss+Vector3.UP*1.6,fuss-Vector3.UP*1.6)
+		# Auf Ebene 1 sind auch Fahrzeuge und Personen unterwegs. Nur eine
+		# dauerhafte Dreiecksfläche des Sektors trägt den Pfosten. Eine zweite
+		# kurze Probe schützt vor überlappenden Rändern und fremden Aufbauten.
+		t = _wandtreffer(wurzel,raum,fuss+Vector3.UP*1.6,fuss-Vector3.UP*1.6)
 		if t.is_empty() or t.normal.y < 0.94 or absf(t.position.y-p.y) > 0.7:
 			return Vector3.INF
 		fuss.y = t.position.y
+		var auflage := _strahl(raum,fuss+Vector3.UP*0.5,fuss-Vector3.UP*0.3)
+		if auflage.is_empty() or auflage.rid!=t.rid or absf(auflage.position.y-fuss.y)>0.02:
+			return Vector3.INF
 		# Auch eine Kreuzung außerhalb der Altstadt kann ihren Pfosten
 		# bis zu 13,45 m nach innen auf das Pflaster verschieben.
 		if not _gassenrand(wurzel,raum,fuss):
