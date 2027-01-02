@@ -156,7 +156,7 @@ func _physics_process(delta: float) -> void:
 	var q := to_local(_p.global_position)
 	var tritt := clampi(roundi(q.y/TRITT), 0, STUFEN)
 	if tritt != _letzter_tritt:
-		Ton.einmal(get_tree(), "SFX_Schritt", _p.global_position, -12.0, 1.21 if tritt%2 else 1.13)
+		preload("res://scripts/klaenge.gd").spiele(get_tree(),"Sprosse",_p.global_position,-12.0,6.0,40.0)
 		_letzter_tritt = tritt
 	_pose(q,delta)
 	if _p.global_position.distance_to(soll) > 0.006:

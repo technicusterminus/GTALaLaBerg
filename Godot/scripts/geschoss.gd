@@ -3,6 +3,7 @@ const LEBENSDAUER := 8.0
 const SCHWERKRAFT := 9.81
 const Effekte := preload("res://scripts/effekte.gd")
 const Druckwelle := preload("res://scripts/druckwelle.gd")
+const Klaenge := preload("res://scripts/klaenge.gd")
 var farbe := Color(1.0,0.64,0.22)
 var radius := 0.06
 var schwerkraft := 0.25
@@ -16,7 +17,9 @@ var _ignoriere: Array[RID] = []
 
 func abschiessen(richtung: Vector3, tempo: float) -> void:
 	geschwindigkeit = richtung.normalized() * tempo
-	if rauchspur: Effekte.spur(self)
+	if rauchspur:
+		Effekte.spur(self)
+		Klaenge.schleife(self,"Rakete",-1.0,7.0,140.0)
 
 
 ## Die Kugeln einer Salve entstehen dicht nebeneinander und sollen sich nicht treffen.

@@ -708,6 +708,7 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		stoss = Vector3.FORWARD
 	var anprall := art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG
 	_sturz = anprall
+	if anprall: preload("res://scripts/klaenge.gd").spiele(get_tree(),"Koerper",global_position,-3.0,6.0,60.0)
 	_tempo_jetzt = 0.0
 	var jetzt := _jetzt()
 	_aufprall_bis = jetzt + (0.18 if anprall else 0.46)

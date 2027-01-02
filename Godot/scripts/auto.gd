@@ -185,6 +185,7 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	if Konto.hat_fund(Konto.Fund.WERKSTATT):
 		schaden *= 0.66
+	if art==Schaden.Art.ANPRALL: preload("res://scripts/klaenge.gd").anprall(get_tree(),global_position,schaden)
 	if art==Schaden.Art.ANPRALL and schaden>=3:
 		karosserie_wird_verformt.emit()
 		Technik.delle(_karosserie,_richtung,clampf(schaden*0.008,0.04,0.55))
@@ -589,6 +590,9 @@ func _pruefe_wand() -> void:
 	var delta_v := (linear_velocity-_vorher).slide(Vector3.UP)
 	var jetzt := Time.get_ticks_msec()*0.001
 	var stoss := minf(_vorher.slide(Vector3.UP).length(),delta_v.length())
+	# Unter 5 m/s bleibt der Wagen heil, zu hören ist der Rempler trotzdem.
+	if get_contact_count()>0 and stoss>1.4 and stoss<=5.0 and jetzt-_letzter_stoss>0.35:
+		preload("res://scripts/klaenge.gd").anprall(get_tree(),global_position,(stoss-5.0)*1.6)
 	if get_contact_count()>0 and stoss>5.0 and jetzt-_letzter_stoss>0.85 and not ist_ausgeschaltet():
 		_letzter_stoss=jetzt
 		var schaden := minf(110.0,pow(stoss-5.0,1.85)*0.24)

@@ -4,6 +4,7 @@ extends Node3D
 ## Bruch, die Kamera bebt. Der Schaden fällt nach außen weich auf null, hinter Mauern kommt wenig an.
 ##   zuende(baum, ort, wucht, radius, ausgenommen)   radius: hier ist noch gut ein Fünftel der Wucht übrig
 const Autoglas := preload("res://scripts/autoglas.gd")
+const Klaenge := preload("res://scripts/klaenge.gd")
 const SCHADEN_BIS := 1.5         ## Reichweite des Schadens, Vielfaches des Radius
 const GLAS_BIS := 2.2
 const TAUMEL_BIS := 2.8          ## so weit läuft die Front
@@ -42,6 +43,7 @@ static func zuende(baum: SceneTree, ort: Vector3, kraft: float, weit: float, ohn
 		if is_instance_valid(n): d._ausgenommen.append(n.get_instance_id())
 	d.position = ort
 	baum.current_scene.add_child(d)
+	Klaenge.explosion(baum,ort,weit/7.5)
 	return d
 
 

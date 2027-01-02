@@ -8,6 +8,7 @@ extends RefCounted
 
 const MAX := 36
 const Effekte := preload("res://scripts/effekte.gd")
+const Klaenge := preload("res://scripts/klaenge.gd")
 static var _textur: ImageTexture
 static var _funken_mat: StandardMaterial3D
 static var _rauch_mat: StandardMaterial3D
@@ -39,6 +40,9 @@ static func setze(ziel: Node3D, ort: Vector3, normale: Vector3) -> void:
 
 
 static func _funken(ziel: Node3D, ort: Vector3, hoch: Vector3) -> void:
+	var blech := ziel is RigidBody3D or ziel is AnimatableBody3D
+	Klaenge.spiele(ziel.get_tree(),"Treffer_Blech" if blech else "Treffer_Stein",ort,-2.0 if blech else -4.0,7.0,110.0,0.09,5)
+	if not blech and randf() < 0.13: Klaenge.spiele(ziel.get_tree(),"Querschlaeger",ort,-7.0,7.0,90.0,0.12,1)
 	if Effekte.treffer(ziel, ort, hoch): return
 	var p := CPUParticles3D.new()
 	p.one_shot = true

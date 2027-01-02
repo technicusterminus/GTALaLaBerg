@@ -103,7 +103,7 @@ func _sichere(delta: float) -> void:
 		if not u.gesichert and _gepfiffen != i and tempo > 5.0 and entfernt > HALB*2 \
 				and entfernt < minf(absf(halte[station]-strecke),maxf(170.0,tempo*7.0)):
 			_gepfiffen = i
-			Ton.einmal(get_tree(), "SFX_Hupe", wagen[0].global_position+Vector3.UP*3, 5.0, 0.72)
+			preload("res://scripts/klaenge.gd").spiele(get_tree(),"Makrofon",wagen[0].global_position+Vector3.UP*3,5.0,24.0,700.0,0.0,1)
 
 
 func besetzt() -> bool:

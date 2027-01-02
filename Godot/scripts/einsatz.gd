@@ -42,7 +42,7 @@ func los(brand:bool,weg:PackedVector3Array) -> void:
 	licht.omni_range=10
 	sirene=Ton.schleife(wagen,"SFX_Sirene",-8)
 	if sirene!=null:
-		sirene.pitch_scale=0.86 if feuer else 1.06
+		sirene.pitch_scale=0.97 if feuer else 1.0
 		sirene.play()
 	print("EINSATZ ",wagen.modell," Punkte ",weg.size())
 

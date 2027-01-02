@@ -345,6 +345,7 @@ func _rauchtest_ablauf() -> void:
 	ok = _pruefe("klinik_trocken", not is_finite(spieler.wasser.pegel(Spieler.KLINIKUM)) and not spieler.schwimmt) and ok
 	ok = _pruefe("motorprofile", Auto.Technik.profil("city")[0] < Auto.Technik.profil("sport")[0]) and ok
 	ok = _pruefe_fahrklang() and ok
+	ok = _pruefe_klaenge() and ok
 	var griffwerte: Dictionary = await load("res://pruefung/fahrerzugriff.gd").pruefe(self)
 	for merkmal in griffwerte:
 		ok = _pruefe("fahrerzugriff_"+str(merkmal),griffwerte[merkmal]) and ok
@@ -1727,6 +1728,26 @@ func _pruefe_spielcode() -> bool:
 	# Die nachfolgenden Wirtschaftsprüfungen beginnen wieder bei ihrem Ausgangsbetrag.
 	ok = _pruefe("bini_rueckgabe", Konto.bezahle(10_000_000) and Konto.geld() == vorher) and ok
 	return ok
+
+
+## Kein Skript nennt einen Klang, den es nicht gibt. Fehlende Dateien fielen sonst nicht auf, es bliebe nur still.
+func _pruefe_klaenge() -> bool:
+	const Klaenge := preload("res://scripts/klaenge.gd")
+	var eigen := RegEx.create_from_string("(?:Klaenge|klaenge\\.gd\"\\))\\.(?:spiele|schleife)\\((?:[^\"\\n]*,)?\"([A-Z][A-Za-z_]+)\"")
+	var alt := RegEx.create_from_string("\"(SFX_[A-Za-z_]+[a-z])\"")
+	var fehlt := []
+	var zahl := 0
+	for datei in DirAccess.get_files_at("res://scripts"):
+		if not datei.ends_with(".gd") or datei in ["welt_rauchtest.gd","radio.gd"]: continue
+		var text := FileAccess.get_file_as_string("res://scripts/"+datei)
+		for t in alt.search_all(text):
+			zahl += 1
+			if Ton.strom(t.get_string(1)) == null and Ton.strom(t.get_string(1),true) == null: fehlt.append(datei+" "+t.get_string(1))
+		for t in eigen.search_all(text):
+			zahl += 1
+			if Klaenge.anzahl(t.get_string(1)) == 0: fehlt.append(datei+" "+t.get_string(1))
+	if not fehlt.is_empty(): print("KLANG fehlt ",fehlt)
+	return _pruefe("klaenge_vollstaendig",fehlt.is_empty() and zahl > 25 and Klaenge.anzahl("Schritt_Gras") == 6)
 
 
 func _pruefe_fahrklang() -> bool:

@@ -2,6 +2,7 @@ extends Node3D
 ## Sichtbare Schadensstufen für Verkehr und Spielerwagen.
 const Effekte := preload("res://scripts/effekte.gd")
 const Druckwelle := preload("res://scripts/druckwelle.gd")
+const Klaenge := preload("res://scripts/klaenge.gd")
 static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3, leben: float) -> void:
 	if karosse==null or leben>55: return
 	if not wagen.has_node("Qualm"): Einschuss.rauch(wagen,vorne)
@@ -55,6 +56,7 @@ static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3,
 	wagen.add_child(flamme)
 	flamme.position=vorne+Vector3.UP*0.61
 	flamme.emitting=true
+	_knistern(wagen,5.2)
 	var brand := flamme.create_tween()
 	brand.tween_interval(4.0)
 	brand.tween_callback(_explosion.bind(wagen,karosse,quad))
@@ -69,6 +71,18 @@ static func aktualisiere(wagen: Node3D, karosse: MeshInstance3D, vorne: Vector3,
 		rest.tween_property(qualm,"emitting",false,0.0)
 		rest.tween_interval(4.0)
 		rest.tween_callback(qualm.queue_free)
+
+## Prasseln und Brausen, solange die Flammen stehen. Es schwillt an und klingt mit ihnen ab.
+static func _knistern(wagen: Node3D, dauer: float) -> void:
+	var p := Klaenge.schleife(wagen,"Feuer",-22.0,5.0,80.0)
+	if p == null: return
+	p.name = "Knistern"
+	var t := p.create_tween()
+	t.tween_property(p,"volume_db",0.0,1.6)
+	t.tween_interval(dauer-1.6)
+	t.tween_property(p,"volume_db",-45.0,2.5)
+	t.tween_callback(p.queue_free)
+
 
 ## Ersatz ohne Effekseer.
 static func _feuerball(wagen: Node3D, quad: QuadMesh) -> void:
@@ -98,6 +112,7 @@ static func _feuerball(wagen: Node3D, quad: QuadMesh) -> void:
 ## Feuer im Motorraum, nach vier Sekunden geht der Tank hoch. Das Wrack brennt aus und qualmt noch eine Weile.
 static func _brenne(wagen: Node3D, karosse: MeshInstance3D, brandherd: Node3D) -> void:
 	brandherd.leuchte(Color("#ff922c"),9.0,2.6,0.72)
+	_knistern(wagen,17.0)
 	var rauch := Effekte.haenge(wagen,"Brandrauch","brandrauch",brandherd.position,true)
 	var qualm := wagen.get_node_or_null("Qualm")
 	var t := brandherd.create_tween()
@@ -125,7 +140,6 @@ static func _explosion(wagen:Node3D,karosse:MeshInstance3D,quad:QuadMesh) -> voi
 	var t:=blitz.create_tween()
 	t.tween_property(blitz,"light_energy",0,0.61)
 	t.tween_callback(blitz.queue_free)
-	Ton.einmal(wagen.get_tree(),"SFX_Panzer_Schuss",wagen.global_position,2,0.67)
 	if wagen is Auto: wagen.apply_central_impulse(Vector3.UP*wagen.mass*2.7)
 	Druckwelle.zuende(wagen.get_tree(),wagen.global_position+Vector3.UP*0.6,115.0,7.0,[wagen])
 	var metall := StandardMaterial3D.new()

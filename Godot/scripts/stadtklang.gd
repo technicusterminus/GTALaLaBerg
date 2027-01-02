@@ -376,4 +376,4 @@ func _schritte(hier: Vector3, delta: float) -> void:
 		var naechster: float = _schritt_takt.get(id, 0.0)
 		if jetzt >= naechster:
 			_schritt_takt[id] = jetzt + clampf(0.62 / maxf(tempo, 0.5) * 1.1, 0.28, 0.7)
-			Ton.einmal(get_tree(), "SFX_Schritt", p.global_position, -16.0, randf_range(0.92, 1.1))
+			preload("res://scripts/klaenge.gd").schritt(get_tree(),p.global_position,-16.0)

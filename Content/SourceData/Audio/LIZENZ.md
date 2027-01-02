@@ -3,6 +3,11 @@
 Die meisten Klaenge im Spiel sind gerechnet (siehe `Tools/erzeuge_sounds.py`):
 Motor, Schritte, Klecks, Martinshorn, Rotor, Panzerdiesel.
 
+Explosionen, Feuer, Einschläge, Unfälle, Schritte nach Untergrund, Wasser, Hupen,
+Martinshorn und Bahnhorn in Godot rechnet `Tools/baue_klaenge.py` nach
+`Godot/strecke/klaenge.bin`. Darin liegt auch `SFX_Schuss_Rakete` ohne den
+Einschlag, der in der Aufnahme nach 1,6 Sekunden folgt.
+
 Die Schuesse kommen dagegen aus Aufnahmen von **Pixabay**
 (<https://pixabay.com>). Die Pixabay-Inhaltslizenz erlaubt die Nutzung fuer
 private und kommerzielle Zwecke ohne Namensnennung; untersagt ist der

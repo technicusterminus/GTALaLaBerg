@@ -136,6 +136,11 @@ das Auto aus, fährt 25 % schneller vorbei und ordnet sich wieder ein (`verkehrs
 Krankenwagen, Streife), Paintball-Laden, Lackiererei, ein Konto mit Spielstand, Werten
 (Ausdauer, Zielsicherheit, Fahren, Ruf), Fundstücken und Merkern.
 
+**Geräusche.** `klaenge.gd` spielt Explosionen, Einschläge, Unfälle, Feuer, Wasser, Schritte und Hupen aus
+`strecke/klaenge.bin` (`Tools/baue_klaenge.py`, in Sekunden neu gerechnet). Häufige Klänge haben mehrere Fassungen,
+ein ferner Knall kommt mit Schallgeschwindigkeit an. `untergrund.gd` sagt, ob man auf Gras, Kies oder Asphalt
+steht. Prüfung: `pruefung/klaenge.gd`. Was es dort gibt, geht den Dateien aus `Tools/Sounds` vor.
+
 **Ton und Radio.** `ton.gd` spielt die Klänge aus `Tools/Sounds` (Motor nach Tempo, Schuss je
 Waffe, Klecks, Sirene der Streifen, Rotor, Panzerdiesel, Schritte). `radio.gd` ist das
 Autoradio. Auf Aus folgen Elektronische Nachtfahrt, Blasmusik, Klassik und Lech. Die Musik erzeugt

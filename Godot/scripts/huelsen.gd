@@ -1,6 +1,7 @@
 extends Node3D
 ## Gemeinsame, kurzlebige Requisiten. Nur fliegende Teile fragen die Welt
 ## ab. Es entstehen keine Starrkörper, an denen die Figur hängen bleibt.
+const Untergrund := preload("res://scripts/untergrund.gd")
 const MAXIMUM := 48
 const DAUER := 9.0
 const SCHWERKRAFT := Vector3.DOWN * 9.81
@@ -110,7 +111,7 @@ func _flug(h: Dictionary, dt: float, raum: PhysicsDirectSpaceState3D) -> bool:
 	h.kontakte += 1
 	kontakte += 1
 	var kraft := maxf(-v.dot(n), 0.0)
-	h.weich = n.y > 0.6 and _wiese(ort, hit.collider)
+	h.weich = n.y > 0.6 and Untergrund.art(get_tree().current_scene, ort, hit.collider) == "Gras"
 	if kraft > 0.52 and h.kontakte <= 3:
 		klang.klirr(ort, minf(kraft * 0.22, 1.0), h.weich, h.typ > 0)
 	if n.y > 0.55 and (h.weich or kraft < 1.05 or h.kontakte >= 4):
@@ -125,22 +126,6 @@ func _flug(h: Dictionary, dt: float, raum: PhysicsDirectSpaceState3D) -> bool:
 		h.v = v.slide(n) * 0.56 + n * kraft * (0.31 if h.typ == 2 else 0.42)
 		h.tempo *= -0.61
 	return true
-
-
-func _wiese(ort: Vector3, boden: Node) -> bool:
-	var sektor := boden.get_parent()
-	if not sektor.has_meta(&"wiesenraster"):
-		return false
-	var p := Vector2(ort.x, ort.z)
-	var feld := Vector2i((p / Gras.ZELLE).floor())
-	var wiese = Gras._hoehe(sektor.get_meta(&"wiesenraster").get(feld, []), p)
-	if wiese == null or absf(wiese[0]-ort.y) > 0.09:
-		return false
-	var hart = Gras._hoehe(sektor.get_meta(&"harte_bodenflaechen", {}).get(feld, []), p)
-	if hart != null and absf(hart[0]-ort.y) < 0.16:
-		return false
-	var welt = get_tree().current_scene
-	return not ("gras" in welt and welt.gras._gemalt_hart(p))
 
 
 ## Vierzehn Segmente tragen Rand, schmale Rille, Wand und dunkle Innenseite.

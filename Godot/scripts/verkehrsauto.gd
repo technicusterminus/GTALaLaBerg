@@ -677,7 +677,8 @@ func _pruefe_hupe(delta_s: float, spielerbremse: float) -> void:
 	var jetzt := Time.get_ticks_msec() / 1000.0
 	if _blockiert_spieler > 2.2 and jetzt - _gehupt > 6.0:
 		_gehupt = jetzt
-		Ton.einmal(get_tree(), "SFX_Hupe", _lage, 2.0, randf_range(0.95, 1.08))
+		var schwer := modell in ["bus","stadtbus","lkw"]
+		preload("res://scripts/klaenge.gd").spiele(get_tree(),"Hupe_Gross" if schwer else "Hupe",_lage+Vector3.UP,1.0,16.0,260.0,0.04,3)
 
 
 func _blinke() -> void:
@@ -990,6 +991,7 @@ func erhalte_farbe(_farbe: Color, richtung: Vector3) -> void:
 func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	if ist_ausgeschaltet():
 		return
+	if art==Schaden.Art.ANPRALL: preload("res://scripts/klaenge.gd").anprall(get_tree(),_lage,schaden)
 	if art==Schaden.Art.ANPRALL and schaden>=3:
 		Technik.delle(_netz,_richtung,clampf(schaden*0.008,0.04,0.55))
 	leben -= schaden

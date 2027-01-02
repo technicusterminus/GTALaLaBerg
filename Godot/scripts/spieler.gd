@@ -177,6 +177,7 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art, aufprall := 0
 		return
 	leben = maxf(0.0,leben-schaden)
 	if art == Schaden.Art.ANPRALL or art == Schaden.Art.SPRENGUNG:
+		Klaenge.spiele(get_tree(),"Koerper",global_position,-3.0,6.0,60.0)
 		var r := Vector3(richtung.x, 0.0, richtung.z).normalized()
 		var tempo := remap(clampf(schaden,8.0,95.0),8.0,95.0,3.0,10.0)
 		var wurf := wurftempo(aufprall) if aufprall>0.0 else Vector2(tempo,tempo*0.35)
@@ -397,6 +398,7 @@ func _physics_process(delta: float) -> void:
 	_pruefe_anprall()
 
 
+const Klaenge := preload("res://scripts/klaenge.gd")
 ## Alle halbe Sekunde (schneller beim Rennen) ein Schritt, solange man am Boden geht.
 func _schritte(lauf: float) -> void:
 	if lauf < 1.5 or not is_on_floor() or gesperrt or schleicht():
@@ -406,8 +408,7 @@ func _schritte(lauf: float) -> void:
 	if _schritt_uhr > 0.0:
 		return
 	_schritt_uhr = 0.5
-	var name := "SFX_Schritt_Gras" if randf() < 0.3 else "SFX_Schritt"
-	Ton.einmal(get_tree(), name, global_position, -8.0, randf_range(0.92, 1.08))
+	Klaenge.schritt(get_tree(),global_position,-9.0 if lauf < GEHEN*1.2 else -5.0)
 
 
 func _animiere(lauf: float) -> void:
@@ -775,6 +776,7 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 			_schwimmende()
 		return false
 	if not schwimmt and velocity.y<-2.0:
+		Klaenge.spiele(get_tree(),"Platsch",global_position,clampf(-velocity.y*0.9-9.0,-8.0,2.0),8.0,90.0)
 		preload("res://scripts/effekte.gd").spiele(get_tree(),"gischt",Vector3(global_position.x,pegel,global_position.z),Vector3.UP,clampf(velocity.y*-0.16,0.5,1.2),true)
 	schwimmt = true
 	waffe.hide()
@@ -804,7 +806,11 @@ func _schwimmen(delta: float, richtung: Vector3) -> bool:
 		_zug.bewegt = bewegt
 		_zug.kraul = bewegt and Input.is_action_pressed("rennen")
 		_figur.spiele("Idle",0.7)
+		var davor := _zug.phase
 		_zug.fortschritt(delta,_figur,clampf(pegel-global_position.y,0.64,1.05))
+		# Beim Kraulen taucht in jeder halben Runde ein Arm ein, beim Brustzug einmal je Runde.
+		if _zug.phase<davor or (_zug.kraul and davor<0.5 and _zug.phase>=0.5):
+			Klaenge.spiele(get_tree(),"Schwimmzug",global_position,-8.0 if _zug.kraul else -13.0,5.0,45.0,0.1,2)
 		_zug.wasserlinie(delta,_koerper,wasser,pegel)
 	return true
 

@@ -1,14 +1,18 @@
 class_name Ton
 extends RefCounted
 ## Klaenge laden und abspielen. Die WAV-Dateien stammen aus Tools/Sounds (vom Converter
-## nach daten/ton kopiert). Fehlt eine Datei, bleibt es einfach still.
+## nach daten/ton kopiert). Was klaenge.gd selbst hat (Hupe, Martinshorn, Raketenstart …), geht vor.
 
+const Klaenge := preload("res://scripts/klaenge.gd")
 static var _cache := {}
 const STRASSE := &"LaLaBerg_Strasse"
 
 
 ## Der Klang name (ohne .wav); mit schleife = true als Endlosschleife.
 static func strom(name: String, schleife := false) -> AudioStreamWAV:
+	var eigen := Klaenge.hole(name.trim_prefix("SFX_"))
+	if eigen != null and (eigen.loop_mode != AudioStreamWAV.LOOP_DISABLED) == schleife:
+		return eigen
 	var schluessel := "%s|%s" % [name, schleife]
 	if _cache.has(schluessel):
 		return _cache[schluessel]
