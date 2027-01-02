@@ -69,6 +69,8 @@ var _gespraech_bis := 0.0
 var _naechstes_gespraech := 0.0
 var _gespraech_geste := "Idle"
 var _gespraech_text: Label3D
+const Stadtstimme := preload("res://scripts/stadtstimme.gd")
+var _stimme: Stadtstimme
 # Reaktionen auf den Spieler (Paket 5, reaktionen.gd und koerpersprache.gd)
 var _bedroher: Node3D          ## zielt gerade auf diese Figur
 var _bedroht_bis := 0.0
@@ -229,7 +231,23 @@ func begegne(partner: Node3D, text: String, dauer: float, geste: String) -> void
 	_gespraech_text.text = text
 	_gespraech_text.position.y = 1.64 if _platz_bank and platzphase == Platzphase.HALT else 2.12
 	_gespraech_text.visible = not text.is_empty()
-	Passantenstimme.spiele(self, _figur, farbe, text)
+	_sprechen(text, partner is Spieler)
+
+
+## Spricht den Satz hoerbar; liefert die Dauer in Sekunden (0, wenn nichts zu hoeren ist).
+## Die Stimme passt zur Figur (Passantenstimme), sonst die Katalogstimme der Stadtstimme.
+func _sprechen(text: String, direkt: bool) -> float:
+	if _stimme == null:
+		if text.is_empty() or not Stadtstimme.nah(self):
+			return 0.0
+		_stimme = Stadtstimme.new()
+		add_child(_stimme)
+	var eigen := Passantenstimme.klang(_figur, farbe, text)
+	_stimme.sprich(text, direkt, minf(_gespraech_text.position.y - 0.39, _augenhoehe() - 0.09),
+			eigen[0], eigen[1])
+	if not _stimme.playing or _stimme.stream == null:
+		return 0.0
+	return _stimme.stream.get_length() / _stimme.pitch_scale
 
 
 func _untertitel() -> void:
@@ -257,7 +275,7 @@ func sage(text: String, dauer: float) -> void:
 	_gespraech_text.text = text
 	_gespraech_text.position.y = 2.12
 	_gespraech_text.visible = true
-	var laenge := Passantenstimme.spiele(self, _figur, farbe, text)
+	var laenge := _sprechen(text, false)
 	_sagt_bis = _jetzt() + maxf(dauer, laenge + 0.3)
 	if _figur != null:
 		_figur.spreche(laenge if laenge > 0.0 else minf(dauer, 1.4))
@@ -351,13 +369,16 @@ func _reaktionen_spruch(art: String) -> String:
 ## Kopf und Arme ueber die Animation legen (koerpersprache.gd), erst wenn es noetig ist.
 func _koerpersprache(jetzt: float, frei: bool) -> void:
 	var bedroht := frei and _bedroher != null
+	var dienst := frei and not bedroht and tagesplan != null and tagesplan.im_dienst() \
+			and not im_gespraech() and platzphase == Platzphase.WEG and not in_panik() \
+			and jetzt >= _stolpert_bis and _tempo_jetzt < 0.08 and _figur.mensch_name not in ["Kind","Rollstuhlfahrer"]
 	var ziel: Node3D = null
 	if frei:
 		ziel = _bedroher if bedroht else (_blick_ziel if jetzt < _blick_bis and is_instance_valid(_blick_ziel) else null)
 	if _koerper != null and not is_instance_valid(_koerper):
 		_koerper = null
 	if _koerper == null:
-		if ziel == null or not _figur.echt:
+		if (ziel == null and not dienst) or not _figur.echt:
 			return
 		for k in _figur.find_children("*", "Skeleton3D", true, false):
 			_koerper = Koerpersprache.new()
@@ -367,11 +388,21 @@ func _koerpersprache(jetzt: float, frei: bool) -> void:
 		if _koerper == null:
 			return
 	_koerper.haende = 1.0 if bedroht else 0.0
+	_koerper.arbeit = tagesplan.profil if dienst else -1
 	_koerper.blick_ort = ziel.global_position + Vector3(0, 1.55, 0) if ziel != null else Vector3.INF
 	_koerper.vorn = Basis(Vector3.UP, _gier) * Vector3.FORWARD
+	if dienst and ziel == null and sin(jetzt * 0.87 + farbe) > -0.65:
+		_koerper.blick_ort = global_position + Vector3.UP*1.12 + _koerper.vorn*0.48
+	# Erst abschalten, wenn auch die letzte Geste vollständig ausgeblendet ist.
+	# Neue Blickziele und Arbeit aktivieren den Modifikator im selben Bild.
+	var bewegt := not _koerper.ruht()
+	if bewegt != _koerper.active:
+		_koerper.active = bewegt
 
 
 func gespraech_beenden() -> void:
+	if _stimme != null:
+		_stimme.stop()
 	_gespraechspartner = null
 	_gespraech_bis = 0.0
 	if _gespraech_text != null:
@@ -413,15 +444,17 @@ func _pruefe_figur(delta: float) -> void:
 	var modellnummer := modellwunsch if modellwunsch >= 0 else farbe * 7 + 3
 	if _figur == null and abstand < 135.0 and not Figur.mensch_bereit(modellnummer):
 		return
-	if _figur == null and abstand < 32.0 and _figuren_zahl >= FIGUR_MAX and not _loese_ferne_figur(kam.global_position, abstand):
-		return
-	if _figur == null and abstand < FIGUR_NAH and _figuren_zahl < FIGUR_MAX and Figur.verfuegbar():
+	if _figur == null and abstand < FIGUR_NAH and (_figuren_zahl < FIGUR_MAX or abstand < 32.0) and Figur.verfuegbar():
 		# Wer auf der Strasse geht: alle zehn Grundmodelle, Arbeiter seltener, Kinder mit dabei.
 		# Mehrere Physiktakte können in dasselbe Bild fallen. Große Skelette
 		# einzeln einstellen; der übrige Verkehr läuft währenddessen weiter.
 		var bild := Engine.get_process_frames()
 		if bild == _letzter_aufbau:
 			_lod_takt = 0.0
+			return
+		# Eine entfernte Figur erst abgeben, wenn ihr Ersatz im selben
+		# Bild entstehen kann. Zwei Physiktakte teilen denselben Platz.
+		if _figuren_zahl >= FIGUR_MAX and not _loese_ferne_figur(kam.global_position, abstand):
 			return
 		_letzter_aufbau = bild
 		_figur = Figur.mensch(modellnummer)
@@ -446,6 +479,7 @@ func _pruefe_figur(delta: float) -> void:
 
 func _lege_figur_ab() -> void:
 	set_process(false)
+	_koerper = null
 	_figur.queue_free()
 	_figur = null
 	_figuren_zahl -= 1
@@ -581,6 +615,8 @@ func _animiere(jetzt: float) -> void:
 		_figur.spiele("Run", 1.1)
 	elif _figur.mensch_name == "Rollstuhlfahrer":
 		_figur.spiele("Sitzen_Reden" if jetzt < _pause_bis else "Sitzen")
+	elif _koerper != null and _koerper.arbeit >= 0:
+		_figur.spiele("Idle")
 	elif jetzt < _pause_bis and _figur.mensch_name.begins_with("Frau_strasse"):
 		_figur.spiele("Reden")
 	elif weg.halten and weg.am_ende:
@@ -697,6 +733,14 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 		return
 	_figur.augen_zu(ist_ausgeschaltet())
 	_figur.setze_gefuehl("Wut",0.9)
+	if _figur._rollstuhl != null:
+		# Der letzte Schlag der Kombination verwendet ebenfalls ANPRALL.
+		# Weder die Flugbahn noch die Fallbewegung passen zur Sitzhaltung.
+		_sturz = false
+		_aufprall_bis = jetzt + (0.65 if anprall else 0.46)
+		_stolpert_bis = _aufprall_bis + 0.14
+		_figur.sitztreffer(stoss, anprall, ist_ausgeschaltet())
+		return
 	if not anprall:
 		# Der Trefferclip nimmt die Schultern zurück, der Fallclip führt
 		# Becken und Knie bis zum Boden. Keine laufende Route darunter.
@@ -762,10 +806,17 @@ func _silhouettensturz(stoss: Vector3, anprall: bool) -> void:
 	_reaktion.parallel().tween_property(_instanz,"quaternion",Quaternion.IDENTITY,0.36)
 
 
-## Bei einem AnimatableBody3D mit sync_to_physics die ganze Transformation auf
-## einmal setzen (siehe Verkehrsauto._setze_transform).
+var _letzter_auftrag := Transform3D.IDENTITY
+
+
+## Bei sync_to_physics zeigt global_transform bis zum nächsten Physiktakt
+## noch die alte Lage. Auch der letzte Auftrag muss daher identisch sein.
 func _setze_lage(ort: Vector3) -> void:
-	global_transform = Transform3D(Basis(Vector3.UP, _gier), ort)
+	var ziel := Transform3D(Basis(Vector3.UP, _gier), ort)
+	if ziel == _letzter_auftrag and global_transform == ziel:
+		return
+	_letzter_auftrag = ziel
+	global_transform = ziel
 
 
 func _jetzt() -> float:
@@ -811,7 +862,10 @@ func _physics_process(delta_ein: float) -> void:
 		if _figur != null:
 			_figur.position = Vector3.ZERO
 			_figur.augen_zu(false)
-			_figur.spiele("Idle")
+			if _figur._rollstuhl != null:
+				_figur.sitztreffer(Vector3.ZERO, false, false)
+			else:
+				_figur.spiele("Idle")
 	if jetzt < _aufprall_bis or (_figur != null and _figur.liegt()):
 		return
 	if not weg.gueltig():
@@ -915,7 +969,7 @@ func _ruhe() -> void:
 	var bis := _uhr + _fern_takt - (_uhr + _takt_versatz) % _fern_takt
 	_wartet_seit = _uhr
 	_faellig = bis
-	set_physics_process(false)
+	if is_physics_processing(): set_physics_process(false)
 	var fach: int = bis % 48
 	if not _faecher.has(fach):
 		_faecher[fach] = []
@@ -941,9 +995,12 @@ func _wecke(dt: float) -> void:
 		return
 	_fern_rest += (_uhr - _wartet_seit - 1) * dt
 	_wartet_seit = -1
-	set_physics_process(true)
+	# Der direkte Fernschritt kann sich sofort erneut in ein Fach legen.
+	# Nur bei der Rückkehr in den Nahbereich wieder dauerhaft anmelden.
 	if is_inside_tree() and can_process():
 		_physics_process(dt)
+	if _wartet_seit<0:
+		set_physics_process(true)
 
 
 ## Fahrzeugkontakt vor dem Physikschritt, auch im Rückwärtsgang.

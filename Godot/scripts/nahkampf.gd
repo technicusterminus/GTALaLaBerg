@@ -13,6 +13,13 @@ const SCHLAEGE := [            # Clip, Tempo, Treffzeitpunkt (Anteil), Schaden, 
 	["Punch_Cross", 1.1, 0.45, 22.0, true],
 ]
 const FOLGE_FENSTER := 0.55    ## so lange nach einem Schlag geht der naechste in die Folge
+# Kurze Bewegungen der rechten Hand. Der Treffer bleibt an die Animation gebunden.
+const MESSER := [
+	["Punch_Cross", 1.55, 0.42, 27.0, false],
+	["Punch_Cross", 1.32, 0.43, 32.0, false],
+	["Punch_Cross", 1.2, 0.46, 39.0, true],
+]
+var _messer := false
 
 var schlag := -1               ## laufender Schlag (Index in SCHLAEGE), -1: keiner
 var treffer := 0               ## Treffer seit dem Start (fuer Pruefung und Anzeige)
@@ -89,14 +96,14 @@ var _letzter := -1
 func _beginne(s: Node, i: int) -> void:
 	var f = s.get("_figur")
 	schlag = i
-	# Die Ausrüstung bleibt ausgewählt, beide Hände sind für die Pose frei.
-	s.waffe.hide()
+	_messer = s.waffe.art == Waffe.Art.MESSER and not s._weggesteckt
+	s.waffe.visible = _messer
 	_letzter = i
 	_getroffen = false
 	_vorgemerkt = false
 	_beginn = _jetzt()
 	ziel = _suche(s)
-	var d: Array = SCHLAEGE[i]
+	var d: Array = MESSER[i] if _messer else SCHLAEGE[i]
 	_dauer = 0.6
 	if f != null and f._anim != null:
 		var name := String(f.CLIPS.get(d[0], d[0])) if f.echt else "CharacterArmature|" + String(d[0])
@@ -135,7 +142,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var g = s._gang
 	var t := _jetzt() - _beginn
-	var d: Array = SCHLAEGE[schlag]
+	var d: Array = MESSER[schlag] if _messer else SCHLAEGE[schlag]
 	# Halber Schritt heran, solange das Ziel noch zu weit steht.
 	g.zug = Vector3.INF
 	if is_instance_valid(ziel) and t < _dauer * float(d[2]):
@@ -175,7 +182,7 @@ func _treffe(s: Node, d: Array) -> void:
 	if absf(r.y) > 1.2 or not Polizist.freier_zugriff(s as Spieler, ziel as PhysicsBody3D):
 		return
 	r.y = 0.0
-	if r.length() > TREFFWEITE:
+	if r.length() > TREFFWEITE + (0.17 if _messer else 0.0):
 		return
 	var richtung := r.normalized()
 	treffer += 1

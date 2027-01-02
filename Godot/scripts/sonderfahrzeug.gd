@@ -20,7 +20,8 @@ const HELI_TEMPO := 50.0
 const HELI_SCHUB := 14.0
 const HELI_DREHUNG := 0.96
 const HELI_STEIGEN := 8.0
-const HELI_BODENABSTAND := 0.4
+const HELI_SINKEN := 7.0
+const HELI_GLEITEN := 2.0
 ## Kanone: alle drei Sekunden geladen, Muendung 7,8 m vor der Turmmitte. Geschossen
 ## wird Farbe: es ist ein Paintball-Spiel, und ein 40-m-Klecks ist die richtige
 ## Antwort auf ein Kaliber dieser Groesse.
@@ -53,6 +54,7 @@ var _schub := 0.0
 var _drehen := 0.0
 var _steigen := 0.0
 var _sinkflug := 0.0
+var _flughoehe := NAN
 var _drehphase := 0.0
 var _dauerton: AudioStreamPlayer3D
 var _letzter_schuss := -10.0
@@ -240,7 +242,22 @@ func sperrtext() -> String:
 func steuerungstext() -> String:
 	if art == Art.PANZER:
 		return "Panzer – W/S fahren, A/D drehen, Turm folgt dem Blick, Maus links feuert, F aussteigen"
-	return "Hubschrauber – Leertaste steigen, W/S fliegen, A/D drehen, F aussteigen"
+	return "Hubschrauber – Leertaste steigen, Strg sinken, W/S fliegen, A/D drehen, F aussteigen"
+
+
+func flughinweis() -> String:
+	if kaputt:
+		return "Turbine ausgefallen · Notlandung"
+	var stand := "Höhe unbekannt"
+	if not is_nan(_flughoehe):
+		stand = "Am Boden" if _flughoehe < 0.04 else "%.1f m über Grund" % _flughoehe
+	return stand + "   {springen} steigen   {heli_sinken} sinken   {einsteigen} aussteigen"
+
+
+## Das Rettungsmodell hat den Ursprung an den Kufen. Nur das alte Modell
+## benötigt den ursprünglichen Abstand zum Boden.
+func _kufenabstand() -> float:
+	return 0.0 if _heli_glb else 0.4
 
 
 ## Aussteigen geht nur nahe am Boden und im Stand.
@@ -250,9 +267,13 @@ func aussteigen_hinweis() -> String:
 	var boden := _boden_y(global_position)
 	if is_nan(boden):
 		return "Hier geht es nicht hinaus."
-	if global_position.y - boden > 4.0:
-		return "Zum Aussteigen zuerst anhalten." if art == Art.PANZER \
-				else "Zum Aussteigen zuerst landen."
+	if art == Art.HUBSCHRAUBER:
+		if global_position.y - boden - _kufenabstand() > 0.06 or absf(_sinkflug) > 0.7:
+			return "Zum Landen Strg halten und anhalten."
+		if absf(tempo) > 1.0:
+			return "Zum Aussteigen zuerst anhalten."
+	elif global_position.y - boden > 4.0:
+		return "Zum Aussteigen zuerst anhalten."
 	return ""
 
 
@@ -342,7 +363,8 @@ func _physics_process(delta: float) -> void:
 	if faehrt and not _test:
 		_schub = 0.0 if gesperrt else Input.get_axis("rueckwaerts", "vorwaerts")
 		_drehen = 0.0 if gesperrt else Input.get_axis("rechts", "links")
-		_steigen = 1.0 if Input.is_action_pressed("springen") and not gesperrt else 0.0
+		if art == Art.HUBSCHRAUBER:
+			_steigen = 0.0 if gesperrt else Input.get_axis("heli_sinken", "springen")
 		if Input.is_action_pressed("feuer") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 				and not gesperrt:
 			feuern()
@@ -411,28 +433,37 @@ func _hubschrauber(delta: float, faehrt: bool) -> void:
 	var ziel := clampf(_schub, -0.5, 1.0) * HELI_TEMPO
 	tempo = move_toward(tempo, ziel if faehrt else 0.0, HELI_SCHUB * delta)
 	_gier += _drehen * HELI_DREHUNG * delta * (1.0 if faehrt else 0.0)
-	# Steigen auf Leertaste, sonst sinkt die Maschine langsam von selbst; ohne Fahrer
-	# oder bei Ausfall faellt sie schneller.
+	# Ohne Eingabe bleibt der bisherige langsame Sinkflug erhalten. Beide
+	# Trigger lassen sich dosieren. Beim Ausfall bremst kein Pilot ab.
 	var steig_ziel := -9.0
 	if faehrt:
-		steig_ziel = HELI_STEIGEN if _steigen > 0.5 else -2.0
-	_sinkflug = lerpf(_sinkflug, steig_ziel, minf(2.5 * delta, 1.0))
+		steig_ziel = HELI_STEIGEN * _steigen if _steigen > 0.0 else -lerpf(HELI_GLEITEN, HELI_SINKEN, -_steigen)
+	_sinkflug = lerpf(_sinkflug, steig_ziel, 1.0 - exp(-(5.0 if faehrt else 2.5) * delta))
 	var ort := _weiter(delta, 8.0, 12.0)
-	var boden := _boden_y(ort)
+	var boden := _boden_y(ort) + _kufenabstand()
+	if faehrt and not is_nan(boden):
+		# Am Ende des Landeanflugs sinkt die zulässige Geschwindigkeit mit
+		# der Kufenhöhe. Auch mit voll gezogenem Trigger sanft aufsetzen.
+		_sinkflug = maxf(_sinkflug, -0.4 - 1.35 * maxf(0.0, ort.y - boden))
 	ort.y += _sinkflug * delta
-	if not is_nan(boden) and ort.y < boden + HELI_BODENABSTAND:
-		ort.y = boden + HELI_BODENABSTAND
+	if not is_nan(boden) and ort.y <= boden:
+		ort.y = boden
 		_sinkflug = maxf(_sinkflug, 0.0)
 	elif is_nan(boden) and _sinkflug < 0.0:
 		# Über einer Ladelücke die Höhe auch mit Pilot halten.
 		ort.y = _lage.y
 		_sinkflug = 0.0
+	_flughoehe = ort.y - boden
 	# Nase leicht in Fahrtrichtung, Querlage in die Kurve; ohne Neigung schwebt die
 	# Zelle waagerecht wie ein Aufzug.
 	var nicken := -0.14 * (tempo / HELI_TEMPO)
 	var rollen := -0.21 * clampf(_drehen, -1.0, 1.0) * (0.3 + 0.7 * absf(tempo) / HELI_TEMPO)
 	_nick = lerpf(_nick, nicken, minf(2.0 * delta, 1.0))
 	_roll = lerpf(_roll, rollen, minf(2.0 * delta, 1.0))
+	if not is_nan(_flughoehe) and _flughoehe < 1.0:
+		# Beide Kufen liegen nach der Landung auf, auch bei gehaltenem Stick.
+		_nick *= smoothstep(0.0, 1.0, _flughoehe)
+		_roll *= smoothstep(0.0, 1.0, _flughoehe)
 	_setze_position(ort)
 	# Rotoren: im Stand langsam, im Flug schnell; der Heckrotor dreht schneller.
 	_drehphase = fposmod(_drehphase + (15.7 if faehrt else 1.6) * delta, TAU)

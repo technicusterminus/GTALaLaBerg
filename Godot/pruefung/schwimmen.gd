@@ -30,6 +30,63 @@ func tempo() -> float:
 	var verschiebung: Vector3 = p.global_position - start
 	return Vector2(verschiebung.x, verschiebung.z).length() * Engine.physics_ticks_per_second / 60.0
 
+func _sprungproben(lech: Vector3, k: Camera3D) -> void:
+	namen.append_array(["Absprung","Kein_Dauersprung","Eingabepuffer","Decke","Ufer_ohne_Anlauf"])
+	welt.kamera.yaw = -PI/2
+	p.global_position = lech-Vector3.UP*0.91
+	p.velocity = Vector3.ZERO
+	await zeit(8)
+	k.position = lech+Vector3(1.7,1.3,5.5)
+	k.look_at(lech+Vector3(1.7,1.3,0))
+	Input.action_press("vorwaerts")
+	Input.action_press("springen")
+	await zeit(30)
+	Input.action_release("vorwaerts")
+	var weg: Vector3 = p.global_position-lech
+	pruefe(12,weg,not p.schwimmt and weg.y>0.72 and weg.x>1.45)
+	await foto("wassersprung")
+	await zeit(92)
+	Input.action_release("springen")
+	pruefe(13,p.global_position,p.schwimmt and absf(p.global_position.y-lech.y+0.91)<0.12)
+
+	# Ein kurzer Druck beim Eintauchen muss reichen, selbst wenn beim ersten
+	# Schwimmtakt die Taste bereits losgelassen ist.
+	p._schwimmende()
+	p.global_position = lech-Vector3.UP*0.15
+	p.velocity = Vector3.DOWN*3
+	Input.action_press("springen")
+	await zeit(1)
+	Input.action_release("springen")
+	await zeit(16)
+	pruefe(14,p.velocity,not p.schwimmt and p.velocity.y>2 and p.global_position.y>lech.y)
+
+	# Definierte Prüfgeometrie mitten im Fluss, damit die kurze Reichweite und
+	# die neue Sprungweite unabhängig von der Form des echten Ufers geprüft sind.
+	p.global_position = lech-Vector3.UP*0.91
+	p.velocity = Vector3.ZERO
+	var steg := StaticBody3D.new()
+	welt.add_child(steg)
+	for lage: Vector3 in [Vector3(2.74,0.22,0),Vector3(0,1.39,0)]:
+		var form := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.08,0.26,3)
+		form.shape = box
+		form.position = lech+lage
+		steg.add_child(form)
+	await zeit(8)
+	var gesperrt: Vector3 = p._ufer_suchen(lech.y,Vector3.RIGHT,true)
+	pruefe(15,gesperrt,not gesperrt.is_finite())
+	steg.get_child(1).queue_free()
+	await zeit(4)
+	Input.action_press("springen")
+	await zeit(1)
+	Input.action_release("springen")
+	await zeit(45)
+	weg = p.global_position-lech
+	pruefe(16,weg,p.is_on_floor() and not p.schwimmt and weg.x>1.65 and weg.x<2.31 and absf(weg.y-0.35)<0.06)
+	steg.queue_free()
+	await zeit(2)
+
 func _lauf():
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bild="):
@@ -96,6 +153,7 @@ func _lauf():
 		Input.action_release("vorwaerts")
 		pruefe(7,sprint,sprint and p._zug != null and not p._zug.kraul)
 		pruefe(8,p.waffe.schuesse,gesperrt and p.waffe.schuesse == vorher and not p.waffe.visible)
+		await _sprungproben(lech,k)
 		var raus := 0
 		for punkt in [Vector3(-127.2,0,88),Vector3(-281,0,120)]:
 			var ost: bool = punkt.x > -200

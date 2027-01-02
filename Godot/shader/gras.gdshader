@@ -15,8 +15,8 @@ global uniform float naesse;
 global uniform vec4 sonnenwind;
 uniform int sorte = 0;      // 0 Gras, 1 Blume, 2 Bodendecker, 3 Unkraut, 4 Laub
 
-varying vec3 grund;
-varying vec3 eigen;
+varying flat vec2 bodenort;
+varying flat vec3 eigen;
 varying float spitze;
 varying float zufall;
 varying float duerr;        // 0 gruen, 1 strohig
@@ -42,7 +42,7 @@ void vertex() {
 	eigen = INSTANCE_CUSTOM.rgb;
 	zufall = hash21(ort.xz * 3.1);
 	duerr = 0.0;
-	grund = sorte == 0 ? rasen(INSTANCE_CUSTOM.rgb, ort.xz, 40.0) : vec3(0.0);
+	bodenort = ort.xz;
 	// Wind: langsame Boeen ueber die Wiese, darin schnelles Zittern. Laub liegt still.
 	if (sorte != 4) {
 		float boe = 0.5 + 0.5 * sin(ort.x * 0.19 + ort.z * 0.11 - TIME * 1.15);
@@ -73,6 +73,7 @@ void fragment() {
 	float rau = 0.85;
 	if (sorte == 0) {
 		// Unten etwas dunkler (Halme beschatten sich), zur Spitze heller als der Boden.
+		vec3 grund = rasen(eigen, bodenort, 40.0);
 		c = grund * mix(0.44, 1.18, spitze) * (0.75 + 0.34 * zufall);
 		c = mix(c, c * vec3(1.10, 1.06, 0.72), smoothstep(0.75, 1.0, spitze) * 0.6);
 		c = mix(c, vec3(0.40, 0.33, 0.16) * mix(0.45, 1.1, spitze), duerr * smoothstep(0.10, 0.85, spitze) * 0.75);

@@ -47,16 +47,33 @@ var armruhe := Vector2.ZERO
 var handdrehung := 0.0
 var handseite := 1.0
 const TEINT := ["ffefe6","fffbf4","ecd4c0","f1ddcf","ffffff"]
+static var _standclip: Animation
+static var _armvorlage: Array[Array] = []
+var _mit_mischer := false
+var _ferne_ruhe := -1.0
+var _ferne_beine: Array[Quaternion] = []
+var _ferne_huefte := Transform3D.IDENTITY
 
-func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> void:
-	# Armhaltung der vorhandenen Standanimation als entspannte Gegenpose.
+
+## Die Standanimation ist allen Figuren gemeinsam, die Knochenindizes nicht.
+static func _lese_armvorlage(stand: Animation) -> void:
+	if _standclip == stand:
+		return
+	_standclip = stand
+	_armvorlage.clear()
 	for i in stand.get_track_count():
 		if stand.track_get_type(i)!=Animation.TYPE_ROTATION_3D or stand.track_get_path(i).get_subname_count()==0: continue
 		var knochen := String(stand.track_get_path(i).get_subname(0))
 		if knochen.trim_suffix("_l").trim_suffix("_r") not in ["upperarm","lowerarm","hand"]: continue
-		var index := sk.find_bone(knochen)
+		_armvorlage.append([knochen,stand.rotation_track_interpolate(i,0.25),knochen.ends_with("_l"),knochen.begins_with("hand")])
+
+
+func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation, mischer: AnimationMixer = null) -> void:
+	_lese_armvorlage(stand)
+	for vorlage in _armvorlage:
+		var index := sk.find_bone(vorlage[0])
 		if index>=0:
-			armposen.append([index,stand.rotation_track_interpolate(i,0.25),knochen.ends_with("_l"),knochen.begins_with("hand")])
+			armposen.append([index,vorlage[1],vorlage[2],vorlage[3]])
 	kopf = sk.find_bone("head")
 	if kopf>=0: augenniveau = sk.get_bone_global_rest(kopf).origin.y+0.094
 	becken = sk.find_bone("pelvis")
@@ -77,6 +94,10 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 				var glied := sk.find_bone(k+gelenk+seitenname)
 				if glied>=0: finger.append(glied)
 	# Die lokale Ruhepose bleibt bei allen Animationswechseln gleich.
+	if mischer != null:
+		_mit_mischer = true
+		_ferne_beine.resize(beine.size())
+		mischer.mixer_applied.connect(_pose_gemischt)
 	_ruhe_drehung.resize(sk.get_bone_count())
 	for liste in [beine,wirbelsaeule,finger,PackedInt32Array([becken])]:
 		for knochen: int in liste:
@@ -99,6 +120,30 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 	grundlaecheln = rng.randf_range(0.0,0.29)
 	betonung = rng.randf_range(0.74,1.12)
 	formal = typ in ["Mann_anzug","Frau_elegant"] or (typ!="Kind" and rng.randf()<0.28)
+	_materialien(sk,samen,typ,rng)
+	sk.add_child(self)
+
+
+## Nur die Oberfläche an die fertige Pose binden. Keine Korrektur des Beckens,
+## der Hände oder des Blickwinkels beim Fahren, Schwimmen und Zielen.
+func spielergesicht(sk: Skeleton3D, profil: int, typ: String) -> void:
+	kopf = sk.find_bone("head")
+	if kopf<0: return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 102+profil
+	_materialien(sk,profil,typ,rng,true)
+	active = false
+	sk.add_child(self)
+	if augen!=null:
+		sk.skeleton_updated.connect(_spielerpose.bind(sk))
+		_spielerpose(sk)
+
+
+func _spielerpose(sk: Skeleton3D) -> void:
+	_kopflage(sk.get_bone_global_pose(kopf))
+
+
+func _materialien(sk: Skeleton3D, samen: int, typ: String, rng: RandomNumberGenerator, spieler := false) -> void:
 	var stil := rng.randi_range(0,FARBEN.size()-1)
 	var haar := rng.randi_range(0,HAARE.size()-1)
 	var haut := rng.randi_range(0,TEINT.size()-1)
@@ -108,7 +153,7 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 	var gesicht := Vector4(rng.randf_range(-0.005,0.005),rng.randf_range(-0.003,0.004),
 		rng.randf_range(-0.004,0.005),rng.randf_range(-0.004,0.005))
 	var teint := Vector2(rng.randf_range(0.0,0.9),rng.randf_range(0.0,1.0) if typ in BART else 0.0)
-	var wurzel := Color(HAARE[haar]).srgb_to_linear()*0.065
+	var haarfarbe := Color(HAARE[haar])
 	var haarlinie: float = {"Mann_jung":0.047,"Kind":0.042,"Frau_jung":0.069,
 		"Mann_mittel":0.068,"Mann_kraeftig":0.068,"Arbeiter":0.07,
 		"Mann_afrikanisch":0.057,"Frau_elegant":0.054,"Frau_strasse":0.054}.get(typ,0.0)
@@ -130,6 +175,18 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 	var grau := rng.randf_range(0.43,0.89) if typ.begins_with("Senior") else 0.0
 	if typ.contains("mittel") or typ=="Mann_anzug":
 		grau = rng.randf_range(0.0,0.48)
+	# Susn, Tobi, Bini, Basti. Die vier Profile behalten ihre Merkmale auch
+	# nach dem erneuten Einstieg. Der Mund bleibt an der vorhandenen Mimik.
+	if spieler:
+		iris = [1,2,4,0][samen]
+		haut = 1
+		haarfarbe = [Color("ffdfc5"),Color("c69f80"),Color("e6ad89"),Color("714330")][samen]
+		gesicht = Vector4(.002,.001,.001,.002) if samen==1 else Vector4.ZERO
+		kontur = Vector4(.001,0,.1,.22)
+		teint = Vector2(.12,.34) if samen==1 else Vector2(.25,0)
+		saum = Vector3(haarlinie,0,.17 if samen==1 else -.09)
+		frisurform = Vector4(.002,.004,0,.12)
+	var wurzel := haarfarbe.srgb_to_linear()*0.065
 	var iro: MeshInstance3D
 	var hautnetz: Mesh
 	for mi: MeshInstance3D in sk.get_parent().find_children("*","MeshInstance3D",true,false):
@@ -144,15 +201,19 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 			var frisur := (name_mat.begins_with("Human.short") or name_mat.begins_with("Human.bob")
 					or name_mat.begins_with("Human.long") or name_mat.begins_with("Human.ponytail")
 					or name_mat.begins_with("Human.afro") or name_mat.begins_with("Human.braid"))
+			if spieler:
+				if not frisur and name_mat not in ["Human.low-poly","Human.body"]: continue
+				# Susns eigene Wangen- und Lippenfarben liegen am Körpernetz.
+				if samen==0 and name_mat=="Human.body" and mat.vertex_color_use_as_albedo: continue
 			if (frisur or name_mat in ["Human.body","Human.low-poly"]) and mat.albedo_texture!=null:
 				var variante := haar if frisur else (haut if name_mat=="Human.body" else iris)
-				var schluessel := [mat,variante]
+				var schluessel := [original,haarfarbe] if spieler and frisur else [mat,variante]
 				if not _stoffe.has(schluessel):
 					var detail := ShaderMaterial.new()
 					if frisur:
 						detail.shader = preload("res://shader/strassenhaar.gdshader")
 						var locken := name_mat.contains("afro")
-						detail.set_shader_parameter("ton",Color(HAARE[haar]))
+						detail.set_shader_parameter("ton",haarfarbe)
 						detail.set_shader_parameter("schnitt",0.085 if locken else 0.36)
 						detail.set_shader_parameter("locken",locken)
 						var bob := name_mat.contains("bob")
@@ -218,13 +279,13 @@ func einrichten(sk: Skeleton3D, samen: int, typ: String, stand: Animation) -> vo
 					m.metallic_specular=0.15
 				_stoffe[key]=m
 			mi.set_surface_override_material(i,_stoffe[key])
+	if spieler: return
 	if augen!=null and kopf>=0 and typ!="Kind" and posmod(samen,17) in [1,5,8,15]:
 		preload("res://scripts/brillenrahmen.gd").aufsetzen(sk,kopf,augen.mesh.get_aabb().get_center(),(samen >> 2) & 1)
 	if iro!=null and hautnetz!=null and augen!=null and kopf>=0:
 		var farbe := Color("aa386e") if typ=="Punkerin" else Color("338565")
 		preload("res://scripts/haarkamm.gd").aufsetzen(sk,kopf,hautnetz,augen.mesh.get_aabb().get_center(),farbe,haar%3)
 		iro.hide()
-	sk.add_child(self)
 
 # Die Materialien bleiben geteilt. Nur im Nahbereich werden die drei Achsen
 # der aktuellen Pose samt Augenmittelpunkt an die Instanzen übertragen.
@@ -321,25 +382,47 @@ func aktualisiere(delta: float, zeit: float, figur: Node3D, clip: String, redet:
 	rolle = lerpf(rolle,schief,k)
 	schulter = lerpf(schulter,(-0.38*aufrecht if gehen else 0.0)+0.009*sin(t*1.96),k)
 
+## Auch beim Spulen, Überblenden und manuellen Fortschalten neu berechnen.
+func _pose_gemischt() -> void:
+	_ferne_ruhe = -1.0
+
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if kopf<0 or brust<0 or sk==null: return
+	if nah or not boden:
+		_ferne_ruhe = -1.0
 	if boden and becken>=0 and not kontakt.is_empty():
+		# Zwischen zwei Schritten des Fernclips nimmt Godot die Korrektur
+		# zurück. Nur dieselbe Pose bei identischer Gewichtung erneut auflegen.
+		var fern := not nah and _mit_mischer
+		if fern and _ferne_ruhe == ruhe:
+			if ruhe > 0.01:
+				for k in beine.size():
+					sk.set_bone_pose_rotation(beine[k], _ferne_beine[k])
+			sk.set_bone_global_pose(becken, _ferne_huefte)
+			return
 		# Die Clips enthalten eine absolute Beckenhöhe für nur eine Statur.
 		# Am tiefsten Punkt der belasteten Sohle korrigieren, ohne die
 		# Beinlängen zu ändern oder das angehobene Bein herunterzuziehen.
 		if ruhe>0.01:
 			var basis := _ruhe_drehung[becken]
 			sk.set_bone_pose_rotation(becken,sk.get_bone_pose_rotation(becken).slerp(basis,0.66*ruhe))
-			for i in beine:
-				var ziel := _ruhe_drehung[i]
-				sk.set_bone_pose_rotation(i,sk.get_bone_pose_rotation(i).slerp(ziel,0.61*ruhe))
+			for k in beine.size():
+				var i := beine[k]
+				var drehung := sk.get_bone_pose_rotation(i).slerp(_ruhe_drehung[i],0.61*ruhe)
+				sk.set_bone_pose_rotation(i,drehung)
+				if fern:
+					_ferne_beine[k] = drehung
 		var tief := INF
 		for i in kontakt.size():
 			tief = minf(tief,sk.get_bone_global_pose(kontakt[i]).origin.y-abstand[i])
 		var huefte := sk.get_bone_global_pose(becken)
 		huefte.origin.y += clampf(0.009-tief,-0.38,0.24)
 		sk.set_bone_global_pose(becken,huefte)
+		if fern:
+			_ferne_huefte = huefte
+			_ferne_ruhe = ruhe
 	if not nah: return
 	if ruhe>0.01:
 		for i in wirbelsaeule:
@@ -367,12 +450,16 @@ func _process_modification() -> void:
 	pose.basis = Basis.from_euler(Vector3(neigung,seite,rolle))*pose.basis*Basis.from_scale(Vector3(breite,1.0,tiefe))
 	sk.set_bone_global_pose(kopf,pose)
 	if details and augen!=null:
-		var lage := pose*ruhepose
-		var zentrum := lage*augen.mesh.get_aabb().get_center()
-		var x := lage.basis.x
-		var y := lage.basis.y
-		var z := lage.basis.z
-		for mi in kopfteile:
-			mi.set_instance_shader_parameter("kopf_x",Vector4(x.x,x.y,x.z,zentrum.x))
-			mi.set_instance_shader_parameter("kopf_y",Vector4(y.x,y.y,y.z,zentrum.y))
-			mi.set_instance_shader_parameter("kopf_z",Vector4(z.x,z.y,z.z,zentrum.z))
+		_kopflage(pose)
+
+
+func _kopflage(pose: Transform3D) -> void:
+	var lage := pose*ruhepose
+	var zentrum := lage*augen.mesh.get_aabb().get_center()
+	var x := lage.basis.x
+	var y := lage.basis.y
+	var z := lage.basis.z
+	for mi in kopfteile:
+		mi.set_instance_shader_parameter("kopf_x",Vector4(x.x,x.y,x.z,zentrum.x))
+		mi.set_instance_shader_parameter("kopf_y",Vector4(y.x,y.y,y.z,zentrum.y))
+		mi.set_instance_shader_parameter("kopf_z",Vector4(z.x,z.y,z.z,zentrum.z))

@@ -135,6 +135,7 @@ func _sektor_bereit(id: String) -> void:
 		box = inst.get_aabb() if netze.is_empty() else box.merge(inst.get_aabb())
 		netze.append(inst)
 	if netze.is_empty():
+		wurzel.set_meta(&"fassaden_fertig",true)
 		return
 	var bereich := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
 	# Auch in dauerhaft geladenen Sektoren erst vor der Sichtgrenze
@@ -153,8 +154,11 @@ func _verarbeite(wurzel: Node3D, netze: Array[MeshInstance3D], sofort: bool) -> 
 		wurzel.remove_meta("wanddaten")
 		if not daten.punkte.is_empty():
 			await _bestuecke(wurzel,daten.punkte,daten.blind)
-		return
-	await _ausstatten(wurzel,netze,sofort)
+	else:
+		await _ausstatten(wurzel,netze,sofort)
+	# Erst jetzt stehen alle Türen. strassendetail.gd hält sie frei.
+	if is_instance_valid(wurzel):
+		wurzel.set_meta(&"fassaden_fertig",true)
 
 
 func _ausstatten(wurzel: Node3D, netze: Array[MeshInstance3D], beim_laden := false) -> void:
@@ -321,6 +325,9 @@ func _flaeche(f: Dictionary, raum: PhysicsDirectSpaceState3D, lagen: Dictionary)
 	var aussen := 1.0 if plus else -1.0
 	var mitte_xz: Vector2 = t * mu + nn * ebene
 	var altstadt_d := mitte_xz.distance_to(ALTSTADT_MITTE)
+	# Fronten direkt hinter der Stadtmauer: Gitter und Bänke ragten durch die Steine.
+	if preload("res://scripts/hallendetail.gd").an_der_stadtmauer(mitte_xz,0.9):
+		return
 	if HauptplatzDaten.hat_eigene_front(mitte_xz, t):
 		return
 	if mitte_xz.distance_to(RATHAUS) < 14.0 or mitte_xz.distance_to(SCHMALZTURM) < 8.0 \
@@ -796,7 +803,12 @@ func _ladenband(wurzel: Node3D) -> void:
 			break
 		offset += n * (20 if a.get("uv",false) else 12) + int(a.i) * 4
 	if not laeden.is_empty():
-		_ladenzeilen(wurzel,laeden)
+		await _ladenzeilen(wurzel,laeden)
+	if is_instance_valid(wurzel):
+		wurzel.set_meta(&"laeden_fertig",true)
+
+
+var verdeckte_laeden := 0   ## Schaufenster, vor denen unmittelbar eine Mauer steht
 
 
 func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
@@ -823,6 +835,10 @@ func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 		var punkt := Vector2(mitte.x,mitte.z)
 		if HauptplatzDaten.hat_eigene_front(punkt,Vector2(rechts.x,rechts.z)):
 			continue
+		# Direkt hinter der Stadtmauer sieht niemand einen Laden, nur sein Rahmen ragte durch die Steine.
+		if preload("res://scripts/hallendetail.gd").an_der_stadtmauer(punkt,0.9):
+			verdeckte_laeden += 1
+			continue
 		# Vorhandene Schreinerarbeit der Bergstraße freilassen.
 		var bestand := false
 		if Rect2(79,1,54,44).has_point(punkt):
@@ -837,6 +853,8 @@ func _ladenzeilen(wurzel: Node3D, ecken: PackedVector3Array) -> void:
 			licht.append(mitte+basis.z*0.53+Vector3.UP*1.15)
 	if not rahmen.is_empty():
 		_mehrfach(wurzel,"laden_rahmen",rahmen)
+	if "--fassadenzahl" in OS.get_cmdline_user_args():
+		print("LALABERG_LADEN ",wurzel.name," rahmen=",rahmen.size()," verdeckt gesamt=",verdeckte_laeden)
 	_lichtpunkte(wurzel,licht,"auslagen")
 
 
@@ -857,6 +875,17 @@ func _mehrfach(wurzel: Node3D, name: String, lagen: Array) -> void:
 
 
 func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
+	# Die Straßenausstattung braucht diese Positionen erst deutlich später.
+	# Noch hier aus den Originaldaten übernehmen, bevor das Netz an die GPU geht.
+	if name.begins_with("tuer") or name.begins_with("portal") or name.begins_with("laden"):
+		var raster: Dictionary = wurzel.get_meta(&"zugangsraster",{})
+		for lage: Transform3D in lagen:
+			var p := lage.origin
+			var feld := zugangsfeld(p)
+			if not raster.has(feld):
+				raster[feld] = PackedVector3Array()
+			raster[feld].append(p)
+		wurzel.set_meta(&"zugangsraster",raster)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = _teile[name]
@@ -866,7 +895,7 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.name = "Fassade_" + name
-	inst.visibility_range_end = SICHT * (1.6 if name.begins_with("rinne") or name.begins_with("rohr") else 1.0)
+	inst.visibility_range_end = SICHT
 	if name in ["blumen","fasche_alt","fasche","stichbogen","dreieck","gitter","gitter_alt"]:
 		inst.visibility_range_end = 118.0
 		inst.visibility_range_end_margin = 8.0
@@ -874,8 +903,24 @@ func _gruppe(wurzel: Node3D, name: String, lagen: Array) -> void:
 		inst.visibility_range_end = 165.0
 	elif name.begins_with("laden_"):
 		inst.visibility_range_end = 152.0
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	wurzel.add_child(inst)
+	# Flache Teile liegen wenige Zentimeter vor der Wand, Rinnen im Schatten der Traufe. Ihr
+	# eigener Schatten fällt kaum auf, kostet aber je Schattenstufe einen Zeichenaufruf.
+	var flach := name in ["gurt","tuersturz","tuerrahmen","oberlicht","leuchte","stufe","fasche","fasche_alt"] \
+			or name.begins_with("rinne") or name.begins_with("rohr") or name.begins_with("tuer_") or name.begins_with("schild_") or name.begins_with("gitter")
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if flach else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var weit := name == "gurt" or name.begins_with("rinne") or name.begins_with("rohr")
+	if flach and not weit and inst.visibility_range_end >= 200.0:
+		inst.visibility_range_end = 140.0
+	if inst.visibility_range_end >= 140.0 and not (name.begins_with("portal_") or name.begins_with("erker_") or name.begins_with("laden_")):
+		# Weit sichtbare Teile in Feldern von 250 m: Auch in der Feldecke bleiben sie bis 80 m
+		# sicher stehen, bei einem Bruchteil der Zeichenaufrufe kleiner Felder.
+		preload("res://scripts/sichtfeld.gd").haenge(wurzel,inst,250.0 if inst.visibility_range_end >= 200.0 else 0.0,lagen)
+	else:
+		wurzel.add_child(inst)
+
+
+static func zugangsfeld(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/8.0),floori(p.z/8.0))
 
 
 # --- Die Teile (lokal: X entlang der Wand, Y hoch, Z nach draussen, Ursprung auf der Wand) ---

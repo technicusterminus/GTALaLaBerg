@@ -8,25 +8,31 @@ instance uniform float kranz = 0.0;
 instance uniform vec2 teint = vec2(0.0);
 
 void vertex() {
-	mat3 basis = ausrichtung();
-	ort = lokal(VERTEX,basis);
-	// Nase, Wangenknochen, Kiefer und Kinn in Metern. Augen und Mund aussparen.
-	float x = abs(ort.x);
-	float vorn = smoothstep(-0.061,-0.009,ort.z);
-	float wange = smoothstep(0.018,0.043,x)*(1.0-smoothstep(0.052,0.083,x))
-		*(1.0-smoothstep(0.002,0.029,abs(ort.y+0.023)));
-	float kiefer = smoothstep(0.021,0.048,x)*(1.0-smoothstep(0.007,0.047,abs(ort.y+0.071)));
-	float nase = (1.0-smoothstep(0.001,0.018,x))*(1.0-smoothstep(0.005,0.027,abs(ort.y+0.021)))
-		*smoothstep(0.017,0.033,ort.z);
-	float kinn = (1.0-smoothstep(0.006,0.028,abs(ort.y+0.093)))*(1.0-smoothstep(0.014,0.043,x));
-	float unterkiefer = smoothstep(0.066,0.099,-ort.y)*(1.0-smoothstep(0.1,0.14,-ort.y));
-	float fluegel = nase*smoothstep(0.0,0.009,x);
-	float seite = smoothstep(0.02,0.046,x);
-	float breite = 0.74*profil.x*kiefer+profil.y*wange*0.44+0.48*kontur.x*unterkiefer*seite;
-	vec3 delta = vec3(sign(ort.x)*(breite+kontur.y*fluegel),
-		-profil.w*unterkiefer*0.81+kontur.y*nase,
-		profil.z*nase+profil.y*wange+profil.w*kinn*0.7);
-	VERTEX += basis*(delta*vorn)*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
+	// Bei abgeschalteter Kopfkorrektur sind alle drei Achsen null.
+	// Die alte Rechnung ergab dann ort = 0 und keinen Versatz.
+	if (dot(kopf_x.xyz, kopf_x.xyz) == 0.0) {
+		ort = vec3(0.0);
+	} else {
+		mat3 basis = ausrichtung();
+		ort = lokal(VERTEX,basis);
+		// Nase, Wangenknochen, Kiefer und Kinn in Metern. Augen und Mund aussparen.
+		float x = abs(ort.x);
+		float vorn = smoothstep(-0.061,-0.009,ort.z);
+		float wange = smoothstep(0.018,0.043,x)*(1.0-smoothstep(0.052,0.083,x))
+			*(1.0-smoothstep(0.002,0.029,abs(ort.y+0.023)));
+		float kiefer = smoothstep(0.021,0.048,x)*(1.0-smoothstep(0.007,0.047,abs(ort.y+0.071)));
+		float nase = (1.0-smoothstep(0.001,0.018,x))*(1.0-smoothstep(0.005,0.027,abs(ort.y+0.021)))
+			*smoothstep(0.017,0.033,ort.z);
+		float kinn = (1.0-smoothstep(0.006,0.028,abs(ort.y+0.093)))*(1.0-smoothstep(0.014,0.043,x));
+		float unterkiefer = smoothstep(0.066,0.099,-ort.y)*(1.0-smoothstep(0.1,0.14,-ort.y));
+		float fluegel = nase*smoothstep(0.0,0.009,x);
+		float seite = smoothstep(0.02,0.046,x);
+		float breite = 0.74*profil.x*kiefer+profil.y*wange*0.44+0.48*kontur.x*unterkiefer*seite;
+		vec3 delta = vec3(sign(ort.x)*(breite+kontur.y*fluegel),
+			-profil.w*unterkiefer*0.81+kontur.y*nase,
+			profil.z*nase+profil.y*wange+profil.w*kinn*0.7);
+		VERTEX += basis*(delta*vorn)*(1.0-smoothstep(9.0,11.9,length((MODELVIEW_MATRIX*vec4(VERTEX,1.0)).xyz)));
+	}
 }
 
 void fragment() {

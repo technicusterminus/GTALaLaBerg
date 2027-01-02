@@ -1,3 +1,5 @@
+#include "res://shader/strassenspiegel.gdshaderinc"
+
 float zimmerkasten(vec2 p, vec2 mitte, vec2 halb) {
 	vec2 d = abs(p-mitte) - halb;
 	float aa = max(0.003, max(fwidth(p.x),fwidth(p.y)));
@@ -41,7 +43,7 @@ void strassenreflex(vec3 scheibenort, vec3 normal_welt, vec3 blickstrahl, float 
 	float rand = 1.0-winkel;
 	float anteil = (0.19+0.73*rand*rand*rand)*(1.0-0.94*nachtwert);
 	innenfarbe *= 1.0-anteil;
-	lichtfarbe += szene*anteil;
+	lichtfarbe += szene*anteil*(1.0-0.94*strassenspiegel(scheibenort));
 }
 
 void wohnraum(vec2 zimmer_uv, vec2 versatz, float frontal, float spiegel_y, float einrichtung,

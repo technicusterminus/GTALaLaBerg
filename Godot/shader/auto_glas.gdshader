@@ -6,6 +6,25 @@ render_mode blend_mix, depth_draw_always, cull_back;
 
 #include "res://shader/auto_gemein.gdshaderinc"
 
+// Bit je Scheibe am einzelnen Fahrzeug. Die Nummern entsprechen autoglas.gd.
+instance uniform int glasbruch = 0;
+
+int scheibe() {
+	if (haus.y > 0.5) {
+		if (haus.w < 0.5 * (scheibenweg.y + scheibenweg.z)) { return 1; }
+		return (bus && lok.z > 0.0) ? 3 : 2;
+	}
+	float u = 0.5 - lok.x / laenge;
+	int nr = lok.z < 0.0 ? 4 : 9;
+	if (bus) {
+		float x = u * laenge;
+		if (x < 2.30) { return nr + (x > 1.565 + 0.158 * (lok.y - 1.35) ? 1 : 0); }
+		return nr + (x < 3.662 ? 2 : (x < 4.886 ? 3 : 4));
+	}
+	if (u < (coupe ? 0.62 : 0.55)) { return nr; }
+	return nr + ((!coupe && u > 0.735 - 0.086 * ((lok.y - gurt - 0.008) / seite_hoehe)) ? 2 : 1);
+}
+
 void fragment() {
 	vec3 grund = (lackiert && instanziert) ? instanzfarbe : farbe;
 	float glas_m = 1.0;
@@ -16,6 +35,8 @@ void fragment() {
 		vec3 stoerung;
 		float matt;
 		farbe_z = zeichnung(grund, glas_m, chrom, leucht, stoerung, matt);
+		// Nur das Glas ausstanzen. Rahmen, Dichtungen und Holme bleiben am Wagen.
+		if (glasbruch != 0 && glas_m > 0.5 && (glasbruch & (1 << scheibe())) != 0) { discard; }
 	}
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 r_welt = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz);

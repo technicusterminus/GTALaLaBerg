@@ -11,6 +11,7 @@ const SPALTEN := 9
 const NADEL_VERHAELTNIS := 1.7
 const SICHT_KRONE := 700.0
 ## Bis hierhin die ausgeformte Krone mit Schatten, dahinter eine einfache Kugel ohne Schatten.
+const Sichtfeld := preload("res://scripts/sichtfeld.gd")
 const NAH_KRONE := 140.0
 const SICHT_STAMM := 260.0
 
@@ -83,7 +84,8 @@ static func _krone(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array[int]
 	inst.multimesh = mm
 	inst.material_override = material
 	inst.visibility_range_end = NAH_KRONE
-	wurzel.add_child(inst)
+	inst.name = "Krone"
+	Sichtfeld.haenge(wurzel,inst,85.0)
 	# Ferne Stufe: dieselben Instanzen mit einfacher Kugel, ohne Schatten.
 	var weit := MultiMeshInstance3D.new()
 	weit.multimesh = mm_fern
@@ -91,7 +93,8 @@ static func _krone(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array[int]
 	weit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	weit.visibility_range_begin = NAH_KRONE
 	weit.visibility_range_end = SICHT_KRONE
-	wurzel.add_child(weit)
+	weit.name = "Fernkrone"
+	Sichtfeld.haenge(wurzel,weit,85.0)
 
 
 static func _staemme(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array) -> void:
@@ -111,7 +114,8 @@ static func _staemme(wurzel: Node3D, zeilen: PackedFloat32Array, liste: Array) -
 	inst.multimesh = mm
 	inst.material_override = _mat_stamm
 	inst.visibility_range_end = SICHT_STAMM
-	wurzel.add_child(inst)
+	inst.name = "Stamm"
+	Sichtfeld.haenge(wurzel,inst)
 
 
 static func _vorbereiten() -> void:

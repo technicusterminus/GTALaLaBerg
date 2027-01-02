@@ -6,6 +6,9 @@ extends RefCounted
 ## der Kurve, vor dem Spieler und an Kreuzungen vor Wartepflichtigen.
 
 const ABSTAND_AUTO := 9.0     ## so nah voraus bremst ein Wagen fuer den naechsten
+const SPIEGEL := 2.1           ## Mittenabstand, mit dem sich zwei Wagen ohne Zögern begegnen
+const SPIEGEL_ENG := 1.75     ## so eng fahren sie aneinander vorbei, wenn sonst beide stehen blieben
+const ANDERE_EBENE := 3.2    ## so viel höher oder tiefer fährt ein Wagen über die Brücke oder darunter durch
 const KURVEN_SICHT := 25.0    ## so weit voraus zaehlt die Richtungsaenderung
 
 
@@ -22,7 +25,7 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 		var diff := a.position_jetzt() - ort
 		var dist := diff.length()
 		var zusatz := auto.mehrlaenge+a.mehrlaenge
-		if dist > ABSTAND_AUTO+zusatz or dist < 0.01:
+		if dist > ABSTAND_AUTO+zusatz or dist < 0.01 or absf(diff.y) > ANDERE_EBENE:
 			continue
 		if a.am_strassenrand and absf(diff.y)<1.8 and diff.dot(vor)>-4.8 and vor.dot(a.vorwaerts())>0.83:
 			var rechts := Vector3(-vor.z,0,vor.x)
@@ -34,6 +37,10 @@ static func vor_auto(auto: Verkehrsauto, ausser: Node3D = null) -> float:
 				continue
 		if diff.dot(vor) / dist < 0.5:
 			continue  # nicht voraus
+		# Gegenverkehr auf der anderen Spur mit freiem Spiegelabstand. Sonst bleiben auf Straßen
+		# unter 6 m Breite beide voreinander stehen und dahinter wächst ein Stau.
+		if vor.dot(a.vorwaerts()) < -0.7 and absf(diff.dot(Vector3(-vor.z,0,vor.x))) > (SPIEGEL_ENG if auto.eng_zeit>ENGE_S else SPIEGEL)+auto.mehrbreite+a.mehrbreite:
+			continue
 		beste = minf(beste, dist-zusatz)
 	if beste >= ABSTAND_AUTO:
 		return 1.0
@@ -55,6 +62,10 @@ static func vor_ampel(auto: Verkehrsauto) -> float:
 			continue
 		if diff.dot(vor) / dist < 0.7:
 			continue  # nicht voraus auf der Strecke
+		# Nur die Ampel der eigenen Fahrtrichtung gilt. Vor dem Rot der Querstraße oder der
+		# Gegenrichtung blieben Wagen sonst mitten auf der Kreuzung stehen und sperrten sie.
+		if a.gilt_fuer(vor) < 0.35:
+			continue
 		bremse = minf(bremse, clampf((dist - 3.5) / 9.0, 0.0, 1.0))
 	return bremse
 
@@ -117,6 +128,10 @@ static func vor_spieler(auto: Verkehrsauto, ausser: Node3D = null, freifahrt := 
 	if freifahrt>0.0 and fokus is Spieler and not auto.polizei:
 		return fussgaengerbremse(frei,freifahrt,auto.geschwindigkeit_ms().dot(vor),delta)
 	if frei<0.08: return 0.0
+	if auto.polizei and auto.weg.ort.z>1950.0 and fokus.has_method("geschwindigkeit_ms"):
+		# Verfolgung auf der Landstraße: nur der Tempounterschied zählt, sonst pendelt die Streife.
+		var mit: float = maxf(fokus.geschwindigkeit_ms().dot(vor),0.0)
+		return clampf((mit+frei*1.1)/maxf(5,auto.tempo_ms),0.0,1.0)
 	return clampf(frei/maxf(5,auto.tempo_ms*0.9),0.0,1.0)
 
 
@@ -128,6 +143,9 @@ static func fussgaengerbremse(frei: float, freifahrt: float, vorher: float, delt
 	var rest := maxf(0.0,vorher-9.0*delta)
 	return minf(1.0,maxf(rest,ziel)/maxf(freifahrt,0.01))
 
+
+const GEDULD_S := 6.0
+const ENGE_S := 3.0           ## so lange stehen zwei voreinander, dann tasten sie sich vorbei
 
 ## Vorfahrt an den Kreuzungen der eigenen Route: ein Auto bremst bis zum
 ## Stillstand, wenn ein anderes an derselben Kreuzung von der wichtigeren Strasse
@@ -145,16 +163,23 @@ static func vor_kreuzung(auto: Verkehrsauto) -> float:
 		# Fahrbahnrand plus die halbe Wagenlaenge (rund 2,1 m).
 		var puffer := Verkehrsauto.kreuzung_breiten[k] * 0.5 + 2.1
 		var relevanz := puffer + 11.0
-		if eigener > relevanz:
+		# Wer die Haltelinie schon hinter sich hat, räumt die Kreuzung.
+		if eigener > relevanz or eigener < puffer - 1.0:
 			continue
 		for andere: Verkehrsauto in Verkehrsauto.kreuzung_autos.get(k, []):
 			if andere == auto or not is_instance_valid(andere) or andere.geparkt \
 					or not andere.weg.gueltig():
 				continue
 			var ao := andere.position_jetzt()
+			if absf(ao.y-ort.y) > ANDERE_EBENE:
+				continue
 			var andere2 := Vector2(ao.x, ao.z)
 			var anderer := andere2.distance_to(kreuz)
 			if anderer > relevanz:
+				continue
+			# Warten zwei aufeinander, stünde die Kreuzung für immer. Nach einer Weile fährt
+			# einer los, und der andere wartet, weil nun einer fährt.
+			if auto.geduld > GEDULD_S and andere.geschwindigkeit_ms().length() < 0.5:
 				continue
 			var meine_klasse := auto.klasse_jetzt()
 			var klasse := andere.klasse_jetzt()
@@ -177,7 +202,10 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 	var ort := auto.position_jetzt()
 	var bestes: Node3D = null
 	var beste := 14.0
-	var kandidaten: Array = Verkehrsauto.umgebung(ort, 15.0) if absf(vor.y) < 0.000001 else auto.get_tree().get_nodes_in_group("verkehrsauto")
+	# Schon ein Millimeter Gefälle löste eine Suche in der ganzen Stadt aus.
+	# Auf der eigenen Fahrbahn reichen 14 m längs, 2 m quer und 3 m Höhe.
+	var normal := rechts.cross(vor).normalized()
+	var kandidaten := Verkehrsauto.umgebung(ort, 15.0)
 	if Verkehrsauto.fokus != null:
 		kandidaten.append(Verkehrsauto.fokus)
 	for k: Node3D in kandidaten:
@@ -186,7 +214,7 @@ static func hindernis_voraus(auto: Verkehrsauto) -> Node3D:
 		var p: Vector3 = k.position_jetzt() if k is Verkehrsauto else k.global_position
 		var diff := p - ort
 		var voraus := diff.dot(vor)
-		if voraus < 1.0 or voraus > beste or absf(diff.dot(rechts)) > 2.0:
+		if voraus < 1.0 or voraus > beste or absf(diff.dot(rechts)) > 2.0 or absf(diff.dot(normal)) > 3.0:
 			continue
 		var tempo := 0.0
 		if k.has_method("geschwindigkeit_ms"):

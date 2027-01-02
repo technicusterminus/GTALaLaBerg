@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shader/strassenspiegel.gdshaderinc"
 // Hofaufnahme aus dem Spiel, 116° vertikal. Parallaxe auf die Parkreihe
 // und die tiefer liegende Werkstatt separat projizieren.
 uniform sampler2D hof : source_color,filter_linear_mipmap,repeat_disable;
@@ -42,8 +43,9 @@ void fragment() {
 	float kante = smoothstep(0.0,0.08,min(rand.x,rand.y));
 	float fresnel = pow(1.0-front,3.0);
 	ALBEDO = raum*(0.32+0.5*kante);
-	EMISSION = spiegel*(0.148+0.34*fresnel+0.046*naesse)*mix(0.61,1.0,kante)*(1.0-nacht*0.94)
+	float nah = strassenspiegel(ort);
+	EMISSION = spiegel*(0.148+0.34*fresnel+0.046*naesse)*mix(0.61,1.0,kante)*(1.0-nacht*0.94)*(1.0-0.94*nah)
 		+vec3(1.0,0.91,0.72)*licht*0.42;
-	ROUGHNESS = 0.24;
-	SPECULAR = 0.47;
+	ROUGHNESS = mix(0.24,0.11,nah);
+	SPECULAR = mix(0.47,0.92,nah);
 }

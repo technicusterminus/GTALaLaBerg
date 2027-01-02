@@ -1,0 +1,43 @@
+[
+ {
+  "datum": "2026-12-28",
+  "ausgangsstand": "ead8f726",
+  "werte": {
+   "flaeche": 40.5,
+   "hauptmissionen": 22,
+   "nebenmissionen": 22,
+   "figuren": 4,
+   "fahrzeuge": 17,
+   "waffen": 7,
+   "radio": 4,
+   "sammelbares": 50,
+   "tageslaenge": 24,
+   "bildrate": 42.9
+  },
+  "umfang_prozent": [
+   27.7,
+   31.6
+  ]
+ },
+ {
+  "datum": "2026-12-31",
+  "ausgangsstand": "8ef03a32",
+  "werte": {
+   "flaeche": 38.6,
+   "hauptmissionen": 22,
+   "nebenmissionen": 22,
+   "figuren": 4,
+   "fahrzeuge": 17,
+   "waffen": 8,
+   "radio": 4,
+   "sammelbares": 50,
+   "tageslaenge": 24,
+   "bildrate": 42.9
+  },
+  "bildrate_vom": "2026-12-28",
+  "umfang_prozent": [
+   28.0,
+   31.9
+  ]
+ }
+]

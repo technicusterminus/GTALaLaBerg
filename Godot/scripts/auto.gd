@@ -37,12 +37,14 @@ var uebernommen := false
 
 ## Wer gerade faehrt; solange jemand am Steuer sitzt, zaehlt der Wagen fuer
 ## Anprall und Polizei als "spielerauto".
+signal karosserie_wird_verformt
 var _auslaufzeit := 0.0
 var fahrer: Node3D:
 	set(neu):
 		if fahrer != null and neu == null:
 			# Auch beim Ausstieg zwischen zwei Physiktakten kein Restgas.
 			engine_force = 0.0
+			_fahrklang.stoppen()
 			_auslaufzeit = 0.0
 			_handbremse(false)
 			if _quietschen != null:
@@ -59,7 +61,7 @@ var gesperrt := false   ## im Film: keine Eingabe, der Wagen bremst
 var leben := 100.0
 var _letzter_stoss := -10.0
 var _lenkung := 0.0
-var _motor: AudioStreamPlayer3D
+var _fahrklang := preload("res://scripts/fahrklang.gd").new()
 var _karosserie: MeshInstance3D
 var _licht_an := -1
 var _bremse_an := -1.0
@@ -80,8 +82,6 @@ func _ready() -> void:
 	max_contacts_reported=6
 	contact_monitor=true
 	_antrieb=Technik.profil(modell)
-	if modell != "fahrrad":
-		_motor = Ton.schleife(self, "SFX_Motor", -4.0)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	# Schwerpunkt gut einen halben Meter ueber der Strasse wie beim echten Wagen: erst so nickt
 	# der Aufbau beim Bremsen und neigt sich in der Kurve (vorher 15 cm, fast starr).
@@ -186,6 +186,7 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	if Konto.hat_fund(Konto.Fund.WERKSTATT):
 		schaden *= 0.66
 	if art==Schaden.Art.ANPRALL and schaden>=3:
+		karosserie_wird_verformt.emit()
 		Technik.delle(_karosserie,_richtung,clampf(schaden*0.008,0.04,0.55))
 		var lokal := global_basis.inverse()*_richtung
 		_spur=clampf(_spur+lokal.x*schaden*0.0015,-0.085,0.085)
@@ -207,29 +208,64 @@ func verletze(schaden: float, _richtung: Vector3, art: Schaden.Art) -> void:
 	print("LALABERG_WAGEN ausgeschaltet art=%d" % art)
 
 
-## Auffahren, Abdraengen, frontal ineinander: was zaehlt, ist die Annaeherungs-
-## geschwindigkeit, nicht das eigene Tempo. Beide nehmen denselben Schaden.
-## Gemessen ueber Abstand und Richtung statt ueber Kollisionsereignisse: die
-## KI-Autos bewegen sich kinematisch und melden keinen physikalischen Stoss.
-func _motorklang() -> void:
-	if _motor == null:
-		return
-	if fahrer == null or ist_ausgeschaltet():
-		if _motor.playing:
-			_motor.stop()
-		return
-	if not _motor.playing:
-		_motor.play()
-	var last := absf(Input.get_axis("rueckwaerts","vorwaerts"))
-	_motor.pitch_scale=lerpf(_motor.pitch_scale,Technik.ton(_antrieb,tempo_ms,last),0.14)
-	_motor.volume_db=_antrieb[4]-6.0+last*5+minf(4.0,tempo_ms*0.17)
-
 func _process(_delta: float) -> void:
 	for paar: Array in _bremsen:
 		var rad: VehicleWheel3D = paar[0]
 		var bremse: MeshInstance3D = paar[1]
 		var soll := Basis(Vector3.UP, rad.steering) * Basis(Vector3.UP, PI / 2.0)
 		bremse.transform.basis = rad.transform.basis.inverse() * soll
+
+
+## Die Federung darf eine Wand nicht als Fahrbahn benutzen. Ohne Karosseriekontakt
+## und bei normaler Straßenneigung gibt es nichts zu prüfen.
+var _wand_vorn := false
+var _wand_hinten := false
+
+
+func _integrate_forces(zustand: PhysicsDirectBodyState3D) -> void:
+	_wand_vorn = false
+	_wand_hinten = false
+	if fahrer == null or freeze:
+		return
+	for i in zustand.get_contact_count():
+		var normale := zustand.get_contact_local_normal(i)
+		if absf(normale.y) < 0.5 and zustand.get_contact_collider_object(i) is StaticBody3D:
+			_wanddruck(zustand,normale)
+	# Bei stark aufgestellter Karosserie können bereits die Federstrahlen
+	# selbst gegen die Wand zeigen, auch wenn der Stoßfänger gerade frei ist.
+	if zustand.transform.basis.y.y < 0.82:
+		for rad in _raeder:
+			if rad.is_in_contact() and absf(rad.get_contact_normal().y) < 0.5 and rad.get_contact_body() is StaticBody3D:
+				_wanddruck(zustand,rad.get_contact_normal())
+
+
+func _wanddruck(zustand: PhysicsDirectBodyState3D, normale: Vector3) -> void:
+	var weg := normale.slide(Vector3.UP).normalized()
+	var lage := zustand.transform.basis
+	var winkel := lage.z.dot(weg)
+	# Liegen die Reifen schon an der senkrechten Fläche, zeigt der Wagen
+	# nahezu parallel zur Wand. Dann zählt die Fahrt nach oben als Druck.
+	if lage.y.dot(weg) > 0.82:
+		winkel = -lage.z.y
+	if absf(winkel) < 0.10:
+		return # Entlang der Wand kann der Wagen weiterfahren.
+	_wand_vorn = _wand_vorn or winkel > 0.0
+	_wand_hinten = _wand_hinten or winkel < 0.0
+	# Nur neu entstandenen Auftrieb und die aufrichtende Drehung wegnehmen.
+	# Einen mitgebrachten Sprung lässt die Schwerkraft normal auslaufen.
+	var v := zustand.linear_velocity
+	var aufwaerts := maxf(0.0,_vorher.y + zustand.total_gravity.y*zustand.step)
+	if v.y > aufwaerts:
+		v.y = aufwaerts
+		zustand.linear_velocity = v
+	var achse := Vector3.UP.cross(weg)
+	var kippen := zustand.angular_velocity.dot(achse)
+	if kippen > 0.0:
+		zustand.angular_velocity -= achse*kippen
+
+
+func _fahrwunsch() -> Vector2:
+	return Vector2(Input.get_axis("rueckwaerts","vorwaerts"),Input.get_axis("rechts","links"))
 
 
 func _physics_process(delta: float) -> void:
@@ -242,21 +278,27 @@ func _physics_process(delta: float) -> void:
 	tempo_ms = linear_velocity.length()
 	# Auch beim schnellen Kamerawechsel ist die Stoßstange jeden Takt aktiv.
 	if fahrer != null and tempo_ms >= 3.0:
-		for rad in get_tree().get_nodes_in_group("verkehrsauto"):
-			if rad is Verkehrsauto and rad.modell=="fahrrad" and rad.global_position.distance_squared_to(global_position)<64:
+		var ort := global_position
+		var baum := get_tree()
+		for rad in baum.get_nodes_in_group(&"verkehrsauto"):
+			if rad is Verkehrsauto and rad.modell == "fahrrad" and rad.global_position.distance_squared_to(ort) < 64.0:
 				rad.radsturz(self)
-		for mensch in get_tree().get_nodes_in_group("passanten"):
-			if mensch is Passant and global_position.distance_squared_to(mensch.global_position)<81.0:
-				mensch.pruefe_anprall(self)
-	_motorklang()
+		# Für den Anprall zählt nur das waagerechte Tempo (Passant.pruefe_anprall).
+		# Die aktuelle Gruppe erfasst auch ruhende oder gerade versetzte Personen.
+		if linear_velocity.slide(Vector3.UP).length_squared() >= 9.0:
+			for knoten in baum.get_nodes_in_group(&"passanten"):
+				var mensch := knoten as Passant
+				if mensch != null and ort.distance_squared_to(mensch.global_position) < 81.0:
+					mensch.pruefe_anprall(self)
 	var vorwaerts_ms := -global_basis.z.dot(linear_velocity)
 	_zweirad(delta, vorwaerts_ms)
 	_licht()
 	if fahrer == null:
 		_ausrollen(delta)
 		return
-	var gas := 0.0 if gesperrt else Input.get_axis("rueckwaerts", "vorwaerts")
-	var lenk := 0.0 if gesperrt else Input.get_axis("rechts", "links")
+	var wunsch := Vector2.ZERO if gesperrt else _fahrwunsch()
+	var gas := wunsch.x
+	var lenk := wunsch.y
 	var bremse := 0.0
 	var kraft := 0.0
 	if gas > 0.0:
@@ -266,7 +308,8 @@ func _physics_process(delta: float) -> void:
 			bremse = BREMSE * -gas
 		else:
 			kraft = gas * minf(RUECKWAERTS,_antrieb[0]*0.64)
-	if tempo_ms > _antrieb[1]:
+	# Nur den Antrieb gegen die Wand auskuppeln. Rückzug und Lenkung bleiben frei.
+	if tempo_ms > _antrieb[1] or (kraft > 0.0 and _wand_vorn) or (kraft < 0.0 and _wand_hinten):
 		kraft = 0.0
 	var hand := Input.is_action_pressed("handbremse") and not gesperrt
 	# Haltebremse wie die Berganfahrhilfe im echten Wagen: ohne Gas und fast im Stand haelt der
@@ -277,6 +320,10 @@ func _physics_process(delta: float) -> void:
 		bremse = BREMSE * 1.5
 	if ist_ausgeschaltet():
 		kraft = 0.0
+		_fahrklang.stoppen()
+	else:
+		var pedal := gas if kraft != 0.0 and bremse == 0.0 and not hand else 0.0
+		_fahrklang.fahre(self,modell,vorwaerts_ms,pedal,_auf_boden(),delta)
 	# Godot schiebt einen VehicleBody3D bei positiver Motorkraft nach +Z; die Nase dieses Wagens
 	# (und die gelenkten Vorderraeder) zeigt nach -Z. Ohne Vorzeichenwechsel fuhr "vorwaerts"
 	# rueckwaerts, und damit wirkte auch die Lenkung verkehrt herum.
@@ -432,7 +479,7 @@ func _widerstaende() -> void:
 func _zweirad(delta: float, vorwaerts_ms: float) -> void:
 	if _zweirad_fahrer == null:
 		return
-	_zweirad_fahrer.visible = fahrer != null
+	_zweirad_fahrer.visible = fahrer != null and not (fahrer is Spieler and fahrer.visible)
 	_zweirad_fahrer.bewege(delta, vorwaerts_ms)
 	var soll := clampf(atan(vorwaerts_ms * angular_velocity.y / 9.81), -0.45, 0.45)
 	_schraeg = lerpf(_schraeg, soll, minf(4.0 * delta, 1.0))

@@ -1,10 +1,11 @@
 shader_type spatial;
 // Wasserbausteine und Kiesel am Lech: gebrochener Kalkstein, am Wasser dunkel, oben Flechten.
 global uniform float naesse;
+uniform bool am_kai = false;
 varying vec3 lokal;
-varying vec3 welt;
-varying vec3 seite;
+varying float wasserabstand;
 varying float groesse;
+#include "res://shader/lechkante.gdshaderinc"
 
 float hash31(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -29,8 +30,8 @@ void vertex() {
 	VERTEX *= 1.0 + 0.55 * beule;
 	VERTEX -= bruch * max(0.0, dot(VERTEX, bruch) - 0.62) * 0.85;
 	lokal = VERTEX * groesse + kennung;
-	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	seite = VERTEX;
+	vec3 welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wasserabstand = welt.y - (am_kai ? INSTANCE_CUSTOM.x : westpegel(welt.z));
 }
 
 void fragment() {
@@ -44,9 +45,9 @@ void fragment() {
 	vec3 stein = mix(COLOR.rgb * 1.25, vec3(0.235, 0.222, 0.196), 0.45);
 	stein *= 0.62 + 0.42 * grob + nah * (0.38 * (fein - 0.5) + 0.42 * (poren - 0.5)) - 0.22 * ader;
 	vec3 oben = normalize(mat3(INV_VIEW_MATRIX) * flaeche);
-	float flechte = smoothstep(0.45, 0.85, oben.y) * smoothstep(0.48, 0.66, fein * 0.5 + grob * 0.5);
+	float feucht = spritzwasser(wasserabstand, fein);
+	float flechte = smoothstep(0.45, 0.85, oben.y) * smoothstep(0.48, 0.66, fein * 0.5 + grob * 0.5) * (1.0-feucht);
 	stein = mix(stein, vec3(0.115, 0.125, 0.052), flechte * 0.6);
-	float feucht = 1.0 - smoothstep(-0.55, 0.05, seite.y);
 	stein *= 1.0 - 0.55 * max(feucht, naesse * 0.6);
 	ALBEDO = stein;
 	ROUGHNESS = mix(0.92, 0.34, max(feucht, naesse));

@@ -82,9 +82,16 @@ func _ready() -> void:
 		for o: Array in STRASSENPARKER.data.entfernt:
 			weg[Vector2i(o[0], o[1])] = true
 		d["geparkt"] = d["geparkt"].filter(func(g: Dictionary) -> bool: return not weg.has(Vector2i(g["x"], g["y"])))
+		var belegt := {}
+		for kurs: Dictionary in [preload("res://scripts/b17.gd").kurs(), preload("res://scripts/b17.gd").nordkurs()]:
+			for o: Array in kurs.get("frei", []):
+				belegt[Vector2i(o[0], o[1])] = true
 		for g: Dictionary in STRASSENPARKER.data.geparkt:
+			if belegt.has(Vector2i(g["x"], g["y"])):
+				continue
 			g["strasse"] = true
 			d["geparkt"].append(g)
+		d["geparkt"].append_array(preload("res://scripts/unterdiessen_leben.gd").parker())
 		for nr: String in STRASSENPARKER.data.spuren:
 			if int(nr) < d["autos"].size():
 				d["autos"][int(nr)].merge(STRASSENPARKER.data.spuren[nr], true)
@@ -186,6 +193,7 @@ func _ready() -> void:
 				ampel.mast_versatz = Vector2(-13.8,-0.082)
 			Vector2i(-102820,79090):
 				ampel.mast_versatz = Vector2(-5.35,-0.178)
+		ampel.verkehrt = Vector2i(int(a["x"]),int(a["y"])) in [Vector2i(-100970,81870),Vector2i(-11740,-65310),Vector2i(-100080,87330)]
 		add_child(ampel)
 		ampel.global_position = Vector3(a["x"], a["z"], a["y"]) / 100.0
 		# Das Modell schaut nach +X; die Gier (Grad) dreht in Unreal +X Richtung +Y.
@@ -209,6 +217,8 @@ func _ready() -> void:
 			Verkehrsauto.kreuzung_autos[k].append(wagen)
 		autos.append(wagen)
 		add_child(wagen)
+	preload("res://scripts/bundesstrasse.gd").stelle_wagen(self)
+	preload("res://scripts/unterdiessen_leben.gd").stelle_wagen(self)
 	_stelle_geparkte(d["geparkt"].filter(func(g): return not besetzt.has(Vector2i(g.x,g.y))))
 	if not autos.is_empty():
 		_start_auto = autos[0].weg.ort

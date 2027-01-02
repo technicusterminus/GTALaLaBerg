@@ -13,6 +13,7 @@ import numpy as np
 GODOT = Path(__file__).resolve().parents[1] / "Godot"
 STRECKE = GODOT / "strecke"
 ZIEL = STRECKE / "fuchstalbahn.json"
+NATUR = Path(__file__).resolve().parent / "bahnflur_quellen/natur.bin"
 
 # Querschnitte der westlichen Rail-Fläche im vorhandenen Bahnhof (Z, X).
 BAHNHOF = np.array([
@@ -49,6 +50,8 @@ OSM = np.array([
     (-2224.421, 7822.473),
 ])
 UNTERDIESSEN = 7690.39  # Z des ehemaligen Halts, OSM-Knoten 495080606
+# Spielentwurf: Halt am Segelflugplatz ohne historisches Vorbild, daher ohne Kilometer.
+GERATSHOF = 6346.3
 
 
 def lese(datei):
@@ -148,11 +151,23 @@ def profil(xz, s):
         hoehen = np.r_[list(stadtprofil(quer[nord])),
                        [boden(x, z) for x, z in quer[~nord]]]
         bodenmax = np.maximum(bodenmax, hoehen)
-    # Im schmalen Anschluss ohne eigene Kacheln den vorhandenen Westrand
-    # als Profilstütze heranziehen. Die Achse bleibt in den OSM-Koordinaten.
-    for stelle in [2460, 2680, 2980, 3380, 3680, 3980, 4280, 4480]:
-        i = np.argmin(abs(z-stelle))
-        bodenmax[i] = boden(-1356., stelle)
+    # Östlich der Flurkacheln trägt Tools/bahnflur_quellen/natur.bin das Gelände (baue_bahnflur.py).
+    # Das Gleis folgt dem über 90 m gemittelten Verlauf, Damm und Einschnitt gleichen den Rest aus.
+    luecke = np.flatnonzero(~nord & ~np.isfinite(bodenmax))
+    a, b = luecke[0]-1, luecke[-1]+1
+    while not np.isfinite(bodenmax[a]):
+        a -= 1
+    natur = np.fromfile(NATUR, "<f4").reshape(705, 87).astype(float)
+    strecke = np.arange(s[a], s[b], 2.)
+    u = np.clip((np.interp(strecke, s, xz[:, 0])+1355)/10, 0, 85.999)
+    v = np.clip((np.interp(strecke, s, z)-2180)/8, 0, 703.999)
+    i, j = u.astype(int), v.astype(int)
+    u, v = u-i, v-j
+    h = ((natur[j, i]*(1-u)+natur[j, i+1]*u)*(1-v)+(natur[j+1, i]*(1-u)+natur[j+1, i+1]*u)*v)
+    glocke = np.exp(-.5*(np.arange(-135, 136)/45)**2)
+    h = np.convolve(np.pad(h, 135, "edge"), glocke/glocke.sum(), "valid")
+    rest = np.interp(strecke, [s[a], s[a]+250, s[b]-250, s[b]], [bodenmax[a]-h[0], 0, 0, bodenmax[b]-h[-1]])
+    bodenmax[a+1:b] = np.interp(s[a+1:b], strecke, h+rest)
     gemessen = np.isfinite(bodenmax)
     if not gemessen[z > 4510].all() or gemessen[nord].mean() < .95:
         raise ValueError("Gleisoberflächen unvollständig, Stadt und Fuchstal-Daten prüfen.")
@@ -183,9 +198,11 @@ def erstelle():
     start = int(np.argmin(abs(achse[:, 2]-219.08)))
     meter -= meter[start]
     mitte = int(np.argmin(abs(meter-5300)))
+    platz = int(np.argmin(abs(achse[:, 2]-GERATSHOF)))
     ende = int(np.argmin(abs(achse[:, 2]-UNTERDIESSEN)))
     halte = []
     for name, i, km in [("Landsberg (Lech)", start, 0.), ("Ellighofen", mitte, 5.3),
+                        ("Geratshof", platz, None),
                         ("Unterdießen", ende, 7.86)]:
         halte.append(dict(name=name, index=i, km=km, meter=round(float(meter[i]), 3)))
         print(halte[-1], achse[i])

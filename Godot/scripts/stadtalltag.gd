@@ -12,6 +12,8 @@ const VORHABEN := [
 	["Ich sperr gleich den Laden auf.", "Zeit für einen Kaffee.", "Die Lieferung kommt gleich.", "Ich hol noch ein Paket ab."],
 	["Heute hab ich Spätschicht.", "Kurz frische Luft schnappen.", "Ich löse meine Kollegin ab.", "Ich schau noch bei Freunden vorbei."]
 ]
+const ANTWORTEN := ["Die erste Lieferung ist fast fertig.", "Ich prüfe noch den Lieferschein.",
+	"Ich zähle gerade die Ware.", "Ich muss die Übergabe noch eintragen."]
 var wetter: Wetter
 var profil: int
 var versatz: int
@@ -59,9 +61,13 @@ func antwort() -> String:
 		return "Nur noch eine kleine Abendrunde."
 	if phase == 4:
 		return "Jetzt geht’s heim."
-	if rest < 0.1 and phase in [0,2]:
-		return "Ich warte noch auf die anderen."
+	if im_dienst():
+		return ANTWORTEN[profil]
 	return VORHABEN[profil][phase]
+
+
+func im_dienst() -> bool:
+	return phase in [0,2] and rest < 0.1
 
 func plane(w: Wegfolger) -> void:
 	var minute := floori(wetter.stunde * 60)

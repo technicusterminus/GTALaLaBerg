@@ -21,8 +21,10 @@ var raub := preload("res://scripts/ladenraub.gd").new()
 
 var sport := preload("res://scripts/minispiele/runde.gd").new()
 var leiter := preload("res://scripts/dachleiter.gd").new()
+var training := preload("res://scripts/krafttraining.gd").new()
 
 func _ready() -> void:
+	add_child(training)
 	add_child(leiter)
 	add_child(sport)
 	add_child(ruhe)
@@ -137,7 +139,6 @@ func _process(dt:float) -> void:
 		if not _am_portal and (aktiv or (ort==0 and w.kamera.ziel==w.spieler)):
 			w.kamera.abstand_setzen(1.47 if nah else 4.5)
 
-var training_bis:=0.0
 var ort := 0
 var rueckweg := Vector3.ZERO
 var raum:Node3D
@@ -193,12 +194,7 @@ func wechsle(spieler:Spieler) -> void:
 		Schaden.rueckmeldung(get_tree(),"Eine Führungsschiene im Boden · der Schrank gleitet zur Seite")
 		return
 	if aktion.contains("Krafttraining"):
-		var t:=Time.get_ticks_msec()*0.001
-		if t<training_bis: return
-		training_bis=t+12
-		Konto.uebe(Konto.Wert.AUSDAUER,15)
-		if spieler._figur!=null:spieler._figur.spiele("Punch")
-		Schaden.rueckmeldung(get_tree(),"Training abgeschlossen · Ausdauer verbessert")
+		training.beginne(spieler,zuhause.nah.get_node("Keller"))
 		return
 	if aktion.contains("Magazine"):
 		if not is_instance_valid(zuhause) or not zuhause.geheim:return
@@ -438,27 +434,36 @@ func _fitness() -> void:
 		var r:=0.137-0.01*i
 		_box(Vector3(-1.69,0.48,z),Vector3(0.037,0.73,0.735),"52615f",false)
 		_box(Vector3(-1.66,0.74,z),Vector3(0.042,0.022,0.18),"cfb188",false)
-		_hantel(Vector3(-2.04,0.93+r,z),0.58,r)
+		if i<2:
+			# Ein gleich schweres Paar quer an der Vorderkante des Ständers.
+			var hantel := _hantel(Vector3(-1.945,1.04,2.60-i*0.60),0.45,0.11)
+			hantel.name = "Kurzhantel%d" % i
+			hantel.rotation.y = PI/2
+		else:
+			_hantel(Vector3(-2.04,0.93+r,z),0.58,r)
 	for i in 4:
 		_box(Vector3(-0.43,0.017,-0.43+i*0.78),Vector3(3.21,0.002,0.009),"21252b",false)
 	for i in [-1,1]:
 		_box(Vector3(-0.43+1.49*i,0.017,0.74),Vector3(0.02,0.002,3.85),"b99163",false)
 	_hantel(Vector3(MITTE,1.55,-0.09),1.72,0.245)
 
-func _hantel(p:Vector3,l:float,r:float) -> void:
+func _hantel(p:Vector3,l:float,r:float) -> Node3D:
+	var traeger := Node3D.new()
+	traeger.position = p
+	raum.add_child(traeger)
 	for s in [-1,0,1]:
 		var m:=MeshInstance3D.new()
 		var z:=CylinderMesh.new()
 		z.height=l if s==0 else r*0.62
-		z.top_radius=0.024 if s==0 else r
+		z.top_radius=0.017 if s==0 else r
 		z.bottom_radius=z.top_radius
 		var mat:=StandardMaterial3D.new()
 		mat.albedo_color=Color("b8bcc1") if s==0 else Color("1f2329")
 		z.material=mat
 		m.mesh=z
 		m.rotation.z=PI/2
-		m.position=p+Vector3.RIGHT*s*(l/2-r*0.55)
-		raum.add_child(m)
+		m.position=Vector3.RIGHT*s*(l/2-r*0.55)
+		traeger.add_child(m)
 		if s==0:continue
 		var nabe:=MeshInstance3D.new()
 		var ring:=CylinderMesh.new()
@@ -469,7 +474,8 @@ func _hantel(p:Vector3,l:float,r:float) -> void:
 		nabe.position=m.position+Vector3.RIGHT*s*(0.31*r+0.006)
 		nabe.rotation.z=PI/2
 		nabe.material_override=materialien["cfb188"]
-		raum.add_child(nabe)
+		traeger.add_child(nabe)
+	return traeger
 
 func _kammer() -> void:
 

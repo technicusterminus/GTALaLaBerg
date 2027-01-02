@@ -7,7 +7,7 @@ const ABSCHNITT := 256.0
 const ANFANG := GRENZE - 8.0*ABSCHNITT
 const SCHRITT := 0.61
 const KOPF := 0.7525
-const UEBERGAENGE := [332.0, 4365.98, 6516.22, 7612.32]
+const UEBERGAENGE := [332.0, 691.94, 1535.56, 1683.63, 1701.12, 2356.2, 4365.98, 6516.22, 7612.32]
 # S_N3_P4 und S_N2_P4, Y der Geländekante Z 2180 ab X -1355, Abstand 10 m.
 const NORD := [38.51,37.64,36.81,35.98,35.30,34.62,34.13,33.65,33.33,33.02,
 	32.81,32.60,32.46,32.33,32.25,32.17,32.13,32.10,32.07,32.05,
@@ -23,6 +23,16 @@ const NORD := [38.51,37.64,36.81,35.98,35.30,34.62,34.13,33.65,33.33,33.02,
 const DURCHGANG := Vector2(944.2,951.0)
 const MAUERFUSS := 6.2
 const TRAEGER := 0.81
+## Kreuzende Wege südlich der Stadt nach OpenStreetMap: Richtung nach Westen, nach Osten,
+## Breite in Metern, Belag (6 Asphalt, 7 Kies).
+const WEGE := {
+	2356.2: [Vector2(-66,-13),Vector2(14,2),5.0,7.0],
+	4365.98: [Vector2(-9,-4),Vector2(11,1),2.8,7.0],
+	6516.22: [Vector2(-13.8,2.8),Vector2(15.7,-6.1),2.8,7.0],
+	7612.32: [Vector2(-7,2),Vector2(63,-23),6.2,6.0],
+}
+var _flurland := preload("res://scripts/bahnflur.gd").new()
+var _bewuchs := []
 var _punkte := PackedVector3Array()
 var _z := PackedFloat32Array()
 var _meter := PackedFloat32Array()
@@ -73,6 +83,11 @@ func _process(dt: float) -> void:
 	if _takt > 0.0 or _punkte.is_empty():
 		return
 	_takt = 0.24
+	if not _bewuchs.is_empty():
+		var offen: Array = _bewuchs.pop_front()
+		_flurland.bewuchs(offen[0],offen[1])
+		_takt = 0.05
+		return
 	var kamera := get_viewport().get_camera_3d()
 	if kamera == null:
 		return
@@ -90,6 +105,10 @@ func _process(dt: float) -> void:
 				dx = minf(dx,absf(p.x-clampf(p.x,RAND,-495.0)))
 			var weite := 590.0 if i<8 else 1260.0
 			if Vector2(dx,h.z-p.z).length() < weite:
+				# Das Gelände rechnet im Hintergrund, bis dahin den nächsten Abschnitt ansehen.
+				if i>=8 and i<30 and not _flurland.bereite(i-8):
+					_takt = 0.05
+					continue
 				_segment(i)
 				_takt = 0.0
 				return
@@ -110,6 +129,7 @@ func _flur(x: float, z: float) -> float:
 	if not _raster.has(e):
 		var datei := "res://strecke/fuchstal/%d_%d.bin" % [e.x,e.y]
 		_raster[e] = FileAccess.get_file_as_bytes(datei).to_float32_array()
+		preload("res://scripts/b17.gd").anschliessen(e,_raster[e])
 	var a: PackedFloat32Array = _raster[e]
 	var u := clampf((x-e.x)/8.0,0.0,50.0)
 	var v := clampf((z-e.y)/8.0,0.0,50.0)
@@ -123,33 +143,6 @@ func _flur(x: float, z: float) -> float:
 	return a[k+52]*(u+v-1.0)+a[k+51]*(1.0-u)+a[k+1]*(1.0-v)
 
 
-## Vom echten Flurrand bis zum östlichen Hügelzug. Der Bahnkörper sitzt
-## entlang der Kurve in einem flachen Einschnitt mit eigenen Seitenhängen.
-func _relief(x: float, z: float, spur: Vector4) -> float:
-	var seitlich := absf(x-spur.x)
-	var feld := spur.y-0.46 + smoothstep(13.0,170.0,seitlich)*(
-			4.4*sin(x*0.017+z*0.007)+2.5*cos(z*0.022-x*0.019)+0.88*sin(z*0.074+x*0.025))
-	feld += smoothstep(-868.0,-495.0,x)*(48.0+10.0*sin(z*0.011))
-	var n := clampi(floori((x-RAND)*0.1),0,NORD.size()-2)
-	var nord := lerpf(NORD[n],NORD[n+1],clampf((x-RAND)*0.1-n,0.0,1.0))
-	var anlauf := 14.0+minf(seitlich*1.6,126.0)+240.0*smoothstep(-868.0,-495.0,x)
-	return lerpf(nord,feld,smoothstep(0.0,anlauf,z-GRENZE))
-
-
-func _versatz(z: float, spur: Vector4) -> float:
-	var rand := _flur(RAND,z)
-	# Die erste Flurreihe ist auf 45,99 m gesetzt, die Stadtecke auf
-	# 38,51 m. Die neue Fläche nutzt am Eckpunkt die echte Stadthöhe.
-	if z<=GRENZE+8.0:
-		rand = lerpf(NORD[0],_flur(RAND,GRENZE+8.0),(z-GRENZE)/8.0)
-	return rand-_relief(RAND,z,spur)
-
-
-func _feld(x: float, z: float, spur: Vector4, versatz: float) -> float:
-	var breite := clampf(absf(spur.x-RAND)-1.0,26.0,140.0)
-	return _relief(x,z,spur) + versatz*(1.0-smoothstep(0.0,breite,x-RAND))
-
-
 func _grund(p: Vector3) -> float:
 	if p.z < GRENZE:
 		# Die nördlichen Widerlager stehen auf dem Stadtboden. Ein Strahl
@@ -157,8 +150,7 @@ func _grund(p: Vector3) -> float:
 		return p.y - 0.64 - 2.45*smoothstep(785.0,843.0,p.z)*(1.0-smoothstep(990.0,1042.0,p.z)) - 1.56*smoothstep(1910.0,1990.0,p.z)
 	if p.x <= RAND:
 		return _flur(p.x,p.z)
-	var spur := _bei(p.z)
-	return _feld(p.x,p.z,spur,_versatz(p.z,spur))
+	return _flurland.hoehe(p.x,p.z)
 
 
 func _teil(g: Node3D, st: SurfaceTool, titel: String, weite: float, kollision := false) -> void:
@@ -191,32 +183,64 @@ func _rechteck(st: SurfaceTool, k: int, spalten: int) -> void:
 
 
 func _landschaft(g: Node3D, start: float) -> void:
+	var nr := roundi((start-GRENZE)/ABSCHNITT)
+	_flurland.boden(g,nr)
+	_bewuchs.append([g,nr])
+	# Den Höhenversatz des alten Randpunkts schließt eine Stirnfläche
+	# auf den ersten acht Metern, statt ihn auf die neuen Felder zu ziehen.
+	if nr==0:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for ort: Vector3 in [Vector3(RAND,NORD[0],GRENZE),Vector3(RAND,_flur(RAND,GRENZE),GRENZE),
+				Vector3(RAND,_flur(RAND,GRENZE+8.0),GRENZE+8.0)]:
+			st.set_uv2(Vector2(5,0))
+			st.add_vertex(ort)
+		st.generate_normals()
+		_teil(g,st,"Stirnflaeche",1580.0,true)
+
+
+## Fahrbahn über das Gleis: beiderseits vom Schienenkopf auf den Weg im Gelände hinunter.
+func _rampe(g: Node3D, z: float) -> void:
+	var daten: Array = WEGE[z]
+	var p := _bei(z)
+	var mitte := Vector3(p.x,p.y-0.012,p.z)
+	var vor := _bei(z+3.0)-_bei(z-3.0)
+	var gleis := Vector3(vor.x,0,vor.z).normalized()
+	var halb: float = daten[2]*0.5
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
-	for j in 33:
-		var z := start+8.0*j
-		var spur := _bei(z)
-		var west := _versatz(z,spur)
-		for i in NORD.size():
-			var x := RAND+i*10.0
-			var y := _feld(x,z,spur,west)
-			st.set_uv2(Vector2(4,0))
-			st.add_vertex(Vector3(x,y,z))
-			if i>0 and j>0:
-				_rechteck(st,j*NORD.size()+i,NORD.size())
-	# Den Höhenversatz des alten Randpunkts schließt eine Stirnfläche
-	# auf den ersten acht Metern, statt ihn auf die neuen Felder zu ziehen.
-	if is_equal_approx(start,GRENZE):
-		var n := 33*NORD.size()
-		st.set_uv2(Vector2(5,0))
-		st.add_vertex(Vector3(RAND,NORD[0],GRENZE))
-		st.add_vertex(Vector3(RAND,_flur(RAND,GRENZE),GRENZE))
-		st.add_vertex(Vector3(RAND,_flur(RAND,GRENZE+8.0),GRENZE+8.0))
-		for k in 3:
-			st.add_index(n+k)
+	for seite: int in 2:
+		var hin: Vector2 = daten[seite]
+		var weg := Vector3(hin.x,0,hin.y).normalized()
+		var quer := Vector3(-weg.z,0,weg.x)
+		# Die erste Reihe folgt der Schiene, auch wenn der Weg schräg kreuzt.
+		var schraeg := quer.dot(gleis)
+		var neigung := weg.dot(gleis)/schraeg
+		var ab: float = 1.36/absf(schraeg)
+		var ende := mitte+weg*12.0
+		var lang := clampf(absf(_grund(ende)-mitte.y)*13.0,9.0,30.0)
+		for j in 13:
+			var s := lang*j/12.0
+			for i in 6:
+				var q: float = [-1.0,-1.0,-0.33,0.33,1.0,1.0][i]*halb
+				var ort := mitte+weg*(ab+s+q*neigung*(1.0-j/12.0))+quer*q
+				var grund := _grund(ort)
+				var y := maxf(lerpf(mitte.y,grund+0.05,smoothstep(0.0,lang,s)),grund+0.05)
+				if i==0 or i==5:
+					ort += quer*signf(q)*(0.35+1.4*maxf(y-grund,0.0))
+					y = _grund(ort)-0.12
+				st.set_uv2(Vector2(daten[3],0))
+				st.add_vertex(Vector3(ort.x,y,ort.z))
+				if i>0 and j>0:
+					_rechteck(st,seite*78+j*6+i,6)
 	st.generate_normals()
-	_teil(g,st,"Feldflur",1580.0,true)
+	_teil(g,st,"Wegrampe",900.0,true)
+
+
+func _exit_tree() -> void:
+	_flurland.beenden()
+
 
 func _segment(i: int) -> void:
 	if _aktiv.has(i):
@@ -338,6 +362,8 @@ func _segment(i: int) -> void:
 	for z: float in UEBERGAENGE:
 		if z>=start and z<ende:
 			_platten(g,z)
+			if WEGE.has(z):
+				_rampe(g,z)
 
 
 func _boeschung(ort: Vector3, quer: Vector3, bruecke: float, tiefe: float) -> Vector3:
@@ -395,20 +421,11 @@ void fragment() {
 	vec3 c = vec3(0.127,0.113,0.101);
 	float rau = 0.88;
 	float metall = 0.0;
-	if (UV2.x > 4.5) {
+	if (UV2.x > 5.5) {
+		float korn = texture(kies,xz*0.62).r;
+		c = UV2.x > 6.5 ? vec3(0.330,0.262,0.176)*(0.60+0.62*korn) : vec3(0.122,0.115,0.130)*(0.62+0.53*korn);
+	} else if (UV2.x > 4.5) {
 		c = vec3(0.071,0.091,0.099);
-	} else if (UV2.x > 3.5) {
-		vec2 feld = mat2(vec2(0.973,0.231),vec2(-0.231,0.973))*xz;
-		vec2 nr = floor(feld/vec2(134.0,86.0));
-		float art = zufall(nr);
-		vec3 halm = texture(wiese,xz*0.27).rgb;
-		float licht = texture(wiese,xz*0.011).g;
-		float linie = 1.0-smoothstep(0.06,0.86,length(fwidth(feld)));
-		float reihe = cos((art<0.6 ? feld.x : feld.y)*8.4)*linie;
-		vec3 stroh = mix(vec3(0.095,0.134,0.034),vec3(0.247,0.182,0.054),art);
-		c = mix(stroh,vec3(0.049,0.137,0.044),smoothstep(0.65,0.9,art));
-		c *= 0.49+licht*1.9+halm.g*1.26+fleck*0.24+reihe*0.045;
-		c = mix(c,vec3(0.083,0.124,0.047)*(0.6+halm.g*1.7),1.0-smoothstep(0.0,28.0,xz.x+1355.0));
 	} else if (UV2.x > 1.5) {
 		c = vec3(0.318,0.308,0.292)+fleck*0.06;
 		rau = 0.32;

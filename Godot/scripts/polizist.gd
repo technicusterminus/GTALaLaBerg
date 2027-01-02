@@ -28,6 +28,43 @@ var _ausfallschritt := Vector3.ZERO
 var _griff := 0.0
 var _bis := 0.0
 var _umgehung := preload("res://scripts/umgehung.gd").new()
+var _greifarm: Greifarm
+
+
+## Das Worker-Skelett hat keine Sitz- oder Greifclips. Schulter und Ellenbogen
+## folgen dem bewegten Griff, anschließend der Schulter des Fahrers.
+class Greifarm extends SkeletonModifier3D:
+	var ziel := Vector3.ZERO
+	var oben: int
+	var unten: int
+	var hand: int
+
+	func _drehe(sk: Skeleton3D, index: int, von: Vector3, nach: Vector3) -> void:
+		if von.is_zero_approx() or nach.is_zero_approx():
+			return
+		var eltern := sk.get_bone_global_pose(sk.get_bone_parent(index)).basis.orthonormalized()
+		var drehung := Quaternion(von.normalized(), nach.normalized())
+		var lokal := eltern.transposed()*Basis(drehung)*eltern
+		sk.set_bone_pose_rotation(index, lokal.get_rotation_quaternion()*sk.get_bone_pose_rotation(index))
+
+	func _process_modification_with_delta(_dt: float) -> void:
+		var sk := get_skeleton()
+		var a := sk.get_bone_global_pose(oben).origin
+		var b := sk.get_bone_global_pose(unten).origin
+		var c := sk.get_bone_global_pose(hand).origin
+		var l := a.distance_to(b)
+		var r := b.distance_to(c)
+		var weg := sk.to_local(ziel)-a
+		if weg.is_zero_approx() or minf(l,r) < 0.0001:
+			return
+		var achse := weg.normalized()
+		var d := clampf(weg.length(), absf(l-r)+0.0001, (l+r)*0.989)
+		var x := (l*l-r*r+d*d)/(2.0*d)
+		var beugung := (sk.global_basis.inverse()*Vector3.DOWN).slide(achse).normalized()
+		var e := a+achse*x+beugung*sqrt(maxf(0.0, l*l-x*x))
+		_drehe(sk, oben, b-a, e-a)
+		var ellenbogen := sk.get_bone_global_pose(unten).origin
+		_drehe(sk, unten, sk.get_bone_global_pose(hand).origin-ellenbogen, a+achse*d-ellenbogen)
 
 
 func _ready() -> void:
@@ -85,6 +122,8 @@ func verletze(schaden: float, richtung: Vector3, art: Schaden.Art) -> void:
 	_fuehre_waffe()
 	pistole.visible = leben > 0.0
 	_griff = 0.0
+	if polizei != null and polizei.fahrerzugriff.beamter == self:
+		polizei.fahrerzugriff.abbrechen()
 	if leben > 0.0:
 		# Ein kurzer Ausfallschritt in Trefferrichtung. Die normale Physik
 		# hält den Beamten dabei vor Wänden und abgestellten Wagen.
@@ -202,6 +241,12 @@ func _uniform() -> void:
 	if skelette.is_empty():
 		return
 	var sk: Skeleton3D = skelette[0]
+	_greifarm = Greifarm.new()
+	_greifarm.oben = sk.find_bone("UpperArm.L")
+	_greifarm.unten = sk.find_bone("LowerArm.L")
+	_greifarm.hand = sk.find_bone("Wrist.L")
+	_greifarm.active = false
+	sk.add_child(_greifarm)
 	var brust := sk.find_bone("Chest")
 	if brust < 0:
 		return
@@ -319,6 +364,10 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	var ziel := polizei.fokus.global_position
+	var wagen := polizei.fokus as Auto
+	var an_tuer := wagen != null and wagen.geschwindigkeit_ms().length_squared() <= 0.81
+	if an_tuer:
+		ziel = polizei.fahrerzugriff.halteort(wagen)
 	var weg := ziel - global_position
 	var flach := Vector3(weg.x, 0, weg.z)
 	var strauchelt := jetzt < _stolpert_bis
@@ -334,6 +383,12 @@ func _physics_process(delta: float) -> void:
 	if not sichert and _pause <= 0.0:
 		richtung = _umgehung.lenke(self, richtung, flach.length(), delta)
 	var schritt := Vector3.ZERO if sichert or _pause > 0.0 else richtung * TEMPO
+	var greift := polizei.fahrerzugriff.beamter == self
+	if an_tuer and (greift or flach.length_squared() <= 0.22*0.22):
+		schritt = Vector3.ZERO
+		richtung = (polizei.fahrerzugriff.griffpunkt(wagen)-global_position).slide(Vector3.UP).normalized()
+	elif an_tuer and polizei.fahrerzugriff.beamter != null and flach.length_squared() < 2.5*2.5:
+		schritt = Vector3.ZERO
 	var weicht := not zugriff and not aufgreifen and polizei.sterne == 2 and polizei.fokus is Spieler and not strauchelt and flach.length_squared() < ABSTAND * ABSTAND
 	if weicht:
 		schritt = _ausweichen(richtung)
@@ -347,8 +402,19 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if richtung != Vector3.ZERO:
 		rotation.y = lerp_angle(rotation.y, atan2(-richtung.x, -richtung.z), minf(10.0 * delta, 1.0))
+	if an_tuer and not greift and not strauchelt and polizei.sterne > 0 and not polizei.pausiert \
+			and schritt == Vector3.ZERO and flach.length_squared() <= 0.22*0.22:
+		greift = polizei.fahrerzugriff.beginne(self, wagen)
+	if _greifarm != null:
+		_greifarm.active = greift and not strauchelt and mini(_greifarm.oben,mini(_greifarm.unten,_greifarm.hand)) >= 0
+		if _greifarm.active:
+			var t := polizei.fahrerzugriff.zeit
+			_greifarm.ziel = polizei.fahrerzugriff.handziel()
+			_greifarm.influence = smoothstep(0.0,0.17,t)-smoothstep(1.59,1.89,t)
 	if _figur != null and not strauchelt:
-		if sichert:
+		if greift:
+			_figur.spiele("Idle")
+		elif sichert:
 			_figur.spiele("Gun_Shoot" if _rueckstoss > 0.0 else "Idle_Gun_Pointing")
 		elif weicht and schritt != Vector3.ZERO:
 			_figur.spiele("Run_Back", 0.65)
@@ -356,6 +422,9 @@ func _physics_process(delta: float) -> void:
 			_figur.spiele("Run" if schritt != Vector3.ZERO else "Idle")
 	# Zuvor löste schon die erste Berührung in 1,70 m Entfernung die Festnahme
 	# aus. Der Treffer einer Geraden kommt erst nach dem Ausholen bei 1,35 m.
+	if wagen != null:
+		_griff = 0.0
+		return
 	var abstand := ziel - global_position
 	var zu_fuss := polizei.fokus is Spieler
 	if strauchelt or polizei.pausiert or (polizei.sterne<3 and not (zugriff or aufgreifen)) or polizei.sterne<1 or absf(abstand.y) >= (1.2 if zu_fuss else 2.5) \

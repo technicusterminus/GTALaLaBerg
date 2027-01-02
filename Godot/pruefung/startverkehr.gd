@@ -25,7 +25,8 @@ func _lauf() -> void:
 	var anfahrt = load("res://scripts/startverkehr.gd")
 	var daten = JSON.parse_string(FileAccess.get_file_as_string("res://daten/verkehr.json"))
 	var sonder := get_nodes_in_group("besorgungen").size()
-	_pruefe("Anzahl", v.autos.size() == daten.autos.size() + sonder and sonder > 0, [v.autos.size(), sonder])
+	var fern: int = v.autos.filter(func(a): return a.has_meta("b17") or a.has_meta("b17nord") or a.has_meta("dorf")).size()
+	_pruefe("Anzahl", v.autos.size() == daten.autos.size() + sonder + fern and sonder > 0 and fern > 0, [v.autos.size(), sonder, fern])
 	var start: Vector2 = anfahrt._eben(welt.spieler.global_position)
 	var wagen: Vector2 = anfahrt._eben(welt.auto.global_position)
 	var geprueft := 0
@@ -37,7 +38,7 @@ func _lauf() -> void:
 			var abstand: float = p.distance_to(anfahrt.ORTE[ort])
 			var frei := minf(p.distance_to(start), p.distance_to(wagen))
 			_pruefe(id + " Reichweite", abstand <= 65.0 and frei >= 13.0, [p, abstand, frei])
-			_pruefe(id + " Rundkurs", a.weg.rund and v._route(daten.autos[e.nr].p) == a.weg.route, a.weg.route.size())
+			_pruefe(id + " Rundkurs", a.weg.rund and v._route(daten.autos[e.nr].p, load("res://scripts/brueckenplan.gd").NETZHOEHE) == a.weg.route, a.weg.route.size())
 			var soll: Vector3 = e.mitte + Vector3(-e.blick.z, 0, e.blick.x) * e.spur
 			_pruefe(id + " Spur", e.spur >= 0.8 and e.ort.is_equal_approx(soll), [a.modell, e.blick, e.spur])
 			var blockiert: bool = not anfahrt._frei(v, a.position_jetzt(), start, wagen)

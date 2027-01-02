@@ -8,7 +8,6 @@ extends RefCounted
 ## Fehlt eine Aufnahme, bleibt es bei der Sprechblase.
 
 const ORDNER := "res://daten/passanten_sprache"
-const REICHWEITE := 28.0       ## weiter weg hoert man niemanden reden (m)
 ## Die Sprachmodelle kennen kein Alter: Kinder klingen hoeher und schneller, Alte tiefer
 ## und langsamer (pitch_scale verschiebt beides).
 const TONLAGE := {"kind": 1.2, "jung": 1.05, "senior": 0.9, "seniorin": 0.93}
@@ -44,36 +43,17 @@ static func datei(stimme: String, text: String) -> String:
 	return "%s_%s.ogg" % [stimme, text.sha1_text().substr(0, 6)]
 
 
-## Spielt den Satz am Sprecher, wenn es eine Aufnahme gibt und die Kamera nah genug ist.
-## Liefert die Laenge in Sekunden (0 ohne Aufnahme).
-static func spiele(sprecher: Node3D, figur: Figur, samen: int, text: String) -> float:
-	if text.strip_edges().is_empty() or not sprecher.is_inside_tree():
-		return 0.0
-	var kamera := sprecher.get_viewport().get_camera_3d()
-	if kamera == null or kamera.global_position.distance_to(sprecher.global_position) > REICHWEITE:
-		return 0.0
+## Die zur Figur passende Aufnahme des Satzes und ihre Tonlage: [AudioStream oder null, pitch].
+## Abgespielt wird sie von der Stadtstimme des Passanten (Vorrang, Abbruch, Hoerweite).
+static func klang(figur: Figur, samen: int, text: String) -> Array:
+	if text.strip_edges().is_empty():
+		return [null, 1.0]
 	var stimme := kategorie(figur, samen)
-	var klang := _lade(datei(stimme, text))
-	if klang == null:
-		return 0.0
-	var p := AudioStreamPlayer3D.new()
-	p.stream = klang
-	p.unit_size = 6.0
-	p.max_distance = REICHWEITE + 6.0
-	p.volume_db = -2.0
-	p.pitch_scale = float(TONLAGE.get(stimme, 1.0)) * randf_range(0.97, 1.03)
-	p.bus = _bus()
-	# Mit dem Abstand verliert die Stimme die Hoehen, wie draussen.
-	p.attenuation_filter_cutoff_hz = 5200.0
-	p.attenuation_filter_db = -14.0
-	sprecher.add_child(p)
-	p.position = Vector3(0, 1.6, 0)
-	p.finished.connect(p.queue_free)
-	p.play()
-	return klang.get_length() / p.pitch_scale
+	var aufnahme := _lade(datei(stimme, text))
+	return [aufnahme, float(TONLAGE.get(stimme, 1.0)) * (0.97 + 0.06 * fposmod(samen * 0.618, 1.0))]
 
 
-static func _bus() -> StringName:
+static func bus() -> StringName:
 	if AudioServer.get_bus_index(BUS) >= 0:
 		return BUS
 	var bus := AudioServer.bus_count

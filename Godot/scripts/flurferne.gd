@@ -1,6 +1,10 @@
 extends Node3D
 ## Grobnetz mit Originalrandpunkten. Keine StaticBody-Knoten im Fernbereich.
-const PFAD := "res://strecke/flurweite.bin"
+const ORDNER := "res://strecke/"
+## Dateien und Lage. Vorgabe ist das Fuchstal, der Nordwesten setzt eigene.
+var quelle := {"netz":"flurweite.bin","licht":"flurlicht.bin","schlaege":"flurschlaege.bin","ferne":"flurferne.bin"}
+var ab := Vector2(-5355,1780)
+var groesse := Vector2(4000,7200)
 const FLUR := preload("res://shader/fuchstal.gdshader")
 var bodenlicht: ImageTexture
 var schlaege: ImageTexture
@@ -21,6 +25,8 @@ func material(karte:ImageTexture, fern:bool=false) -> ShaderMaterial:
 	mat.set_shader_parameter("flurstueck",karte)
 	mat.set_shader_parameter("schlaege",schlaege)
 	mat.set_shader_parameter("fern",fern)
+	mat.set_shader_parameter("feld_ab",ab)
+	mat.set_shader_parameter("feld_groesse",groesse)
 	mat.set_shader_parameter("bodenlicht",bodenlicht)
 	mat.set_shader_parameter("wiese",preload("res://texturen/wiese.jpg"))
 	mat.set_shader_parameter("korn",preload("res://texturen/putz.jpg"))
@@ -70,9 +76,9 @@ func _wald(orte:PackedVector3Array) -> void:
 
 func vorbereiten() -> void:
 	if schlaege!=null:return
-	bodenlicht=_karte("res://strecke/flurlicht.bin")
-	schlaege=_karte("res://strecke/flurschlaege.bin")
-	var mat:=material(_karte("res://strecke/flurferne.bin"),true)
+	bodenlicht=_karte(ORDNER+str(quelle.licht))
+	schlaege=_karte(ORDNER+str(quelle.schlaege))
+	var mat:=material(_karte(ORDNER+str(quelle.ferne)),true)
 	_baum.radius=1.0
 	_baum.height=2.0
 	_baum.radial_segments=5
@@ -81,7 +87,7 @@ func vorbereiten() -> void:
 	laub.vertex_color_use_as_albedo=true
 	laub.roughness=0.93
 	_baum.material=laub
-	var f:=FileAccess.open(PFAD,FileAccess.READ)
+	var f:=FileAccess.open(ORDNER+str(quelle.netz),FileAccess.READ)
 	if f==null:
 		push_error("Fernnetz fehlt. Bitte Tools/erzeuge_flurweite.py ausführen.")
 		return

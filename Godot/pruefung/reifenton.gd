@@ -24,6 +24,7 @@ func _lauf() -> void:
 	var a = welt.auto
 	await _steige_ein(a)
 	await _fahrt(a,"Geradeaus",60.0,"",0.0,65)
+	await _pruefe_antrieb(a)
 	await _fahrt(a,"Rangieren",13.0,"links",1.0,48)
 	await _fahrt(a,"Stadtkurve",32.0,"rechts",0.65,60)
 	await _fahrt(a,"Landstrasse",70.0,"links",0.23,66)
@@ -49,6 +50,54 @@ func _tempo(a, kmh: float) -> void:
 
 func _spielt(a) -> bool:
 	return is_instance_valid(a._quietschen) and a._quietschen.playing
+
+
+func _fahrquellen(a) -> Array:
+	var klang = a.get("_fahrklang")
+	if klang == null:
+		return []
+	return [klang.grund, klang.lastton, klang.rollen, klang.wind]
+
+
+## Nach der geraden Messstrecke rollt der Wagen frei. Von hier an wirken
+## nur die Steuereingaben, der Test setzt weder Geschwindigkeit noch Ton.
+func _pruefe_antrieb(a) -> void:
+	var quellen := _fahrquellen(a)
+	var bereit := quellen.size() == 4
+	for quelle in quellen:
+		if not is_instance_valid(quelle) or not quelle is AudioStreamPlayer3D or quelle.stream == null:
+			bereit = false
+	_check("Fahrquellen", bereit, "%d Quellen" % quellen.size())
+	if not bereit:
+		return
+	var klang = a._fahrklang
+	var grund: AudioStreamPlayer3D = klang.grund
+	var lastton: AudioStreamPlayer3D = klang.lastton
+	var rollen: AudioStreamPlayer3D = klang.rollen
+	var bus := preload("res://scripts/ton.gd").STRASSE
+	_check("Motorbus", grund.playing and grund.bus == bus and lastton.bus == bus,
+			"Grundton %s, Lastton %s" % [grund.bus, lastton.bus])
+	var start := _vor(a)
+	_check("Rollgeräusch", start > 10.0 and a._auf_boden() and not _spielt(a)
+			and rollen.playing and rollen.volume_db > -60.0,
+			"%.1f km/h, %.1f dB, aktiv %s" % [start * 3.6, rollen.volume_db, rollen.playing])
+	Input.action_press("vorwaerts", 1.0)
+	await _takte(60)
+	var tempo := _vor(a)
+	var zug: float = klang.last
+	var pegel: float = lastton.volume_db
+	_check("Motorlast", tempo > start + 0.5 and zug > 0.35 and lastton.playing and pegel > -60.0,
+			"%.1f → %.1f km/h, Gang %d, Last %.2f, %.1f dB" % [start * 3.6, tempo * 3.6, klang.gang, zug, pegel])
+	Input.action_release("vorwaerts")
+	Input.action_press("rueckwaerts", 1.0)
+	await _takte(30)
+	# Bei noch positiver Fahrt ist die Rückwärtstaste die Bremse.
+	var nachher := _vor(a)
+	_check("Bremsen_ohne_Gas", a.brake > 0.0 and nachher > 1.0 and nachher < tempo - 0.5
+			and grund.playing and klang.last < zug - 0.2 and (not lastton.playing or lastton.volume_db < pegel - 1.0),
+			"%.1f → %.1f km/h, Last %.2f → %.2f, %.1f → %.1f dB" % [
+					tempo * 3.6, nachher * 3.6, zug, klang.last, pegel, lastton.volume_db])
+	_los()
 
 
 func _fahrt(a, titel: String, kmh: float, seite: String, lenken: float, dauer: int) -> void:
@@ -89,9 +138,15 @@ func _drift(a, ausstieg: bool) -> void:
 	_los()
 	if ausstieg:
 		var spielte := _spielt(a)
+		var quellen := _fahrquellen(a)
 		welt._aussteigen()
 		await _takte(6)
 		_check("Ausstieg",spielte and a.fahrer==null and not _spielt(a),str([spielte,_spielt(a)]))
+		var aktiv := 0
+		for quelle in quellen:
+			if is_instance_valid(quelle) and quelle.playing:
+				aktiv += 1
+		_check("Fahrruhe", quellen.size() == 4 and aktiv == 0, "%d von %d Quellen laufen" % [aktiv, quellen.size()])
 		return
 	_check("Drift",pegel> -30.0 and pegel<= -14.9 and schlupf>=20.0 and _spuren()>spuren,
 			"%.1f dB, Schlupfwinkel %.1f°, %d Spuren" % [pegel,schlupf,_spuren()-spuren])

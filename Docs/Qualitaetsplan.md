@@ -3,6 +3,342 @@
 Maßstab ist GTA V: Spielgefühl, Dichte, Bildqualität. GTA ist Maßstab, nicht Quelle.
 Ein Paket ist erst fertig, wenn jedes Kriterium mit Messwert, Testausgabe oder Bild belegt ist.
 
+## Autoscheiben und Wandkontakt · 02.01.2027
+
+Stand 6e0d7d8. Bei einem normalen Pkw endet die Karosseriebox in auto.gd 0,90 m über der Radmitte. Der bisherige Schuss prüft nur diese Box, Reifen und Blech. Die Fahrzeugphysik muss steile Hindernisse von fahrbaren Anstiegen unterscheiden. Vorbild ist ein sichtbarer Schaden je Fenster und ein Aufprall, der den Wagen am Boden hält.
+
+1. Ein Treffer oberhalb der Box entfernt genau eine zuvor vorhandene Scheibe.
+2. Gegenüberliegendes Glas bleibt beim ersten Treffer intakt und ist durch die Öffnung erreichbar.
+3. Identisches Nachbarfahrzeug und dessen Material bleiben unverändert.
+4. Wand vor dem Fenster blockiert den Schuss, Reifen und Blech behalten eigene Treffer.
+5. Getroffene geparkte Wagen wechseln nur einmal in die Einzelphysik, auch bei Folgetreffern.
+6. Fahrerwechsel und Umlackieren behalten den Glasschaden. Die Werkstatt kann ihn beheben.
+7. Glasbruch verschwindet nach kurzer Zeit aus der Szene. Keine dauernden Zusatzabfragen ohne Schuss.
+8. Pkw frontal und schräg unter Gas an einer senkrechten Testwand bleiben unter einer Radlänge zusätzlicher Höhe.
+9. Freies Lenken und Rückwärtsfahren weg vom Hindernis bleiben möglich.
+10. Ein Anstieg und ein niedriger Bordstein bleiben befahrbar. Rauchtest ohne Fehlerzeile.
+11. Nur ein Folgetreffer auf eine tatsächlich besetzte Stelle hinter einer offenen Scheibe verletzt den Insassen. Ein fahrerloser Wagen kommt zum Stehen.
+
+Geprüft in der klassischen Stadt. 19 von 19 Glasproben einschließlich Zielpunkt, einzelner Scheiben, Tür, Fahrerwechsel, Folgetreffer und Ausrollen (0,81 m). Einzelprüfung mit elf Modellvarianten. Nach einer Sekunde keine Splitter mehr. Im Bildtest blieb der Fahrer beim Glasbruch bei 100, nach einem gezielten Folgeschuss bei 0. Zehn Fahrproben bestanden. Höhengewinn frontal und rückwärts höchstens 0 mm, schräg 2 mm. Rückzug mindestens 2,44 m. Anstieg 2,13 m, Bordstein 14 cm, Sprung 1,23 m. Der zweite Gesamtlauf meldete Fehler bei der Erzeugung von Meshes im fensterlosen Testbetrieb. Unveränderter dritter Lauf mit 639 positiven Logzeilen, exit=0, ok=true, ohne ERROR. Ursache des sporadischen Rendererfehlers offen. Die Bildrate im fensterlosen Test ist kein Nachweis der Fahrleistung.
+
+## Nachladeruckler am Markt und auf dem Platz · 01.01.2027
+
+Ausgangspunkt 3814335. Der bisherige Fahrtest erreicht am Markt 22 und am Platz 16 Bilder in der langsamsten Sekunde. Eine leere Sektorliste beim längsten Bild belegt noch keine Ursache. Für die Abnahme zählt die Zeit zwischen zwei ausgegebenen Bildern. Ziel wie bei einer flüssigen Stadtfahrt in GTA V ist ein gleichmäßiger Bildaufbau bei voller Umgebung.
+
+1. Unveränderte Querfahrt mit 72 km/h, Seed 4713 und je fünf Sekunden Vorlauf, Zeitmessung ohne Bilder.
+2. REWE höchstens 33,33 ms pro Bild und mindestens 30 Bilder in jeder gleitenden Sekunde.
+3. Am Hauptplatz gelten dieselben Grenzen. Für beide P95, P99 und die Zahl der zu langsamen Bilder ausweisen.
+4. 1.600 × 900 in Forward+, Skala 1,00, unveränderte Materialien, Sichtweiten, Schatten, Animationen und Verkehr.
+5. Fensterglas mit Kontrolltafel hinter der Kamera prüfen. Mindestens 10 % veränderte Bildpunkte im Messfeld.
+6. Fünf Ansichten der unveränderten Strecke separat aufnehmen. Keine Bodenfehler und keine Skriptfehler.
+7. REWE im Stand abwechselnd alt, neu, alt, neu. Eigene Läufe einzeln, fremde Last protokollieren.
+8. Stumm auf getrenntem Desktop ohne Mausfang und mit Testkonto prüfen. Rauchtest vor Commit mit 250 Sekunden Grenze, Exit 0, ok=true, keine Fehler.
+9. Drei getrennte Ansatzpunkte prüfen. Nur Änderungen mit unverändertem Funktionsumfang übernehmen.
+
+### Änderungen und Prüfungen
+
+- Bei der ersten Zeitmessung des Ausgangsstands am Markt 24,2 FPS, Minimum 16, P95/P99 62,5/77,6 ms, längstes Bild 92,6 ms. Auf dem Platz 24,7 FPS, Minimum 19, P95/P99 55,6/68,1 ms, längstes Bild 69,3 ms. In drei Stichproben lief nur der eigene Godot-Prozess. Vor dem Start liefen sechs andere Prozesse.
+- Eine getrennte Diagnosekopie zeigte einzelne teure Bilder bei Passanten und Kameraführung. Der erste Messversuch mit umschlossenen Methoden erzeugte eine Rekursion bei der Bahn und wurde abgebrochen. In der zweiten Kopie machte die Zeitmessung in den Quelldateien den Bodencache ungültig. Beide Versuche sind von der Abnahme ausgeschlossen. In den regulären Läufen waren je 30 Boden- und Wandpakete verfügbar.
+- Fußgänger erhalten wie zuvor bis zu 30 detaillierte Modelle. Eine entfernte Person gibt ihres erst ab, wenn in diesem Bild ein Ersatz aufgebaut werden kann. Die Altstadt bereitet die 20 Routen einschließlich der drei Begleitungen einzeln vor. Je Gehroute braucht die Hindernisprüfung nur noch eine Berechnung des Startpunkts für die Ausschlussliste. Die beiden Bergseiten folgen einzeln. Der Fahrtest nach diesem ersten Umbau erreichte 17,0 und 11,4 FPS bei bis zu vier weiteren Godot-Prozessen in den Stichproben.
+- Der Start kann zwei Frisuren mit je drei Varianten sowie die Rollstuhlvorlage vorbereiten. Beim Überspringen laden dieselben Funktionen die benötigten Teile nach. Die Kamera nutzt bei reinen Laubnetzen die vorhandene Hülle. Sie prüft neue Knoten in Blöcken zu 16 bis zur Zeitgrenze, ohne Restaufträge zu löschen.
+- Hallen, Bänke, Papierkörbe und Zäune entstehen direkt in ihren endgültigen Feldern. Bei Hallen prüft das Spiel die Zeit nach 64 Teilen sowie zwischen Feldern. Die 12.836 Hallenteile behalten Position, Sichtweite und Material. Die 20 Einzelprüfungen in `fahrnetze.gd` bestanden mit Grafiktreiber und ohne. Sie prüfen unter anderem das Entladen, die Farbzuordnung, den Aufbau über mehrere Bilder und die Besucherfolge auf einem ebenen Testboden.
+- Die Hofsuche benutzt für Boden und Wand denselben Abfragestrahl je Sektor und zwölf vorberechnete Richtungen. Schon vor der ersten Abfrage scheiden 8.719 von 12.348 Rasterpunkten aus, an denen die vorhandene Belegungsregel bei keinem Wandabstand etwas erzeugt. Gegenprobe mit dem alten Vollraster ergibt 3.629 Kandidaten an identischen Koordinaten in gleicher Reihenfolge.
+- Ein separater Test mit dem experimentellen Zeichenmodus `--render-thread separate` erzeugte Fehler bei Texturaktualisierungen. Versuch beendet und verworfen. Die Renderereinstellung des Projekts bleibt unverändert.
+
+### Stand am REWE
+
+Je zwölf Sekundenwerte mit `--fpsmessung`, 1.600 × 900 in Forward+, identischer Ort (−1649,9 / −77,55) und Blickpunkt (−1582 / −85). Eigene Tests nacheinander. Die Stichproben zählen die anderen Godot-Prozesse einschließlich Hilfsprozessen, ohne die individuelle Grafiklast zu kennen.
+
+| Lauf | FPS Ø | Spanne | Weitere Prozesse in zwei Stichproben |
+| --- | ---: | ---: | --- |
+| alt 1 | 13,75 | 11–18 | 4 / 4 |
+| neu 1 | 24,83 | 22–28 | 3 / 3 |
+| alt 2 | 14,75 | 10–19 | 6 / 6 |
+| neu 2 | 30,83 | 26–36 | 2 / 0 |
+
+Die unterschiedlichen Bedingungen erlauben keine Aussage über einen isolierten Leistungsgewinn. Auch der höchste Mittelwert unterschreitet in einzelnen Sekunden das Ziel. Die erste Fahrt auf beiden Abschnitten der neuen Fassung unter Nebenlast (4 / 4 / 5 weitere Prozesse) lag bei 13,3 FPS am REWE und 14,0 am Hauptplatz.
+
+### Messfahrten mit aktiver Umgebung
+
+Die ersten beiden Fahrten verwenden denselben Stand der Straßen. Danach kam der Autobahnkreisel aus main hinzu. Der zweite Vergleich prüft auf dieser Basis die Hofauswahl mit zwei Wiederholungen. Der Test bewegt das Fahrzeug auf einem Kamerapfad. Er prüft die Anzeige beim Fahren, die Fahrphysik bleibt dabei eingefroren.
+
+| Stand | Ort | Ø FPS | Minimum 1 s | P95 ms | P99 ms | Maximum ms | Über 33,33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3814335 | REWE | 30,2 | 23 | 47,5 | 55,9 | 61,1 | 205/499 |
+| 3814335 | Hauptplatz | 27,9 | 18 | 55,8 | 67,5 | 81,0 | 81/168 |
+| 3814335 mit erstem Umbau | REWE | 29,4 | 19 | 49,6 | 60,3 | 63,2 | 223/487 |
+| 3814335 mit erstem Umbau | Hauptplatz | 30,6 | 24 | 46,7 | 58,5 | 60,5 | 64/184 |
+| a6202c7 mit erstem Umbau | REWE | 29,3 | 15 | 54,8 | 74,5 | 86,4 | 191/485 |
+| a6202c7 mit erstem Umbau | Hauptplatz | 31,9 | 26 | 47,0 | 56,0 | 60,8 | 59/192 |
+| a6202c7 mit Hofauswahl | REWE | 35,2 | 27 | 39,6 | 47,6 | 57,7 | 127/581 |
+| a6202c7 mit Hofauswahl | Hauptplatz | 33,2 | 27 | 42,0 | 46,2 | 51,0 | 52/200 |
+| Wiederholung mit Hofauswahl | REWE | 22,4 | 15 | 61,6 | 69,1 | 78,6 | 315/371 |
+| Wiederholung mit Hofauswahl | Hauptplatz | 31,8 | 23 | 46,2 | 52,1 | 58,8 | 66/192 |
+| Kontrollfahrt mit Hofauswahl | REWE | 36,3 | 24 | 38,5 | 46,8 | 57,9 | 111/600 |
+| Kontrollfahrt mit Hofauswahl | Hauptplatz | 36,9 | 32 | 34,9 | 42,9 | 49,8 | 15/222 |
+
+Bei den vier Fahrten bis einschließlich Hofauswahl zeigten die Prozessstichproben während der gewerteten Abschnitte nur den eigenen Godot-Prozess. Die Systemlast schwankte. Die Ergebnisse lassen sich keiner einzelnen Maßnahme sicher zuordnen. In allen vier Läufen blieben die Bodentreffer vollständig und die Skala bei 1,00. Der Test verfehlte jeweils die Zeitvorgabe und meldete Exit 1. In der ersten Fahrt mit Hofauswahl liegen 179 von 781 Bildern über der Grenze. Die längsten Bilder liegen bei x = −1680,0 am Markt und x = −21,3 auf dem Platz. In beiden Momenten enthielt die Liste der Sektoren im Aufbau keinen Eintrag. Verspätete Detailarbeiten bleiben möglich.
+
+Bei der Wiederholung erreichte der REWE 22,4 FPS im Schnitt und 15 in der schwächsten Sekunde. Am Hauptplatz waren es 31,8 FPS und 23 in der schwächsten Sekunde. Beim REWE lief während der Wiederholung eine weitere Godot-Instanz. Die anschließende Kontrollfahrt startete ohne weitere Instanz. Sie erreichte am REWE 36,3 FPS im Schnitt und mindestens 24 pro Sekunde, am Hauptplatz 36,9 FPS und mindestens 32 pro Sekunde. Auf dem Platz brauchten dennoch 15 von 222 Bildern länger als 33,33 ms, beim REWE 111 von 600. Beide Fahrten liefen ohne Boden- oder Skriptfehler mit voller Auflösung.
+
+Reflexionsprobe vor Übernahme des Kreisels mit 5.580 von 5.700 veränderten Pixeln und freier Maus bestanden. Die Fotoaufnahmen liefen separat mit demselben Kamerapfad wie vorher. Am REWE während des Fotolaufs 18,8 FPS, am Platz 33,4 FPS. Andere Godot-Prozesse in den Stichproben 1 / 1 / 0. Die Bilder zeigen die Marktfront und die Straße, den Brunnen sowie den Blick zum Schmalzturm. Bei der Fahrt schneidet die vorgegebene Linie den Brunnenbereich. Die Bilder belegen keine kollisionsfreie Strecke. Auf der Breslauer Straße fallen weiterhin harte Gehwegenden auf. Am Markt fehlen im neuen Einzelbild kleine Gegenstände an der Bordkante. Der Zeitpunkt, zu dem diese vollständig geladen sind, wurde nicht gemessen. Grafikeinstellungen, Fenster, Geometrievorlagen und Entfernungsgrenzen bleiben unverändert.
+
+Rauchtest auf dem getrennten Desktop mit Testkonto und stummer Ausgabe am 01.01.2027, Zeitgrenze 250 s, 481 Prüfungen bestanden, Exit 0, ok=true, kein ERROR. Die dort gemeldeten 63 FPS stammen aus einem Test ohne Bildausgabe. **Status offen.** Auch nach dem Verteilen der Besucher, dem direkten Aufbau der Sichtfelder und der Vorauswahl der Hofpunkte ist die Grenze von 33,33 ms pro Bild nicht durchgehend eingehalten. Für eine Zuordnung der verbleibenden Spitzen sind zeitgleiche Einzelbildmessungen von Grafik, Physik und laufenden Detailaufträgen nötig.
+
+## Bildzeit auf der Breslauer Straße · 01.01.2027
+
+Ausgang 3ed6ec3 mit 36,7 FPS am REWE, aber nur 24 in der langsamsten Sekunde. Längstes Bild 65,7 ms bei x = −1649,9 und z = −77,6. Der Hauptplatz erreichte im selben Lauf 36,9 FPS und 32 in der langsamsten Sekunde bei bis zu 49,6 ms. Messziel für diese Runde ist das Maximum der Bildzeit. Drei Ansätze gezielt prüfen und unbrauchbare Varianten verwerfen.
+
+1. Unveränderte Querfahrt mit Seed 4713, 20 m/s und fünf Sekunden Vorlauf pro Abschnitt, ohne Bildexport messen.
+2. REWE mindestens 30 FPS in jedem gleitenden Sekundenfenster, kein Bild über 33,33 ms.
+3. Hauptplatz dieselben Grenzen, P95 und P99 je Abschnitt protokollieren.
+4. 1.600 × 900 in Forward+, Skala 1,00 und unveränderte Sichtweite, Schatten und Kantenglättung.
+5. Verkehr, Passanten, Animationen und Kollisionen erhalten, keine Bodenfehler.
+6. Fensterspiegelungen unverändert, Farbtafel hinter der Kamera ändert mindestens 10 % der Messfläche.
+7. Getrennte Aufnahmen aus denselben Perspektiven von Markt, Anfahrt und Platz.
+8. Am REWE vier Standläufe mit je zwölf Werten in der Reihenfolge alt, neu, alt, neu. Fremdlast dokumentieren.
+9. Stummer Hintergrundbetrieb ohne Mausfang, Rauchtest mit 250 Sekunden Grenze und ohne ERROR.
+
+Erster Lauf mit 3ed6ec3 und Nebenlast (laufende Bildausgabe mit Standardeinstellungen). REWE 26,9 FPS, Minimum 17, P95/P99 59,6/74,5 ms, Spitze 120,0 ms. Hauptplatz 25,5 FPS, Minimum 19, P95/P99 61,0/88,6 ms, Spitze 90,7 ms. Für die Schlussmessung auf beiden Seiten den zwischenzeitlichen Verkehrsstand a38115a übernommen. Die Bildpaare stammen vom ursprünglichen Startpunkt 3ed6ec3 und der Schlussfassung.
+
+- Diagnose in einer getrennten Kopie mit Zeitmessung um die Physikschritte, die einzelnen Ladeabschnitte und die Bildausgabe. Diese Läufe zählen nicht als Abnahme. Während der Anfahrt mehrfach über 20 ms **vor** den eigentlichen Straßendetails. Eingangslagen direkt in ein 8-m-Raster schreiben, 2 m Abstand und 3,5 m Höhenfenster nach wie vor exakt prüfen. Die unabhängige Kontrolle am fertigen Netz bleibt im Rauchtest.
+- Baumarten beim Nachladen außerhalb der Sichtweite einzeln aufstellen, jeweils mit unveränderten Stammformen und Gruppen für Nah- und Fernkronen. Im ersten Profil 11,6 und 14,3 ms für zwei Aufträge. In der Gegenprobe höchstens 4,6 ms pro Abschnitt. Bänke, Zäune, Pflanzen, Schilder und Gullys nicht mehr im letzten Physikschritt eines Auftrags bündeln.
+- Gemeinsame Eckpunkte erst nach Berechnung der Normalen indizieren. Die sieben Radmodelle behalten 32.274 Dreiecksecken bei 12.798 gespeicherten Eckpunkten. Hallen und Sichtgruppen arbeiten mit den einzelnen Instanzdaten, ohne den kompletten Grafikpuffer zurückzulesen. Beim Hallenaufbau lag die teuerste gemessene Gruppe am REWE vor der Umstellung bei 10,4 ms und danach bei 4,0 ms. Am Hauptplatz waren es 55,9 und 7,8 ms. Die Werte einzelner Ladeabschnitte sind Beobachtungen aus zwei Diagnoseläufen mit variabler Nebenlast.
+
+Standmessung an der REWE-Anfahrt mit `--fpsmessung --zeit=13 --fpsort=-1649.9,-77.55,-1582,-85`, jeweils zwölf Messungen. Alle vier Läufe luden 30 Boden- und 30 Wandpakete.
+
+| Reihenfolge | FPS Ø | Spanne | GPU Ø ms | weitere Godot-Prozesse vor Start / Stichproben |
+| --- | ---: | ---: | ---: | --- |
+| alt 1 | 35,92 | 33–38 | 22,57 | 1 / 0, 0 |
+| neu 1 | 28,17 | 24–34 | 24,21 | 0 / 6, 2 |
+| alt 2 | 33,58 | 30–38 | 23,49 | 2 / 0, 0 |
+| neu 2 | 37,00 | 34–39 | 24,15 | 0 / 8, 0 |
+
+Die Testläufe dieser Prüfung liefen nacheinander. Die Prozesszahlen sind Momentaufnahmen über den gesamten Lauf einschließlich Laden. Sie geben weder die genaue gleichzeitige Grafiklast noch die Ursache einzelner Ausreißer an. Die beiden Standpaare ergeben 34,75 FPS alt und 32,58 FPS neu. Kein reproduzierbarer Gewinn im Stand.
+
+Vergleich auf Basis a38115a, ohne Screenshots und ohne zusätzliche Diagnoseaufrufe. Je Abschnitt fünf Sekunden Vorlauf, dann 72 km/h mit Verkehr, Fußgängern und Nachladen. 1.600 × 900 in Forward+, Skala 1,00. Beide Fahrten ohne Bodenfehler und ohne ERROR. Stichproben zusätzlicher Godot-Prozesse im Lauf alt 1/1/0, neu 1/1.
+
+| Fahrt | Abschnitt | FPS Ø | Min. 1 s | P95 ms | P99 ms | längstes Bild ms | über 33,33 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| alt | REWE | 28,7 | 18 | 52,7 | 69,9 | 84,7 | 212/477 (44,4 %) |
+| neu | REWE | 30,4 | 21 | 44,2 | 52,7 | 70,5 | 226/504 (44,8 %) |
+| alt | Hauptplatz | 27,8 | 20 | 51,9 | 70,8 | 84,0 | 92/169 (54,4 %) |
+| neu | Hauptplatz | 31,9 | 23 | 43,7 | 56,1 | 57,2 | 70/191 (36,6 %) |
+
+**Offen.** Beide Fahrten enden wie vorgesehen mit `stabil=false` und Exit 1. Im Vergleich wird das langsamste Prozent der Bilder an beiden Orten schneller. Am Markt ist der Anteil der Überschreitungen praktisch unverändert. Dort liegt das langsamste Bild jetzt bei (−1666,92 / 26,80 / −73,63). Die übrigen Spitzen betreffen unter anderem den Bildaufbau und die Straßenbepflanzung. Die eingefrorene Karosserie folgt dem Kamerapfad des Fahrtests, es handelt sich um eine Prüfung der Darstellung mit aktiver Umgebung, keine Messung der eigenen Fahrphysik.
+
+Schlussfahrt nach Einbindung der B-17-Unterführung aus 91b6883. REWE 31,5 FPS, Minimum 18, P95/P99 41,1/67,2 ms, Maximum 91,4 ms, 168/525 über Budget. Hauptplatz 24,8 FPS, Minimum 14, P95/P99 66,4/92,8 ms, Maximum 126,9 ms, 92/150 über Budget. Zwei weitere Godot-Läufe während der Stichproben.
+
+Bei der ersten vollständigen Prüfung haben zwei neue Bildprüfungen im Betrieb ohne Grafiktreiber keine brauchbaren Positionen aus dem MultiMesh geliefert. An die Sichtfelder gehen daher die ursprünglichen Fassadenlagen direkt. Das Türraster wird unabhängig von der Ausgabe geprüft. Die zusätzliche Kontrolle am tatsächlich erzeugten Netz läuft mit Grafiktreiber. Alle elf Einzelprüfungen bestanden separat mit und ohne Grafiktreiber.
+
+Erneute Fahrt mit dieser Korrektur. REWE 33,1 FPS, Minimum 22, P95/P99 44,2/61,8 ms, Maximum 75,7 ms, 156/547 über Budget. Hauptplatz 29,9 FPS, Minimum 16, P95/P99 57,0/69,0 ms, Maximum 105,5 ms, 68/180 über Budget. Stichproben weiterer Godot-Prozesse 2 und 0. Skala 1,00, keine Bodenfehler.
+
+Die elf Prüfungen in `pruefung/fahrnetze.gd` prüfen unter anderem die sieben einzelnen Radmodelle, Form, Farben und Sichtweiten nach der Feldaufteilung, drei tatsächlich verschiedene Einhängebilder, das Entladen nach der ersten Gruppe und Eingangsschutz über eine Zellgrenze hinweg. Bei unveränderter Auflösung liegen fünf Bildpaare sowie zwei Nahansichten des Glases lokal vor. Die Kontrolltafel hinter der Kamera veränderte 5.642 von 5.700 Bildpunkten im geprüften Ausschnitt. Stumm, eigener Desktop, Testkonto, kein Mausfang. Vollständiger Rauchtest mit 250 Sekunden Grenze bestanden, 472 Prüfungen, Exit 0, `ok=true`, kein ERROR. Die angezeigten 11 FPS im letzten Schritt des Rauchtests stammen aus dem Test ohne Bildausgabe und sind keine Messung der Fahrgrafik.
+
+## Fahrleistung mit Fensterglas · 01.01.2027
+
+Ausgangsstand 0d9ecb6 im klassischen Spiel auf dem Ryzen 7 PRO 6850U mit Radeon PRO Graphics. Die letzte Zwischenmessung unter Fremdlast lag am REWE bei 22,3 und am Hauptplatz bei 16,9 Bildern/s. Vor dem Umbau gelten die folgenden Kriterien.
+
+1. Unveränderte Strecke, Seed 4713 und Fahrtempo 20 m/s mit je fünf Sekunden Vorlauf im realen Fahrmodus. Aufnahme und Messung getrennt.
+2. Am REWE mindestens 30 Bilder/s, auch im langsamsten gleitenden Sekundenfenster. P95 und Maximum höchstens 33,33 ms.
+3. Am Hauptplatz gelten die gleichen Grenzwerte. Jeder Abschnitt muss eigenständig bestehen.
+4. 1.600 × 900 in Forward+ und Skala 1,00. Keine Reduktion bei Schärfe, Schatten, Kantenglättung, Sichtweite oder Effekten.
+5. Die Straßenaufnahme der Fensterscheiben bleibt erhalten. Der Farbwechsel hinter der Kamera muss im Marktglas nachweisbar bleiben, ebenso die Auslage.
+6. Unveränderte Belebung und Kollision. Kein Bodenfehler und keine Script- oder Grafikfehler. Keine parallelen eigenen Messungen.
+7. Bilder vom Markt, von der Breslauer Straße, vom Hauptplatz und vom Turm mit demselben Kamerapfad wie vorher.
+8. Standmessungen mit --fpsmessung im Wechsel alt, neu, alt, neu, jeweils zwölf Werte mit dokumentierter Fremdlast.
+9. Verdeckter Rauchtest binnen 250 s, exit=0 und ok=true ohne ERROR. Fremde Prozesse und Änderungen bleiben unberührt.
+
+**Zwischenergebnis · 30 FPS offen.** Die Fensteraufnahme, ihre Stärke und ihr Aktualisierungsabstand, die Bildskala, Vegetationsdichte und Schatten bleiben unverändert. Normale Hausblöcke laufen auch im Stadttorsektor ohne Ausschnitte. Nur Netze mit Kontakt zum Schutzbereich am Schmalzturm bzw. Bayertor behalten die volle Torberechnung. In der Fernstufe sind diese Gruppen schon durch die Blockauswahl ausgeschlossen. Nur der Gehweg im Garagenhof-Sektor braucht den Ausschnitt an der Einfahrt. Der Versuch mit getrenntem Grafikthread verursachte Texturfehler und ist verworfen.
+
+Im Westen wird genau ein weiteres schweres Bodenpaket schon beim normalen Spielstart eingeplant. S_N1_N3 liegt 1.639 m vom Start entfernt und bringt 208.521 Kollisionsecken mit. Die Fernbäume werden je Sektor 130 m vor der unveränderten Sichtweite von 600 m aufgebaut. Anhaltende Fahrzeuge und Passanten sparen identische Positionsaufträge, die KI verwendet ihre Bremsprüfung im selben Takt mehrfach. Die Bremsrampe für Fußgänger bleibt separat.
+
+Der Abgleich nach dem Backen in einem getrennten Verzeichnis ergab für die 30 registrierten Sektoren gleiche Inhalte bei 1.558 Netzen, 1.447 Formen, 30 Bodenrastern, 30 Verdeckern und 3.126 Sichtwerten. Nur die beiden seit vorher vorhandenen Dateien S_P2_N1.scn und S_P2_N1.res fehlen beim Neubau. Sie sind in keinem der beiden Verzeichnisse als aktives Paket eingetragen. Das Register wurde aktualisiert, die Binärdateien sind unverändert.
+
+**Hauptplatz im Stand.** Zwölf Werte je Durchlauf mit `--fpsmessung --zeit=13 --fpsort=-11.6,11.4,11.2,-20.4`, nur Läufe mit jeweils 30 geladenen Paketen ohne Fehlermeldung. Alt 8,42 / neu 14,83 / alt 11,92 / neu 18,75 FPS. Beim Start liefen zusätzlich 10 / 19 / 23 / 11 weitere Godot-Prozesse, darunter Simulationen ohne Grafikausgabe. Ein Messpaar wurde wiederholt, weil die Vergleichskopie zwischenzeitlich das geänderte Paketregister mitbenutzte. Aus den Zeitunterschieden unter stark wechselnder Fremdlast lässt sich kein sicherer Gewinn ableiten.
+
+**Messfahrten.** Vergleich von 0d9ecb6 mit dem geänderten Spiel auf 145ba20 einschließlich der zwischenzeitlichen Änderungen an der B 17. `pruefung/querfahrt.gd -- --spielbeginn=frei --profil --schwerpunkte` bewegt den physikalisch eingefrorenen Wagen auf einem festen Pfad und misst Darstellung, Verkehr und Nachladen. Die Messung bewertet keine Reifenphysik. Keine eigenen parallelen Läufe. In allen Fahrten blieb die Skala bei 1,00. Bei Abfahrt meldet das Spiel 131 fahrende Wagen, 711 Passanten und 3.476 geparkte Fahrzeuge.
+
+Mit zusätzlichem `--gpu-profile` ergaben sich am Markt 13,8 → 16,0 FPS und am Hauptplatz 7,6 → 14,3 FPS. Die Maxima sanken im selben Vergleich von 246,5 auf 116,7 ms und von 329,3 auf 204,4 ms. Vorher 37, jetzt 38 geladene Sektoren zum Ende des Vorlaufs. In der neuen Fahrt kein Nachladen von S_N1_N3 am REWE. Die größte Spitze am Platz trat ohne neue Grafikpipeline und ohne Sektor im Aufbau auf.
+
+Die anschließenden Fahrten (sechs bzw. vier weitere Godot-Prozesse vor dem Start) ohne zusätzliches GPU-Protokoll und ohne Fotos ergaben folgende Werte.
+
+| Abschnitt | FPS vorher | FPS jetzt | Minimum je Sekunde | P95 in ms | Maximum in ms | Bilder über 33,33 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| REWE | 24,8 | 22,4 | 14 | 70,9 | 119,1 | 292/371 |
+| Hauptplatz | 15,3 | 17,5 | 14 | 94,7 | 121,4 | 104/107 |
+
+Die strenge Fahrprüfung bleibt bei beiden Versionen rot (Exitcode 1, stabil=false, null Bodenfehler). Am Markt und Platz bleiben insbesondere die Ausgabe der Tiefenwerte, die Materialberechnung und einzelne Physikspitzen zu teuer. Eine Veränderung der Ausgabeauflösung oder Abschaltung der Spiegelungen ist nicht Teil dieses Schritts.
+
+**Bildprüfung.** Je fünf gleichartige Aufnahmen an der Breslauer Straße, am REWE, Hauptplatz und Schmalzturm. Bei der separaten Probe um 15 Uhr Spielzeit veränderte eine vollständig hinter der Kamera platzierte Farbtafel 5.642 von 5.700 Bildpunkten im Marktglas. Die Auslage ist im Vergleichsbild sichtbar. Glasprobe ohne Fehler, Maus frei. Alle Spielstarts auf dem Testdesktop mit Dummy-Audio, Testkonto und ohne Mausfang.
+
+**Funktionstest.** `Tools/foto_versteckt.ps1 -Rauchtest -Sekunden 250` auf dem gemeinsamen Stand mit 145ba20 ergibt 459 bestandene Prüfungen, exit=0, ok=true, keine ERROR-Meldung. Alle zehn neuen Prüfungen zur Materialauswahl, Vorlauf und Verkehrszelle bestehen, ebenso die Hindernis- und Überholtests. Die Abschlusszahl des Tests ohne Grafik ist keine Bildratenmessung. Im letzten Streckenvergleich wurde der Hauptplatz schneller und der REWE langsamer. Ein stabiler Leistungsgewinn auf beiden Abschnitten ist nicht nachgewiesen.
+
+## Lesbare Ziele und Spiegelungen in Straßennähe
+
+Der Startauftrag überdeckte den Stellplatz am Klinikum mit einer blauen Scheibe. Im Trockenen zeigten Wohnfenster vor allem zwei projizierte Standbilder. Geprüft werden
+
+1. Keine farbige Fläche auf Fahrbahn, Reifen oder Gras in der Ansicht an der Fahrertür.
+2. Angebot, aktives Ziel, Missionen und Geschäfte bleiben auf der Karte auffindbar.
+3. Die bisherigen Annahmeradien, Treffbarkeit der Revierziele und alle Missionsprüfungen bleiben erhalten.
+4. Die 13 Scheiben des Marktes zeigen weiter Auslagen und Durchblicke.
+5. Ein außerhalb des Kamerabilds geänderter Gegenstand verändert messbar das Spiegelbild im Glas.
+6. Die Aufnahme folgt Orts- und Beleuchtungswechseln. Keine eigene Kamera pro Fenster.
+7. Begrenztes Aufnahmevolumen, keine laufende Neuberechnung im schnellen Verkehr. Unveränderte Wasserreflexionen und Bildskala.
+8. Gleicher Blickwinkel vor und nach dem Wechsel, Spielprüfung mit freier Maus und stummem Ton.
+
+## Fahrertür und Trefferreaktion im Rollstuhl
+
+Vor der Anpassung prüfen wir folgende Situationen im klassischen Spiel.
+
+1. Bei der Festnahme im Auto muss der Beamte an der Fahrertür stehen.
+2. Geschlossene Hindernisse verhindern den Zugriff.
+3. Die Tür öffnet sichtbar vor der Festnahme und endet geschlossen.
+4. Anfahren, Entfernung und Aussteigen brechen einen unzulässigen Zugriff ab.
+5. Keine Türsequenz für Zweiräder, bisherige Festnahme zu Fuß weiterhin möglich.
+6. Bei leichter Reaktion bleiben Sitzhöhe und Rollstuhl erhalten.
+7. Auch wiederholte Treffer vermischen keine stehenden und sitzenden Posen.
+8. Nach der Reaktion bleibt die Zuordnung zwischen Person und Stuhl korrekt.
+
+Für den Kraftraum sind zwei unterscheidbare Bewegungen, Hände an den Griffen, sichtbare Last, stabiler Stand, gesperrtes Schießen während des Übens, sauberer Abbruch, Rückgabe der Gewichte und wieder freie Steuerung zu prüfen.
+
+Für den Hubschrauber prüfen wir aktives Sinken über Tastatur und Pad, langsames Sinken ohne Eingabe, deutliche Zunahme auf Tastendruck, bodennahes Abbremsen, weiche Landung, unverändertes Steigen und lesbare Steuerungshinweise.
+
+## Antrieb und Fahrgeräusche
+
+Bisher verwendet der Spieler denselben Motor wie der KI-Verkehr. Gas und Gang setzen lediglich Tonhöhe und Pegel des einen Samples. Gegensteuern zum Bremsen gilt dabei als Vollgas. Vorbild sind unterscheidbare Motoren, hörbarer Lastwechsel und dezente Umgebungsgeräusche.
+
+1. Zwölf motorisierte Modelle mit je eigener Grund- und Lastschicht. Das Fahrrad bleibt motorlos.
+2. Der Sportwagen hat bei gleichem Drehzahlverhältnis eine andere Zündfolge als ein Nutzfahrzeug. Keine harten Sprünge an den Schleifenenden.
+3. Gas erhöht die Last im Stand und beim Beschleunigen. Bremsen in Gegenrichtung gibt kein Gas.
+4. Rückwärtsfahrt ohne Vorwärtsgangwechsel. Hysterese beim Schalten, kein Flattern an einer Schwelle.
+5. Rollen und Fahrtwind getrennt vom Motor, Rollen nur bei Bodenkontakt, keine neue Pfeifstimme beim Lenken.
+6. Beim Aussteigen und nach Motorausfall enden die Motorstimmen. Keine dauerhaft laufenden Einzelstimmen für abgestellte Autos.
+7. Höchstens sechs Motorstimmen im Straßenverkehr. Typwechsel übernimmt die passende Klangquelle. Radio und Straßendämpfung bleiben erhalten.
+8. Verdeckte Testfahrt und Rauchtest mit Prüfung der Klangdaten, ohne Ton oder Mausfang. Hörurteil und Messung getrennt ausweisen.
+
+## Schilder und Fahrt bei freiem Rechner
+
+Stand 379a8c0 mit den lokalen Griff- und Verkehrsänderungen. Die frühere Fahrt hatte konkurrierende Tests. In der Altstadt konnte der Wandtest einen beliebigen Körper der Ebene 1 treffen. An einer Ecke wurde der Ursprung statt des endgültigen Fußpunkts auf die Lage in der Altstadt geprüft. Ziel wie im Vergleichsspiel sind freie Laufwege und gleichmäßige Bildzeiten.
+
+Vorab festgelegte Abnahme
+
+1. Nur eindeutig alte Testprozesse beenden, keine parallelen eigenen Messungen, kein Mausfang oder Ton.
+2. Dieselben Abschnitte mit 20 m/s bei Tag in 1600 × 900 und Skala 1,00 ohne Fotos vergleichen.
+3. Am REWE mindestens 30 FPS, P95 und Maximum höchstens 33,33 ms.
+4. Am Hauptplatz dieselben Anforderungen, kein Bodenfehler auf beiden Strecken.
+5. Unveränderte Sichtweite, Schatten und Kantenglättung, mindestens die bisherige Stadtbelebung.
+6. Im Altstadtradius gilt die Wandbedingung auch für den versetzten Standfuß. Eine bewegliche Wand und schmale Stützen dürfen keinen Standplatz freigeben, eine feste Hauswand schon.
+7. Alle bisherigen Prüfungen für Gassen, Tafeln, Schilder und Pfosten bleiben bestehen. Die Gassenprüfung muss bei wiederholtem Laden bestehen.
+8. Aktuelle Bilder aus der Fahrt, vom Markteingang und vom Hauptplatz. Wasser und Spiegel bleiben unverändert.
+9. Vor der Übernahme vollständiger Rauchtest in 250 Sekunden mit ok=true, exit=0, ohne ERROR. Wenn das Bildzeitbudget gerissen wird, bleibt das Leistungsziel offen.
+
+### Erweiterung um Lech, Bahn und Nahkampf
+
+1. Faust im Rad frei, Messer bei Spielbeginn gesperrt. Die acht vorhandenen Schusswaffen behalten ihre Plätze und Magazine.
+2. Der Waffenladen verkauft das Messer genau einmal. Zu wenig Geld darf nichts abbuchen. Alternativ ist das Messer als Objekt in der Welt kostenlos zu finden.
+3. Messerbesitz überlebt Speichern und Laden. Die Auswahl von Faust und Messer löst keine Schüsse aus.
+4. Beide Nahkampfarten sind mit der Feuertaste bedienbar und verursachen erst im Moment des Kontakts Schaden. Hindernisse schützen weiterhin.
+5. Wasser, Ufersaum und Mauer haben einen durchgehenden sichtbaren Anschluss. Keine zusätzliche Kollision auf den Wegen.
+6. Beide Triebköpfe beider Linien schirmen Regen ab. Die Partikel der Außenwelt bleiben eingeschaltet.
+7. Schnellere Fahrt auf beiden Linien, exaktes Anhalten an den Stationen, unveränderte Türfunktion und gesicherte Übergänge.
+8. Belege durch Aufnahmen, zusätzliche Tests und vollständige Spielprüfung ohne sichtbares Fenster, Ton oder Mausfang.
+
+### Prüfstand im klassischen Landsberg, 01.01.2027
+
+Die untenstehenden früheren Messungen zu 2dffdcb sind historisch. Die gemeinsame Basis ist 0fc74a0 einschließlich Navi über die B 17 und der neuen Routenlinie. Alle eigenen Läufe nacheinander, verdeckter Desktop, Testkonto, Dummy-Ton, kein Mausfang. Keine verwaisten LaLaBerg-Läufe vor Beginn. Zeitweise liefen gleichzeitig mehrere externe Tests, die ich nicht beendet habe.
+
+- Am Klinikparkplatz keine blaue Vollscheibe mehr. Die Ansicht an der Fahrertür zeigt wieder Straße, Gras und Rad. Die untreffbaren Säulen sind entfallen. Brief, Tasche, Stern, Sprechblase und Flagge stehen auf der Karte. Das Navi übernimmt die ursprüngliche Weltposition auch bei versetztem Zeichen. Die Beschriftung der Vollkarte liegt nach der zweiten Bildprüfung seitlich. Die treffbaren Revierziele bleiben stehen. Acht separate Prüfungen nach Integration der Route bis Unterdießen ergaben keine Fehler. 495 Punkte über 10.107 m, Ausblendung im Flug und Wiederaufnahme nach Landung.
+- Fensterglas in Forward+ verwendet eine einzige lokale Aufnahme von 48 × 28 × 48 m. Nach ca. einer Sekunde langsamer Bewegung an einem neuen Ort, einem Lichtwechsel oder mehr als 9 m Versatz wird neu aufgenommen. Während schneller Durchfahrt verbleiben die bisherigen Fernansichten und die vorhandenen Bildschirmreflexionen. Keine neue Kamera je Scheibe. Im REWE-Test lag die gesamte rote Prüftafel hinter der Kamera. Bei 5.558 von 5.700 Stichproben auf dem Glas nahm die Rot-Grün-Differenz um mehr als 0,035 zu. Anschließend die Tafel wieder entfernt. 13 Marktfenster, Blick durch das Glas erhalten. Das Bild ist weich. Bewegt sich allein ein gespiegeltes Fahrzeug, aktualisiert sich die Aufnahme nicht sofort.
+- An der Gasse sind bewegliche Autos, Menschen und enge Stützen keine Hauswand mehr. Versetzte Standfüße werden erneut geprüft. Bei den Figuren bleiben beide Hände an der Waffe. Sitzende Treffer in fünf Fällen mit dem Rollstuhl geprüft. Beim Fahrerzugriff öffnet der Beamte die Tür und führt den Fahrer heraus. Anfahren vor Beginn des Ausstiegs oder ein Hindernis unterbrechen den Zugriff.
+- Keller der 102 mit E. Abbruch vor Ende ohne Belohnung, sonst 15 Ausdauer. Höhen 0,71 / 1,30 / 1,86 m und maximale Abweichung Hand zu Griff 0,124 mm. Klinikheli über 10 m angehoben, beim Loslassen 2,22 m/s abwärts, Teildruck 3,40 m/s, voller Sinkbefehl 6,50 m/s, unmittelbar vor Kontakt 0,42 m/s. Eingabe probeweise über Aktionen, Pad-Belegung über die Eingabeliste geprüft. Kein physischer Controller benutzt.
+- Lechufer mit sechs Anschlussflächen über etwa 246 m. Drei Perspektiven an der Mauer und der Brücke geprüft, keine neue Kollision. 71 Prüfungen der Fuchstalbahn ohne Fehler. Die Teilstrecken brauchen 156,2 / 53,3 / 59,5 s plus je 18 s in Ellighofen und Geratshof, insgesamt 305 s. Schule bis Bahnhof rund 41 s. Regenschutz beider Zughälften je Linie, Fensterplatz im Regen fotografiert.
+- Tab zeigt zehn Plätze. Faust von Anfang an, Messer einzeln für 85 Euro oder als Fund im vorderen Einkaufswagen beim REWE. Kontaktwerte 9 und 27 ohne Verbrauch von Munition. Acht Schusswaffen behalten ihre alten Nummern.
+- 26 selbst erzeugte Schleifen für zwölf Motoren mit Antriebs- und Lastschicht sowie Straßen- und Windgeräusch. Im Fahrtest fällt die Last beim Bremsen von 1 auf 0, nach Ausstieg verstummen die eigenen Fahrstimmen. Die fünf Hörbeispiele sind aus denselben Klängen mit einer vorgegebenen Fahrt berechnet, keine Aufnahme des stummen Spiels.
+
+**Leistung bleibt offen.** 1.600 × 900, Skala 1,00. Fahrt bei 20 m/s ohne Fotos vor der Änderung am REWE 25,3 FPS (P95 62,7 ms), am Hauptplatz 18,2 FPS (89,4 ms). Unter Fremdlast im Zwischenstand 16,4 (95,5 ms) und 14,7 (99,5 ms). Keine Bodenfehler. Standmessungen am Hauptplatz mit --fpsmessung im Wechsel alt / neu / alt / neu 25,33 / 10,83 / 10,17 / 15,50 FPS. Die Fremdlast wechselte, damit ist eine Verbesserung nicht belegt. Sichtweite, Renderauflösung, Kantenglättung und Bevölkerung blieben unverändert.
+
+Auf der abschließenden Fahrt mit Spiegelungen und Navi lagen am REWE 310 von 370 Bildern und am Hauptplatz 103 von 104 Bildern über 33,33 ms. Bei der Marktanfahrt war der Sektor S_N1_N3 in Arbeit, beim Ausreißer auf dem Hauptplatz kein Sektor. An beiden Spitzen wurden keine neuen Grafikpipelines erzeugt. Die Messung unter gleichzeitiger Fremdlast erlaubt keine isolierte Aussage zu den Mehrkosten der Fenster.
+
+| Abschnitt | FPS vorher | FPS jetzt | P95 jetzt | Maximum jetzt |
+|---|---:|---:|---:|---:|
+| REWE | 25,3 | 22,3 | 76,5 ms | 130,5 ms |
+| Hauptplatz | 18,2 | 16,9 | 95,9 ms | 146,5 ms |
+
+Die Ruckler sind reproduzierbar. Keine Bodenfehler auf der Teststrecke. Beim Start wurden 122 Autos, 711 Passanten und 3.382 geparkte Wagen gemeldet. Die 30 FPS sind nicht abgenommen.
+
+**Testablauf.** Das erste kombinierte Bildprotokoll mit neuer Karte endete nach der Festnahme ohne weiteres Bild. Der erneute vollständige Durchlauf mit Karte, Tür, Festnahme, Keller und Flug endete mit null Fehlern und freier Maus. Eine Ursache des Hängers ist nicht nachgewiesen. Der Funktionslauf ohne Fenster wurde im PowerShell-Helfer an den dokumentierten Aufruf angepasst. Das Godot-Argument --headless stand hinter der Trennung der Spielargumente und war damit unwirksam. Die Werkstatt mit Kundenraum wird nun auch ohne Grafikausgabe aufgebaut. Alle bisherigen Prüfungen und die Grenze von 250 s gelten weiter. Vor und nach der Übernahme der Navilinie je 443 bestandene Prüfungen, exit=0, ok=true, keine ERROR-Meldung. Bildrate und Screenshots immer mit separatem Grafiklauf ermitteln.
+
+## Griff und Bildzeiten an REWE und Hauptplatz
+
+Ausgangsstand 2dffdcb. Beim Zielen leitet figur.gd beide Stützgriffe von fast derselben Handpose ab. Der Zeigefinger knickt bei jedem Schuss am Mittelgelenk um 0,50 rad ein. Auf der letzten Fahrt lagen REWE und Hauptplatz unter 26 FPS. Angestrebt sind wie beim Vergleichsspiel ein ruhiger Zweihandgriff und flüssige Fahrt bei voller Sichtqualität.
+
+Vor der Änderung festgelegte Abnahme
+
+1. Alle acht Modelle behalten beim Wechsel, Gehen und Zielen 112 von 112 Griffkontakten mit weniger als 1 mm Fehler.
+2. Der Abzugsfinger bewegt sich am Mittelgelenk um 0,25 bis 0,35 rad und kehrt unter 0,02 rad zurück.
+3. Beide Hände verwenden je 15 Fingergelenke. Die linke Hand hat für kurzen Griff und Schaft unterschiedliche Posen an Daumen, Zeige-, Mittel-, Ring- und kleinem Finger.
+4. Alle fünf langen Modelle halten die 30-mm-Grenze des bisherigen Schafttests ein.
+5. Vergleich der Pistole und des Karabiners im selben Blickwinkel sowie Schaftbilder bei Tag, Abend, Nacht und Regen.
+6. Je Abschnitt Durchschnitt mindestens 30 FPS, P95 höchstens 33,33 ms, keine Überschreitung der 33,33 ms im strengen Fahrtest.
+7. Alle Messungen mit 1600 × 900 und Skala 1,00. Weder Sichtweite, Schatten und Kantenglättung noch Personenzahl reduzieren.
+8. Vergleich alt, neu, alt, neu ohne gleichzeitig gestartete eigene Spiele. Getrennte Fotos und Zeitmessungen, keine Bodenfehler.
+9. Rauchtest mit 250 Sekunden Frist, ok=true, exit=0 und kein ERROR. Bei den eigenen Tests bleibt die Maus frei.
+
+**Prüfrunden und Grenzen**
+
+1. Ausgangsbild Alt_tag_0. Ringfinger und kleiner Finger verschwanden im Griff, der Zeigefinger war gestreckt und der linke Daumen stand unnatürlich eng am Zeigefinger. Die Handachse und die Beugung jedes Fingerglieds folgen jetzt der Geometrie des Figurenmodells.
+2. In der ersten Fassung stimmte der rechnerische Griffpunkt bereits, die Finger der Stützhand lagen bei der Pistole aber zu eng beieinander. Deshalb die kurze Waffe von beiden Seiten geprüft, die Position neu ausgerichtet und den Kontakt der Knöchel separat in den Test aufgenommen.
+3. Der Stadtbesuch Griff2 endete ohne Fehler und mit freier Maus. Bei allen acht Modellen zusammen 112 von 112 Kontakte, davon 105 in Bewegung. Größte Abweichung vom rechten Griffpunkt 0,153 mm. Ringfinger und kleiner Finger mindestens 29,27 mm von der Mittellinie bei 21,4 mm Griffhalbbreite. Das prüft Knochenpunkte. Haut und Stoff können sich in Nahansichten noch überschneiden.
+4. Je 15 Fingergelenke, bei allen fünf Fingern links unterschiedliche Winkel an Griff und Schaft. Abzugsweg 0 → 0,300 → 0 rad. Bei den fünf langen Modellen 11,82 bis 12,35 mm Abstand zum Referenzpunkt am Schaft. Vergleichsaufnahmen Alt und Griff2 von Pistole und Karabiner, Schaft rechts und links jeweils bei Tag, Abend, Nacht und Regen.
+5. Die 384 festen Bauteile an Markt, Schule und Kinderhaus liegen in 20 Gruppen. 13 einzelne Glasflächen und vier Schul-Kollisionen geprüft. 282 feste Teile der RB 69 und 292 der Fuchstalbahn gebündelt, pro Zug 16 einzelne Türflügel geprüft. Wagen auf einer Steigung erkennen ein Hindernis in 13,8 m Entfernung und ignorieren das Fahrzeug sechs Meter darüber.
+6. Nur Zweiräder benötigen die Ausschnitte im Fahrzeugmaterial. Schatten, Scheiben, Auflösung 1600 × 900, Skala 1,00 und Stadtbelebung bleiben erhalten. FahrtAlt und FahrtZiel luden jeweils 122 fahrende Autos, 711 Passanten, 3.382 geparkte Fahrzeuge und 44 Ampeln. Einen Versuch mit separatem Renderthread nach vier Texturfehlern verworfen.
+7. Hauptplatz im Stand mit --fpsmessung, zwölf Sekundenwerte pro Lauf im Wechsel. Alt 16,17 / neu 19,17 / alt 14,83 / neu 14,33 FPS. Während der Reihe gab es weitere Godot-Läufe anderer Arbeitskopien. Daraus lässt sich kein belastbarer Zugewinn ableiten.
+8. Querfahrt mit --schwerpunkte --profil, gleicher Kamerapfad mit 20 m/s ohne Bildexport. Ausgangsstand REWE 15,3 FPS und P95 104,9 ms, Hauptplatz 10,0 FPS und P95 129,1 ms. Vor dem Bündeln der Zugteile 15,6 und 9,7 FPS. Danach 16,1 FPS / P95 98,2 ms am REWE und 11,3 FPS / P95 107,2 ms am Hauptplatz. Null Bodenfehler. Im letzten Lauf brauchten 271 von 272 bzw. 69 von 70 Bildern mehr als 33,33 ms. Drei bis vier gleichzeitig beobachtete weitere Godot-Prozesse in den Stichproben. Die Physik erreichte am Platz 48,2 ms bei 28,7 ms Grafikzeit. Die Zielfahrt meldet korrekt stabil=false und Exitcode 1.
+9. Der erste, zweite, dritte und vierte Rauchtest erreichten die 250-Sekunden-Grenze im Schulrundgang. In zwei dieser Läufe stand ein Schilderpfosten im Weg (schilder_gassen_frei). Die Zählung wechselte zwischen 54 und 55 Verkehrszeichen. Die genaue Ursache ist offen. Die Schilderdateien sind anderweitig belegt und die Prüfung blieb unverändert. Im vollständigen Diagnoselauf bei verlängerter Frist ergaben sich 377 bestandene Prüfungen, exit=0, ok=true, kein ERROR, Protokolldauer 276,3 Sekunden. Der letzte Augenblick dieses Tests mit Sektorwechsel lag bei 3 FPS. Er ersetzt keine Fahrmessung.
+
+**Offen.** Fahrten unterschreiten das Ziel von 30 FPS. Auch nach zwei Wartefenstern mit zusammen über 230 Sekunden waren immer mindestens zwei andere Godot-Prozesse aktiv. Ein ungestörter Vergleich und der vorgeschriebene 250-Sekunden-Rauchtest stehen aus. Kein Commit und kein Push ohne Freigabe. Die lokalen Aufnahmen liegen in Griff-und-Stadtfahrt/Bilder.html neben dem Starter.
+
+## Waffen und Handhaltung im klassischen Spiel
+
+Ausgangslage d09b60c. Die Stützfinger folgen noch der zugrunde liegenden Animation. Langwaffen haben scharfkantige Kastenformen. Ziel wie beim Vergleichsspiel sind ein klar erkennbarer Griff und ein ruhiger Bildlauf beim Waffenwechsel und Fahren.
+
+Vorab festgelegte Prüfungen
+
+1. Acht verschiedene, vollständige und ladbare Waffenmodelle.
+2. Höchstens drei Zeichenaufrufe je neuem Waffenmodell ohne Effekte.
+3. Griffkontakt bei allen acht Waffen in Ruhe und im Anschlag wie im bisherigen Grifftest.
+4. Kein Verlust des Griffkontakts bei den 112 Bewegungsproben im Stadtbesuch.
+5. Linke Finger krümmen sich bei angelegten Langwaffen unabhängig von der Gehbewegung.
+6. Rechter Zeigefinger bewegt sich bei Schuss und kehrt zurück.
+7. Alle acht Silhouetten im Rad bleiben sichtbar.
+8. Vergleichsbilder der Pistole und des Karabiners im selben Blickwinkel.
+9. Abwechselnde Messungen alt, neu, alt, neu bei 1600 × 900 und Fahrt durch die Stadt. Ziel je Abschnitt mindestens 30 Bilder/s, auch im 95. Perzentil höchstens 33,33 ms je Bild.
+10. Rauchtest in 250 s mit ok=true und ohne Fehler im Protokoll.
+
+**Prüfrunden und Grenzen**
+
+- Zuerst Pistole und Karabiner im Gehen aufgenommen. Der Drehpunkt saß bereits 112/112 Mal in der Hand, aber die freie Stützhand, der starre Zeigefinger, die fast schwarzen Gehäuse, die kantigen Schäfte und die fehlenden Details an den Visieren fielen auf.
+- Die erste Überarbeitung bestand den Stadtbesuch mit 112/112 Griffproben und acht Radbildern. Beim Karabiner lagen Kinn und Schaft noch zu dicht zusammen. Finger schnitten durch den Vorderschaft. Schulterabstand, Auflage und Griffwinkel angepasst. Matte Oberflächen und Metall auf zwei Flächen pro Modell zusammengefasst.
+- Bei Tag, Abend, Nacht und Regen beide Seiten verglichen. Die längeren Modelle passten nicht ganz ins Nahbild. Für jedes Modell einen Ausschnitt gewählt. Die Stützhand konnte bei voller Armstreckung abrutschen. Die Reichweite des linken Arms begrenzt jetzt die Lage beider Hände. Beim Test der Abzugsbewegung lief unter Last die automatische Zielhaltung nach 0,9 Sekunden ab. Im Test wird die Zieleingabe bis zur letzten Messung gehalten.
+
+**Bildzeiten, 1600 × 900, keine Änderung der Auflösung**
+
+- Vergleich am Start mit `--fpsmessung --zeit=13` im Wechsel. Je zwölf Sekundenwerte. Alt 1 31,75, neu 1 18,75, alt 2 23,50, neu 2 21,83 FPS. Beim letzten Lauf lagen elf Messwerte nach der Startmeldung (22,64 FPS). Die Rechnerlast schwankte stark. Kein Nachweis eines Leistungsgewinns.
+- Feste Kamerafahrt über 3.907 m, ohne Fotos. Alt d09b60c 23,6 FPS, P95 78,8 ms. Neuer Zwischenstand mit a6cd2af und `--profil` 10,9 FPS, P95 159,7 ms. Jeweils Skala 1,00 und null Bodenfehler. In 68 Stichproben des zweiten Laufs liefen insgesamt drei bis sieben Godot-Prozesse gleichzeitig. Bei 196 Ortsproben lag der Median der GPU-Zeit bei 51,31 ms, der Physik bei 17,81 ms. Diese Belastungsprobe ist kein isolierter Vorher-Nachher-Vergleich. Das Ziel von 30 FPS bleibt offen.
+
+**Belege aus dem Spiel**
+
+- 1 bis 3. Acht unterschiedliche Netze, jeweils zwei Oberflächen im sichtbaren Modell. Der Rauchtest prüft den Mündungspunkt am vorderen Modellrand, die Griffposition in zwei Haltungen sowie drei Gelenke am Abzugsfinger und 15 Gelenke der Stützhand. Die Waffenwerte blieben unverändert.
+- 4 bis 6. `pruefung/stadtbesuch.gd` mit fester Schrittweite für die Vergleichsfotos. 112/112 Griffe, 105 Proben in Bewegung. Maximale Abweichung am rechten Griffpunkt 0,14 mm. Stützfinger bei allen acht Modellen gebeugt. Der linke Mittelfingerknöchel lag bei allen fünf längeren Modellen 11,9 bis 12,4 mm vom Sollpunkt entfernt. Ausschlag am Zeigefinger beim Schuss 0,30 rad, danach 0,00 rad. Das misst Knochenpositionen, keine millimetergenaue Kollisionsfreiheit der Haut.
+- 7 und 8. Alle acht Radbilder mit gefüllter Silhouette. Nahbilder aller Modelle bei Tag, Karabiner zusätzlich abends, nachts und im Regen von beiden Seiten. Die harten Fingerkonturen aus nächster Nähe und vereinzelte Überschneidungen bei der Griffbewegung bleiben sichtbar. Die Aufnahmen und Messprotokolle liegen lokal im Ordner LaLaBerg-Waffengriff.
+- 9. Die Fahrprüfung bleibt streng und meldet jede Überschreitung der 33,33 ms. Keine Änderung der Auflösung, der Schatten, der Personenzahl oder der Spiegelungen im Spiel.
+- 10. Das 250-s-Limit wurde unter paralleler Last mehrfach erreicht, auch ein Versuch mit verkleinertem Testfenster brachte keine Abhilfe. Die Änderung am Startskript wurde entfernt. Der längere Diagnoselauf fand eine konkurrierend benutzte Spielstandsdatei. Prüfläufe erhalten nun pro Prozess eine eigene Datei und kontrollieren ihre Entfernung. Erster vollständiger Durchlauf damit bei 1600 × 900 in 223 s, 368 positive Prüfungen, exit=0, ok=true, keine ERROR-Zeile.
+
+Auf 989a5d5 erneut mit der unveränderten 250-s-Frist in 1600 × 900 geprüft. 368 Prüfungen bestanden, ok=true, exit=0 und kein ERROR. Das Protokoll umfasst 224 s.
+
+Abschlussfahrt auf derselben Strecke mit 989a5d5 und diesem Paket. 29,7 FPS, P95 53,9 ms, schlechteste Sekunde 15 FPS, 2.302 von 5.804 Bildern über 33,33 ms. Skala 1,00, keine Bodenfehler. Westrand 32,0, Klinik 33,0, REWE 25,1, Breslauer Straße 31,8, Katharinenstraße 27,0, Karolinenbrücke 32,8, Hubert-von-Herkomer-Straße 30,0, Hauptplatz 24,5 und Alte Bergstraße 30,8 FPS. In 44 von 50 Stichproben lief nur diese Spielinstanz. Auch bei nur einer Godot-Instanz treten Ruckler auf. Die Last und die zwischenzeitlichen Änderungen an main erlauben keine eindeutige Zuordnung des Unterschieds zur ersten Fahrt. Kriterium 9 bleibt offen, Fahrtest exit=1, stabil=false.
+
 ## Wer arbeitet woran
 
 Codex hat Gelände und Gleise in 5e3fb19 abgeschlossen. Die visuelle Vollabnahme der Stadt bleibt offen.
@@ -11,7 +347,8 @@ Vor dem Bearbeiten eintragen, nach dem Push austragen. Offene Dateien des andere
 
 | Agent | Paket | Dateien | Stand |
 |---|---|---|---|
-| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), `strassenmoebel.gd` (nur `_baenke`); Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | 6 Straßen: Schilder, Gullys, Kanaldeckel, Papierkörbe, Verteilerkästen, Müll, Kisten, Kabel, Abnutzung | neu `strassendetail.gd`, `strassendetail*.gdshader`, `daten/strassendetail.json`, `texturen/strasse_*.png`, `Tools/baue_strassendetail.py`, `pruefung/strassen.gd`; `welt.gd` (Einbindung), neu `sichtfeld.gd`, `pruefung/strassendetail.gd`; neu `strassenschilder.gd`, `strassenschild.gdshader`, `strecke/strassenschilder.json`, `Tools/baue_strassenschilder.py`, `pruefung/strassenschilder.gd`; neu `hallendetail.gd`, `hallendetail.gdshader`, `stadtmauer.gdshaderinc`, `strecke/hallendetail.json`, `Tools/baue_hallendetail.py`; neu `unterbau.gd`, `unterbau.gdshader`, `strecke/unterbau.json`, `Tools/baue_unterbau.py`; `stadtoberflaeche.gdshaderinc` (Asphalt, Hallenzweig); neu `strassennetz.gd`, `strecke/netz_osten.json`, `Tools/netz_osten.py`; `polizei.gd` (Laden des Netzes), `farbdosen.gd`, `strecke/bruecken.json`, `kamerafuehrung.gd` (Ende); neu `freileitung.gd`, `leitung.gdshader`, `holzmast.gdshader`, `strecke/freileitungen.json`, `Tools/baue_freileitungen.py`, `pruefung/freileitung.gd`; `strassenmoebel.gd`, `fassadendetail.gd`, `moebel.gd`, `baeume.gd`; Fassadenrealismus: `stadtoberflaeche.gdshaderinc`, `fassadentiefe.gdshaderinc`, `belagrelief.gdshaderinc`, `bordstein.gdshader`, `rasen.gdshaderinc`, `stadt.gd` (Texturanbindung), `texturen/innenstadt_*`, `texturen/foto_*`, `fotoboden.gdshaderinc`, `rinde.gdshader`, `randoberflaeche.gdshaderinc`, `lechwasser.gdshaderinc`, `schmalzturm.gd`, `lechsaum.gd`; Hauptplatz und Bergstraße: neu `innenstadt.gd`, `innenstadtbelag.gdshaderinc`, `fahne.gdshader`, `nagelfluh.gdshader`, `Tools/baue_gassenkarte.py`, `strecke/gassen*`, `strecke/bodenpakete`; `platz.gd`, `gras.gd` (nur Fugenbewuchs am Platz), `passant.gd` (nur Figurenvergabe); Besitz: neu `besitz.gd`, `strecke/besitz.json`, `pruefung/besitz.gd`; `pruefung/streife_fest.gd`, `polizei.gd`, `polizist.gd` (Besatzung steigt aus); Straßenflächen: neu `gehwegwangen.gd`, `Tools/gehwegwangen.py`, `strecke/gehwegwangen*.json`, `stadt.gd` (Gehwegnetz und Kollision); Belebung: neu `belebung.gd`, `Tools/baue_gehrouten.py`, `strecke/gehrouten.json`, `verkehr.gd`, `Tools/baue_strassenparker.py`, `strecke/strassenparker.json`, neu `umgehung.gd`, `verkehrsnaehe.gd`, `Tools/baue_fahrkurse.py`, `strecke/fahrkurse.json`; Anschlüsse in `konto.gd`, `innenraeume.gd`, `drehbuch.gd`, `karte.gd`, `welt.gd` | 29.12.2026 |
+| Claude | Unterdießen nachbauen, danach Breslauer Straße bis Autobahnkreisel und Lücke der B 17, dann Landsberg | neu `unterdiessen.gd`, `unterdiessen_leben.gd`, `dorfhaus.gdshader`, `dorfzaun.gdshader`, `dorfboden.gdshaderinc`, `strecke/unterdiessen*`, `Tools/*unterdiessen*`, `pruefung/unterdiessen*.gd`; Anschlüsse in `fuchstal.gd`, `fuchstal.gdshader`, `flurholz.gd`, `verkehr.gd`, `belebung.gd`, `welt_rauchtest.gd`; Straße: `baue_b17.py`, `bahnflur_quellen/b17.json`, `schliesse_suedkante.py`, `setze_flurholz.py`, `strecke/b17*.json`, `strecke/bahnflur/*`, `strecke/flurholz.bin`, `strecke/flurweite.bin`, `bundesstrasse.gd`, `b17.gd`, `bahnuebergang.gd`, `kartenkante.gd`, `landschaftssaum.gd`, `randfahrten.gd`, `baue_randgelaende.py`, `pruefung/landstrasse.gd` | 1.1.2027 |
 
 **Hinweis an Codex zu Paket 2 (erledigt, Claude):** `kamera.gd` blieb unberührt. In `spieler.gd` stehen nur
 diese Anschlüsse, die Codex' offene Fassung (Schwimmen, Nachladen, Visier) beim Einchecken übernehmen muss:
@@ -63,8 +400,19 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben:** Verwaiste Gehwegwände standen als 14 cm hohe Platten quer auf Fahrbahnen, zusammen rund 12 km in 44 Sektoren, auch als
   Kollision. `gehwegwangen.gd` kürzt sie beim Laden (`pruefung/gehwegwangen.gd`). Nach neuem Backen der Pakete dort `--schreibe` nutzen.
 - **Offen:** Lose Bordsteinstummel. Die 374 Bordsteine quer über Fahrlinien des Netzes sind überwiegend keine Fehler: In der Stichprobe
-  (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nur bei −247, −1160 sperrt einer die Straße, wo
-  am Kartenrand der Fernbelag beginnt. Also Stellen am Übergang zum Fernbelag suchen, nicht pauschal entfernen.
+  (9 Stellen, 6 mit freier Sicht) fassten fünf ein Wegende oder eine Einmündung richtig ein. Nicht pauschal entfernen.
+- **Behoben (30.12.2026):** Viertel hinter dem Kartenrand. Nördlich, östlich und südlich des Geländes stehen rund 37 ha amtliche Hausdächer.
+  Die Fernlandschaft stieg dort ohne Rücksicht auf sie zu Hügeln an: 74 % der Hausfüße lagen mehr als 3 m falsch, meist im Hang vergraben.
+  `Tools/baue_randgelaende.py` rechnet das Gelände aus den Fundamenten zurück (jedes LoD2-Haus steckt 2,05 m im Boden) und zeichnet 199 km
+  Straßen, Zufahrten und Feldwege nach OpenStreetMap (`Tools/uebernimm_randstrassen.py`, Stand 30.12.2026), dazu Gehwege und Höfe. Medianfehler jetzt 2 cm, 4 % über 3 m (Sockel auf Dächern und
+  Terrassen). Der Lech folgt im Norden der Rinne zwischen den kartierten Uferbäumen, die Staustufe sperrt ihn wieder. Rauchtest: `kartenrand_viertel`. Bildrate am Nordrand
+  im Wechsel: Median 48 und 49 vorher, 48 und 49 nachher.
+  Gehwegstreifen und Bordsteine, die dort frei schwebten, entfallen (`Bodenschnitt.stutze`).
+- **Behoben (30.12.2026):** Fotomodus ohne Horizont. Er wartete auf den eigenen Wagen, den es dort nicht gibt. Im Spiel war der Boden immer da.
+- **Behoben (30.12.2026):** Der Rauchtest meldete `ok=true`, obwohl die Polizeiprüfung mit einem Skriptfehler abbrach. Die Figur startet dort
+  jetzt mit vollem Leben, ein Abbruch fällt durch (`einsatz_vollstaendig`).
+- **Behoben (30.12.2026):** Lechbrücke der A 96. In den amtlichen Daten ist sie ein bis zu 12 m dicker Keil und sperrte den Fluss wie eine Wand.
+  Sie ist jetzt eine 2,4 m dicke Platte auf zwölf Pfeilern mit Dämmen an beiden Enden (`kartenrand_autobahn`).
 - **Behoben (30.12.2026):** 17 Brücken und Stege fehlten, weil der Konverter seine Sektorgröße mit der Baumgröße überschrieb. Straßen
   brachen dort ab, geblieben waren nackte Betonklötze mit bis zu 1 m hoher Stufe. `Tools/baue_bruecken.py` schreibt sie samt Asphalt,
   Gehweg, Geländer, Schwellen und Treppen nach `strecke/bruecken.json`, `brueckenplan.gd` baut sie ein. Abnahme: `pruefung/bruecken.gd`
@@ -80,7 +428,8 @@ Mit diesen Zeilen in einer Kopie mit Codex' offenem Stand angesehen (Lech bei x 
 - **Behoben (30.12.2026):** Wiese über Fahrbahn und Wegen. Das 10-m-Geländeraster lag in den 30 gebackenen Sektoren auf 1.913 m² über der
   Fahrbahn und auf 418 m² über Gehwegen, am Lech verschwanden ganze Wege. `bodenschnitt.gd` schneidet das Gelände beim Backen genau unter dem
   Belag aus, in Sichtnetz und Kollision. Rest: 33 und 3 m². Bildrate im Wechsel gemessen: 34,7 vorher, 34,3 nachher (Streuung je Lauf 26 bis 40).
-  Die übrigen 60 Sektoren sind nicht gebacken und noch unverändert. Nach dem Backen gehören `waende.res` und `bestand.tres` immer dazu,
+  Von den übrigen 60 Sektoren haben zwei überdeckten Belag (S_P0_P4 und S_N4_P0, 174 m² Gelände entfernt). Dort läuft der Schnitt
+  beim Laden mit (`Bodenschnitt.ROH`). Nach dem Backen gehören `waende.res` und `bestand.tres` immer dazu,
   der Rauchtest prüft das jetzt (`pakete_gleich`).
 - **Offen:** Schmale Grassplitter im Gehweg (z. B. bei −230, 278) und versetzte Bordsteinstücke an der Fahrbahn bei −207, 968.
   Die meisten „Löcher“ zwischen Fahrbahnen sind echte Grünstreifen und Inseln, also nicht flächig füllen.
@@ -105,6 +454,8 @@ Lechwehr) muss neu vertont werden, kostet beim Sprachdienst unter einem Cent.
   entfernt. Abschalten zum Vergleichen: `--ohne-strassenparker`.
 - **Fahrende Wagen:** `verkehrsnaehe.gd` holt ferne, unsichtbare Wagen auf Kurse nahe der Spielfigur, im Mittel 12 statt 5 im Umkreis von
   210 m bei gleicher Gesamtzahl. Wo kein Rundkurs verläuft, gibt es 250 Durchfahrten (117 km, `Tools/baue_fahrkurse.py`).
+  Zwei Wagen, die sich in einer engen Straße gegenüberstehen, tasten sich nach 3 s vorbei (vorher Dauerstau am Ortsausgang, 9 Wagen bis 120 s).
+  Durchfahrten enden nicht mehr auf Hauptstraßen: Dort wenden die Wagen, in Nebenstraßen halten sie am Bordstein (`pruefung/stehende_autos.gd`).
   Prüfung: `pruefung/verkehrsnaehe.gd`, `--rand` für die Außenviertel. Reihenfolge beim Neubau: Gehrouten, Fahrkurse, Straßenparker.
 - **Bildrate:** Die Belebung kostete in der Wohnstraße −694, 194 rund 1,5 Bilder/s. Seit ferne Gehende gebündelt laufen
   (`passantentakt.gd`, weckt je Takt nur die fälligen statt alle 711 aufzurufen), sind es dort 27 statt 24 (vier Läufe im Wechsel auf
@@ -114,6 +465,45 @@ Lechwehr) muss neu vertont werden, kostet beim Sprachdienst unter einem Cent.
 - **Für Codex (`polizist.gd`, drei Zeilen):** Beamte liefen geradeaus, blieben an Mauern stehen und kamen keinen Bordstein hoch, den die Kapsel
   frontal trifft. `umgehung.gd` führt sie herum und hinauf. Rund um das Klinikum kommen 10 von 10 an, vorher blieben mehrere stecken
   (`pruefung/streife_klinik.gd`).
+
+## Klassisches Landsberg · Stadtstimmen, Griff und Lech (31.12.2026)
+
+Im Godot-Projekt hatten Alltagsgespräche bislang Untertitel. Am Arbeitsziel warteten die Leute.
+Die Radiodateien fehlten lokal, die Waffen drehten um ihren Modellursprung, beim Absprung aus
+dem Wasser fehlte der Vortrieb. Ziel sind erkennbare Stimmen und Tätigkeiten, ein stabiler Griff
+und ein verlässlicher Wechsel zwischen Schwimmen und Gehen. Maßstab ist die Lesbarkeit dieser
+Aktionen während der freien Fahrt und zu Fuß in GTA V.
+
+| Abnahme | Ergebnis |
+|---|---|
+| 1. Ursprüngliches Landsberg, 90 Sektoren | Freistart vor dem Klinikum. 108 Autos, 711 Passanten und 3.398 parkende Fahrzeuge beim Testlauf. |
+| 2. Getrennte Bedienung für Spieler und Tests | Beide lokalen CMD-Dateien zeigen auf das Projekt Godot. Die automatischen Läufe nutzten einen separaten Desktop, Dummy-Ton, Testkonto und freie Maus. |
+| 3. Alle Dialoge lokal abspielbar | `Tools/baue_stadtstimmen.py --pruefen` verglich Text, Datei, Pegel und Sprechdauer. 239 verschiedene Ogg-Dateien, zusammen 443,1 s. |
+| 4. Frage und Antwort | `stadtbesuch.gd` löst E aus. Auf „Servus!“ folgt „Grüß dich! Ich muss noch schnell zum Einkaufen.“ Der Passant darf vor der zweiten Antwort entladen werden. |
+| 5. Reichweite und Priorität | Bei 1 m spielt der direkt angesprochene Gast, bei 46 m bleibt er still. Die Reichweite beträgt 21 m, maximal 16 Aufnahmen bleiben im Speicher. |
+| 6. Ende des Tons | Zuhören und Abbruch stoppen die Stimme. Der Tonspieler pausiert mit der Spielwelt. Keine akustische Beurteilung über Lautsprecher. |
+| 7. Arbeit, Mittag, Nachmittag, Heimkehr | 349 Personen mit vier Tagesprofilen auf den bestehenden Gehwegen im Rauchtest. `stadtbesuch.gd` prüft mit einem Testpassanten die Schichtgrenzen, bewegten Stift, Unterbrechung für einen Dialog und Heimkehr. |
+| 8. Freie Fahrt | F an einem fremden geparkten Wagen öffnet die Tür, übergibt das Fahrzeug und löst einen Fahndungsstern aus. Anfahren und Aussteigen sind geprüft. |
+| 9. Radio | 78 lokale Aufnahmen mit der Quelle abgeglichen. In `pruefung/radio.gd` vier passende Ansagen, 100 Übergänge ohne Wiederholung oder Stille, im zweiten Lauf 45 Wortbeiträge. |
+| 10. Handkontakt | `stadtbesuch.gd` prüft acht Modelle, gesenkt und angelegt, je sieben gerenderte Bilder. 112/112 unter 1 mm, maximal 0,233 mm Abstand zum Griffpunkt der rechten Hand. Bei 105 Bildern betrug das Schritttempo mehr als 0,5 m/s. Für die linke Hand liegen Seitenansichten von Pistole und Karabiner vor. |
+| 11. Lech | `schwimmen.gd` mit 17 erfolgreichen Prüfungen. 1,94 m vorwärts beim Sprung, Ausstieg an beiden getesteten Ufern, auf dem Teststeg auch ohne Anlauf. Eine niedrige Decke blockiert das Hochziehen. |
+| 12. Gesichter | Die vier Startprofile binden ihre menschlichen Gesichts-, Augen- und Haarmaterialien ein. Mimik und Lidschlag bleiben aktiv. |
+
+**Testverfahren.** Nach Zeitüberschreitungen beim Wechsel vom Klinikum zum Hauptplatz arbeitet der verdeckte Rauchtest mit dem Zeitbudget des Fotomodus für den Aufbau der Straßen. Die Serienprüfung beginnt mit leerem Wiederholungsspeicher für das Radio, da die Fahrzeugprüfungen zuvor bereits den Standardsender einschalten. Ein Versuch mit mehr Physikschritten je Bild störte die zeitabhängigen Prüfungen von Kasse und Streife und wurde verworfen. Simulationsfrequenz, Fristen, Prüffälle und das eigentliche Spiel bleiben gleich.
+
+**Gesamtlauf.** Auf 4d23742 mit Schildern und Freileitungen meldete der Test nach 245 Sekunden `ok=true` ohne ERROR. 352 Zeilen mit `LALABERG_PRUEFUNG`, insgesamt 481 Erfolgszeilen. Beim anschließenden Beenden lief die 250-Sekunden-Frist des Helfers aus, Exit 1. Bei unverändertem Spielstand und 370 Sekunden Frist meldete der Test nach 277,3 Sekunden erneut `ok=true` und 481 Erfolgszeilen ohne ERROR. Der Prozess beendete sich regulär mit Exit 0. Die Schlusswerte von 2 und 4 Bildern/s stammen aus dem letzten Sektorwechsel unter Last.
+
+**Leistung offen.** Am Klinikum, 1280 × 720, Forward+, je zwölf Sekundenwerte aus `--fpsmessung`.
+Vorher 7,33, nachher 8,50, vorher 16,67, nachher 22,00 Bilder/s. Die vier Läufe erfolgten
+nacheinander vor dem letzten Umbau von Griff und Ufer. Unterschiedliche Last durch Nachladen
+und andere Prozesse lässt keinen belastbaren Geschwindigkeitsgewinn erkennen. 60 Bilder/s
+sind nicht belegt.
+
+**Grenzen.** Arbeitsziele liegen auf den vorhandenen Routen, ohne garantierten Zutritt zu
+einer bestimmten Wohnung oder Firma. Die Sprachvarianten beruhen auf derselben synthetischen
+Grundstimme. Die Ufer wurden punktuell geprüft. Die Finger haben keine Einzelkollision. Bei extremen Zielwinkeln verwendet die Stützhand die ursprüngliche Animation. Die fiktive Ortschaft Eisenried und die
+Tierfiguren gehören zur separaten Besenrein-Fassung. Diese Änderungen gelten für die Menschen
+und die Sektorkarte unter `Godot/`.
 
 ## Überblick
 
@@ -408,6 +798,58 @@ Offene Mängel gegenüber GTA V:
 - Die erhobenen Hände kommen ohne Handgelenk- und Fingerhaltung.
 - Bedrohte fliehen nur entlang ihrer Route, nicht frei über Plätze.
 - Für Hände hoch und Kauern gibt es keine eigene Stimme, nur Untertitel.
+
+## Unterdießen nach Street View (Claude, seit 1.1.2027)
+
+Auftrag des Nutzers: den Ort echt nachbauen, mit Autos, Parkern und Passanten. Aufbau und Werkzeuge stehen
+in `Docs/Unterdiessen.md`.
+
+| Nr | Kriterium | Nachweis |
+|---|---|---|
+| 1 | Jeder amtliche Baukörper im Ort hat Dachüberstand, Fenster und Türen; das alte Klotzhaus ist ausgeblendet | `dorf_zellen`, `dorf_haus_baut` |
+| 2 | Kein Bauteil liegt außerhalb seiner Zelle oder Höhe | Abbruch in `baue_unterdiessen.py` |
+| 3 | Mindestens 40 Häuser tragen Putz, Läden, Schalung und Dach nach Street View | Ausgabe des Generators |
+| 4 | Fahrbahnen haben einen scharfen Rand mit Granitzeile, Zufahrten einen eigenen Belag, der Bach ein Bett | `dorf_boden`, Bilder |
+| 5 | Zäune und Hecken stehen nie auf Straße, Zufahrt, Bach oder in einem Haus | Abfrage der Abstandskarte je 0,5 m |
+| 6 | Wagen fahren durch den Ort und bleiben auf der Fahrbahn | `pruefung/unterdiessen_leben.gd` |
+| 7 | Passanten gehen im Ort, Parker stehen auf dem Boden | `pruefung/unterdiessen_leben.gd` |
+| 8 | Laternen leuchten nachts und beleuchten die Straße | Nachtbild |
+| 9 | Bildrate im Ort höchstens 1,5 ms langsamer als ohne die neuen Häuser | Wechselmessung: Fahrt durch den Ort 8,5 statt 6,8 ms, Übersicht 8,1 statt 6,7 ms, beide 60 Bilder/s. Verglichen mit dem leeren Ort, nicht mit den alten Klötzen; knapp verfehlt |
+
+**Landstraße, Teil 1 (B 17 an der Stadtkante).** Die Bundesstraße endete bei Z 2180 vor einem bis zu 8 m hohen
+Erdwall und begann erst 600 m weiter wieder. Jetzt führt sie durch: Einschnitt mit höchstens 4,0 % Steigung,
+unter der Waldwegbrücke (4,31 m frei) hindurch und weiter zur Anschlussstelle.
+`pruefung/landstrasse.gd` tastet beide Fahrspuren alle 2 m ab: kein Loch, kein Hindernis, größte Stufe 11 cm.
+
+**Landstraße, Teil 2 (Unterführung).** Am Gleis der Fuchstalbahn lag die B 17 ebenerdig hinter Halbschranken. Jetzt taucht sie wie in
+Wirklichkeit unter Bahn und Schongauer Straße durch ([B 17](B17.md#unterführung)). `pruefung/unterfuehrung.gd`, alles erfüllt:
+
+| Nr | Kriterium | Ergebnis |
+|---|---|---|
+| 1 | Fahrbahn auf 560 m frei, kein Gelände darüber | 700 Strahlen, 0 Fehler |
+| 2 | Lichte Höhe mindestens 4,5 m | 4,58 m |
+| 3 | Gelände, Deckel und Nähte ohne Loch | 48 750 Strahlen, 0 Löcher |
+| 4 | Oben bleibt alles eben | größte Stufe neben dem Gleis 1 cm |
+| 5 | Wagen oben und unten bremsen nicht füreinander, auf gleicher Ebene schon | erfüllt |
+| 6 | Ein Zug fährt über den Spieler hinweg | kein Schub, kein Schaden |
+| 7 | Eigener Wagen fährt in beiden Richtungen mit 24 m/s durch | höchstens 1,2 m neben der Ideallinie, immer am Boden |
+| 8 | Keine Schranke mehr an der B 17 | 9 statt 10 Übergänge |
+
+**Landstraße, Teil 3 (Autobahnkreisel).** Die Breslauer Straße endete an der Kartenkante. Jetzt führt sie als St 2054 zum Kreisel an der
+A 96 und von dort als B 17 wieder nach Süden ([Autobahnkreisel](Autobahnkreisel.md)). `pruefung/kreisel.gd`, alles erfüllt:
+
+| Nr | Kriterium | Ergebnis |
+|---|---|---|
+| 1 | Alle 19 Straßenzüge liegen frei, kein Gelände und keine Kappe in der Spur | Raster aus 5 Strahlen alle 8 m, 0 Fehler |
+| 2 | Lichte Höhe unter jeder Brücke mindestens 4,4 m | 5,07 m |
+| 3 | Stadtkante an St 2054 und B 17 ohne Stufe | höchstens 5 cm |
+| 4 | Stadt- und Flurkante ohne Loch und Klippe | 0 Löcher, höchstens 19 cm |
+| 5 | Breslauer Straße – Kreisel – B 17 in beiden Richtungen | immer auf dem Asphalt, ohne Anstoß |
+| 6 | Alle vier Autobahnrampen, beide Richtungsfahrbahnen und LL 9 | immer auf dem Asphalt, bis 32 m/s |
+| 7 | Übergänge zwischen den Zügen ohne Lücke | höchstens 6 cm |
+| 8 | Kein Wagen wendet mehr an der Kartenkante | Randfahrt umrundet den Ring in 129 s ohne Halt |
+
+Offen: Rasen im Ort ist flach, Hecken wirken aus der Nähe glatt, Kirche und Schloss sind nur grob.
 
 ## 2–9 Ausgangslage
 
@@ -1398,6 +1840,91 @@ Vorlage: ein YouTube-Rundgang (City to Horizon) und Fotos auf Wikimedia Commons,
 - **`hocke_sichtschutz`** fiel einmal durch. Die Prüfung wartet jetzt auf freie Sicht und nennt das Hindernis im Log
   (`HOCKE verdeckt durch`). Vermutet werden Passanten auf dem Gehweg, belegt ist es noch nicht.
 
+### Teil D: Straßendetails und Sichtfelder (Claude, 31.12.2026)
+
+- **Straßendetails** (`strassendetail.gd`): Mülltonnen, Säcke, Kisten, Kartons und Verteilerkästen an den Hauswänden,
+  Becher, Dosen, Papier und Laub am Bordstein. Kleine Teile lassen sich umwerfen.
+- **Prüfung** (`pruefung/strassendetail.gd`, im Rauchtest): kein Teil auf der Fahrbahn, keines ohne Boden, keines näher als
+  0,8 m an einer Tür. Der erste Lauf fand 33 Teile vor Türen. Die Teile warten jetzt auf `fassaden_fertig` und `laeden_fertig`.
+- **Fehlende Teile am Sektorrand:** Godot misst die Sichtweite bis zur Mitte des Netzes. Bei Netzen über einen ganzen
+  500-m-Sektor fehlten Türen, Gesimse, Zäune und Tonnen am Rand direkt vor der Spielfigur. `sichtfeld.gd` teilt sie in Felder.
+- **Messwerkzeug:** `--fpsmessung --fpswechsel=Anfang1,Anfang2` schaltet Netze nach Namensanfang im selben Lauf an und aus
+  und nennt Zeit und Zeichenaufrufe je Gruppe.
+- **Rauchtest:** 446 Prüfungen bestanden, kein Skriptfehler. Im Lauf davor kam die Figur bei `steuerung_fuss_links` nicht vom
+  Fleck. Die Ursache ist ungeklärt. Die Prüfung nennt bei einer Wiederholung das Hindernis.
+- **Bildrate (offen):** Bei (−478, 470) je drei ungestörte Läufe: vorher 36,1, mit den neuen Teilen 34,5 Bilder je Sekunde,
+  2.160 gegen 2.350 Zeichenaufrufe. Danach Rinnen und Fallrohre ohne eigenen Schatten und in Feldern von 250 m.
+  Die Messung dieser Einsparung steht aus, weil andere Prüfungen den Rechner belegten. Vergleichsstand ist 5ddcf0a1.
+
+### Teil E: Schilder, Gullys und Kanaldeckel (Claude, 31.12.2026)
+
+- **Straßennamen** (`strassenschilder.gd`, `Tools/baue_strassenschilder.py`): 203 echte Namen aus OpenStreetMap an 240
+  vorgesehenen Ecken, außerhalb der Altstadt am Pfosten, in der Altstadt an der Hauswand.
+- **Verkehrszeichen:** Zeichen 205, 306, 267 und 357 an 164 vorgesehenen Stellen, aus dem Straßennetz abgeleitet. Der
+  wirkliche Bestand ist nicht belegt.
+- **Gullys und Deckel:** Gullys am Bordstein, Kanaldeckel in der Fahrbahn, je Feld von 45 m ein Netz.
+- **Wo kein Platz ist, entfällt das Schild:** Fahrbahn, Türen, Fenster, Erker, Fallrohre und Ladengesimse bleiben frei.
+- **Prüfung** (`pruefung/strassenschilder.gd`, im Rauchtest): Schilder neben der Fahrbahn, auf dem Boden, aus 6 m sichtbar,
+  in Altstadtgassen nicht frei im Weg, Gullys und Deckel auf der Fahrbahn, Pfosten kippen beim Anfahren.
+  Rauchtest: 454 Prüfungen bestanden, kein Skriptfehler.
+- **Lücke im Straßennetz:** `netz.json` endet bei x = 94. Östlich davon (Neue Bergstraße, Bayertor, Schwaighof) fehlen
+  deshalb Gullys und Kleinteile. Namen und Kreuzungen reichen auch dorthin.
+- **Bildrate (offen):** Kosten der Schilder bisher nur unter Fremdlast gemessen und damit nicht verwertbar.
+
+### Teil F: Freileitungen (Claude, 31.12.2026)
+
+- **Holzmasten mit vier Drähten** (`freileitung.gd`, `Tools/baue_freileitungen.py`): 6 Strecken mit 44 Masten am Stadtrand,
+  jeweils an einer echten Straße. Der Verlauf der Leitungen ist angenommen, nicht belegt. In der Stadt liegen Kabel im Boden.
+- **Platzwahl:** höchstens 8 % Dachfläche in der Umgebung, kein Baum, kein Haus und keine Fahrbahn im Weg. Dächer, Fahrbahnen
+  und Bäume kommen aus den Sektordateien des Spiels. Die LoD2-Liste kennt nicht alle Häuser, deshalb standen die ersten
+  Strecken zwischen Bürobauten. Nach `konvertiere_sektoren.py` erneut ausführen.
+- **Ferne Drähte** bleiben einen Bildpunkt breit und werden durchsichtig, damit sie nicht flimmern (`leitung.gdshader`).
+- **Prüfung** (`pruefung/freileitung.gd`, im Rauchtest): Strecke im Westen vollständig, auch über die Sektorgrenze, Drähte an
+  beiden Enden fest, mindestens 4,5 m über Boden und Straße, kein Mast auf der Fahrbahn.
+- **Rauchtest:** 458 Prüfungen bestanden, kein Skriptfehler. Im Lauf davor blieb das Testauto bei `steuerung_auto_vor` nach dem
+  Lenken fast stehen. Die Ursache ist ungeklärt, neue Teile stehen dort im Umkreis von 160 m keine. Die Prüfung nennt bei
+  einer Wiederholung das Hindernis.
+- **Bildrate (offen):** Für Schilder und Leitungen fehlt eine ungestörte Messung.
+- **Aufgefallen:** kantige Büsche alter Bauart bei (−2050, 30), schwarze Bordsteinkante an den Feldwegen bei (−600, 1650).
+
+### Teil G: Straßennetz im Osten (Claude, 31.12.2026)
+
+- **Netz ergänzt** (`Tools/netz_osten.py`, `strecke/netz_osten.json`, `strassennetz.gd`): 18,7 km Straße mit 1.845 Knoten, von der
+  Neuen und Alten Bergstraße über Hofgraben und Bayertor bis Schwaighof. Alle neuen Knoten sind vom Hauptplatz aus erreichbar
+  und zurück. Laternen, Bäume, Gullys, Deckel, Kleinteile und Streifen nutzen dasselbe Netz.
+- **Farbdosen** bleiben an ihren Plätzen: Sie werden nur aus den alten Knoten gewählt.
+- **Neue Bergstraße frei:** Der Hangwegsteg lag mit Geländer quer auf der Fahrbahn. Jetzt Straßenbelag ohne Geländer.
+  `pruefung/bruecken.gd` verlangt dort freien Durchgang.
+- **Absturz beim Beenden:** Eine Flussbett-Berechnung lief weiter, während das Spiel abbaute. Fotolauf vorher 7 Abstürze in
+  8 Läufen, nach der Änderung in `kamerafuehrung.gd` keiner in 2.
+- **Bauteilauskunft:** `--foto --wasist "--ansicht=…"` nennt alle Bauteile am Zielpunkt einer Aufnahme.
+- **Fehlt im Gelände:** der Einschnitt der Neuen Bergstraße. Sie steigt bei (140, 300) auf 26 m Länge um bis zu 46 %, statt
+  gleichmäßig um etwa 7 %. Mit dem Einschnitt kann auch der Steg wieder darüberführen. Höhendaten liegen nicht im Projekt.
+- **Bildrate** bei (302, −255), abwechselnd gemessen: neu 54 und 56, alt 53 Bilder/s. Ein alter Lauf mit 20 zählt nicht, die Grafikkarte
+  war dabei anderweitig belegt (34 statt 14 ms). Kein messbarer Verlust.
+
+### Teil H: Asphalt am Hang, Hallen und Stadtmauer (Claude, 31.12.2026)
+
+- **Asphalt:** Der Pflasterkreis der Altstadt erfasste auch Neue Bergstraße, Hofgraben, Epfenhauser, Malteser- und Winklhoferstraße.
+  Sie sind jetzt asphaltiert (`asphaltviertel` in `stadtoberflaeche.gdshaderinc`). Alte Bergstraße und Anger bleiben gepflastert.
+- **Hallen** (`Tools/baue_hallendetail.py`, `strecke/hallendetail.json`, `hallendetail.gd`, `hallendetail.gdshader`): 1.806 Wände mit
+  Betonsockel, Stützen, Dachkante, 203 Rolltoren, 141 Stahltüren und Fensterbändern. Gebäude und Höhen sind echt, die Lage der Tore nicht belegt.
+- **Stadtmauer** (`stadtmauer.gdshaderinc`): Der 1,14 km lange Ring stand als Halle in Trapezblech da. Jetzt Ziegel, Tuff und Putzreste
+  mit Rüstlöchern und Schießscharten, 14 Türme und eine Ziegelkrone. Schaufenster direkt hinter der Mauer entfallen.
+- **Lichtbänder und Hallentore**, die der Export an die Stadtmauer gesetzt hatte, liegen jetzt unsichtbar im Mauerkern.
+
+### Teil I: Unterbau für schwebende Häuser (Claude, 31.12.2026)
+
+- **Befund:** An rund 115 Stellen hing die Hauswand über dem Gelände, am Hang bei (150, −360) bis 21,5 m. Das Gebäudemodell endet
+  auf einer einheitlichen Höhe, das Gelände fällt darunter weg.
+- **Lösung** (`Tools/baue_unterbau.py`, `strecke/unterbau.json`, `unterbau.gd`, `unterbau.gdshader`): 2.997 m Mauer aus Bruchstein mit
+  Betonbalken, ab 7 m Höhe mit Strebepfeilern. Über Fahrbahnen endet sie 4,8 m darüber als Durchfahrt. Der Unterbau ist nicht belegt.
+- **Bildrate** bei (110, −360), im selben Lauf im Wechsel ein- und ausgeblendet, weil fremde Tests den Rechner belegten: +0,3, −1,2 und −0,4 ms
+  Grafikzeit. Die Leerkontrolle ohne Änderung schwankte um −0,1 bis −1,6 ms, zwei Einzelläufe ergaben +1,9 und −1,2 ms. Kein Verlust
+  nachweisbar, Unterschiede unter etwa 1,5 ms erkennt diese Messung aber nicht. Asphalt und Mauershader sind darin nicht enthalten.
+- **Bewusst offen:** 155 kurze Stücke (Erker, Vordächer) und 20 über Straßen ohne Platz für eine Durchfahrt.
+- **Offen in Paket 6:** Abnutzung, Verkehrszeichen und fahrende Autos im Osten, Prüfung von 20 Straßenzügen.
+
 ## Besitz und Aufstieg (Claude, 29.12.2026)
 
 Vergleich mit Vice City: Geld hatte bisher kaum einen Zweck. Jetzt gibt es sechs Objekte (`besitz.gd`, `strecke/besitz.json`).
@@ -1586,3 +2113,38 @@ Die Fahrprobe liegt mit dem Stadtbuch und den Prüfprotokollen in `a05ee68` vor.
 - **KanteRauch32.** Gesamtlauf mit 250 Sekunden Frist, Exit 0, ok=true, keine Fehler, Schlusswert 29 FPS. Der Schlusswert ist kein Streckenmittel. Die übernommene Erweiterung f1d7f35 enthält zusätzlich das Erkennen festgefahrener Streifen. Bei niedriger Fahndung kann die zweite Rolle jetzt nach fünf Sekunden Stillstand hinzukommen. Bei einem Stern verfolgt sie ohne Schusswaffengebrauch. Das freie Spiel am Klinikum und die Heimkehr der Geschichte bleiben getrennt.
 - **KanteTest33.** Im gemeinsamen Stand sank das Leben im Fahndungslauf von 100 auf 92, 84 und 76, dann erfolgte der Zugriff zu Fuß. Strafe 53 Euro, Festnahme und Rückkehr zur Inspektion bestanden. Die neue Werkring-Fassung und die ältere Stadt sind getrennte Projekte. Die Abnahme aller Stadtteile, der Einzelbilder unter wechselndem Licht und ein von Fremdlast freier Leistungsvergleich über die gesamte Stadt bleiben offen.
 - **KanteRauch33.** Gemeinsamer Stand nach f1d7f35. Exit 0, ok=true, keine Fehler. 18 FPS am letzten Messpunkt. Die beiden Rauchtests wurden mit wechselnder Fremdlast durchgeführt. Daraus lässt sich keine belastbare Änderung der Bildrate ableiten. Das Ziel von stabilen 60 FPS in der ganzen Stadt ist offen.
+
+## Segelflugplatz Geratshof und Anbindung an die Fuchstalbahn (Claude, 31.12.2026)
+
+Zwei Fassungen der Fuchstalbahn waren parallel entstanden. Die Bahn aus 5919a602 bleibt die Grundlage. Aus `claude/fuchstalbahn` kommen
+der Halt Geratshof, der Segelflugbetrieb, die Bahnübergänge, das Vorspulen und das Messwerkzeug `Tools/messe_delta_gta5.py` dazu.
+Der alte Zweig bleibt unverändert, darin liegt auch das aus Höhendaten gebaute Gelände entlang der Strecke.
+
+| Kriterium | Nachweis |
+|---|---|
+| Vier Halte, Hin- und Rückfahrt, Vorspulen | `pruefung/fuchstalbahn.gd`: 63 Proben, 0 Fehler |
+| Autos halten vor geschlossener Schranke und räumen das Gleis | `pruefung/segelflug.gd --nur=uebergang` |
+| Windenstart, Platzrunde, Landung ohne Sprung | `pruefung/segelflug.gd --nur=platz`: höchster Punkt 384 m, höchstens 43° Schräglage |
+| Flugschule unverändert | `pruefung/flugplatz.gd --geratshof`: 0 Fehler |
+
+**Merken:** Jede Änderung an `rueckweg.gd` oder den anderen Dateien in `vorlagen.gd` entwertet alle gebackenen Bodenpakete und damit die
+Wanddetails. Die Gleisfreihaltung beider Bahnen steht deshalb in `gleisbau.gd` (`auf_gleis`).
+
+- **Behoben (31.12.2026):** Am Bahnhof Landsberg stand das Bahnsteigdach der RB 69 als massiver Block vor allen vier Türen. `rueckweg.gd` öffnete
+  es nur bei Wänden über 11 m, seit der Geländekorrektur enden sie bei 10,99 m. Schwelle jetzt 10,5 m, Traufe, Stützen und Lampen 16 cm tiefer.
+  Neu gebacken und übernommen: nur `S_N1_P0`, `waende.res` und die beiden `bestand.tres`. `pruefung/mitfahrt.gd`: 0 Fehler (bisher 1).
+- **Behoben (31.12.2026):** `pruefung/mitfahrt.gd` lud seit fca25bac nicht mehr, weil `waffe.gd` das Autoload `Konto` nutzt, das beim Laden einer
+  Prüfung mit `-s` noch fehlt. Prüfungen dürfen Zug, Figur und Waffe nicht per `preload` oder festem Typ einbinden.
+- **Behoben (31.12.2026):** Die vier südlichen Übergänge haben Wegrampen über das Gleis und anschließende Wege (`bahndamm.gd`, `WEGE`).
+- **Echtes Gelände (31.12.2026):** Östlich der Bahn (X -1355 bis -495, Z 2180 bis 7812) ersetzen Höhendaten die erfundenen Hügel, dazu kommen
+  B 17, Feldwege, Wald (13 809 Bäume), Stausee, 101 Häuser und 271 Schläge. `Tools/baue_bahnflur.py`, `bahnflur.gd`, Prüfung `pruefung/bahnflur.gd`.
+  Das Gelände wird im Hintergrund gerechnet, im Hauptthread bleiben je Abschnitt rund 12 bis 23 ms. Anteil an der Bildzeit außerhalb der Stadt rund 2 bis 3 ms.
+- **B 17 befahrbar (31.12.2026):** Fahrbahn mit Markierung und Leitpfosten von der Schongauer Straße bis zum Südrand, 14 Wagen auf einem
+  14 km langen Rundkurs, drei Stauursachen im Stadtverkehr behoben. [B 17](B17.md), Prüfung `pruefung/b17.gd`.
+- **Polizei auf der B 17 (01.01.2027):** Verfolgung, Überholen, Sperre und Festnahme bis zum Südrand, dazu eine Dauerblockade an Kreuzungen
+  behoben. [B 17](B17.md), Prüfung `pruefung/b17_polizei.gd`.
+- **Navi bis Unterdießen (01.01.2027):** Route über B 17, LL 18 und die Ortsstraßen, LL 18 an den Ort angeschlossen, Andreaskreuze aus der
+  Fahrspur gerückt. Die Linie steht auch auf Minikarte und großer Karte. [B 17](B17.md), Prüfung `pruefung/navi.gd`.
+- **Offen:** Unterführung der LL 18 und Brücke der Isotex-Straße. Der Stausee ist eine flache Farbfläche.
+  Brücken der B 17 und die Haushöhen fehlen in den Daten.
+- **Schwankt:** `pruefung/bruecken.gd`, Verkehrswagen am Sandauer Tor: in drei Läufen einmal bestanden, zweimal 14 und 19 m vor dem Ziel aus der Zeit.

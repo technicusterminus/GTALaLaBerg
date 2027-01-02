@@ -28,6 +28,8 @@ static func baue(sektor: Node3D, k: Vector2i) -> int:
 			_netze.append(_halme(zufall, false))
 			_netze.append(_halme(zufall, true))
 			_netze.append(_weide(zufall))
+		if k == Vector2i(-1, 0):
+			preload("res://scripts/lechkante.gd").baue(sektor, _netze[0])
 		var anzahl := 0
 		for zelle in datei.get_32():
 			for art in 4:

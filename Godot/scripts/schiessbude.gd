@@ -1,6 +1,6 @@
 class_name Schiessbude
 extends Node
-## Die Schiessbude auf dem Weg in die Stadt: wer zu Fuss in den orangen Ring tritt, startet
+## Die Schießbude auf dem Weg in die Stadt. Wer zu Fuß an den Stand tritt, startet
 ## eine Runde von dreissig Sekunden. Sechs Scheiben klappen nach einer Weile hoch und
 ## wieder weg; jede Paintball-Kugel, die eine hochstehende trifft, zaehlt. Am Ende gibt es
 ## 20 € je Treffer, und die Bestleistung wird gemerkt.
@@ -38,14 +38,11 @@ func stand() -> Vector3:
 	return _stand
 
 
-## Stellt Marke und Scheiben auf; die Scheiben stehen ENTFERNUNG Meter vom Stand weg in
+## Die Scheiben stehen ENTFERNUNG Meter vom Stand weg in
 ## Blickrichtung blick (waagerecht), nebeneinander, mit dem Gesicht zum Stand.
 func stelle(ort: Vector3, blick: Vector3) -> void:
 	_stand = ort
 	_aufgestellt = true
-	var marke := Saeule.neu(ORANGE, 8.0, 20.0, 1.2)
-	get_tree().current_scene.add_child(marke)
-	marke.global_position = ort
 	var vor := Vector3(blick.x, 0, blick.z).normalized()
 	var quer := vor.cross(Vector3.UP)
 	for i in SCHEIBEN:

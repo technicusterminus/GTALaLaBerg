@@ -6,6 +6,11 @@ uniform sampler2D korn : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D schlaege : filter_linear, repeat_disable;
 uniform sampler2D bodenlicht : filter_linear, repeat_disable;
 uniform bool fern = false;
+// Lage der Schlagkarte, zwei Meter je Bildpunkt. Vorgabe ist das Fuchstal.
+uniform vec2 feld_ab = vec2(-5355.0,1780.0);
+uniform vec2 feld_groesse = vec2(4000.0,7200.0);
+
+#include "dorfboden.gdshaderinc"
 
 varying vec3 p;
 void vertex() { p = VERTEX; }
@@ -31,9 +36,9 @@ vec3 saatfarbe(int art) {
 
 void fragment() {
 	vec2 v = p.xz;
-	vec2 uv = (v+vec2(5355.0,-1780.0))/vec2(4000.0,7200.0);
+	vec2 uv = (v-feld_ab)/feld_groesse;
 	vec3 karte = texture(flurstueck,fern ? uv : UV).rgb;
-	vec4 daten = texelFetch(schlaege,clamp(ivec2(uv*vec2(2000,3600)),ivec2(0),ivec2(1999,3599)),0);
+	vec4 daten = texelFetch(schlaege,clamp(ivec2(uv*feld_groesse*0.5),ivec2(0),ivec2(feld_groesse*0.5)-1),0);
 	float abstand = texture(schlaege,uv).a;
 	float kontakt = texture(bodenlicht,uv).r;
 	int art = int(round(daten.r*12.75));
@@ -43,7 +48,8 @@ void fragment() {
 	float pixel = max(length(dFdx(v)),length(dFdy(v)));
 	float grob = texture(wiese,v*0.0039).g;
 	float wolke = texture(korn,v.yx*0.0058).r;
-	float fleck = texture(wiese,v*0.021+grob*0.22).r;
+	// Nur grob verschieben: Das volle Bild als Versatz zog die Wiese zu Schlieren.
+	float fleck = texture(wiese,v*0.021+textureLod(wiese,v*0.0039,6.0).g*0.22).r;
 	float fein = texture(wiese,v*0.37).g;
 	float kies = texture(korn,v*0.62).r;
 	float spur = feld.y+daten.b*249.0+0.5*sin(feld.x*0.013+24.0*daten.b);
@@ -90,7 +96,20 @@ void fragment() {
 		c=karte*clamp(0.48+grob+2.2*fleck,0.48,1.17);
 	} else if (karte.b>karte.r && karte.b>karte.g) {
 		c=vec3(0.052,0.151,0.136)*(0.78+0.49*kies);
+	} else if (karte.g>karte.r*1.1 && karte.g>karte.b*2.0) {
+		// Grasrain ohne Schlag, gleicher Ton wie am äußersten Feldrand.
+		c*=0.78;
 	}
 	ALBEDO=c*(1.0-0.60*kontakt);
 	ROUGHNESS=0.93-0.18*(1.0-smoothstep(0.02,0.045,neutral));
+	if (karte.b>karte.r*1.5 && karte.b>karte.g) ROUGHNESS=0.16;
+	if (dorf) {
+		float rau;
+		vec2 kipp;
+		bool wald = karte.r<0.08 && karte.g>karte.b && neutral>0.03;
+		vec4 d = dorfboden(v,p,CAMERA_POSITION_WORLD,c,art>0 && neutral>0.042 && karte.g>karte.b*1.23,wald,rau,kipp);
+		ALBEDO = mix(ALBEDO,d.rgb*(1.0-0.60*kontakt),d.a);
+		ROUGHNESS = mix(ROUGHNESS,rau,d.a);
+		NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(kipp.x,0.0,kipp.y,0.0)).xyz);
+	}
 }

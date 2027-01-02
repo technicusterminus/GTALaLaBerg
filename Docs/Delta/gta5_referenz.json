@@ -1,0 +1,16 @@
+{
+ "stand": "28.12.2026",
+ "hinweis": "Nur Werte mit nachlesbarer Quelle. Weichen Quellen voneinander ab, stehen beide als Spanne. Es sind überwiegend Sekundärquellen, keine Angaben aus den Spieldaten.",
+ "werte": {
+  "flaeche": {"von": 75.84, "bis": 130, "quellen": ["https://cyberpost.co/how-big-is-gta-v-map-compared-to-real-life/", "https://en.wikipedia.org/wiki/Development_of_Grand_Theft_Auto_V"]},
+  "hauptmissionen": {"von": 69, "bis": 69, "quellen": ["https://www.sportskeeda.com/gta/gta-5-how-many-missions-game"]},
+  "nebenmissionen": {"von": 58, "bis": 66, "quellen": ["https://www.grandtheftwiki.com/Strangers_and_Freaks"]},
+  "figuren": {"von": 3, "bis": 3, "quellen": ["https://en.wikipedia.org/wiki/Development_of_Grand_Theft_Auto_V"]},
+  "fahrzeuge": {"von": 217, "bis": 217, "quellen": ["https://www.guinnessworldrecords.com/world-records/384857-most-vehicles-in-a-gta-videogame"]},
+  "waffen": {"von": 40, "bis": 59, "quellen": ["https://gta.wiki/wiki/Weapons_in_GTA_V"]},
+  "radio": {"von": 18, "bis": 18, "quellen": ["https://gta.wiki/w/Radio_Stations_in_GTA_V"]},
+  "sammelbares": {"von": 100, "bis": 100, "quellen": ["https://segmentnext.com/gta-5/collectibles"]},
+  "tageslaenge": {"von": 48, "bis": 48, "quellen": ["https://expertbeacon.com/how-long-is-day-and-night-in-gta/"]},
+  "bildrate": {"von": 30, "bis": 60, "quellen": ["https://wccftech.com/gta-v-runs-better-on-ps5-than-xbox-series-x"]}
+ }
+}

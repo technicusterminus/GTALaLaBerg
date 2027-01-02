@@ -27,7 +27,8 @@ func _ready() -> void:
 	add_to_group("farbdosen")
 	if polizei == null:
 		return
-	_waehle_orte(polizei.netz_knoten())
+	# Nur die alten Knoten: mit neuen stünden die Dosen in bestehenden Spielständen woanders.
+	_waehle_orte(polizei.netz_knoten().slice(0, polizei.netz_alt))
 	var koerper := CylinderMesh.new()
 	koerper.top_radius = 0.16
 	koerper.bottom_radius = 0.16

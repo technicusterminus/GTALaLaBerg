@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shader/strassenspiegel.gdshaderinc"
 #include "res://shader/ladenraum.gdshaderinc"
 global uniform float nacht;
 uniform vec2 scheibenmass = vec2(4.58,2.50);
@@ -18,6 +19,7 @@ void fragment() {
 	vec3 v=normalize(blick);
 	vec2 geneigt = vec2(dot(v,rechts),v.y)/max(0.23,dot(v,vorne));
 	ladenraum(feld,geneigt,ware,nacht,ALBEDO,EMISSION);
-	ROUGHNESS = 0.32;
-	SPECULAR = 0.48;
+	float nah = strassenspiegel(CAMERA_POSITION_WORLD-blick);
+	ROUGHNESS = mix(0.32,0.085,nah);
+	SPECULAR = mix(0.48,0.96,nah);
 }

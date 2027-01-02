@@ -33,6 +33,11 @@ var farbdosen := Farbdosen.new()
 var radio := Radio.new()
 var schiessbude := Schiessbude.new()
 var strassenmoebel := Strassenmoebel.new()
+var strassendetail := preload("res://scripts/strassendetail.gd").new()
+var strassenschilder := preload("res://scripts/strassenschilder.gd").new()
+var freileitung := preload("res://scripts/freileitung.gd").new()
+var hallendetail := preload("res://scripts/hallendetail.gd").new()
+var unterbau := preload("res://scripts/unterbau.gd").new()
 var siedlungshof := Siedlungshof.new()
 var musik := Musik.new()
 var revier := Revier.new()
@@ -125,6 +130,8 @@ func _ready() -> void:
 	add_child(radio)
 	karte.kamera = kamera
 	karte.auftraege = auftraege
+	karte.drehbuch = drehbuch
+	karte.navi.netz = polizei
 	add_child(verkehr)
 	hauptplatz_leben.uhr = wetter
 	for gast in verkehr.passanten:
@@ -144,6 +151,7 @@ func _ready() -> void:
 	hauptplatz_leben.laeden = laeden
 	add_child(hauptplatz_leben)
 	add_child(polizei)
+	polizei.fahrerzugriff.ausstieg_begonnen.connect(_cockpit_aus)
 	# Aufträge und Reviere brauchen das Strassennetz der Polizei (Hoehe der Ziele).
 	auftraege.polizei = polizei
 	revier.polizei = polizei
@@ -155,6 +163,18 @@ func _ready() -> void:
 	strassenmoebel.stadt = stadt
 	strassenmoebel.polizei = polizei
 	add_child(strassenmoebel)
+	strassendetail.stadt = stadt
+	strassendetail.polizei = polizei
+	add_child(strassendetail)
+	strassenschilder.stadt = stadt
+	strassenschilder.polizei = polizei
+	add_child(strassenschilder)
+	freileitung.stadt = stadt
+	add_child(freileitung)
+	hallendetail.stadt = stadt
+	add_child(hallendetail)
+	unterbau.stadt = stadt
+	add_child(unterbau)
 	siedlungshof.stadt = stadt
 	add_child(siedlungshof)
 	musik.welt = self
@@ -272,6 +292,7 @@ func _startviertel() -> void:
 	while not stadt.umgebung_geladen() and Time.get_ticks_msec()<frist:
 		if Input.is_key_pressed(KEY_ENTER) or Input.is_action_pressed("vorwaerts"):
 			break
+		Figur.zubehoer_vorladen()
 		# Auch Teilnetze und Kollisionsformen zählen als Fortschritt.
 		if bau != stadt.baufortschritt or stand != stadt._geladen.size():
 			bau = stadt.baufortschritt
@@ -318,9 +339,8 @@ func _sektor_bereit(id: String, start: Vector3) -> void:
 	print("LALABERG_START boden=%s auto=%s" % [boden, auto.global_position])
 
 
-## Die erste blaue Saeule zwischen Startpunkt und Wagen, die Lackiererei nah am
-## Start und der Paintball-Laden am Weg in die Stadt (beim Bahnhof), alle auf einer
-## Fahrbahn.
+## Der erste Auftrag beginnt zwischen Startpunkt und Wagen. Die Karte
+## übernimmt direkt die erreichbaren Eingänge und den Stand der Schießbude.
 func _stelle_marken(start: Vector3) -> void:
 	var mitte := (start + auto.global_position) * 0.5
 	auftraege.setze_start_ort(polizei.naechster_punkt(mitte))
@@ -329,11 +349,12 @@ func _stelle_marken(start: Vector3) -> void:
 		auftraege._erst_hinaus = true
 	laeden.stelle(Laeden.Ladenart.LACKIEREREI, polizei.naechster_punkt(Vector3(-1500.0, 0, 120.0)))
 	laeden.stelle(Laeden.Ladenart.WAFFEN, polizei.naechster_punkt(Vector3(-376.3, 0, 260.0)))
-	# Die Schiessbude steht an der Strasse hinter dem Paintball-Laden, die Scheiben stehen
+	# Die Schießbude steht an der Straße hinter dem Waffenladen, die Scheiben stehen
 	# quer ueber der Strasse.
 	laeden.stelle(Laeden.Ladenart.MODE,Vector3(-6,0.5,-12))
 	innen.laden=laeden
 	schiessbude.stelle(polizei.naechster_punkt(Vector3(-300.0, 0, 330.0)), Vector3.RIGHT)
+	karte.angebote_setzen(laeden,schiessbude,innen.MARKT)
 	drehbuch.bereit = true
 	verkehrsnaehe.bereit = true
 	_stelle_sonderfahrzeuge()
@@ -374,6 +395,9 @@ func _boden(pos: Vector3) -> Vector3:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if polizei.fahrerzugriff.fuehrt_heraus() and (event.is_action_pressed("einsteigen") or event.is_action_pressed("cockpit")):
+		get_viewport().set_input_as_handled()
+		return
 	if fahrschule.eingabe(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -390,11 +414,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cockpit_aus()
 		elif not Wagenmesh.ist_einspurig(aktuelles_auto.modell):
 			cockpit = Cockpit.new()
-			cockpit.einbauen(aktuelles_auto,karte,polizei)
+			cockpit.einbauen(aktuelles_auto,karte)
 			hud._tacho.visible = false
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ansprechen") and hauptplatz_leben.spreche_an():
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("springen") and zugtuer.get("zug") == sued.bahn and not (karte.menue_offen or karte.voll):
+		sued.bahn.spulen()
 	elif event.is_action_pressed("einsteigen") and auto != null:
 		if karte.menue_offen or karte.voll or spieler.gesperrt:
 			return
@@ -488,6 +514,7 @@ func _uebernimm(ki: Verkehrsauto) -> Auto:
 	neu.reifen=ki.reifen.duplicate()
 	neu.leben=ki.leben
 	neu.motorzustand=ki.motorzustand
+	preload("res://scripts/autoglas.gd").uebertrage(ki,neu)
 	neu.global_position = ki.position_jetzt() + Vector3(0, 0.4, 0)
 	# Das Netz der KI schaut nach +X, der fahrbare Wagen nach -Z.
 	neu.rotation.y = ki.gier() - PI / 2.0
@@ -648,9 +675,13 @@ func _process(delta: float) -> void:
 		spieler.velocity = vorwaerts * zug.richtung * zug.tempo
 		hud.tempo_ms = zug.tempo
 		hud.hinweis = "F  aussteigen · "+zug.haltestelle() if zug.offen() else zug.linie+"  ·  Richtung "+zug.fahrtziel()
+		if zug == sued.bahn and sued.bahn.kann_spulen():
+			hud.hinweis += "     Leertaste  bis zum nächsten Halt vorspulen"
 	elif aktuelles_sonder != null:
 		hud.tempo_ms = absf(aktuelles_sonder.tempo)
 		hud.hinweis = "F  aussteigen"
+		if aktuelles_sonder.art == Sonderfahrzeug.Art.HUBSCHRAUBER:
+			hud.hinweis = aktuelles_sonder.flughinweis()
 	elif aktuelles_auto != null:
 		var vor := -aktuelles_auto.global_basis.z
 		kamera.folge_yaw = atan2(-vor.x, -vor.z) if aktuelles_auto.tempo_ms > 2.0 else NAN
@@ -721,7 +752,7 @@ func _auftrag_text() -> String:
 	var ang := kamera.vorwaerts().signed_angle_to(Vector3(d.x, 0, d.y), Vector3.UP)
 	var pfeil: String = pfeile[posmod(roundi(ang / (PI / 4.0)), 8)]
 	if not auftraege.unterwegs:
-		return "Blaue Säule: Auftrag annehmen   %s %d m" % [pfeil, roundi(d.length())]
+		return "Brief auf der Karte · Auftrag annehmen   %s %d m" % [pfeil, roundi(d.length())]
 	var rest := auftraege.restzeit()
 	var art_text := auftraege.art_name()
 	if auftraege.art == Auftraege.Art.RENNEN:
@@ -853,6 +884,8 @@ func _foto_ablauf() -> void:
 	hud.visible = false
 	karte.visible = false
 	fassaden.scheibe_us = 12000
+	strassendetail.scheibe_us = 12000
+	strassenschilder.scheibe_us = 12000
 	var blick := Node3D.new()
 	add_child(blick)
 	var kam := Camera3D.new()
@@ -891,7 +924,7 @@ func _foto_ablauf() -> void:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().create_timer(1.0).timeout
 		var frist := Time.get_ticks_msec() + 25000
-		while (siedlungshof.offen > 0 or fassaden.beschaeftigt()) and Time.get_ticks_msec() < frist:
+		while (siedlungshof.offen > 0 or fassaden.beschaeftigt() or strassendetail.auftraege_aktiv > 0 or strassenschilder.auftraege_aktiv > 0 or freileitung.auftraege_aktiv > 0 or hallendetail.auftraege_aktiv > 0 or unterbau.auftraege_aktiv > 0) and Time.get_ticks_msec() < frist:
 			await get_tree().create_timer(0.25).timeout
 		await get_tree().physics_frame
 		var auge := _boden(Vector3(auge2.x, 0, auge2.y)) + Vector3(0, float(f[1]), 0)
@@ -901,7 +934,35 @@ func _foto_ablauf() -> void:
 		kam.make_current()
 		await get_tree().create_timer(1.5).timeout
 		_bild(name)
+		if "--wasist" in OS.get_cmdline_user_args():
+			_nenne_bauteile(name, ziel)
+		if "--sichtpruefung" in OS.get_cmdline_user_args():
+			for g in stadt.find_children("*","GeometryInstance3D",true,false):
+				if g.visibility_range_end > 0.0:
+					var b: AABB = g.global_transform*g.get_aabb()
+					var halb := Vector2(b.size.x,b.size.z).length()*0.5
+					if halb > g.visibility_range_end*0.6:
+						print("SICHT %s/%s halb=%.0f sicht=%.0f stueck=%d" % [g.get_parent().name,g.name,halb,g.visibility_range_end,g.multimesh.instance_count if g is MultiMeshInstance3D else 1])
 	get_tree().quit(0)
+
+
+## Nennt jedes Netz mit Ecken oder Teilen höchstens 2 m neben dem Zielpunkt einer Aufnahme.
+func _nenne_bauteile(name: String, ziel: Vector3) -> void:
+	for g: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		var lage := g.global_transform
+		if not (lage * g.get_aabb()).grow(2.0).has_point(ziel):
+			continue
+		var treffer := 0
+		if g is MultiMeshInstance3D and g.multimesh != null:
+			for i in g.multimesh.instance_count:
+				var o: Vector3 = lage * g.multimesh.get_instance_transform(i).origin
+				treffer += 1 if o.distance_to(ziel) < 2.0 else 0
+		elif g is MeshInstance3D and g.mesh is ArrayMesh:
+			for f in g.mesh.get_surface_count():
+				for e: Vector3 in g.mesh.surface_get_arrays(f)[Mesh.ARRAY_VERTEX]:
+					treffer += 1 if (lage * e).distance_to(ziel) < 2.0 else 0
+		if treffer > 0:
+			print("WASIST %s %s treffer=%d" % [name, get_path_to(g), treffer])
 
 
 # --- Rauchtest ----------------------------------------------------------------
@@ -1020,6 +1081,7 @@ func _eingaben() -> void:
 		"vorwaerts": [KEY_W, KEY_UP], "rueckwaerts": [KEY_S, KEY_DOWN],
 		"links": [KEY_A, KEY_LEFT], "rechts": [KEY_D, KEY_RIGHT],
 		"rennen": [KEY_SHIFT], "springen": [KEY_SPACE], "handbremse": [KEY_SPACE],
+		"heli_sinken": [KEY_CTRL],
 		"einsteigen": [KEY_F], "ansprechen": [KEY_E], "menue": [KEY_ESCAPE], "karte": [KEY_M], "radio": [KEY_R], "cockpit": [KEY_V],
 		"waffe1": [KEY_1], "waffe2": [KEY_2], "waffe3": [KEY_3], "waffe4": [KEY_4], "waffe5": [KEY_5], "waffe6": [KEY_6], "waffe7": [KEY_7],
 	}
@@ -1095,8 +1157,16 @@ func _fps_messung() -> void:
 			blick.look_at(_boden(Vector3(w[2], 0, w[3])) + Vector3.UP * 3.5)
 	await get_tree().create_timer(25.0).timeout
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	# --fpswechsel=Anfang1,Anfang2 misst Gruppen von Netzen nach dem Anfang ihres Namens.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fpswechsel="):
+			for anfang in arg.trim_prefix("--fpswechsel=").split(","):
+				var netze := find_children(anfang+"*","Node3D",true,false)
+				await _fps_wechsel("%s(%d)" % [anfang,netze.size()],netze)
+			get_tree().quit(0)
+			return
 	if "--fpswechsel" in OS.get_cmdline_user_args():
-		await _fps_wechsel()
+		await _fps_wechsel("innenstadt",[innenstadt._wurzel])
 		get_tree().quit(0)
 		return
 	for i in 12:
@@ -1111,14 +1181,16 @@ func _fps_messung() -> void:
 	get_tree().quit(0)
 
 
-## Schaltet die Ausstattung der Innenstadt im selben Lauf abwechselnd aus und ein.
+## Schaltet Knoten im selben Lauf abwechselnd aus und ein.
 ## Fremde Rechnerlast trifft so beide Seiten gleich. Mittlere Zeiten je Bild in ms.
-func _fps_wechsel() -> void:
+func _fps_wechsel(name: String, knoten: Array) -> void:
 	var rid := get_viewport().get_viewport_rid()
-	var summe := {true: [0.0, 0.0, 0.0, 0], false: [0.0, 0.0, 0.0, 0]}
+	var summe := {true: [0.0, 0.0, 0.0, 0, 0.0], false: [0.0, 0.0, 0.0, 0, 0.0]}
 	for runde in 12:
 		var an := runde % 2 == 0
-		innenstadt._wurzel.visible = an
+		for k in knoten:
+			if is_instance_valid(k):
+				k.visible = an
 		for i in 6:
 			await get_tree().process_frame
 		var bis := Time.get_ticks_msec() + 1500
@@ -1128,11 +1200,14 @@ func _fps_wechsel() -> void:
 			summe[an][1] += RenderingServer.viewport_get_measured_render_time_cpu(rid)
 			summe[an][2] += get_process_delta_time() * 1000.0
 			summe[an][3] += 1
-	innenstadt._wurzel.visible = true
+			summe[an][4] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	for k in knoten:
+		if is_instance_valid(k):
+			k.visible = true
 	for an: bool in summe:
 		var n := float(maxi(summe[an][3], 1))
-		print("LALABERG_WECHSEL ausstattung=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d" % [
-				an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n])
+		print("LALABERG_WECHSEL %s an=%s gpu=%.2f cpu=%.2f bild=%.2f bilder=%d aufrufe=%d" % [
+				name, an, summe[an][0] / n, summe[an][1] / n, summe[an][2] / n, n, summe[an][4] / n])
 
 
 var _tuer_fahrt := false

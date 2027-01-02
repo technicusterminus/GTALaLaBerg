@@ -121,8 +121,11 @@ var _seitversatz := 0.0
 var _ueberholt: Node3D
 var _ueberhol_bis := 0.0
 var _blockiert := 0.0
+var eng_zeit := 0.0          ## Sekunden Stillstand vor einem anderen Wagen (Verkehrsbremse.ENGE_S)
+var geduld := 0.0            ## Sekunden vor einer Kreuzung ohne freie Fahrt (Verkehrsbremse)
 var _leuchten: Array[MeshInstance3D] = []
 var _blaulicht: OmniLight3D
+var _blaulicht_phase := -1
 var _sirene: AudioStreamPlayer3D
 ## Zweiraeder (Motorrad, Fahrrad): alles haengt an einem Knoten, der sich in die Kurve legt.
 var _einspurig := false
@@ -132,6 +135,13 @@ var _vorne: Array[bool] = []
 var _schraeglage := 0.0
 var _fahrer: Figur
 var _am_lenkrad: MeshInstance3D
+const Kabine := preload("res://scripts/kabinenfahrer.gd")
+var _besatzung: Array[MeshInstance3D] = []
+var insassenleben: Array[float] = []
+var fahrer_ausgefallen := false
+var _ausrollen: Tween
+var _restzeit := 0.0
+var _rolltempo := 0.0
 var _kurbel: MeshInstance3D       ## Fahrrad: Tretkurbel mit Pedalen, dreht mit dem Tempo
 var _kurbel_winkel := randf() * TAU
 var _tretlager := Vector3.ZERO
@@ -168,12 +178,7 @@ func _ready() -> void:
 	_aufbau.add_child(_netz)
 	if Wagenmesh.Flotte.TYPEN.has(modell):
 		Wagenmesh.Flotte.kennzeichen(_aufbau,modell,get_instance_id())
-		_am_lenkrad = MeshInstance3D.new()
-		_am_lenkrad.mesh = preload("res://scripts/kabinenfahrer.gd").netz(modell,absi(hash(lack))%4)
-		_am_lenkrad.visibility_range_end = 54
-		_am_lenkrad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_am_lenkrad.visible = not am_strassenrand
-		_aufbau.add_child(_am_lenkrad)
+		_sitzteil(Kabine.lenkrad(),Kabine.kopfpunkt(modell)+Vector3(0.409,-0.345,0))
 	if modell=="stadtbus":
 		var ziel := Label3D.new()
 		ziel.text = "1   Hauptplatz"
@@ -191,6 +196,8 @@ func _ready() -> void:
 		add_child(_schraeg)
 		_traeger = _schraeg
 		_setze_fahrer()
+	elif not Wagenmesh._profil(modell).is_empty():
+		_besetze_kabine()
 	_traeger.add_child(_aufbau)
 	_baue_raeder()
 	if weg.gueltig():
@@ -210,6 +217,111 @@ func _ready() -> void:
 			label.font_size=60
 			label.pixel_size=0.0037
 			_aufbau.add_child(label)
+
+
+func _sitzteil(netz: ArrayMesh, ort: Vector3) -> MeshInstance3D:
+	var teil := MeshInstance3D.new()
+	teil.mesh = netz
+	teil.position = ort
+	teil.visibility_range_end = 54.0
+	teil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_aufbau.add_child(teil)
+	return teil
+
+
+func _besetze_kabine() -> void:
+	var variante := absi(hash(lack))%4
+	var paar := not polizei and modell in ["klein","limousine","kombi","city"] and variante==1 and name!=&"Taxi"
+	for i in (2 if paar else 1):
+		var person := _sitzteil(Kabine.netz(modell,(variante+2*i)%4,i==1),Kabine.kopfpunkt(modell,i==1)-Kabine.KOPF)
+		person.name = "Fahrer" if i==0 else "Beifahrer"
+		_besatzung.append(person)
+		insassenleben.append(100.0)
+	_am_lenkrad = _besatzung[0]
+	_kabine_zeigen()
+
+
+func _kabine_zeigen() -> void:
+	var an := not am_strassenrand and not geparkt and not ist_ausgeschaltet() and (weg.gueltig() or polizei or name==&"Taxi" or fahrer_ausgefallen)
+	if _am_lenkrad.visible != an:
+		for person in _besatzung:
+			person.visible = an
+
+
+func insassenkopf(index: int) -> Vector3:
+	return _besatzung[index].to_global(Kabine.KOPF)
+
+
+func insasse_im_strahl(von: Vector3, bis: Vector3) -> Dictionary:
+	if not _am_lenkrad or am_strassenrand or geparkt or ist_ausgeschaltet() or not _am_lenkrad.is_visible_in_tree():
+		return {}
+	var naechster := INF
+	var sitz := -1
+	for i in _besatzung.size():
+		if insassenleben[i]<=0.0: continue
+		var t := Kabine.schnitt(_besatzung[i],von,bis)
+		if t<naechster:
+			naechster = t
+			sitz = i
+	return {"index":sitz,"position":von.lerp(bis,naechster)} if sitz>=0 else {}
+
+
+func insassentreffer(index: int, schaden: float) -> void:
+	if index<0 or index>=insassenleben.size() or insassenleben[index]<=0.0 or schaden<=0.0: return
+	var person := _besatzung[index]
+	if not person.is_visible_in_tree() or am_strassenrand or geparkt or ist_ausgeschaltet(): return
+	insassenleben[index] = maxf(0.0,insassenleben[index]-schaden)
+	if person.has_meta("reaktion"):
+		var alt := person.get_meta("reaktion") as Tween
+		if alt and alt.is_valid(): alt.kill()
+	var reaktion := person.create_tween()
+	person.set_meta("reaktion",reaktion)
+	reaktion.tween_property(person,"rotation:z",0.087,0.07)
+	if insassenleben[index]>0.0:
+		reaktion.tween_property(person,"rotation:z",0.0,0.39).set_trans(Tween.TRANS_SINE)
+		if index==0: _stoerung_bis=Time.get_ticks_msec()*0.001+0.65
+		return
+	reaktion.tween_property(person,"rotation:z",-0.75,0.48).set_trans(Tween.TRANS_SINE)
+	if index!=0: return
+	fahrer_ausgefallen = true
+	# Lieferwagen haben ihre eigene Routensteuerung. Auch diese muss enden,
+	# ohne den Motor, den Lack oder die Fahrzeuglebenspunkte zu verändern.
+	set_physics_process(false)
+	_rolltempo = maxf(0.0,_geschwindigkeit.dot(_blick))
+	_restzeit = _rolltempo/4.5
+	_blinker = 2.0
+	if polizei: _blinke()
+	if _restzeit>0.0 and weg.gueltig():
+		_ausrollen = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		_ausrollen.tween_method(_rolle_weiter,_restzeit,0.0,_restzeit)
+		_ausrollen.tween_callback(_halte_an)
+	else:
+		_halte_an()
+
+
+func _rolle_weiter(rest: float) -> void:
+	var delta := _restzeit-rest
+	_restzeit = rest
+	if delta<=0.0 or _rolltempo<=0.0: return
+	if ist_ausgeschaltet() or not weg.gueltig() or Verkehrsbremse.vor_spieler(self)<=0.0 or Verkehrsbremse.vor_auto(self)<=0.0:
+		_halte_an()
+		return
+	var neu := maxf(_rolltempo-4.5*delta,0.0)
+	weg.bewege((_rolltempo+neu)*delta*0.5)
+	_rolltempo = neu
+	if weg.blick!=Vector3.ZERO:
+		_blick = _blick.lerp(weg.blick,minf(8.0*delta,1.0)).normalized()
+		_rechts = Vector3(-_blick.z,0,_blick.x)
+	_setze_transform(weg.ort+_rechts*_seitversatz+Vector3.UP*_bodenlage,-atan2(_blick.z,_blick.x))
+	_geschwindigkeit = _blick*_rolltempo
+	_bewege_teile(delta)
+
+
+func _halte_an() -> void:
+	_rolltempo = 0.0
+	_geschwindigkeit = Vector3.ZERO
+	weg.route = PackedVector3Array()
+	_bewege_teile(1.0/60)
 
 
 ## Zweirad: ein Fahrer in Fahrhaltung auf dem Sitz (Kleidung nach der Instanz).
@@ -316,7 +428,7 @@ func _baue_raeder() -> void:
 ## Raeder drehen und lenken, Aufbau nicken und neigen, Lampen schalten.
 func _bewege_teile(delta: float, raeder_sichtbar := true) -> void:
 	if _am_lenkrad!=null:
-		_am_lenkrad.visible = not am_strassenrand and not ist_ausgeschaltet()
+		_kabine_zeigen()
 	var tempo := _geschwindigkeit.dot(_blick)
 	_drehung = fmod(_drehung + tempo / maxf(_rad_radius, 0.2) * delta, TAU)
 	if raeder_sichtbar:
@@ -377,8 +489,10 @@ func _federung(delta: float, a: float, tempo: float) -> void:
 		_feder_v += beschl * dt
 		_feder += _feder_v * dt
 	_feder.x = clampf(_feder.x, -FEDERWEG, FEDERWEG)
-	_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
-	_aufbau.position.y = _feder.x
+	if _einspurig:
+		# Die Tretbewegung liest den Aufbau im Physiktakt.
+		_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
+		_aufbau.position.y = _feder.x
 
 
 # Die Feder integriert jeden Physikschritt. Nur die letzte Pose geht an den Renderer.
@@ -386,17 +500,23 @@ func _process(_delta: float) -> void:
 	if not _pose_offen:
 		return
 	_pose_offen = false
-	for k in _raeder.size():
-		var lenk := _lenkwinkel if _vorne[k] else 0.0
-		_raeder[k].rotation = Vector3(0.0, lenk, -_drehung)
-		if _vorne[k]:
-			_bremsen[k].rotation = Vector3(0.0, lenk, 0.0)
-	# Raeder: auf dem Boden, gegen den Aufbau federnd.
+	# Optischer Aufbau der Autos, erst nach dem letzten Federschritt je Bild.
+	if not _einspurig:
+		_aufbau.rotation = Vector3(_feder.z, 0.0, _feder.y)
+		_aufbau.position.y = _feder.x
+	# Einmal je Achse drehen und pro Rad genau eine vollständige Pose schreiben.
+	var hinten := Basis(Vector3.BACK,-_drehung)
+	var lenkung := Basis(Vector3.UP,_lenkwinkel)
+	var vorne := lenkung*hinten
 	for k in mini(_raeder.size(), _lagen.size()):
 		var l: Vector4 = _lagen[k]
-		var y := l.y * karosserie.y + _rad_hub[k]
-		_raeder[k].position.y = y
-		_bremsen[k].position.y = y
+		var ort := Vector3(l.x,l.y,l.z)*karosserie
+		ort.y += _rad_hub[k]
+		var achse := vorne if _vorne[k] else hinten
+		if loch[k]:
+			achse = achse*Basis.from_scale(_raeder[k].scale)
+		_raeder[k].transform = Transform3D(achse,ort)
+		_bremsen[k].transform = Transform3D(lenkung if _vorne[k] else Basis.IDENTITY,ort)
 
 
 ## Boden unter den vier Raedern (nur nah an der Kamera): wie weit jedes Rad gegenueber der
@@ -496,7 +616,7 @@ func _baue_blaulicht() -> void:
 
 
 func blaulicht_an() -> bool:
-	return polizei and not geparkt and (weg.gueltig() or gesperrt) and not ist_ausgeschaltet()
+	return polizei and not fahrer_ausgefallen and not geparkt and (weg.gueltig() or gesperrt) and not ist_ausgeschaltet()
 
 
 ## Ein Schuss in der Naehe: normale Fahrer geben Gas und machen sich davon.
@@ -549,8 +669,8 @@ func _pruefe_gasse() -> void:
 
 
 ## Steht der Spieler im Weg, wird nach gut zwei Sekunden gehupt.
-func _pruefe_hupe(delta_s: float) -> void:
-	if polizei or Verkehrsbremse.vor_spieler(self) > 0.3:
+func _pruefe_hupe(delta_s: float, spielerbremse: float) -> void:
+	if polizei or spielerbremse > 0.3:
 		_blockiert_spieler = 0.0
 		return
 	_blockiert_spieler += delta_s
@@ -561,18 +681,21 @@ func _pruefe_hupe(delta_s: float) -> void:
 
 
 func _blinke() -> void:
-	var an := not geparkt and (weg.gueltig() or gesperrt) and not ist_ausgeschaltet()
+	var an := blaulicht_an()
 	if _sirene != null and an != _sirene.playing:
 		if an:
 			_sirene.play()
 		else:
 			_sirene.stop()
+	var links := fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25
+	var phase := (1 if links else 2) if an else 0
+	if phase == _blaulicht_phase: return
+	_blaulicht_phase = phase
 	if not an:
 		_blaulicht.light_energy = 0.0
 		for m in _leuchten:
 			(m.material_override as StandardMaterial3D).emission_enabled = false
 		return
-	var links := fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.25
 	var farben := [Color(0.1, 0.25, 1.0), Color(1.0, 0.1, 0.05)]
 	for i in 2:
 		var mat := _leuchten[i].material_override as StandardMaterial3D
@@ -587,6 +710,7 @@ func _blinke() -> void:
 
 ## Streifenwagen: dem Weg folgen und am letzten Punkt halten.
 func folge_weg(punkte: PackedVector3Array, tempo_kmh: float) -> void:
+	if fahrer_ausgefallen: return
 	_kurve_index = -1
 	weg.route = punkte
 	weg.index = 0
@@ -606,6 +730,22 @@ func folge_weg(punkte: PackedVector3Array, tempo_kmh: float) -> void:
 
 ## Weit weg stellen und aus dem Spiel nehmen; die Polizei holt den Wagen wieder.
 func parke() -> void:
+	# Die Leitstelle besetzt den nächsten Einsatz mit einem frischen Wagen.
+	if has_meta("glasbruch"):
+		remove_meta("glasbruch")
+		_netz.set_instance_shader_parameter("glasbruch",0)
+	if _ausrollen and _ausrollen.is_valid(): _ausrollen.kill()
+	if fahrer_ausgefallen:
+		fahrer_ausgefallen = false
+		set_physics_process(true)
+	for i in _besatzung.size():
+		var person := _besatzung[i]
+		if person.has_meta("reaktion"):
+			var reaktion := person.get_meta("reaktion") as Tween
+			if reaktion and reaktion.is_valid(): reaktion.kill()
+			person.remove_meta("reaktion")
+		insassenleben[i] = 100.0
+		person.rotation = Vector3.ZERO
 	weg.route = PackedVector3Array()
 	geparkt = true
 	gesperrt = false
@@ -690,27 +830,46 @@ var _kurve_richtung := 0
 var _kurve := 1.0
 
 
-func _berechne_bremse() -> void:
+func _berechne_bremse() -> float:
 	_pruefe_ueberholen()
 	var voraus := Verkehrsbremse.vor_auto(self, _ueberholt)
-	_bremse_objekt = minf(voraus, Verkehrsbremse.vor_spieler(self, _ueberholt))
+	# Wer so steht, fährt danach sechs Sekunden lang auch durch die enge Lücke.
+	if voraus < 0.05 and _geschwindigkeit.length() < 0.3:
+		eng_zeit += 0.12
+		if eng_zeit > Verkehrsbremse.ENGE_S:
+			eng_zeit = Verkehrsbremse.ENGE_S + 6.0
+	else:
+		eng_zeit = maxf(0.0, eng_zeit - 0.12)
+	# Dieselbe Spielerposition gilt bis zur Bewegung in diesem Physikschritt.
+	var spielerbremse := Verkehrsbremse.vor_spieler(self)
+	_bremse_objekt = minf(voraus, spielerbremse if _ueberholt == null else Verkehrsbremse.vor_spieler(self, _ueberholt))
 	# Mit Blaulicht gelten weder Rot noch Vorfahrt.
-	var ampel := 1.0 if polizei else Verkehrsbremse.vor_ampel(self)
+	var ampel := minf(1.0 if polizei else Verkehrsbremse.vor_ampel(self), Bahnuebergang.bremse(self))
 	var kreuzung := 1.0 if polizei else Verkehrsbremse.vor_kreuzung(self)
+	# Ungleiche Geduld, damit nicht beide zugleich anfahren.
+	if kreuzung < 0.1 and _geschwindigkeit.length() < 0.3:
+		geduld += 0.12 * (0.75 + 0.5 * float(get_instance_id() % 97) / 97.0)
+		if geduld > Verkehrsbremse.GEDULD_S:
+			geduld = Verkehrsbremse.GEDULD_S + 4.0   # so lange zum Räumen
+	else:
+		geduld = maxf(0.0, geduld - 0.12)
 	if weg.index != _kurve_index or weg.richtung != _kurve_richtung:
 		_kurve_index = weg.index
 		_kurve_richtung = weg.richtung
 		_kurve = Verkehrsbremse.in_kurve(weg)
 	_verkehrslimit = minf(minf(voraus, ampel), minf(kreuzung, _kurve))
 	_pruefe_gasse()
-	_pruefe_hupe(0.12)
-	if _gasse > 0.0:
+	_pruefe_hupe(0.12, spielerbremse)
+	# Auf der Landstraße bremst b17_verkehr.gd weich ab, statt auf ein Drittel zu fallen.
+	if _gasse > 0.0 and tempo_ms < 18.0:
 		_verkehrslimit = minf(_verkehrslimit, 0.3)
 	_waehle_blinker()
+	return spielerbremse
 
 
 ## Stellt den Wagen an einen Ort und dreht ihn in eine Richtung.
 func setze_lage(ort: Vector3, blick: Vector3) -> void:
+	if fahrer_ausgefallen: return
 	weg.ort = ort
 	var b := Vector3(blick.x, 0, blick.z)
 	if b.length_squared() > 0.0001:
@@ -736,10 +895,14 @@ func _setze_position(ort: Vector3) -> void:
 
 
 func _setze_transform(ort: Vector3, gier: float) -> void:
+	var ziel := Transform3D(Basis(Vector3.UP, gier), ort)
+	# Sowohl der letzte Auftrag als auch der Physikkörper müssen schon passen.
+	if _eingetragen and ort == _lage and gier == _gier and global_transform == ziel:
+		return
 	_lage = ort
 	_merke_zelle(ort)
 	_gier = gier
-	global_transform = Transform3D(Basis(Vector3.UP, gier), ort)
+	global_transform = ziel
 
 
 func _merke_zelle(ort: Vector3) -> void:
@@ -774,6 +937,10 @@ func kreuzungen_am(ort: Vector2) -> Array:
 static func umgebung(ort: Vector3, radius: float) -> Array:
 	var lo := Vector2i(floori((ort.x-radius)/ZELLGROESSE), floori((ort.z-radius)/ZELLGROESSE))
 	var hi := Vector2i(floori((ort.x+radius)/ZELLGROESSE), floori((ort.z+radius)/ZELLGROESSE))
+	# Die Überholprüfung hängt den Spieler an. Auch bei nur einer Zelle
+	# muss die Ergebnisliste ihr gehören.
+	if lo == hi:
+		return _umfeld[lo].duplicate() if _umfeld.has(lo) else []
 	var wagen: Array = []
 	for z in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
@@ -893,12 +1060,16 @@ func _physics_process(delta_ein: float) -> void:
 				soll *= lerpf(0.53,1.0,smoothstep(0.32,0.96,_blick.dot(ausfahrt)))
 	_faktor = move_toward(_faktor, soll, 3.0 * delta)
 	_bremse_in -= delta
+	var sicher := -1.0
 	if _bremse_in <= 0.0:
 		_bremse_in = 0.12
-		_berechne_bremse()
+		sicher = _berechne_bremse()
 	var flucht := 1.5 if Time.get_ticks_msec() / 1000.0 < _flucht_bis else 1.0
 	var frei := tempo_ms * _rollfaktor * (0.18+0.0082*motorzustand) * (0.45+0.0055*leben) * _faktor * flucht * (1.25 if _ueberholt != null else 1.0)
-	var sicher := Verkehrsbremse.vor_spieler(self,null,frei,delta)
+	# Zu Fuß braucht die Bremsrampe das gerade berechnete freie Tempo.
+	# In jedem Zwischentakt bleibt die unmittelbare Sicherheitsprüfung aktiv.
+	if sicher < 0.0 or (not polizei and is_instance_valid(fokus) and fokus is Spieler):
+		sicher = Verkehrsbremse.vor_spieler(self, null, frei, delta)
 	_bremse = minf(_verkehrslimit,sicher)
 	if sicher<=0.0:
 		_geschwindigkeit=Vector3.ZERO

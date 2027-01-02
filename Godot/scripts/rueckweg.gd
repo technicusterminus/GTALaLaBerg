@@ -32,8 +32,9 @@ static func _dachkante(p: Vector3) -> bool:
 			return true
 	return false
 
+# Das Dach liegt seit der Geländekorrektur bei 10,99 m (davor 11,14 m), eine zweite Wandlage bei 10,77 m.
 static func _schuppenwand(a: Vector3,b: Vector3,c: Vector3) -> bool:
-	return _dachkante(a) and minf(a.y,minf(b.y,c.y))<6 and maxf(a.y,maxf(b.y,c.y))>11 \
+	return _dachkante(a) and minf(a.y,minf(b.y,c.y))<6 and maxf(a.y,maxf(b.y,c.y))>10.5 \
 			and _dachkante(b) and _dachkante(c)
 
 static func _oeffne_bahnsteig(e: Dictionary,abschnitte: Array,flaechen: PackedVector3Array) -> PackedVector3Array:
@@ -249,8 +250,8 @@ func _bahnsteigausstattung(sektor: Node3D, gleis: Array) -> void:
 	# Dicke der sichtbaren Traufe und gefalzte Untersicht des schmalen Bahnsteigdachs.
 	var a := (DACHKONTUR[0]+DACHKONTUR[1])*0.5 as Vector2
 	var b := (DACHKONTUR[4]+DACHKONTUR[5])*0.5 as Vector2
-	var start := Vector3(a.x,11.14,a.y)
-	var ziel := Vector3(b.x,11.14,b.y)
+	var start := Vector3(a.x,10.98,a.y)
+	var ziel := Vector3(b.x,10.98,b.y)
 	var quer := start.direction_to(ziel).cross(Vector3.UP)
 	hell.append(_stab(start-Vector3.UP*0.042,ziel-Vector3.UP*0.042,4.29,0.085))
 	for d: float in [-2.15,2.15]:
@@ -312,7 +313,7 @@ func _bahnhofbahnsteig(sektor: Node3D, gleis: Array) -> void:
 	var dachachse := Vector3(ende.x-anfang.x,0,ende.y-anfang.y).normalized()
 	for i in 8:
 		var xz := anfang.lerp(ende,(i+0.5)/8.0)
-		var kopf := Vector3(xz.x,11.10,xz.y)
+		var kopf := Vector3(xz.x,10.94,xz.y)
 		stuetzen.append(_stab(kopf-Vector3.UP*6.0,kopf,0.13,0.13))
 		var quer := dachachse.cross(Vector3.UP)*1.94
 		stuetzen.append(_stab(kopf-quer,kopf+quer,0.12,0.16))

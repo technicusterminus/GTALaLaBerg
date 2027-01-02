@@ -58,6 +58,8 @@ var erste_tour := true
 var ziel := Vector3.ZERO
 var start := Vector3.ZERO
 var warten := 0.0
+var draussen := 0              ## ab diesem Wegpunkt geht es über die Landstraße zum Kreisel
+var stadttempo := 0.0
 
 func einrichten(vorlage: Verkehrsauto, nr: int) -> bool:
 	station = HALTE[nr]
@@ -90,6 +92,10 @@ func _randtour(nr: int) -> bool:
 	station[3] -= 1.34
 	for feld in [spurversatz,spurrand,spurversatz_gegen,spurrand_gegen]:
 		feld.resize(pfad.size())
+	while draussen<pfad.size() and pfad[draussen].x>-2160.0:
+		draussen += 1
+	if draussen==pfad.size():
+		draussen = 0
 	return _start(nr)
 
 
@@ -164,6 +170,10 @@ func _physics_process(delta: float) -> void:
 			return
 		erste_tour = false
 	if phase==Phase.RUNDE:
+		if draussen>0:
+			if stadttempo==0.0:
+				stadttempo = tempo_ms
+			tempo_ms = move_toward(tempo_ms,19.0 if weg.index>draussen else stadttempo,delta*1.8)
 		if weg.richtung<0 or weg.index not in [punkt-1,punkt] or weg.ort.distance_to(weg.route[punkt])>11.5 or _ueberholt!=null:
 			super(delta)
 			return

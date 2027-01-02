@@ -633,6 +633,7 @@ void fragment() {
 		wn = normalize(vec3(UV2.x,1.0,UV2.y));
 		n = mat3(VIEW_MATRIX)*wn;
 	}
+#ifdef HOFKANTE
 	// Am Stellplatz und an der Querstraße enden die senkrechten Seiten
 	// des Gehwegs im offenen Fahrbereich. Die Oberseiten bleiben erhalten.
 	if (garagenhof && wohnweg_belag == 1 && abs(wn.y)<0.12 && welt.y<27.6) {
@@ -643,6 +644,7 @@ void fragment() {
 		vec2 strasse = welt.xz-vec2(-1707.6,-17.6);
 		if (abs(dot(strasse,vec2(0.951,-0.309)))<2.73 && abs(strasse.y)<3.2) { discard; }
 	}
+#endif
 	vec3 c = farbe;
 	float rau = rauheit;
 	float glanz = 0.25;

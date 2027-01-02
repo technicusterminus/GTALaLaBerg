@@ -4,9 +4,11 @@ extends Node3D
 ## naechsten Autos mit Drehzahl nach Tempo, Voegel und Wind im Gruenen, Stimmengewirr und
 ## Brunnen am Hauptplatz, die Glocke der Stadtpfarrkirche zur vollen Viertelstunde
 ## (Spielzeit = echte Uhr) und Schritte der Leute in der Naehe.
-## Klaenge: Tools/erzeuge_stadtklang.py und Tools/erzeuge_sounds.py.
+## Klänge: fahrklang.gd, Tools/erzeuge_stadtklang.py und Tools/erzeuge_sounds.py.
 
+const Klang := preload("res://scripts/fahrklang.gd")
 const MOTOREN := 6               ## so viele KI-Wagen hoert man einzeln
+const HOERWEITE := 120.0
 const SCHRITTE := 4              ## so viele Passanten hoert man gehen
 const BRUNNEN := Vector3(0.3, 9.4, -5.2)
 const PLATZ := Vector3(-5.0, 10.0, -20.0)
@@ -27,8 +29,19 @@ var _wasser: Array[AudioStreamPlayer3D] = []
 var _verkehr: AudioStreamPlayer
 var _voegel: AudioStreamPlayer
 var _wind: AudioStreamPlayer
-var _motoren: Array[AudioStreamPlayer3D] = []
-var _motor_wagen: Array = []
+class Motorstimme extends AudioStreamPlayer3D:
+	var ziel: Verkehrsauto
+	var modell := ""
+	var anteil := 0.0
+	var abschirmung := 0.0
+	var nebenpegel := 0.0
+	var grundpegel := 0.0
+	var stimmlage := 1.0
+
+var _motoren: Array[Motorstimme] = []
+var _motor_wagen: Array[Verkehrsauto] = []
+var _ohr_vorher := Vector3.INF
+var _ohr_tempo := Vector3.ZERO
 var _schritt_takt := {}
 var _takt := 0.0
 var _letzte_viertel := -1
@@ -54,13 +67,13 @@ func _ready() -> void:
 	_voegel = _flaeche("SFX_Voegel", -18.0)
 	_wind = _flaeche("SFX_Wind", -22.0)
 	for i in MOTOREN:
-		var p := AudioStreamPlayer3D.new()
-		p.stream = Ton.strom("SFX_Motor", true)
+		var p := Motorstimme.new()
 		p.bus = Ton.STRASSE
 		_quellen.append(p)
 		p.unit_size = 9.0
-		p.max_distance = 120.0
-		p.volume_db = -6.0
+		p.max_distance = HOERWEITE
+		p.max_db = -4.0
+		p.volume_db = -80.0
 		add_child(p)
 		_motoren.append(p)
 		_motor_wagen.append(null)
@@ -135,8 +148,12 @@ func _physics_process(delta: float) -> void:
 			continue
 		var treffer := raum.intersect_ray(PhysicsRayQueryParameters3D.create(hier,ziel,1))
 		var verdeckt := not treffer.is_empty() and ziel.distance_squared_to(treffer.position)>1.0
-		var laut: float = p.get_meta("direkt",-6.0)
-		p.volume_db=lerpf(p.volume_db,laut-(10.0 if verdeckt else 0.0),0.59)
+		if p is Motorstimme:
+			# Die Einblendung läuft unabhängig von der Prüfung des Schallwegs.
+			p.abschirmung = 10.0 if verdeckt else 0.0
+		else:
+			var laut: float = p.get_meta("direkt",-6.0)
+			p.volume_db=lerpf(p.volume_db,laut-(10.0 if verdeckt else 0.0),0.59)
 		p.attenuation_filter_cutoff_hz=lerpf(p.attenuation_filter_cutoff_hz,1250.0 if verdeckt else 11000.0,0.64)
 		p.attenuation_filter_db=-19.0 if verdeckt else -6.0
 
@@ -189,7 +206,7 @@ func _process(delta: float) -> void:
 		_schritt_uhr = 0.08
 		_schritte(hier, delta)
 	if _takt > 0.0:
-		_motoren_pitch()
+		_motoren_pitch(hier,delta)
 		return
 	_takt = 0.35
 	# Die Strömung nur am Fluss mischen. Außerhalb der Hörweite
@@ -202,15 +219,25 @@ func _process(delta: float) -> void:
 		elif abstand>195.0*195.0 and p.playing:
 			p.stop()
 	# Wie belebt ist es hier? Fahrende Wagen im Umkreis bestimmen den Verkehr in der Ferne.
+	var anzahl := 0
 	var wagen: Array = []
-	for a: Node3D in get_tree().get_nodes_in_group("verkehrsauto"):
-		var d := a.global_position.distance_to(hier)
-		if a is Verkehrsauto and (a as Verkehrsauto).modell=="fahrrad":
+	for a: Verkehrsauto in get_tree().get_nodes_in_group("verkehrsauto"):
+		var ort := a.position_jetzt()
+		if ort.distance_squared_to(hier) >= 220.0*220.0 or not _laeuft(a):
 			continue
-		if d < 220.0 and a.has_method("geschwindigkeit_ms") and (a.geschwindigkeit_ms() as Vector3).length() > 1.0:
-			wagen.append([d, a])
+		var v := a.geschwindigkeit_ms()
+		var rollt := v.length_squared() > 1.0
+		if rollt: anzahl += 1
+		var d := ort.distance_to(hier)
+		if d >= HOERWEITE: continue
+		# Herannahende Wagen schon vor der Begegnung einblenden. Bei
+		# ähnlichem Abstand behält der bisherige Wagen seine Stimme.
+		var rang := minf(d,hier.distance_to(ort+v*0.45))
+		if not rollt: rang += 12.0
+		if a in _motor_wagen: rang *= 0.82
+		wagen.append([rang,a])
 	if _verkehr != null:
-		var dichte := clampf(wagen.size() / 12.0, 0.0, 1.0)
+		var dichte := clampf(anzahl / 12.0, 0.0, 1.0)
 		_verkehr.volume_db = lerpf(_verkehr.volume_db, lerpf(-26.0, -10.0, dichte) - 4.5*_enge, 0.3)
 	var regen := wetter.regen if wetter else 0.0
 	var boee := wetter.boee if wetter else 0.0
@@ -220,29 +247,96 @@ func _process(delta: float) -> void:
 		_voegel.volume_db = lerpf(-24.0, -12.0, gruen) - 23.0*Wetter.nachtwert - 12.0*regen - clampf((hier.y - 40.0) / 4.0, 0.0, 20.0)
 	if _wind != null:
 		_wind.volume_db = lerpf(-28.0, -19.0, gruen) - 5.0*_enge + 4.0*boee + 2.5*regen + clampf((hier.y - 30.0) / 10.0, 0.0, 8.0)
-	# Die naechsten Wagen bekommen einen eigenen Motor.
+	_verteile_motoren(wagen)
+	_motoren_pitch(hier,delta)
+
+
+static func _laeuft(a: Verkehrsauto) -> bool:
+	return a.is_visible_in_tree() and a.modell != "fahrrad" and not a.geparkt \
+			and not a.am_strassenrand and not a.gesperrt and not a.gestuerzt and not a.ist_ausgeschaltet() \
+			and a.motorzustand > 0.0 and a.weg.gueltig() and not a.weg.am_ende
+
+
+func _verteile_motoren(wagen: Array) -> void:
+	# Derselbe Klang würde bei zwei fast gleichen Drehzahlen hörbar
+	# pulsieren. Weitere Wagen bleiben hörbar, treten aber sanft zurück.
 	wagen.sort_custom(func(x, y): return x[0] < y[0])
+	var auswahl := {}
+	var stimmen := {}
+	for eintrag: Array in wagen:
+		var a: Verkehrsauto = eintrag[1]
+		var vorher: int = stimmen.get(a.modell,0)
+		auswahl[a] = minf(12.0,vorher*6.0)
+		stimmen[a.modell] = vorher+1
+		if auswahl.size() == MOTOREN: break
+	# Beim Reihenfolgenwechsel keine Schleifen neu starten.
 	for i in MOTOREN:
-		var ziel: Node3D = wagen[i][1] if i < wagen.size() else null
-		if _motor_wagen[i] != ziel:
-			_motor_wagen[i] = ziel
-			if ziel == null:
-				_motoren[i].stop()
-			else:
-				_motoren[i].volume_db = -6.0
-				_motoren[i].attenuation_filter_cutoff_hz = 11000.0
-				_motoren[i].attenuation_filter_db = -6.0
-				_motoren[i].play(randf() * 0.5)
+		var p := _motoren[i]
+		var a := _motor_wagen[i]
+		p.ziel = null
+		if is_instance_valid(a) and auswahl.has(a):
+			p.ziel = a
+			p.nebenpegel = auswahl[a]
+			auswahl.erase(a)
+	for a: Verkehrsauto in auswahl:
+		for p in _motoren:
+			if p.ziel == null:
+				p.ziel = a
+				p.nebenpegel = auswahl[a]
+				break
 
 
-func _motoren_pitch() -> void:
+func _motoren_pitch(hier: Vector3, delta: float) -> void:
+	# Die relative Geschwindigkeit auf der Sichtlinie wechselt beim
+	# Vorbeifahren das Vorzeichen. Kamerasprünge bleiben unhörbar.
+	var gleiten := 1.0-exp(-delta*9.0)
+	var v := (hier-_ohr_vorher)/maxf(delta,0.0001)
+	_ohr_vorher = hier
+	_ohr_tempo = _ohr_tempo.lerp(v,gleiten) if v.length_squared() < 65.0*65.0 else Vector3.ZERO
 	for i in MOTOREN:
-		var w = _motor_wagen[i]
-		if w == null or not is_instance_valid(w):
+		var p := _motoren[i]
+		var w := _motor_wagen[i]
+		if not is_instance_valid(p.ziel) or not _laeuft(p.ziel): p.ziel = null
+		if p.playing and (p.ziel == null or not is_instance_valid(w) or w != p.ziel or p.modell != p.ziel.modell):
+			p.anteil = move_toward(p.anteil,0.0,delta/0.12)
+			p.volume_db = p.grundpegel + linear_to_db(maxf(p.anteil,0.0001))
+			if p.anteil > 0.0: continue
+			p.stop()
+			_motor_wagen[i] = null
+		if p.ziel == null:
 			continue
-		_motoren[i].global_position = (w as Node3D).global_position
-		var tempo := ((w as Node3D).call("geschwindigkeit_ms") as Vector3).length()
-		_motoren[i].pitch_scale = Auto.Technik.ton(Auto.Technik.profil(w.modell),tempo,0.35)
+		w = p.ziel
+		var bewegung: Vector3 = w.geschwindigkeit_ms()
+		var tempo := bewegung.length()
+		var last := clampf(0.35*smoothstep(0.0,7.0,tempo)+0.15*w._beschl,0.0,1.0)
+		p.global_position = w.position_jetzt()+Vector3.UP*0.55
+		var radial := (_ohr_tempo-bewegung).dot(hier.direction_to(p.global_position))
+		var doppler := 343.0/(343.0-clampf(radial,-35.0,35.0))
+		var ton := Klang.ton(w.modell,tempo,last)*doppler
+		var pegel := Klang.pegel(w.modell)-5.0-8.0*(1.0-smoothstep(0.0,5.0,tempo))+3.0*last-p.nebenpegel
+		if not p.playing:
+			p.stream = Klang.motor(w.modell)
+			if p.stream == null:
+				p.ziel = null
+				continue
+			_motor_wagen[i] = w
+			p.modell = w.modell
+			p.abschirmung = 0.0
+			p.grundpegel = pegel
+			p.anteil = 0.0
+			p.attenuation_filter_cutoff_hz = 11000.0
+			p.attenuation_filter_db = -6.0
+			# Eigene Leerlaufdrehzahl je Fahrzeug. Für jeden Kanal einen
+			# anderen Teil der Schleife als zufälligen Startpunkt nutzen.
+			var kennung := absi(hash(w.get_instance_id()))
+			p.stimmlage = 0.975 + (kennung%101)*0.0005
+			p.pitch_scale = ton*p.stimmlage
+			p.volume_db = -80.0
+			p.play((i+randf())/MOTOREN*p.stream.get_length())
+		p.pitch_scale = lerpf(p.pitch_scale,ton*p.stimmlage,gleiten)
+		p.grundpegel = lerpf(p.grundpegel,pegel-p.abschirmung,gleiten)
+		p.anteil = move_toward(p.anteil,1.0,delta/0.20)
+		p.volume_db = p.grundpegel + linear_to_db(maxf(p.anteil,0.0001))
 
 
 func _pruefe_glocke() -> void:

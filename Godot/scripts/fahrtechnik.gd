@@ -67,11 +67,6 @@ static func quietschton() -> AudioStreamWAV:
 static func profil(typ:String) -> Array:
 	return PROFILE.get(typ,PROFILE.klein)
 
-static func ton(d:Array,v:float,last:float) -> float:
-	var gang := minf(4,floorf(v/d[3]))
-	var drehzahl := clampf((v-gang*d[3])/d[3],0,1)
-	return d[2]*(1.0+gang*0.095+drehzahl*0.58+last*0.19)
-
 # Radmitten im Koordinatensystem des Aufbaus. Nur der erste Reifen im Strahl zählt.
 static func rad(lagen:Array,ort:Vector3,dir:Vector3) -> int:
 	var nr := -1
@@ -147,6 +142,10 @@ static func tuer(teil:MeshInstance3D,angel:Vector3,seite:float) -> Node3D:
 			ziel.surface_set_material(ziel.get_surface_count()-1,netz.surface_get_material(i))
 	teil.mesh=rest
 	blatt.mesh=tuerblatt
+	var glas = teil.get_instance_shader_parameter("glasbruch")
+	if glas != null:
+		blatt.set_instance_shader_parameter("glasbruch",glas)
+		blatt.set_meta("tuerblatt",true)
 	return pivot
 
 static func beschuss(wagen:Node3D,ort:Vector3,kraft:float,dir:Vector3) -> void:

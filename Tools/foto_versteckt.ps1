@@ -16,7 +16,11 @@ Remove-Item -ErrorAction SilentlyContinue $log, "$log.err"
 
 $spiel = @("--log-file", $log, "--path", $Projekt, "--")
 if ($Import) { $spiel = @("--log-file", $log, "--headless", "--import", "--path", $Projekt) }
-elseif ($Rauchtest) { $spiel += @("--headless", "--rauchtest") } else { $spiel += @("--foto", "--nur=$Nur", "--bild=$Bild") }
+elseif ($Rauchtest) {
+    # Wie in Godot/README.md gehört --headless vor die Trennung der Spielargumente.
+    # Dahinter würde Godot auch für den Funktionstest die ganze Stadt rendern.
+    $spiel = @("--log-file", $log, "--path", $Projekt, "--headless", "--", "--rauchtest")
+} else { $spiel += @("--foto", "--nur=$Nur", "--bild=$Bild") }
 $argumente = @($helfer, $Godot) + $spiel
 
 $p = Start-Process -FilePath "python" -ArgumentList $argumente -WindowStyle Hidden -PassThru `

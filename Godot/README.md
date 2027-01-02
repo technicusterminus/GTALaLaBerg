@@ -30,13 +30,15 @@ Die Hauptgeschichte beginnt von selbst: Du wachst im Klinikum auf.
 | H oder linker Stickdruck (L3) im Auto | hupen |
 | Maus | Kamera; linke Maustaste schießt |
 | Shift, Leertaste | rennen, springen (im Auto: Handbremse) |
+| Leertaste beim Schwimmen | Richtung Ufer schauen und kurz drücken. Bis 2,25 m sucht die Figur nach einem freien Ausstieg. Im freien Wasser mit W vorwärts springen, mit Shift weiter. |
 | 1 bis 8 | Pistole, MP, Schrotflinte, Werfer, Präzisionsgewehr, Karabiner, Revolver, Schnellfeuerpistole |
 | Tab oder LB halten | Waffenrad öffnen, beim Loslassen Auswahl übernehmen |
 | Rechte Maustaste oder LT | zielen, mit dem Präzisionsgewehr durchs Fernrohr schauen |
 | Mausrad oder Steuerkreuz ↑ im Fernrohr | Zoom in drei Stufen verstellen |
 | Linke Maustaste oder RT halten | im Spiel eine Serie abgeben, zum Beenden loslassen |
 | F | ein- und aussteigen; ein KI-Auto zu nehmen ist Diebstahl |
-| E | am Hauptplatz einen Passanten in Blickrichtung ansprechen |
+| E | ansprechbare Passanten in Blickrichtung begrüßen, auch auf Stadtspaziergängen und in Wohnhöfen |
+| R oder Mausrad im Wagen | Sender wechseln. Beim ersten Einschalten jedes Senders pro Spielsitzung läuft die Begrüßung. |
 | ↑ ↓ Enter | im Laden wählen und kaufen |
 | B oder Y / Dreieck halten | an der Kasse im Spiel einen Überfall starten |
 | B I N I tippen | 10.000.000 € Spielgeld erhalten |
@@ -136,14 +138,22 @@ Krankenwagen, Streife), Paintball-Laden, Lackiererei, ein Konto mit Spielstand, 
 
 **Ton und Radio.** `ton.gd` spielt die Klänge aus `Tools/Sounds` (Motor nach Tempo, Schuss je
 Waffe, Klecks, Sirene der Streifen, Rotor, Panzerdiesel, Schritte). `radio.gd` ist das
-Autoradio: R schaltet Aus, Blasmusik, Klassik, Lech. Die Musik erzeugt
+Autoradio. Auf Aus folgen Elektronische Nachtfahrt, Blasmusik, Klassik und Lech. Die Musik erzeugt
 `Tools/erzeuge_radio.py` mit Googles Lyria 3 über OpenRouter (Schlüssel
 `OPENROUTER_API_KEY`, ein Song etwa 0,08 USD) nach `Godot/daten/radio`; ohne die Dateien
 laufen die gerechneten Schleifen.
+Die 78 Sprachaufnahmen in `daten/radio_sprache` stammen aus dem LFS-Ordner
+`Content/SourceData/Generiert/radio_sprache`. Bei einem unvollständigen
+Konverterlauf liest das Spiel fehlende Ansagen auch direkt aus diesem Ordner.
 Zwischen den Titeln sprechen vier Moderatoren, dazu Werbung und Nachrichten. Taten des Spielers
 unterbrechen die Musik nach 14 Sekunden als Eilmeldung. Texte: `Tools/radio_texte.json`, Stimmen:
 `Tools/erzeuge_radio_sprache.py`. Prüfungen ohne Stadt: `pruefung/radio.gd` (Ablauf) und
 `pruefung/radio_pegel.gd` (alle Clips ladbar, gleich laut; `--schreibe` legt `audio/radio_pegel.json` neu an).
+
+**Stadtgespräche.** Die Stimmen kommen räumlich aus der Richtung der
+sprechenden Person. Ein Gespräch mit E hat Vorrang. Die Aufnahmen liegen
+unter `audio/stadtstimmen`. Die [Quellen und Prüfschritte](audio/stadtstimmen/QUELLEN.md)
+beschreiben die Synthese und den Abgleich mit den Untertiteln.
 
 **Schießbude.** `schiessbude.gd`: wer zu Fuß in den orangen Ring tritt, startet eine Runde
 von 30 Sekunden. Sechs Scheiben klappen hoch (höchstens drei zugleich); jede Paintball-Kugel,
@@ -548,7 +558,7 @@ Der erste Spieler oder das erste Team mit 11 Punkten gewinnt. Außerhalb des Bog
 
 - **Hauptplatz** – Durch die offene Tür bei „Lech & Leinen“ zwischen den beiden Schaufenstern gehen. Das Sortiment erscheint am Tresen. Mit den Pfeilen wählen und mit Enter kaufen. Das Geschäft über denselben Weg zu Fuß verlassen.
 - **Klinikum** – An der Dachleiter mit E hinauf- oder hinuntersteigen. Erneut E kehrt die Richtung um. Der Rettungsheli ist sofort frei. Mit F einsteigen, mit gehaltener Leertaste abheben. W/S für Vorwärts- und Rückflug, A/D zum Drehen. Zum Landen die Leertaste loslassen und nach dem Aufsetzen mit F aussteigen.
-- **Fuchstalbahn** – Am westlichen Bahnsteig in Landsberg auf die Sonderfahrt nach Unterdießen achten. Mit F an einer offenen Tür einsteigen. Zum Aussteigen am Halt erneut F drücken. Die Sonderfahrt über Ellighofen ist eine Spielidee. Die RB 69 bleibt separat.
+- **Fuchstalbahn** – Am westlichen Bahnsteig in Landsberg auf die Sonderfahrt nach Unterdießen achten. Mit F an einer offenen Tür einsteigen. Zum Aussteigen am Halt erneut F drücken. Unterwegs springt die Leertaste bis kurz vor den nächsten Halt. Der Halt Geratshof liegt am Segelflugplatz mit Windenstart und Flugschule. Die Sonderfahrt über Ellighofen und Geratshof ist eine Spielidee. Die RB 69 bleibt separat.
 
 Für die Entwicklung laufen die Prüfungen im separaten, stummen Testkonto ohne Mausfang. Mit einem gesetzten Pfad zur Godot-Programmdatei in `$exe` wird z. B. das Spiel am Platz aus der Projektwurzel wie folgt geprüft.
 
@@ -556,7 +566,7 @@ Für die Entwicklung laufen die Prüfungen im separaten, stummen Testkonto ohne 
 python Tools/teste_godot_verdeckt.py "$exe" --audio-driver Dummy --path Godot --fixed-fps 30 --script res://pruefung/streetball.gd -- --spielbeginn=frei "--bild=$env:TEMP/Streetball"
 ```
 
-Weitere Prüfungen im selben Ordner sind `ballhaltung.gd`, `trikots.gd`, `ballspiel.gd`, `geraete.gd`, `klinikweg.gd`, `ladenraub.gd`, `startverkehr.gd`, `altstadtkamera.gd`, `bodenkontakt.gd` und `fuchstalbahn.gd`.
+Weitere Prüfungen im selben Ordner sind `ballhaltung.gd`, `trikots.gd`, `ballspiel.gd`, `geraete.gd`, `klinikweg.gd`, `ladenraub.gd`, `startverkehr.gd`, `altstadtkamera.gd`, `bodenkontakt.gd`, `fuchstalbahn.gd` und `segelflug.gd`.
 
 ## Klinikum am Karl-Mohrenweis-Platz
 

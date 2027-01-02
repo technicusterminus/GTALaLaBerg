@@ -8,24 +8,21 @@ var atlas := SubViewport.new()
 var tafel := Control.new()
 var wagen: Auto
 var karte: Karte
-var netz: Polizei
 var kmh := 0
 var route := PackedVector3Array()
 var ziel := Vector3.INF
-var start := Vector3.INF
 var rest := 0.0
 var takt := 0.0
 var titel := ""
-var _letzter_titel := ""
 const M := Vector2(256,181)
 const BLAU := Color("091628")
 const HELL := Color("53e0ff")
 const GOLD := Color("ffad44")
 
-func einbauen(a: Auto, k: Karte, n: Polizei) -> void:
+func einbauen(a: Auto, k: Karte) -> void:
 	wagen = a
 	karte = k
-	netz = n
+	k.cockpit = self
 	a._huelle.add_child(self)
 	var p := Wagenmesh._profil(a.modell)
 	var x: float = (0.5-p.windschutz[0])*p.laenge
@@ -141,39 +138,19 @@ func _process(delta: float) -> void:
 		return
 	takt = maxf(0.01,takt+0.05)
 	kmh = roundi(wagen.tempo_ms*3.6)
-	var ort := wagen.global_position
-	var neu := karte.markierung
+	# Die Route rechnet karte.gd, damit alle drei Karten dieselbe zeigen.
+	var navi := karte.navi
 	titel = "Markierung"
-	if not neu.is_finite():
-		neu = karte.auftraege.hole_wegpunkt()
+	if not karte.markierung.is_finite():
 		titel = karte.auftraege.hole_zielname()
 		if titel.is_empty():
 			titel = "Auftragsstart"
-	if _delta(neu,ort).length()>=12 and (not ziel.is_finite() or ort.distance_to(start)>12 or ziel.distance_to(neu)>5 or titel!=_letzter_titel):
-		_letzter_titel = titel
-		start = ort
-		ziel = neu
-		# Außerhalb des Stadtgraphen würde der nächste Knoten eine kilometerlange
-		# Scheinroute erzeugen. Das Navi zeigt dort die direkte Entfernung.
-		if karte.im_stadtgebiet(ort) and karte.im_stadtgebiet(ziel):
-			route = netz.route(ort, ziel)
-		else:
-			route.clear()
-	var direkt := _delta(neu,ort).length()
-	rest = 0
-	var von := ort
-	for i in range(1,route.size()):
-		rest += _delta(route[i],von).length()
-		von = route[i]
-	if direkt<12:
-		ziel = neu
+	route = navi.route
+	ziel = navi.ziel
+	rest = navi.rest(wagen.global_position)
+	if (navi.gerade_angekommen() and not karte.markierung.is_finite()) or (ziel.is_finite() and _delta(ziel,wagen.global_position).length()<navi.NAH):
 		titel = "Ziel erreicht"
-		route.clear()
-		start = Vector3.INF
-		rest = direkt
-		karte.markierung = Vector3.INF
 	elif route.is_empty():
-		rest = direkt
 		titel = "Luftlinie"
 	tafel.queue_redraw()
 	atlas.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -198,12 +175,16 @@ func _zeichnen() -> void:
 		var linie := PackedVector2Array([M])
 		for i in range(1,route.size()):
 			linie.append(M+_delta(route[i],ort)*faktor)
+			# Auf langen Strecken endet die Linie knapp außerhalb des Bildschirms.
+			if linie[-1].distance_squared_to(M)>900.0*900.0:
+				break
 		tafel.draw_polyline(linie,BLAU,18,true)
 		tafel.draw_polyline(linie,HELL,10,true)
-	var d := _delta(ziel,ort)*faktor
-	var marke := M+d/maxf(1,maxf(absf(d.x)/234,absf(d.y)/115))
-	tafel.draw_circle(marke,16,BLAU)
-	tafel.draw_circle(marke,11,GOLD)
+	if ziel.is_finite():
+		var d := _delta(ziel,ort)*faktor
+		var marke := M+d/maxf(1,maxf(absf(d.x)/234,absf(d.y)/115))
+		tafel.draw_circle(marke,16,BLAU)
+		tafel.draw_circle(marke,11,GOLD)
 	var r := richtung.orthogonal()
 	tafel.draw_circle(M,24,BLAU)
 	tafel.draw_colored_polygon(PackedVector2Array([M+richtung*22,M-richtung*14+r*15,M-richtung*8,M-richtung*14-r*15]),Color.WHITE)

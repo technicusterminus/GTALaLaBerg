@@ -24,6 +24,7 @@ const RADIUS := 0.5
 const EINSTIEG := -2.40
 
 var bus: Node3D
+var anzeigen: Array[Label3D]=[]
 var _raeder: Array[Node3D] = []
 var _fluegel: Array[Node3D] = []
 var _kopf: Node3D
@@ -166,6 +167,7 @@ func _oval(p: Vector3, r: Vector3, farbe: Color, n := 10, basis := Basis.IDENTIT
 
 func _schrift(ort: Node3D, inhalt: String, p: Vector3, groesse: float, farbe: Color, winkel := 0.0) -> void:
 	var schild := Label3D.new()
+	if ort==bus and inhalt.begins_with("06:18"): anzeigen.append(schild)
 	schild.text = inhalt
 	schild.position = p
 	schild.rotation.y = winkel
@@ -176,6 +178,10 @@ func _schrift(ort: Node3D, inhalt: String, p: Vector3, groesse: float, farbe: Co
 	schild.double_sided = false
 	schild.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
 	ort.add_child(schild)
+
+func zielwechsel(zurueck: bool) -> void:
+	for schild in anzeigen:
+		schild.text="26   MOOSRAIN" if zurueck else "06:18  Eisenried"
 
 
 # Eingefasste Scheibe mit abgerundeten Ecken. Außenmaß rechteckig, innen
@@ -345,6 +351,12 @@ func _stirnseite(s: float) -> void:
 			_stab(p+Y*1.44+Z*0.26,p+Y*1.73-Z*0.38,0.027,GUMMI)
 		for i in 5:
 			_block(m+Y*(0.422+i*0.068)-X*0.018,Vector3(0.046,0.034,0.77),CHROM)
+	else:
+		_block(m+Y*2.663+X*0.042,Vector3(0.06,0.286,1.91),GUMMI)
+		_schrift(bus,"06:18  Eisenried",m+Y*2.663+X*0.084,0.197,CREME,PI/2)
+		_schrift(bus,"L A L A B E R G",m+Y*1.117+X*0.059,0.162,PETROL,PI/2)
+		_block(m+Y*0.62+X*0.055,Vector3(0.045,0.164,0.83),CREME)
+		_schrift(bus,"LA  •  WB  26",m+Y*0.62+X*0.081,0.123,RAHMEN,PI/2)
 	_block(m-X*0.034*s+Y*0.532,Vector3(0.068,0.724,1.94),LACK)
 	_block(m-X*0.026*s+Y*1.11,Vector3(0.082,0.46,1.94),GELB)
 	_block(m+Y*0.88,Vector3(0.06,0.055,1.94),CREME)

@@ -34,6 +34,16 @@ uniform sampler2D inselkarte : hint_default_black, filter_linear, repeat_disable
 // (dieselben Zahlen wie in moebel.gd). Godot-Meter, (x, z).
 const vec2 ALTSTADT_MITTE = vec2(110.0, -40.0);
 const float ALTSTADT_R = 330.0;
+
+// Im Kreis der Altstadt liegen auch die breiten Straßen am Hang: Neue Bergstraße, Hofgraben,
+// Epfenhauser, Malteser- und Winklhoferstraße. Sie sind asphaltiert, nicht gepflastert.
+bool asphaltviertel(vec2 p) {
+	if ((p.x > 165.0 && p.y < -45.0) || (p.x > 300.0 && p.y < 98.0) || p.x > 418.0) { return true; }
+	float neue_berg = p.y < 70.0 ? 48.0-(p.y-18.0)*0.29 : 33.0-(min(p.y,265.0)-70.0)*0.128;
+	if (p.y > 18.0 && p.x > neue_berg-7.0 && (p.x < neue_berg+12.0 || (p.y > 118.0 && p.x <= 115.0))) { return true; }
+	float grenze = p.x < 185.0 ? 118.0 : p.x < 240.0 ? min(118.0+(p.x-185.0)*0.63,137.0) : max(137.0-(p.x-240.0)*0.2,117.0);
+	return p.x > 115.0 && p.y > grenze;
+}
 // Wahrzeichen mit eigener Fassade. Hoehen aus den Stadtdaten gemessen.
 const vec2 SCHMALZTURM = vec2(49.5, -18.5);
 const vec2 RATHAUS = vec2(-49.8, -30.6);
@@ -285,12 +295,26 @@ vec3 dachziegel(vec3 ziegel, float u, vec3 wp, float abstand, float altstadt, in
 
 #include "res://shader/katharinenvorstadt.gdshaderinc"
 #include "res://shader/fassadentiefe.gdshaderinc"
+#ifndef STADTBODEN
+#include "res://shader/stadtmauer.gdshaderinc"
+varying flat int mauerstueck;
+#endif
 
 void vertex() {
 	welt = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	relativ = welt - CAMERA_POSITION_WORLD;
 	vec2 raster = (welt.xz-vec2(5.0,0.0))/10.0;
 	gitterpunkt = float(all(lessThan(abs(raster-round(raster)),vec2(0.0003))));
+#ifndef STADTBODEN
+	mauerstueck = 0;
+	if ((gebaeudeblock ? int(round(UV2.x))==3 && int(round(UV2.y))==2 : stil==3 && fassade==2) && an_der_stadtmauer(welt.xz)) {
+		mauerstueck = 1;
+	}
+	// Lichtbänder und Hallentore, die der Export an die Stadtmauer gesetzt hat, verschwinden im Mauerkern.
+	if ((gebaeudeblock ? int(round(UV2.x)) : stil)/2 == 6 && an_der_stadtmauer(welt.xz)) {
+		VERTEX -= normalize(NORMAL)*0.25;
+	}
+#endif
 	if (gebaeudeblock ? int(round(UV2.x))==4 : oben) {
 		NORMAL = vec3(0.0, 1.0, 0.0);
 	}
@@ -344,6 +368,7 @@ void fragment() {
 	float u = dot(welt.xz, t);
 	float abstand = length(VERTEX);
 	float altstadt = 1.0 - smoothstep(ALTSTADT_R - 40.0, ALTSTADT_R + 40.0, distance(welt.xz, ALTSTADT_MITTE));
+	if ((art == 5 || art == 6) && altstadt > 0.0 && asphaltviertel(welt.xz)) { altstadt = 0.0; }
 
 	// Die Farben der Stadtdaten sind sRGB-Werte aus der Palette in
 	// prepare-stadt.cjs. Godot rechnet linear - ohne Umrechnung wurde jeder Ton
@@ -528,11 +553,13 @@ void fragment() {
 			c = mix(wand, mix(paneel, vec3(0.16, 0.2, 0.24), 0.48), zu_fein);
 			float glas = band * (1.0 - pfosten) * (1.0 - zu_fein);
 			leuchten += glaslicht*glas;
-			rau = mix(0.55, 0.15, glas);
+			rau = mix(0.55, 0.15-0.055*strassenspiegel(welt), glas);
 			spek = mix(0.35, 0.95, glas);
 			// Nachts: Bueros und Flure kaltweiss, nicht ueberall.
 			float buero = step(0.5, hash21(vec2(floor(zg.x / 3.0), fn) + 3.0));
 			leuchten += vec3(0.80, 0.88, 1.0) * nacht * (glas * buero * 0.45 + zu_fein * 0.05);
+		} else if (wandart == 2 && mauerstueck == 1) {
+			stadtmauer(u, welt.y, c, rau, spek, hoehe);
 		} else if (wandart == 2) {
 			// Halle: Trapezblech mit senkrechten Rippen alle 25 cm, Schmutz- und Rostspuren.
 			float r = u / 0.25;
@@ -944,8 +971,9 @@ void fragment() {
 		float anteil_fenster = (fb.x - fa.x) * (fb.y - fa.y);
 		vec3 mittel = mix(mix(c, vec3(0.74, 0.72, 0.68), 0.12), vec3(0.08, 0.085, 0.09), anteil_fenster * 0.8);
 		c = mix(mix(c, mittel, zu_fein), wand, nah);
-		rau = mix(rau, 0.19, glas * nah);
-		spek = mix(spek, 0.44, glas * nah);
+		float nachbar = strassenspiegel(welt);
+		rau = mix(rau, 0.19-0.084*nachbar, glas * nah);
+		spek = mix(spek, 0.44+0.50*nachbar, glas * nah);
 		// Nachts brennt in gut jedem dritten Fenster Licht: warm, verschieden hell, hinter
 		// dem Store gedaempft. In der Ferne als Mittelwert, damit die Stadt nicht erlischt.
 		leuchten += vec3(1.0,0.68,0.42) * nacht * anteil_fenster * 0.08 * (1.0-nah) * (1.0-turm);
@@ -1129,7 +1157,7 @@ void fragment() {
 			vec3 szene = glasumfeld(welt,reflect(-v,lot),lot,cosinus);
 			float spiegelanteil = (0.13+0.46*pow(1.0-cosinus,3.0))*(1.0-nacht);
 			auslage *= 1.0-spiegelanteil;
-			auslagenlicht = mix(auslagenlicht,szene,spiegelanteil);
+			auslagenlicht = mix(auslagenlicht,szene,spiegelanteil*(1.0-0.94*strassenspiegel(welt)));
 			float sichtbar=1.0-smoothstep(52.0,90.0,abstand);
 			innen=mix(innen,auslage,sichtbar);
 			auslagenlicht*=sichtbar;
@@ -1210,8 +1238,9 @@ void fragment() {
 		hoehe = pfeiler>0.5 ? 0.045*h_pfeiler : max(0.030*h_rand,max(0.022*h_holz,0.018*h_quer))
 				-0.013*h_kassette+0.0012*maserung*holz;
 		float glas = (1.0-pfeiler)*(1.0-holz)*(1.0-gold)*(1.0-clamp(rahmen+sprosse+stab,0.0,1.0));
-		rau = mix(0.85, 0.12, glas);
-		spek = mix(0.3, 0.5, glas);
+		float gasse = strassenspiegel(welt);
+		rau = mix(0.85, 0.12-0.035*gasse, glas);
+		spek = mix(0.3, 0.5+0.44*gasse, glas);
 		leuchten += auslagenlicht * glas * (1.0-stoff);
 	} else if (art == 9) {
 		// === Tuer: senkrechte Bretter, dunkles Holz ================================

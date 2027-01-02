@@ -48,7 +48,7 @@ var _farben := PackedColorArray()
 var _index := PackedInt32Array()
 
 
-func baue(wer: String) -> void:
+func baue(wer: String, pendler:=0) -> void:
 	_wer = wer.capitalize()
 	match _wer:
 		"Tobi":
@@ -76,6 +76,10 @@ func baue(wer: String) -> void:
 			push_error("Unbekannte Figur der 102: " + wer)
 			return
 
+	if pendler>0:
+		_jacke=["5b676c","973f32","31535b","885670","186571"][(pendler-1)%5]
+		_saum=["b7d3a8","ffc270","70bfb1","eac59c","e9ba8a"][(pendler-1)%5]
+		_fell=["623829","764830","ac7040","918d8c","633a28"][(pendler-1)%5]
 	if not _stoff:
 		_stoff = StandardMaterial3D.new()
 		_stoff.vertex_color_use_as_albedo = true

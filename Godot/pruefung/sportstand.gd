@@ -100,7 +100,10 @@ func _ladenprobe() -> void:
 	konto.gutschrift(1600)
 	var geld: int = konto.geld()
 	_pruefe("Laden", laden.offen == laden.Ladenart.WAFFEN, laden.offen)
-	_pruefe("ImRad", laden.menue_text().contains("im Waffenrad") and not laden.menue_text().contains("€"), laden.offen)
+	_pruefe("NurMesserFehlt", laden.menue_text().count("im Waffenrad") == 7 and laden.menue_text().count("€") == 1 and laden.menue_text().contains("Messer   85 €"), laden.offen)
+	konto._stand.messer = true
+	_pruefe("ImRad", laden.menue_text().count("im Waffenrad") == 8 and not laden.menue_text().contains("€"), laden.offen)
+	konto._stand.messer = false
 	_pruefe("KeinAbzug", not laden.kaufe(6) and konto.geld() == geld, konto.geld())
 	konto._stand.waffen = 1
 	var kauf: bool = laden.kaufe(6)

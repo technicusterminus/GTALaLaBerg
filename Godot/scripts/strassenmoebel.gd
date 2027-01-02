@@ -17,6 +17,7 @@ var polizei: Polizei
 var gestellt := {"lampen": 0, "baeume": 0, "buesche": 0, "baenke": 0, "zaeune": 0, "obst": 0,
 		"huetten": 0}
 
+const Sichtfeld := preload("res://scripts/sichtfeld.gd")
 var _saum := preload("res://scripts/strassensaum.gd").new()
 
 # Platzbedarf ab dem Stamm bzw. der Mitte des Möbels bis zur Außenkante.
@@ -131,7 +132,7 @@ func _merke(p: Vector3, rechts: Vector3, seite: float, abstand: float, art: Stri
 		var weg := (Vector2(ort.x, ort.z) - a).rotated(-(b - a).angle())
 		if weg.x > -0.35 and weg.x < a.distance_to(b) and weg.y > 0 and weg.y < 4.2:
 			return
-	if preload("res://scripts/rueckweg.gd").im_lichtraum(ort,HALBBREITE[art]):
+	if preload("res://scripts/gleisbau.gd").auf_gleis(ort,HALBBREITE[art]):
 		return
 	var profil: Dictionary = stadt.eintrag_fuer(p).get("karolinenbruecke",{})
 	if not profil.is_empty():
@@ -156,6 +157,9 @@ func _sektor_bereit(id: String) -> void:
 	var wurzel := stadt.get_node_or_null(NodePath(id))
 	if wurzel == null:
 		return
+	var fronten := wurzel.get_node_or_null("Strassenfronten")
+	if fronten != null:
+		Sichtfeld.teile_kinder(fronten)
 	var k: Vector2i = wurzel.get_meta("index")
 	if not _plaetze.has(k):
 		return
@@ -226,18 +230,28 @@ func _stelle_ausfuehren(wurzel: Node3D, plaetze: Dictionary) -> void:
 				continue
 			gueltig[art].append(p)
 		if art == "saum" and not gueltig.saum.is_empty():
-			_saum.stelle(wurzel,gueltig,["saum"])
-	if not is_instance_valid(wurzel):
-		return
-	# Laternen stellt moebel.gd (historische Leuchten in der Altstadt, Masten draussen).
-	_baeume(wurzel, gueltig["baeume"], false)
-	_baeume(wurzel, gueltig["buesche"], true)
-	_baenke(wurzel, gueltig["baenke"])
-	_zaeune(wurzel, gueltig["zaeune"])
-	_vorgaerten(wurzel, gueltig["zaeune"])
-	_saum.stelle(wurzel,gueltig,["baeume","buesche"])
-	_obst(wurzel, gueltig["obst"])
-	_huetten(wurzel, gueltig["huetten"])
+			await _saum.stelle(wurzel,gueltig,["saum"],BODENPRUEFUNG_US)
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			await get_tree().physics_frame
+			if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+				return
+			raum = wurzel.get_world_3d().direct_space_state
+			beginn = Time.get_ticks_usec()
+	# Die Bodenprüfungen sind fertig. Große Gruppen einzeln einhängen,
+	# damit sich Bänke, Zäune und Straßenbäume nicht im letzten Bild stauen.
+	for arbeit: Callable in [
+			_baeume.bind(wurzel,gueltig.baeume,false), _baeume.bind(wurzel,gueltig.buesche,true),
+			_baenke.bind(wurzel,gueltig.baenke), _zaeune.bind(wurzel,gueltig.zaeune),
+			_vorgaerten.bind(wurzel,gueltig.zaeune), _obst.bind(wurzel,gueltig.obst),
+			_huetten.bind(wurzel,gueltig.huetten)]:
+		if Time.get_ticks_usec()-beginn >= BODENPRUEFUNG_US:
+			await get_tree().process_frame
+			beginn = Time.get_ticks_usec()
+		if not is_instance_valid(wurzel) or not wurzel.is_inside_tree() or wurzel.is_queued_for_deletion():
+			return
+		arbeit.call()
+	await _saum.stelle(wurzel,gueltig,["baeume","buesche"],BODENPRUEFUNG_US)
 
 
 ## Parkbaenke (Holzlatten, Gusseisenfuesse) mit Muelleimer daneben, zur Strasse gedreht.
@@ -252,9 +266,6 @@ func _baenke(wurzel: Node3D, liste: Array) -> void:
 		var eisen := StandardMaterial3D.new()
 		eisen.albedo_color = Color(0.08, 0.09, 0.08)
 		eisen.roughness = 0.5
-		var gruen := StandardMaterial3D.new()
-		gruen.albedo_color = Color(0.10, 0.28, 0.16)
-		gruen.roughness = 0.6
 		_teil_in(_bank, [[Vector3(1.8, 0.05, 0.14), Vector3(0, 0.45, -0.16)],
 				[Vector3(1.8, 0.05, 0.14), Vector3(0, 0.45, 0.0)],
 				[Vector3(1.8, 0.05, 0.14), Vector3(0, 0.45, 0.16)],
@@ -264,21 +275,23 @@ func _baenke(wurzel: Node3D, liste: Array) -> void:
 				[Vector3(0.06, 0.45, 0.5), Vector3(0.8, 0.22, 0.05)],
 				[Vector3(0.06, 0.55, 0.06), Vector3(-0.8, 0.72, 0.28)],
 				[Vector3(0.06, 0.55, 0.06), Vector3(0.8, 0.72, 0.28)]], eisen)
-		_teil_in(_bank, [[Vector3(0.38, 0.75, 0.38), Vector3(1.4, 0.38, 0.1)]], gruen)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _bank
-	mm.instance_count = liste.size()
+	var baenke: Array[Transform3D] = []
+	var koerbe: Array[Transform3D] = []
+	var farben := PackedColorArray()
+	var versatz := Transform3D(Basis.IDENTITY,Vector3(1.4,0,0.1))
 	for i in liste.size():
 		var p: Dictionary = liste[i]
 		var zur: Vector3 = (p["zur_strasse"] as Vector3).normalized()
 		var basis := Basis.looking_at(zur, Vector3.UP)
 		var o: Vector3 = p["ort"]
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(o.x, p["boden"], o.z)))
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = mm
-	inst.visibility_range_end = 160.0
-	wurzel.add_child(inst)
+		var lage := Transform3D(basis,Vector3(o.x,p["boden"],o.z))
+		baenke.append(lage)
+		koerbe.append(lage*versatz)
+		# Die Farbe gehört zur Banknummer vor der räumlichen Aufteilung.
+		farben.append(Color(0,0,0,_hash(i*3.1,liste.size())))
+	await Sichtfeld.aus_plan(wurzel,"",_bank,160.0,baenke,true)
+	await Sichtfeld.aus_plan(wurzel,"Papierkoerbe",preload("res://scripts/strassendetail.gd").netz("Papierkorb"),
+			120.0,koerbe,true,farben)
 	gestellt["baenke"] += liste.size()
 
 
@@ -350,21 +363,13 @@ func _zaeune(wurzel: Node3D, liste: Array) -> void:
 		for i in 25:
 			teile.append([Vector3(0.09, 1.0, 0.03), Vector3(-3.0 + 0.24 * i + 0.12, 0.5, 0.03)])
 		_teil_in(_zaun, teile, weiss)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _zaun
-	mm.instance_count = liste.size()
-	for i in liste.size():
-		var p: Dictionary = liste[i]
+	var lagen: Array[Transform3D] = []
+	for p: Dictionary in liste:
 		var x: Vector3 = (p["richtung"] as Vector3).normalized()
 		var basis := Basis(x, Vector3.UP, x.cross(Vector3.UP))
 		var o: Vector3 = p["ort"]
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(o.x, p["boden"], o.z)))
-	var inst := MultiMeshInstance3D.new()
-	inst.multimesh = mm
-	inst.visibility_range_end = 150.0
-	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	wurzel.add_child(inst)
+		lagen.append(Transform3D(basis,Vector3(o.x,p["boden"],o.z)))
+	await Sichtfeld.aus_plan(wurzel,"Lattenzaun",_zaun,150.0,lagen,false)
 	gestellt["zaeune"] += liste.size()
 
 
@@ -374,11 +379,9 @@ func _zaeune(wurzel: Node3D, liste: Array) -> void:
 const HECKENTON := [Color("#4d6b36"), Color("#5b7d40"), Color("#6a7a3e")]
 const TONNENDECKEL := [Color("#3a3d3f"), Color("#6b4a2b"), Color("#2f5d8c"), Color("#c9a227")]
 var _vorgartenboden: ShaderMaterial
-var _laub: StandardMaterial3D
 var _schnitt: ShaderMaterial
 
 var _gartenjobs := {}
-var _wuerfel := PackedVector3Array()
 
 
 func _exit_tree() -> void:
@@ -387,8 +390,18 @@ func _exit_tree() -> void:
 	_gartenjobs.clear()
 
 func _vorgaerten(wurzel: Node3D, liste: Array) -> void:
+	# Ein Netz je 95 m statt je Sektor, sonst fehlen die Gärten am Sektorrand (sichtfeld.gd).
+	var felder := {}
+	for p: Dictionary in liste:
+		var k := Vector2i(floori(p.ort.x/95.0),floori(p.ort.z/95.0))
+		if not felder.has(k):
+			felder[k] = []
+		felder[k].append(p)
 	auftraege_aktiv += 1
-	await _vorgaerten_ausfuehren(wurzel, liste)
+	for k: Vector2i in felder:
+		await _vorgaerten_ausfuehren(wurzel, felder[k])
+		if not is_instance_valid(wurzel):
+			break
 	auftraege_aktiv -= 1
 
 
@@ -402,10 +415,6 @@ func _vorgaerten_ausfuehren(wurzel: Node3D, liste: Array) -> void:
 		_schnitt.shader = preload("res://shader/schnitthecke.gdshader")
 		_schnitt.set_shader_parameter("kleinlaub",preload("res://texturen/laub.jpg"))
 		_schnitt.set_shader_parameter("breitlaub",preload("res://texturen/laub2.jpg"))
-		_laub = StandardMaterial3D.new()
-		_laub.vertex_color_use_as_albedo = true
-		_laub.roughness = 0.92
-		_laub.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var boden := SurfaceTool.new()
 	boden.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var hecken := []
@@ -475,7 +484,11 @@ func _vorgaerten_ausfuehren(wurzel: Node3D, liste: Array) -> void:
 		elif w > 0.8:
 			for j in 2 + int(w2 * 1.99):
 				var ort := fuss + x * (2.1 - j * 0.68) + z * 0.75
-				tonnen.append([ort, x, z, TONNENDECKEL[(j + int(w * 7.0)) % 4]])
+				var farbe: Color = TONNENDECKEL[(j + int(w * 7.0)) % 4].srgb_to_linear()
+				farbe.a = _hash(ort.x, ort.z)
+				# Griff und Räder zeigen zum Zaun, der Deckel öffnet zum Haus.
+				tonnen.append([Transform3D(Basis(Vector3.UP.cross(z), Vector3.UP, z)
+						*Basis(Vector3.UP, (farbe.a-0.5)*0.3), ort), farbe])
 	if not hat_beet:
 		return
 	var netz := ArrayMesh.new()
@@ -483,15 +496,9 @@ func _vorgaerten_ausfuehren(wurzel: Node3D, liste: Array) -> void:
 	netz.surface_set_material(0, _vorgartenboden)
 	# Nur lokale Daten in den Worker geben. Bodenabfragen, Materialien und
 	# der Szenenbaum bleiben im Hauptthread. Der Sektor kann inzwischen entladen.
-	if not hecken.is_empty() or not tonnen.is_empty():
-		if _wuerfel.is_empty():
-			var box := BoxMesh.new()
-			box.size = Vector3.ONE
-			var arrays := box.get_mesh_arrays()
-			for i in arrays[Mesh.ARRAY_INDEX]:
-				_wuerfel.append(arrays[Mesh.ARRAY_VERTEX][i])
+	if not hecken.is_empty():
 		var flaechen := {}
-		var job := WorkerThreadPool.add_task(_gartenflaechen.bind(hecken, tonnen, _wuerfel, flaechen))
+		var job := WorkerThreadPool.add_task(_heckennetz.bind(hecken, flaechen))
 		_gartenjobs[job] = true
 		while not WorkerThreadPool.is_task_completed(job):
 			await get_tree().process_frame
@@ -503,30 +510,37 @@ func _vorgaerten_ausfuehren(wurzel: Node3D, liste: Array) -> void:
 			return
 		for art: String in flaechen:
 			netz.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, flaechen[art])
-			netz.surface_set_material(netz.get_surface_count()-1, _schnitt if art == "Hecken" else _laub)
+			netz.surface_set_material(netz.get_surface_count()-1, _schnitt)
 	var inst := MeshInstance3D.new()
+	inst.name = "Vorgarten"
 	inst.mesh = netz
 	inst.visibility_range_end = 160.0
 	wurzel.add_child(inst)
+	if not tonnen.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = preload("res://scripts/strassendetail.gd").netz("Tonne")
+		mm.instance_count = tonnen.size()
+		for i in tonnen.size():
+			mm.set_instance_transform(i,tonnen[i][0])
+			mm.set_instance_custom_data(i,tonnen[i][1])
+		var reihe := MultiMeshInstance3D.new()
+		reihe.name = "Gartentonnen"
+		reihe.multimesh = mm
+		reihe.visibility_range_end = 125.0
+		wurzel.add_child(reihe)
 	if not lagen["Strauch"].is_empty() and Moebel.modell("Strauch") != null:
 		Moebel.stelle_modelle(wurzel, lagen, 160.0)
 
 
-static func _gartenflaechen(hecken: Array, tonnen: Array, wuerfel: PackedVector3Array, ausgabe: Dictionary) -> void:
-	if not hecken.is_empty():
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for h: Array in hecken:
-			_hecke(st, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
-		st.generate_normals()
-		ausgabe["Hecken"] = st.commit_to_arrays()
-	if not tonnen.is_empty():
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for t: Array in tonnen:
-			_tonne(st, t[0], t[1], t[2], t[3], wuerfel)
-		st.generate_normals()
-		ausgabe["Tonnen"] = st.commit_to_arrays()
+static func _heckennetz(hecken: Array, ausgabe: Dictionary) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for h: Array in hecken:
+		_hecke(st, h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7])
+	st.generate_normals()
+	ausgabe["Hecken"] = st.commit_to_arrays()
 
 
 func _westen(p: Vector3) -> bool:
@@ -574,22 +588,6 @@ static func _laubdreieck(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, to
 	for v: Vector3 in [a, b, c]:
 		st.set_color(f.srgb_to_linear())
 		st.add_vertex(v)
-
-
-## Eine 240-l-Tonne: grauer Korpus, farbiger Deckel nach Abfallart.
-static func _tonne(st: SurfaceTool, fuss: Vector3, x: Vector3, z: Vector3, deckel: Color, wuerfel: PackedVector3Array) -> void:
-	var basis := Basis(x, Vector3.UP, z)
-	if basis.determinant() < 0.0:
-		basis = Basis(x, Vector3.UP, -z)
-	_kasten(st, wuerfel, basis, fuss + Vector3.UP * 0.5, Vector3(0.58, 1.0, 0.72), Color("#3c4042"))
-	_kasten(st, wuerfel, basis, fuss + Vector3.UP * 1.03, Vector3(0.62, 0.06, 0.78), deckel)
-
-
-static func _kasten(st: SurfaceTool, wuerfel: PackedVector3Array, basis: Basis, mitte: Vector3, groesse: Vector3, farbe: Color) -> void:
-	st.set_smooth_group(0xFFFFFFFF)
-	st.set_color(farbe.srgb_to_linear())
-	for v in wuerfel:
-		st.add_vertex(basis * (v * groesse) + mitte)
 
 
 ## Kleine Gartenbäume mit verzweigter Krone und je Standort variierender Wuchsform.
@@ -656,7 +654,7 @@ func _huetten(wurzel: Node3D, liste: Array) -> void:
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.visibility_range_end = 220.0
-	wurzel.add_child(inst)
+	Sichtfeld.haenge(wurzel,inst)
 	gestellt["huetten"] += liste.size()
 
 
@@ -677,7 +675,7 @@ func _lampen(wurzel: Node3D, liste: Array) -> void:
 	var inst := MultiMeshInstance3D.new()
 	inst.multimesh = mm
 	inst.visibility_range_end = 300.0
-	wurzel.add_child(inst)
+	Sichtfeld.haenge(wurzel,inst)
 	gestellt["lampen"] += liste.size()
 
 
