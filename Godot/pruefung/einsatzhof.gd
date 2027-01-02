@@ -49,6 +49,15 @@ static func pruefe(welt: Node3D) -> Dictionary:
 		sprung = maxf(sprung,absf(rand.position.y-alt))
 		alt = rand.position.y
 	plan.westhof_rampe = sprung < 0.03 and absf(alt-Hof.ORT.y-0.466)<0.02
+	var gruen := {}
+	for sorte: String in ["gras","blume","decker","unkraut","laub"]:
+		for punkt: Vector2 in [Vector2(0,0),Vector2(-45,16),Vector2(16,-2),Vector2(27.9,5.9),Vector2(22,2),Vector2(25,-3),Vector2(25,7)]:
+			var ort := Hof.ORT+Vector3(punkt.x,0,punkt.y)
+			Gras._lege(gruen,sorte,Transform3D(Basis.IDENTITY,ort),Color.WHITE)
+	plan.westhof_gruen = gruen.size()==5
+	for sorte: String in gruen:
+		var stellen: Array = gruen[sorte][0]
+		plan.westhof_gruen = plan.westhof_gruen and stellen.size()==2 and stellen[0].origin.z==227 and stellen[1].origin.z==237
 	var baum := welt.get_tree()
 	var blick := welt.get_viewport().get_camera_3d()
 	var pruefstand := Node3D.new()

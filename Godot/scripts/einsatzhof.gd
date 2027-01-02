@@ -2,7 +2,7 @@ extends RefCounted
 ## Fiktive Kaserne Westhof am südlichen Klinikrand. Der Eingang ist eine
 ## offene Zufahrt im selben Sektor wie der Spielstart.
 const HOF := preload("res://scripts/westhof.gd")
-const ORT := Vector3(-1683,28.5,230)
+const ORT := HOF.ORT
 const POSTEN := Vector3(12,0,2)
 const HALLE := Vector3(-32,0,2)
 

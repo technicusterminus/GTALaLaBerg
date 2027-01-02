@@ -1,7 +1,10 @@
 extends Node3D
 ## Fiktiver Betriebshof. Lokal liegt die Landemitte im Ursprung, die Straße in +X.
 ## Nur Hindernisse in Fußhöhe gehen als lokale Kisten in die Wegplanung ein.
+const ORT := Vector3(-1683,28.5,230)
 const HOF := Rect2(-50.0,-15.0,66.0,34.0)
+const EINFAHRT := Rect2(16.0,-2.0,12.0,8.0)
+const RASENRAND := 0.26
 const STAHL := Color("364348")
 const FIRN := Color("ecede1")
 const SCHILF := Color("778779")
@@ -17,6 +20,11 @@ enum { BAU, NAH, BODEN, GLASFELD, LICHTER, DRAHT }
 var sperren: Array[AABB] = []
 var _teile: Array[SurfaceTool] = []
 var _fest := StaticBody3D.new()
+
+
+static func befestigt(p: Vector3) -> bool:
+	var ort := Vector2(p.x-ORT.x,p.z-ORT.z)
+	return HOF.grow(RASENRAND).has_point(ort) or EINFAHRT.grow(RASENRAND).has_point(ort)
 
 
 func baue() -> void:
