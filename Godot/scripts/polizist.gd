@@ -15,6 +15,8 @@ const LEBENSDAUER := 30.0
 const UNIFORM := Color(0.10, 0.18, 0.42)
 const FELDGRUEN := Color("454e36")
 
+## Alle Beamten zu Fuß, damit der Verkehr vor ihnen hält (Verkehrsbremse.vor_beamten).
+static var im_einsatz: Array[Polizist] = []
 var polizei: Polizei
 var militaer := false
 var kontakte := 0
@@ -37,6 +39,14 @@ var _griff := 0.0
 var _bis := 0.0
 var _umgehung := preload("res://scripts/umgehung.gd").new()
 var _greifarm: Greifarm
+var _pfad := PackedVector3Array()
+var _punkt := 0
+var _pfad_neu := 0.0
+var _pfad_ort := Vector3.ZERO
+var _pfad_ziel := Vector3.INF
+var _pfad_seit := 0.0
+var _tasten := 0.0
+var _direkt := false
 
 
 ## Das Worker-Skelett hat keine Sitz- oder Greifclips. Schulter und Ellenbogen
@@ -75,11 +85,16 @@ class Greifarm extends SkeletonModifier3D:
 		_drehe(sk, unten, sk.get_bone_global_pose(hand).origin-ellenbogen, a+achse*d-ellenbogen)
 
 
+func _exit_tree() -> void:
+	im_einsatz.erase(self)
+
+
 func _ready() -> void:
 	collision_mask |= Verkehr.PARK_EBENE
 	platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING  # siehe Spieler.mitnahme()
 	add_to_group("verletzbar")
 	add_to_group("fusspolizei")
+	im_einsatz.append(self)
 	_bis = _jetzt() + LEBENSDAUER
 	var kapsel := CollisionShape3D.new()
 	var form := CapsuleShape3D.new()
@@ -464,6 +479,50 @@ func meldet_sicht(spieler: Spieler) -> bool:
 	return true
 
 
+## Auf dem gebackenen Wegenetz zum Ziel. Wo es keins gibt oder nichts hinführt, tastet sich die Streife an
+## Hindernissen entlang. Ebenso, wenn sie auf dem Netz nicht vorankommt, weil dort ein Wagen hält.
+func _folge_pfad(ziel: Vector3, gerade: Vector3, delta: float) -> Vector3:
+	if gerade == Vector3.ZERO: return gerade
+	_pfad_neu -= delta
+	if _pfad_neu <= 0.0:
+		_pfad_neu = randf_range(0.45, 0.65)
+		_direkt = _freie_bahn(ziel)
+		# Nur neu suchen, wenn das Ziel gewandert ist. Sonst springt sie zwischen zwei gleich langen Wegen hin und her.
+		if not _direkt and (_punkt >= _pfad.size() or _pfad_ziel.distance_squared_to(ziel) > 2.0):
+			_pfad = polizei.fusswege.weg(global_position, ziel)
+			_pfad_ziel = ziel
+			_punkt = 1
+		else:
+			polizei.fusswege.bestelle()
+	if _direkt: return _umgehung.lenke(self, gerade, (ziel-global_position).slide(Vector3.UP).length(), delta)
+	while _punkt < _pfad.size() and Vector2(_pfad[_punkt].x-global_position.x, _pfad[_punkt].z-global_position.z).length() < 0.45:
+		_punkt += 1
+	if _punkt >= _pfad.size():
+		return _umgehung.lenke(self, gerade, (ziel-global_position).slide(Vector3.UP).length(), delta)
+	var rest := global_position.distance_to(_pfad[_punkt])
+	for i in range(_punkt+1, _pfad.size()): rest += _pfad[i-1].distance_to(_pfad[i])
+	var hin := (_pfad[_punkt]-global_position).slide(Vector3.UP).normalized()
+	_tasten -= delta
+	_pfad_seit += delta
+	if _pfad_ort.distance_squared_to(global_position) > 1.0:
+		_pfad_ort = global_position
+		_pfad_seit = 0.0
+	elif _pfad_seit > 0.6:
+		_tasten = 1.6
+		_pfad_seit = 0.0
+		_pfad_ziel = Vector3.INF
+	return _umgehung.lenke(self, hin, rest, delta) if _tasten > 0.0 else hin
+
+
+## Die letzten Meter ohne Hindernis geht es geradewegs hin, nicht über Wegpunkte.
+func _freie_bahn(ziel: Vector3) -> bool:
+	var hin := ziel-global_position
+	if hin.length_squared() > 36.0 or absf(hin.y) > 0.8: return false
+	var q := PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*0.55, ziel+Vector3.UP*0.55, collision_mask, [get_rid()])
+	var treffer := get_world_3d().direct_space_state.intersect_ray(q)
+	return treffer.is_empty() or treffer.collider == polizei.fokus
+
+
 ## Bei laufender Verfolgung Abstand halten, ohne rückwärts über eine Kante zu treten.
 func _ausweichen(richtung: Vector3) -> Vector3:
 	var raum := get_world_3d().direct_space_state
@@ -502,7 +561,7 @@ func _physics_process(delta: float) -> void:
 		_fuehre_waffe()
 	# In der Feuerpause schließt die Streife zum Flüchtenden auf.
 	if not sichert and not schlaegt:
-		richtung = _umgehung.lenke(self, richtung, flach.length(), delta)
+		richtung = _folge_pfad(ziel, richtung, delta)
 	var tempo := TEMPO + 0.32 * maxi(0, polizei.sterne - 1)
 	var schritt := Vector3.ZERO if sichert or schlaegt else richtung * tempo
 	if schlaegt:

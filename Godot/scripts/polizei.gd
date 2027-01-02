@@ -57,6 +57,7 @@ var _uebergabe: Festnahme
 var _fall := 0
 var _letzte_festnahme := -1
 var fahrerzugriff := preload("res://scripts/fahrerzugriff.gd").new()
+var fusswege := preload("res://scripts/fusswege.gd").new()   ## Wege der Streife zu Fuß (Recast)
 var _naechster_einsatz := 0.0
 var _streifen: Array = []   # je Streife ein Dictionary (siehe _neue_streife)
 var _sperrwagen: Array[Verkehrsauto] = []
@@ -70,6 +71,7 @@ var _takt := 0.0
 
 func _ready() -> void:
 	add_to_group("polizei")
+	add_child(fusswege)
 	_lade_netz()
 
 
@@ -810,6 +812,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var dt := _takt
 	_takt = 0.0
+	fusswege.fokus = fokus
+	# Schon bestellen, wenn jemand zu Fuß gesucht wird: Bis die Streife aussteigt, liegt das Netz bereit.
+	if sterne > 0 and fokus is Spieler: fusswege.bestelle()
 	if fokus == null or _knoten.is_empty():
 		return
 	var jetzt := _jetzt()

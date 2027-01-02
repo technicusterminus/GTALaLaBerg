@@ -57,18 +57,24 @@ func _winkel(wer: CharacterBody3D, richtung: Vector3, seite: float) -> float:
 
 
 func _frei(wer: CharacterBody3D, richtung: Vector3) -> bool:
-	if wer.test_move(wer.global_transform.translated(Vector3.UP * STUFE), richtung * BLICK):
-		return false
 	var ort := wer.global_position + richtung * BLICK
 	var q := PhysicsRayQueryParameters3D.create(ort + Vector3.UP * 0.9, ort - Vector3.UP * ABSTURZ,
 			wer.collision_mask, [wer.get_rid()])
-	return not wer.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var boden := wer.get_world_3d().direct_space_state.intersect_ray(q)
+	if boden.is_empty():
+		return false
+	# Bergauf mit dem Hang prüfen, sonst gilt schon eine steile Straße als Mauer.
+	var hub := maxf(0.0, boden.position.y - wer.global_position.y) if boden.normal.y > 0.72 else 0.0
+	return not wer.test_move(wer.global_transform.translated(Vector3.UP * STUFE), richtung * BLICK + Vector3.UP * hub)
 
 
 ## Vor move_and_slide: Eine Kapsel prallt an einem Bordstein ab, dessen Kante sie frontal trifft.
 ## Ist der Schritt unten versperrt und eine Stufe höher frei, steht sie danach auf der Stufe.
 static func steige(wer: CharacterBody3D, schritt: Vector3) -> void:
-	if not wer.is_on_floor() or schritt.length_squared() < 0.0001:
+	if schritt.length_squared() < 0.0001:
+		return
+	# Am Hang klemmt die Kapsel zwischen Kante und Boden und gilt dann nicht als stehend.
+	if not wer.is_on_floor() and not (wer.is_on_wall() and wer.test_move(wer.global_transform, Vector3.DOWN * 0.3)):
 		return
 	var vor := schritt.normalized() * maxf(schritt.length(), 0.06)
 	if not wer.test_move(wer.global_transform, vor):
